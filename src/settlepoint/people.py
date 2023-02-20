@@ -158,7 +158,7 @@ def list_shifts(
     since_text = specs.format_datetime(specs.parse_datetime(since, "since")) if since else None
     until_text = specs.format_datetime(specs.parse_datetime(until, "until")) if until else None
     return store.query_all(
-        "SELECT *, (julianday(ends_at) - julianday(starts_at)) * 24 AS hours"
+        "SELECT *, ROUND((julianday(ends_at) - julianday(starts_at)) * 24, 2) AS hours"
         " FROM shifts WHERE (? IS NULL OR plant_code = ?)"
         " AND (? IS NULL OR operator_code = ?)"
         " AND (? IS NULL OR ends_at > ?) AND (? IS NULL OR starts_at < ?)"
@@ -173,7 +173,7 @@ def shift_coverage(store: Store, plant_code: str, on_date: str) -> dict[str, Any
     day = specs.parse_date(on_date, "on_date")
     rows = store.query_all(
         "SELECT role, COUNT(*) AS shifts, COUNT(DISTINCT operator_code) AS operators,"
-        " SUM((julianday(ends_at) - julianday(starts_at)) * 24) AS hours"
+        " ROUND(SUM((julianday(ends_at) - julianday(starts_at)) * 24), 2) AS hours"
         " FROM shifts WHERE plant_code = ? AND date(starts_at) <= ?"
         "   AND date(ends_at) >= ? GROUP BY role ORDER BY role",
         (plant["code"], day.isoformat(), day.isoformat()),
