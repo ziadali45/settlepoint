@@ -20,12 +20,11 @@ def test_new_database_is_private_and_intact(tmp_path: Path) -> None:
 
 def test_reopening_keeps_data(tmp_path: Path) -> None:
     path = tmp_path / "ops.db"
-    with Store(path) as store:
-        with store.transaction():
-            store.execute(
-                "INSERT INTO customers (code, name, created_at) VALUES (?, ?, ?)",
-                ("ACME", "Acme", "2026-01-01T00:00:00Z"),
-            )
+    with Store(path) as store, store.transaction():
+        store.execute(
+            "INSERT INTO customers (code, name, created_at) VALUES (?, ?, ?)",
+            ("ACME", "Acme", "2026-01-01T00:00:00Z"),
+        )
     with Store(path) as store:
         row = store.query_one("SELECT name FROM customers WHERE code = ?", ("ACME",))
         assert row == {"name": "Acme"}

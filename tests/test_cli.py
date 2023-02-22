@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from settlepoint.cli import leaf_commands, build_parser, main
+from settlepoint.cli import build_parser, leaf_commands, main
 
 
 @pytest.fixture()

@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from settlepoint import specs
-from settlepoint.errors import duplicate, invalid, not_found
+from settlepoint.errors import duplicate, invalid
 from settlepoint.plants import get_plant, get_unit
 from settlepoint.store import Store, require_actor
 
@@ -47,11 +47,7 @@ def create_permit(
 
 
 def get_permit(store: Store, code: str) -> dict[str, Any]:
-    code = specs.require_code(code)
-    row = store.query_one("SELECT * FROM permits WHERE code = ?", (code,))
-    if row is None:
-        raise not_found("permit", code)
-    return row
+    return store.fetch_code("permits", "permit", code)
 
 
 def list_permits(
@@ -167,11 +163,7 @@ def create_sample(
 
 
 def get_sample(store: Store, code: str) -> dict[str, Any]:
-    code = specs.require_code(code)
-    row = store.query_one("SELECT * FROM samples WHERE code = ?", (code,))
-    if row is None:
-        raise not_found("sample", code)
-    return row
+    return store.fetch_code("samples", "sample", code)
 
 
 def list_samples(

@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from settlepoint import specs
-from settlepoint.errors import duplicate, insufficient, invalid, not_found
+from settlepoint.errors import duplicate, insufficient, invalid
 from settlepoint.plants import get_plant
 from settlepoint.store import Store, require_actor
 
@@ -40,11 +40,7 @@ def create_chemical(
 
 
 def get_chemical(store: Store, code: str) -> dict[str, Any]:
-    code = specs.require_code(code)
-    row = store.query_one("SELECT * FROM chemicals WHERE code = ?", (code,))
-    if row is None:
-        raise not_found("chemical", code)
-    return row
+    return store.fetch_code("chemicals", "chemical", code)
 
 
 def list_chemicals(store: Store) -> list[dict[str, Any]]:

@@ -6,7 +6,7 @@ from typing import Any
 
 from settlepoint import specs
 from settlepoint.assets import get_asset
-from settlepoint.errors import duplicate, invalid, invalid_transition, not_found
+from settlepoint.errors import duplicate, invalid, invalid_transition
 from settlepoint.plants import get_plant
 from settlepoint.store import Store, require_actor
 
@@ -68,11 +68,7 @@ def create_work_order(
 
 
 def get_work_order(store: Store, code: str) -> dict[str, Any]:
-    code = specs.require_code(code)
-    row = store.query_one("SELECT * FROM work_orders WHERE code = ?", (code,))
-    if row is None:
-        raise not_found("work order", code)
-    return row
+    return store.fetch_code("work_orders", "work order", code)
 
 
 def list_work_orders(
@@ -197,11 +193,7 @@ def create_incident(
 
 
 def get_incident(store: Store, code: str) -> dict[str, Any]:
-    code = specs.require_code(code)
-    row = store.query_one("SELECT * FROM incidents WHERE code = ?", (code,))
-    if row is None:
-        raise not_found("incident", code)
-    return row
+    return store.fetch_code("incidents", "incident", code)
 
 
 def list_incidents(
