@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from settlepoint import specs
-from settlepoint.errors import duplicate, invalid, invalid_transition, not_found
+from settlepoint.errors import duplicate, invalid, invalid_transition
 from settlepoint.plants import get_plant, get_unit
 from settlepoint.store import Store, require_actor
 
@@ -67,11 +67,7 @@ def create_asset(
 
 
 def get_asset(store: Store, code: str) -> dict[str, Any]:
-    code = specs.require_code(code)
-    row = store.query_one("SELECT * FROM assets WHERE code = ?", (code,))
-    if row is None:
-        raise not_found("asset", code)
-    return row
+    return store.fetch_code("assets", "asset", code)
 
 
 def list_assets(

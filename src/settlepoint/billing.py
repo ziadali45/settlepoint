@@ -6,7 +6,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
 from settlepoint import specs
-from settlepoint.errors import duplicate, invalid, invalid_transition, not_found
+from settlepoint.errors import duplicate, invalid, invalid_transition
 from settlepoint.plants import get_plant
 from settlepoint.store import Store, require_actor
 
@@ -126,11 +126,7 @@ def create_customer(store: Store, actor: str | None, code: str, name: str) -> di
 
 
 def get_customer(store: Store, code: str) -> dict[str, Any]:
-    code = specs.require_code(code)
-    row = store.query_one("SELECT * FROM customers WHERE code = ?", (code,))
-    if row is None:
-        raise not_found("customer", code)
-    return row
+    return store.fetch_code("customers", "customer", code)
 
 
 def list_customers(store: Store) -> list[dict[str, Any]]:
@@ -202,13 +198,10 @@ def create_invoice(
 
 
 def get_invoice(store: Store, code: str) -> dict[str, Any]:
-    code = specs.require_code(code)
-    row = store.query_one("SELECT * FROM invoices WHERE code = ?", (code,))
-    if row is None:
-        raise not_found("invoice", code)
-    row = dict(row)
+    row = store.fetch_code("invoices", "invoice", code)
     row["lines"] = store.query_all(
-        "SELECT * FROM invoice_lines WHERE invoice_code = ? ORDER BY line_no", (code,)
+        "SELECT * FROM invoice_lines WHERE invoice_code = ? ORDER BY line_no",
+        (row["code"],),
     )
     row["total"] = specs.format_money(int(row["total_cents"]))
     return row

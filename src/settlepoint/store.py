@@ -13,8 +13,8 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
-from settlepoint.errors import DomainError, actor_required
-from settlepoint.specs import format_datetime, now_utc
+from settlepoint.errors import DomainError, actor_required, not_found
+from settlepoint.specs import format_datetime, now_utc, require_code
 
 SCHEMA_VERSION = 1
 
@@ -304,9 +304,10 @@ class Store:
     def query_all(self, sql: str, params: Sequence[Any] = ()) -> list[dict[str, Any]]:
         return [dict(row) for row in self._conn.execute(sql, params).fetchall()]
 
-    def exists(self, table: str, code: str) -> bool:
-        # Table names come from a closed internal allowlist only.
-        allowed = {
+    # Tables keyed by a caller-visible code; identifiers only ever come
+    # from this closed allowlist, values are always bound parameters.
+    _CODE_TABLES = frozenset(
+        {
             "plants",
             "process_units",
             "assets",
@@ -320,13 +321,30 @@ class Store:
             "customers",
             "invoices",
         }
-        if table not in allowed:
+    )
+
+    def _check_table(self, table: str) -> str:
+        if table not in self._CODE_TABLES:
             raise DomainError("schema_error", f"unknown table {table!r}")
+        return table
+
+    def exists(self, table: str, code: str) -> bool:
         row = self._conn.execute(
-            f"SELECT 1 FROM {table} WHERE code = ?",
+            f"SELECT 1 FROM {self._check_table(table)} WHERE code = ?",
             (code,),
         ).fetchone()
         return row is not None
+
+    def fetch_code(self, table: str, entity: str, code: str) -> dict[str, Any]:
+        """Fetch one row by code or raise the typed not_found error."""
+        code = require_code(code)
+        row = self.query_one(
+            f"SELECT * FROM {self._check_table(table)} WHERE code = ?",
+            (code,),
+        )
+        if row is None:
+            raise not_found(entity, code)
+        return row
 
     def audit(
         self, actor: str, action: str, entity: str, entity_code: str, detail: str = ""

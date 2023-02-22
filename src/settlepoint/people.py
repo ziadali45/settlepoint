@@ -6,7 +6,7 @@ from datetime import timedelta
 from typing import Any
 
 from settlepoint import specs
-from settlepoint.errors import conflict, duplicate, invalid, not_found
+from settlepoint.errors import conflict, duplicate, invalid
 from settlepoint.plants import get_plant
 from settlepoint.store import Store, require_actor
 
@@ -38,11 +38,7 @@ def create_operator(
 
 
 def get_operator(store: Store, code: str) -> dict[str, Any]:
-    code = specs.require_code(code)
-    row = store.query_one("SELECT * FROM operators WHERE code = ?", (code,))
-    if row is None:
-        raise not_found("operator", code)
-    return row
+    return store.fetch_code("operators", "operator", code)
 
 
 def list_operators(store: Store, active_only: bool = False) -> list[dict[str, Any]]:
@@ -139,11 +135,7 @@ def create_shift(
 
 
 def get_shift(store: Store, code: str) -> dict[str, Any]:
-    code = specs.require_code(code)
-    row = store.query_one("SELECT * FROM shifts WHERE code = ?", (code,))
-    if row is None:
-        raise not_found("shift", code)
-    return row
+    return store.fetch_code("shifts", "shift", code)
 
 
 def list_shifts(

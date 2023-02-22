@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from settlepoint import specs
-from settlepoint.errors import duplicate, invalid_transition, not_found
+from settlepoint.errors import duplicate, invalid_transition
 from settlepoint.store import Store, require_actor
 
 _PLANT_TRANSITIONS: dict[str, tuple[str, ...]] = {
@@ -40,11 +40,7 @@ def create_plant(
 
 
 def get_plant(store: Store, code: str) -> dict[str, Any]:
-    code = specs.require_code(code)
-    row = store.query_one("SELECT * FROM plants WHERE code = ?", (code,))
-    if row is None:
-        raise not_found("plant", code)
-    return row
+    return store.fetch_code("plants", "plant", code)
 
 
 def list_plants(store: Store, status: str | None = None) -> list[dict[str, Any]]:
@@ -105,11 +101,7 @@ def create_unit(
 
 
 def get_unit(store: Store, code: str) -> dict[str, Any]:
-    code = specs.require_code(code)
-    row = store.query_one("SELECT * FROM process_units WHERE code = ?", (code,))
-    if row is None:
-        raise not_found("process unit", code)
-    return row
+    return store.fetch_code("process_units", "process unit", code)
 
 
 def list_units(
