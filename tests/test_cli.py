@@ -1,0 +1,128 @@
+"""End-to-end CLI behaviour: text, JSON, and the exit-code contract."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+
+from settlepoint.cli import leaf_commands, build_parser, main
+
+
+@pytest.fixture()
+def db(tmp_path: Path) -> str:
+    return str(tmp_path / "cli.db")
+
+
+def run(db: str, *args: str, actor: str | None = "alice") -> int:
+    argv = ["--db", db]
+    if actor is not None:
+        argv += ["--actor", actor]
+    return main([*argv, *args])
+
+
+def run_json(db: str, capsys: pytest.CaptureFixture[str], *args: str,
+             actor: str | None = "alice") -> tuple[int, object]:
+    code = run(db, "--json", *args, actor=actor)
+    return code, json.loads(capsys.readouterr().out)
+
+
+def test_init_and_version(db: str, capsys: pytest.CaptureFixture[str]) -> None:
+    code, payload = run_json(db, capsys, "init")
+    assert code == 0
+    assert payload["integrity"] == "ok"  # type: ignore[index]
+    code, payload = run_json(db, capsys, "version")
+    assert code == 0
+    assert payload["version"]  # type: ignore[index]
+
+
+def test_plant_round_trip_text_and_json(
+    db: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert run(db, "plant", "add", "NORTH", "North Works",
+               "--design-flow-m3d", "42000") == 0
+    capsys.readouterr()
+    code, payload = run_json(db, capsys, "plant", "list", actor=None)
+    assert code == 0
+    assert payload[0]["code"] == "NORTH"  # type: ignore[index]
+    assert run(db, "plant", "show", "NORTH", actor=None) == 0
+    assert "North Works" in capsys.readouterr().out
+
+
+def test_mutation_without_actor_is_exit_2(
+    db: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    code = run(db, "plant", "add", "NORTH", "North",
+               "--design-flow-m3d", "100", actor=None)
+    assert code == 2
+    assert "actor_required" in capsys.readouterr().err
+
+
+def test_unknown_entity_is_exit_2_json(
+    db: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    code, payload = run_json(db, capsys, "plant", "show", "GHOST", actor=None)
+    assert code == 2
+    assert payload["error"] == "not_found"  # type: ignore[index]
+
+
+def test_compliance_violation_is_exit_1(
+    db: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    run(db, "plant", "add", "NORTH", "North", "--design-flow-m3d", "42000")
+    run(db, "permit", "add", "PER1", "--plant", "NORTH", "--authority", "Agency",
+        "--issued-on", "2026-01-01", "--expires-on", "2030-12-31")
+    run(db, "permit", "limit-add", "PER1", "bod5", "25", "mg/L")
+    run(db, "sample", "add", "S1", "--plant", "NORTH", "--point", "effluent",
+        "--sampled-at", "2026-03-01T08:00:00Z", "--sampler", "sam")
+    run(db, "sample", "result-add", "S1", "bod5", "40", "mg/L")
+    capsys.readouterr()
+    code, payload = run_json(db, capsys, "compliance", "--plant", "NORTH",
+                             actor=None)
+    assert code == 1
+    assert payload["violation_count"] == 1  # type: ignore[index]
+
+
+def test_invoice_via_cli(db: str, capsys: pytest.CaptureFixture[str]) -> None:
+    run(db, "customer", "add", "ACME", "Acme Foods")
+    capsys.readouterr()
+    code, payload = run_json(
+        db, capsys, "invoice", "create", "INV1", "--customer", "ACME",
+        "--period-start", "2026-03-01", "--period-end", "2026-03-31",
+        "--line", "Trade effluent|100|0.42", "--line", "Fixed|1|99.00",
+    )
+    assert code == 0
+    assert payload["total_cents"] == 4200 + 9900  # type: ignore[index]
+    # Fractional cents in a line price are refused.
+    code = run(db, "invoice", "create", "INV2", "--customer", "ACME",
+               "--period-start", "2026-03-01", "--period-end", "2026-03-31",
+               "--line", "X|1|0.001")
+    assert code == 2
+
+
+def test_export_import_backup_restore_via_cli(
+    db: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    run(db, "plant", "add", "NORTH", "North", "--design-flow-m3d", "42000")
+    bundle = str(tmp_path / "bundle.json")
+    backup = str(tmp_path / "backup.db")
+    assert run(db, "export", bundle, actor=None) == 0
+    assert run(db, "backup", backup, actor=None) == 0
+    capsys.readouterr()
+    other = str(tmp_path / "other.db")
+    assert run(other, "import", bundle) == 0
+    restored = str(tmp_path / "restored.db")
+    assert run(restored, "restore", backup, actor=None) == 0
+    capsys.readouterr()
+    code, payload = run_json(restored, capsys, "plant", "list", actor=None)
+    assert code == 0
+    assert payload[0]["code"] == "NORTH"  # type: ignore[index]
+
+
+def test_leaf_command_count() -> None:
+    commands = leaf_commands(build_parser())
+    assert len(commands) >= 50
+    assert "plant add" in commands
+    assert "invoice create" in commands
+    assert len(commands) == len(set(commands))
