@@ -19,8 +19,9 @@ def _seed(store: Store) -> None:
     chemicals.create_chemical(store, ACTOR, "FECL3", "Ferric", "kg")
     chemicals.receive_stock(store, ACTOR, "NORTH", "FECL3", 100.0)
     billing.create_customer(store, ACTOR, "ACME", "Acme")
-    billing.create_invoice(store, ACTOR, "INV1", "ACME", "2026-03-01",
-                           "2026-03-31", [("Usage", 2.0, 150)])
+    billing.create_invoice(
+        store, ACTOR, "INV1", "ACME", "2026-03-01", "2026-03-31", [("Usage", 2.0, 150)]
+    )
 
 
 def test_export_import_round_trip(tmp_path: Path) -> None:
@@ -42,8 +43,13 @@ def test_import_partial_reports_bad_rows(tmp_path: Path) -> None:
         _seed(source)
         bundle = transfer.export_bundle(source)
     bundle["data"]["plants"].append(
-        {"code": "NORTH", "name": "Dupe", "design_flow_m3d": 1.0,
-         "status": "active", "created_at": "2026-01-01T00:00:00Z"}
+        {
+            "code": "NORTH",
+            "name": "Dupe",
+            "design_flow_m3d": 1.0,
+            "status": "active",
+            "created_at": "2026-01-01T00:00:00Z",
+        }
     )
     bundle["data"]["customers"].append({"code": "BAD", "surprise": True})
     with Store(tmp_path / "b.db") as target:
@@ -60,13 +66,14 @@ def test_import_rejects_wrong_format_and_unknown_tables(tmp_path: Path) -> None:
             transfer.import_bundle(target, ACTOR, {"format": "other"})
         with pytest.raises(DomainError):
             transfer.import_bundle(
-                target, ACTOR,
-                {"format": "settlepoint-export", "format_version": 1,
-                 "data": {"secrets": []}},
+                target,
+                ACTOR,
+                {"format": "settlepoint-export", "format_version": 1, "data": {"secrets": []}},
             )
         with pytest.raises(DomainError):
-            transfer.import_bundle(target, None, {"format": "settlepoint-export",
-                                                  "format_version": 1, "data": {}})
+            transfer.import_bundle(
+                target, None, {"format": "settlepoint-export", "format_version": 1, "data": {}}
+            )
 
 
 def test_write_and_read_export_file(tmp_path: Path) -> None:

@@ -10,19 +10,22 @@ from settlepoint.store import Store
 from tests.conftest import ACTOR
 
 
-def test_work_order_lifecycle_with_cost(
-    store: Store, plant: dict[str, object]
-) -> None:
+def test_work_order_lifecycle_with_cost(store: Store, plant: dict[str, object]) -> None:
     assets.create_asset(store, ACTOR, "PMP1", "NORTH", "Pump", "pump")
     order = maintenance.create_work_order(
-        store, ACTOR, "WO1", "NORTH", "Replace seal", asset_code="PMP1",
-        priority="high", due_on="2026-02-01", assignee="sam",
+        store,
+        ACTOR,
+        "WO1",
+        "NORTH",
+        "Replace seal",
+        asset_code="PMP1",
+        priority="high",
+        due_on="2026-02-01",
+        assignee="sam",
     )
     assert order["status"] == "open"
     maintenance.transition_work_order(store, ACTOR, "WO1", "in_progress")
-    done = maintenance.transition_work_order(
-        store, ACTOR, "WO1", "completed", cost_cents=12500
-    )
+    done = maintenance.transition_work_order(store, ACTOR, "WO1", "completed", cost_cents=12500)
     assert done["status"] == "completed"
     assert done["cost_cents"] == 12500
     assert done["completed_at"] is not None
@@ -31,21 +34,15 @@ def test_work_order_lifecycle_with_cost(
     assert exc.value.code == "invalid_transition"
 
 
-def test_work_order_cannot_skip_to_completed(
-    store: Store, plant: dict[str, object]
-) -> None:
+def test_work_order_cannot_skip_to_completed(store: Store, plant: dict[str, object]) -> None:
     maintenance.create_work_order(store, ACTOR, "WO1", "NORTH", "Inspect")
     with pytest.raises(DomainError):
         maintenance.transition_work_order(store, ACTOR, "WO1", "completed")
 
 
 def test_overdue_work_orders(store: Store, plant: dict[str, object]) -> None:
-    maintenance.create_work_order(
-        store, ACTOR, "WO1", "NORTH", "Late", due_on="2026-01-01"
-    )
-    maintenance.create_work_order(
-        store, ACTOR, "WO2", "NORTH", "Future", due_on="2027-01-01"
-    )
+    maintenance.create_work_order(store, ACTOR, "WO1", "NORTH", "Late", due_on="2026-01-01")
+    maintenance.create_work_order(store, ACTOR, "WO2", "NORTH", "Future", due_on="2027-01-01")
     maintenance.create_work_order(store, ACTOR, "WO3", "NORTH", "No date")
     overdue = maintenance.overdue_work_orders(store, "2026-02-01")
     assert [o["code"] for o in overdue] == ["WO1"]
@@ -62,11 +59,14 @@ def test_backlog_counts_and_cost(store: Store, plant: dict[str, object]) -> None
     assert backlog["completed_cost_cents"] == 500
 
 
-def test_incident_requires_resolution_to_close(
-    store: Store, plant: dict[str, object]
-) -> None:
+def test_incident_requires_resolution_to_close(store: Store, plant: dict[str, object]) -> None:
     incident = maintenance.create_incident(
-        store, ACTOR, "INC1", "NORTH", "Foam on clarifier", severity="major",
+        store,
+        ACTOR,
+        "INC1",
+        "NORTH",
+        "Foam on clarifier",
+        severity="major",
         opened_at="2026-03-01T06:00:00Z",
     )
     assert incident["status"] == "open"
@@ -81,11 +81,7 @@ def test_incident_requires_resolution_to_close(
     assert closed["closed_at"] is not None
 
 
-def test_incident_list_orders_critical_first(
-    store: Store, plant: dict[str, object]
-) -> None:
+def test_incident_list_orders_critical_first(store: Store, plant: dict[str, object]) -> None:
     maintenance.create_incident(store, ACTOR, "INC1", "NORTH", "Minor", severity="minor")
-    maintenance.create_incident(
-        store, ACTOR, "INC2", "NORTH", "Spill", severity="critical"
-    )
+    maintenance.create_incident(store, ACTOR, "INC2", "NORTH", "Spill", severity="critical")
     assert [i["code"] for i in maintenance.list_incidents(store)] == ["INC2", "INC1"]

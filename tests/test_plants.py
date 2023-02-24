@@ -66,9 +66,7 @@ def test_units_and_capacity_bottleneck(store: Store, plant: dict[str, object]) -
     assert capacity["headroom_pct"] == round(100.0 * 30000.0 / 42000.0, 2)
 
 
-def test_unit_requires_known_plant_and_kind(
-    store: Store, plant: dict[str, object]
-) -> None:
+def test_unit_requires_known_plant_and_kind(store: Store, plant: dict[str, object]) -> None:
     with pytest.raises(DomainError) as exc:
         plants.create_unit(store, ACTOR, "X1", "GHOST", "X", "screening", 10.0)
     assert exc.value.code == "not_found"

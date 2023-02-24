@@ -12,8 +12,13 @@ from tests.conftest import ACTOR
 
 def _ferric(store: Store) -> None:
     chemicals.create_chemical(
-        store, ACTOR, "FECL3", "Ferric chloride", "kg",
-        reorder_level=500.0, unit_cost_cents=85,
+        store,
+        ACTOR,
+        "FECL3",
+        "Ferric chloride",
+        "kg",
+        reorder_level=500.0,
+        unit_cost_cents=85,
     )
 
 
@@ -27,9 +32,7 @@ def test_receive_and_dose(store: Store, plant: dict[str, object]) -> None:
     assert level["value_cents"] == 1750 * 85
 
 
-def test_dosing_beyond_stock_fails_loudly(
-    store: Store, plant: dict[str, object]
-) -> None:
+def test_dosing_beyond_stock_fails_loudly(store: Store, plant: dict[str, object]) -> None:
     _ferric(store)
     chemicals.receive_stock(store, ACTOR, "NORTH", "FECL3", 100.0)
     with pytest.raises(DomainError) as exc:
@@ -48,9 +51,7 @@ def test_reorder_alerts(store: Store, plant: dict[str, object]) -> None:
     assert chemicals.reorder_alerts(store, "NORTH") == []
 
 
-def test_movements_recorded_with_actor(
-    store: Store, plant: dict[str, object]
-) -> None:
+def test_movements_recorded_with_actor(store: Store, plant: dict[str, object]) -> None:
     _ferric(store)
     chemicals.receive_stock(store, ACTOR, "NORTH", "FECL3", 100.0, "tanker")
     chemicals.dose_chemical(store, ACTOR, "NORTH", "FECL3", 40.0)
@@ -59,9 +60,7 @@ def test_movements_recorded_with_actor(
     assert all(m["actor"] == ACTOR for m in movements)
 
 
-def test_adjust_requires_reason_and_nonzero(
-    store: Store, plant: dict[str, object]
-) -> None:
+def test_adjust_requires_reason_and_nonzero(store: Store, plant: dict[str, object]) -> None:
     _ferric(store)
     chemicals.receive_stock(store, ACTOR, "NORTH", "FECL3", 100.0)
     level = chemicals.adjust_stock(store, ACTOR, "NORTH", "FECL3", -5.0, "wastage")

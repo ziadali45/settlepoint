@@ -12,7 +12,13 @@ from tests.conftest import ACTOR
 
 def _pump(store: Store, code: str = "PMP1", **kwargs: object) -> dict[str, object]:
     return assets.create_asset(
-        store, ACTOR, code, "NORTH", "Return pump", "pump", **kwargs  # type: ignore[arg-type]
+        store,
+        ACTOR,
+        code,
+        "NORTH",
+        "Return pump",
+        "pump",
+        **kwargs,  # type: ignore[arg-type]
     )
 
 
@@ -23,9 +29,7 @@ def test_create_asset_defaults(store: Store, plant: dict[str, object]) -> None:
     assert asset["unit_code"] is None
 
 
-def test_asset_unit_must_belong_to_plant(
-    store: Store, plant: dict[str, object]
-) -> None:
+def test_asset_unit_must_belong_to_plant(store: Store, plant: dict[str, object]) -> None:
     plants.create_plant(store, ACTOR, "SOUTH", "South", 1000.0)
     plants.create_unit(store, ACTOR, "SCR9", "SOUTH", "Screens", "screening", 900.0)
     with pytest.raises(DomainError) as exc:
@@ -33,9 +37,7 @@ def test_asset_unit_must_belong_to_plant(
     assert exc.value.code == "invalid_input"
 
 
-def test_service_before_install_rejected(
-    store: Store, plant: dict[str, object]
-) -> None:
+def test_service_before_install_rejected(store: Store, plant: dict[str, object]) -> None:
     with pytest.raises(DomainError):
         _pump(store, installed_on="2026-06-01", next_service_on="2026-01-01")
 
@@ -43,9 +45,7 @@ def test_service_before_install_rejected(
 def test_asset_status_lifecycle(store: Store, plant: dict[str, object]) -> None:
     _pump(store)
     assert assets.set_asset_status(store, ACTOR, "PMP1", "failed")["status"] == "failed"
-    assert assets.set_asset_status(store, ACTOR, "PMP1", "operational")["status"] == (
-        "operational"
-    )
+    assert assets.set_asset_status(store, ACTOR, "PMP1", "operational")["status"] == ("operational")
     assets.set_asset_status(store, ACTOR, "PMP1", "retired")
     with pytest.raises(DomainError) as exc:
         assets.set_asset_status(store, ACTOR, "PMP1", "operational")
@@ -62,9 +62,7 @@ def test_record_service_revives_failed_and_reschedules(
     assert serviced["next_service_on"] == "2026-07-01"
 
 
-def test_service_due_ordered_by_overdue(
-    store: Store, plant: dict[str, object]
-) -> None:
+def test_service_due_ordered_by_overdue(store: Store, plant: dict[str, object]) -> None:
     _pump(store, "PMP1", next_service_on="2026-01-10")
     _pump(store, "PMP2", next_service_on="2026-01-01")
     _pump(store, "PMP3", next_service_on="2027-01-01")

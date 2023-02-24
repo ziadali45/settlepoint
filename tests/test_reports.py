@@ -9,9 +9,7 @@ from tests.conftest import ACTOR
 
 def test_plant_report_aggregates(store: Store, plant: dict[str, object]) -> None:
     maintenance.create_work_order(store, ACTOR, "WO1", "NORTH", "Inspect")
-    maintenance.create_incident(
-        store, ACTOR, "INC1", "NORTH", "Spill", severity="critical"
-    )
+    maintenance.create_incident(store, ACTOR, "INC1", "NORTH", "Spill", severity="critical")
     report = reports.plant_report(store, "NORTH")
     assert report["plant"]["code"] == "NORTH"
     assert report["counts"]["open_work_orders"] == 1
@@ -19,17 +17,11 @@ def test_plant_report_aggregates(store: Store, plant: dict[str, object]) -> None
     assert report["compliance"]["compliant"] is True
 
 
-def test_operations_digest_collects_attention_items(
-    store: Store, plant: dict[str, object]
-) -> None:
-    maintenance.create_work_order(
-        store, ACTOR, "WO1", "NORTH", "Late", due_on="2026-01-01"
-    )
-    chemicals.create_chemical(store, ACTOR, "FECL3", "Ferric", "kg",
-                              reorder_level=10.0)
+def test_operations_digest_collects_attention_items(store: Store, plant: dict[str, object]) -> None:
+    maintenance.create_work_order(store, ACTOR, "WO1", "NORTH", "Late", due_on="2026-01-01")
+    chemicals.create_chemical(store, ACTOR, "FECL3", "Ferric", "kg", reorder_level=10.0)
     chemicals.receive_stock(store, ACTOR, "NORTH", "FECL3", 5.0)
-    compliance.create_permit(store, ACTOR, "PER1", "NORTH", "Agency",
-                             "2025-01-01", "2026-02-01")
+    compliance.create_permit(store, ACTOR, "PER1", "NORTH", "Agency", "2025-01-01", "2026-02-01")
     digest = reports.operations_digest(store, "2026-01-15")
     assert len(digest["overdue_work_orders"]) == 1
     assert len(digest["reorder_alerts"]) == 1
