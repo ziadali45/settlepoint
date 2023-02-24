@@ -41,10 +41,7 @@ def source_lines(root: Path) -> list[tuple[Path, int, str]]:
 
 
 def duplicate_pct(lines: list[tuple[Path, int, str]], *, filtered: bool) -> float:
-    selected = [
-        text for _, _, text in lines
-        if not filtered or not _TRIVIAL.match(text)
-    ]
+    selected = [text for _, _, text in lines if not filtered or not _TRIVIAL.match(text)]
     if not selected:
         return 0.0
     counts = Counter(selected)
@@ -59,7 +56,7 @@ def repeated_blocks(lines: list[tuple[Path, int, str]], size: int = 6) -> int:
     blocks: Counter[tuple[str, ...]] = Counter()
     for texts in by_file.values():
         for index in range(len(texts) - size + 1):
-            blocks[tuple(texts[index:index + size])] += 1
+            blocks[tuple(texts[index : index + size])] += 1
     return sum(1 for count in blocks.values() if count > 1)
 
 
@@ -87,7 +84,7 @@ def near_duplicate_pairs(root: Path, threshold: float = 0.80) -> list[tuple[str,
             functions.extend(function_tokens(path))
     pairs: list[tuple[str, str, float]] = []
     for i, (name_a, tokens_a) in enumerate(functions):
-        for name_b, tokens_b in functions[i + 1:]:
+        for name_b, tokens_b in functions[i + 1 :]:
             union = tokens_a | tokens_b
             similarity = len(tokens_a & tokens_b) / len(union) if union else 0.0
             if similarity >= threshold:
