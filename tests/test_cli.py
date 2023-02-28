@@ -98,44 +98,35 @@ def test_compliance_violation_is_exit_1(db: str, capsys: pytest.CaptureFixture[s
     assert payload["violation_count"] == 1  # type: ignore[index]
 
 
+def _invoice_args(code: str, *lines: str) -> tuple[str, ...]:
+    args = [
+        "invoice",
+        "create",
+        code,
+        "--customer",
+        "ACME",
+        "--period-start",
+        "2026-03-01",
+        "--period-end",
+        "2026-03-31",
+    ]
+    for line in lines:
+        args += ["--line", line]
+    return tuple(args)
+
+
 def test_invoice_via_cli(db: str, capsys: pytest.CaptureFixture[str]) -> None:
     run(db, "customer", "add", "ACME", "Acme Foods")
     capsys.readouterr()
     code, payload = run_json(
         db,
         capsys,
-        "invoice",
-        "create",
-        "INV1",
-        "--customer",
-        "ACME",
-        "--period-start",
-        "2026-03-01",
-        "--period-end",
-        "2026-03-31",
-        "--line",
-        "Trade effluent|100|0.42",
-        "--line",
-        "Fixed|1|99.00",
+        *_invoice_args("INV1", "Trade effluent|100|0.42", "Fixed|1|99.00"),
     )
     assert code == 0
     assert payload["total_cents"] == 4200 + 9900  # type: ignore[index]
     # Fractional cents in a line price are refused.
-    code = run(
-        db,
-        "invoice",
-        "create",
-        "INV2",
-        "--customer",
-        "ACME",
-        "--period-start",
-        "2026-03-01",
-        "--period-end",
-        "2026-03-31",
-        "--line",
-        "X|1|0.001",
-    )
-    assert code == 2
+    assert run(db, *_invoice_args("INV2", "X|1|0.001")) == 2
 
 
 def test_export_import_backup_restore_via_cli(

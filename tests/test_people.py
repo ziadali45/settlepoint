@@ -38,11 +38,15 @@ def test_shift_happy_path(store: Store, plant: dict[str, object]) -> None:
     assert rows[0]["hours"] == 8.0
 
 
-def test_overlapping_shift_rejected(store: Store, plant: dict[str, object]) -> None:
+def _day_shift(store: Store) -> None:
     _operator(store)
     people.create_shift(
         store, ACTOR, "SH1", "NORTH", "OP1", "2026-03-01T06:00:00Z", "2026-03-01T14:00:00Z"
     )
+
+
+def test_overlapping_shift_rejected(store: Store, plant: dict[str, object]) -> None:
+    _day_shift(store)
     with pytest.raises(DomainError) as exc:
         people.create_shift(
             store, ACTOR, "SH2", "NORTH", "OP1", "2026-03-01T13:00:00Z", "2026-03-01T21:00:00Z"
@@ -51,10 +55,7 @@ def test_overlapping_shift_rejected(store: Store, plant: dict[str, object]) -> N
 
 
 def test_rest_rule_rejected(store: Store, plant: dict[str, object]) -> None:
-    _operator(store)
-    people.create_shift(
-        store, ACTOR, "SH1", "NORTH", "OP1", "2026-03-01T06:00:00Z", "2026-03-01T14:00:00Z"
-    )
+    _day_shift(store)
     with pytest.raises(DomainError) as exc:
         # Only four hours of rest before the next shift.
         people.create_shift(
