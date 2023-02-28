@@ -36,17 +36,13 @@ def _customer(store: Store) -> None:
     billing.create_customer(store, ACTOR, "ACME", "Acme Foods")
 
 
-def test_invoice_totals_exact_cents(store: Store) -> None:
+def _invoice(store: Store, lines: list[tuple[str, float, int]]) -> dict[str, object]:
     _customer(store)
-    invoice = billing.create_invoice(
-        store,
-        ACTOR,
-        "INV1",
-        "ACME",
-        "2026-03-01",
-        "2026-03-31",
-        [("Trade effluent", 1250.5, 42), ("Fixed charge", 1.0, 9900)],
-    )
+    return billing.create_invoice(store, ACTOR, "INV1", "ACME", "2026-03-01", "2026-03-31", lines)
+
+
+def test_invoice_totals_exact_cents(store: Store) -> None:
+    invoice = _invoice(store, [("Trade effluent", 1250.5, 42), ("Fixed charge", 1.0, 9900)])
     # 1250.5 * 42 = 52521 exactly; plus 9900.
     assert invoice["total_cents"] == 62421
     assert invoice["total"] == "624.21"
@@ -55,16 +51,8 @@ def test_invoice_totals_exact_cents(store: Store) -> None:
 
 
 def test_invoice_line_rounding_half_up(store: Store) -> None:
-    _customer(store)
-    invoice = billing.create_invoice(
-        store,
-        ACTOR,
-        "INV1",
-        "ACME",
-        "2026-03-01",
-        "2026-03-31",
-        [("Usage", 0.5, 41)],  # 20.5 cents rounds up to 21
-    )
+    # 0.5 * 41 = 20.5 cents rounds up to 21.
+    invoice = _invoice(store, [("Usage", 0.5, 41)])
     assert invoice["total_cents"] == 21
 
 
