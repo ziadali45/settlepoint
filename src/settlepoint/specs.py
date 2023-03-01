@@ -1,0 +1,185 @@
+"""Declarations and input validation shared by every domain module.
+
+This is the bottom layer: enumerations, limits, and parsers that turn raw
+caller input into checked values. Nothing here touches the database, so the
+same rules apply identically to the CLI, imports, and tests.
+"""
+
+from __future__ import annotations
+
+import re
+from datetime import date, datetime, timezone
+from decimal import Decimal, InvalidOperation
+
+from settlepoint.errors import invalid
+
+PLANT_STATUSES = ("active", "offline", "decommissioned")
+UNIT_KINDS = (
+    "screening",
+    "grit_removal",
+    "primary_clarifier",
+    "aeration_basin",
+    "secondary_clarifier",
+    "membrane",
+    "disinfection",
+    "sludge_thickener",
+    "digester",
+    "dewatering",
+    "pump_station",
+    "other",
+)
+UNIT_STATUSES = ("in_service", "out_of_service", "maintenance")
+ASSET_KINDS = (
+    "pump",
+    "blower",
+    "mixer",
+    "screen",
+    "valve",
+    "sensor",
+    "motor",
+    "uv_lamp",
+    "generator",
+    "other",
+)
+ASSET_STATUSES = ("operational", "degraded", "failed", "retired")
+CRITICALITIES = ("low", "medium", "high", "critical")
+PERMIT_STATUSES = ("active", "suspended", "expired", "revoked")
+SAMPLE_POINTS = ("influent", "effluent", "process", "sludge", "receiving_water")
+PARAMETERS = (
+    "bod5",
+    "cod",
+    "tss",
+    "ammonia_n",
+    "total_nitrogen",
+    "total_phosphorus",
+    "e_coli",
+    "ph",
+    "dissolved_oxygen",
+    "turbidity",
+    "oil_grease",
+    "chlorine_residual",
+)
+# Units each parameter may be reported in; anything else is a data-entry error
+# we refuse rather than silently convert.
+PARAMETER_UNITS: dict[str, tuple[str, ...]] = {
+    "bod5": ("mg/L",),
+    "cod": ("mg/L",),
+    "tss": ("mg/L",),
+    "ammonia_n": ("mg/L",),
+    "total_nitrogen": ("mg/L",),
+    "total_phosphorus": ("mg/L",),
+    "e_coli": ("cfu/100mL",),
+    "ph": ("pH",),
+    "dissolved_oxygen": ("mg/L",),
+    "turbidity": ("NTU",),
+    "oil_grease": ("mg/L",),
+    "chlorine_residual": ("mg/L",),
+}
+AVERAGING_PERIODS = ("instant", "daily", "weekly", "monthly")
+WORK_ORDER_PRIORITIES = ("low", "normal", "high", "urgent")
+WORK_ORDER_STATUSES = ("open", "in_progress", "on_hold", "completed", "cancelled")
+INCIDENT_SEVERITIES = ("minor", "major", "critical")
+INCIDENT_STATUSES = ("open", "contained", "closed")
+LICENCE_LEVELS = ("trainee", "operator", "senior", "supervisor")
+SHIFT_ROLES = ("operator", "senior_operator", "lab", "maintenance", "on_call")
+INVOICE_STATUSES = ("draft", "issued", "paid", "void")
+MOVEMENT_REASONS = ("delivery", "dosing", "adjustment", "wastage", "return")
+
+_CODE_RE = re.compile(r"^[A-Z0-9][A-Z0-9_-]{0,63}$")
+
+
+def require_code(value: str, field: str = "code") -> str:
+    code = value.strip().upper()
+    if not _CODE_RE.match(code):
+        raise invalid(field, "must be 1-64 chars of A-Z, 0-9, '-' or '_'")
+    return code
+
+
+def require_text(value: str, field: str, *, max_length: int = 500) -> str:
+    text = value.strip()
+    if not text:
+        raise invalid(field, "must not be blank")
+    if len(text) > max_length:
+        raise invalid(field, f"must be at most {max_length} characters")
+    return text
+
+
+def require_choice(value: str, choices: tuple[str, ...], field: str) -> str:
+    normalised = value.strip().lower()
+    if normalised not in choices:
+        raise invalid(field, f"must be one of {', '.join(choices)}")
+    return normalised
+
+
+def require_positive(value: float, field: str) -> float:
+    if value != value or value in (float("inf"), float("-inf")):
+        raise invalid(field, "must be a finite number")
+    if value <= 0:
+        raise invalid(field, "must be greater than zero")
+    return value
+
+
+def require_non_negative(value: float, field: str) -> float:
+    if value != value or value in (float("inf"), float("-inf")):
+        raise invalid(field, "must be a finite number")
+    if value < 0:
+        raise invalid(field, "must not be negative")
+    return value
+
+
+def parse_date(value: str, field: str) -> date:
+    try:
+        return date.fromisoformat(value.strip())
+    except ValueError:
+        raise invalid(field, "must be an ISO date (YYYY-MM-DD)") from None
+
+
+def parse_datetime(value: str, field: str) -> datetime:
+    text = value.strip().replace("Z", "+00:00")
+    try:
+        parsed = datetime.fromisoformat(text)
+    except ValueError:
+        raise invalid(field, "must be an ISO datetime") from None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return parsed.astimezone(timezone.utc)
+
+
+def format_datetime(value: datetime) -> str:
+    return value.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
+
+
+def now_utc() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def parse_money_cents(value: str, field: str) -> int:
+    """Parse a USD amount into exact integer cents; fractional cents fail."""
+    try:
+        amount = Decimal(value.strip())
+    except InvalidOperation:
+        raise invalid(field, "must be a decimal amount") from None
+    cents = amount * 100
+    if cents != cents.to_integral_value():
+        raise invalid(field, "fractional cents are not accepted")
+    if cents < 0:
+        raise invalid(field, "must not be negative")
+    return int(cents)
+
+
+def format_money(cents: int) -> str:
+    sign = "-" if cents < 0 else ""
+    absolute = abs(cents)
+    return f"{sign}{absolute // 100}.{absolute % 100:02d}"
+
+
+def escape_like(value: str) -> str:
+    return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+def check_parameter_unit(parameter: str, unit: str) -> tuple[str, str]:
+    param = require_choice(parameter, PARAMETERS, "parameter")
+    allowed = PARAMETER_UNITS[param]
+    if unit not in allowed:
+        raise invalid("unit", f"{param} must be reported in {' or '.join(allowed)}")
+    return param, unit

@@ -1,0 +1,369 @@
+"""SQLite persistence: schema, migrations, transactions, audit trail.
+
+One transaction boundary per multi-row write. ``Store.transaction`` issues
+``BEGIN IMMEDIATE`` so check-then-write rules re-read inside the write lock;
+nested calls join the outer transaction instead of committing early.
+"""
+
+from __future__ import annotations
+
+import sqlite3
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
+from pathlib import Path
+from typing import Any
+
+from settlepoint.errors import DomainError, actor_required, not_found
+from settlepoint.specs import format_datetime, now_utc, require_code
+
+SCHEMA_VERSION = 1
+
+_MIGRATIONS: tuple[tuple[int, str], ...] = (
+    (
+        1,
+        """
+        CREATE TABLE plants (
+            code TEXT PRIMARY KEY,
+            name TEXT NOT NULL,
+            design_flow_m3d REAL NOT NULL CHECK (design_flow_m3d > 0),
+            status TEXT NOT NULL DEFAULT 'active',
+            created_at TEXT NOT NULL
+        );
+        CREATE TABLE process_units (
+            code TEXT PRIMARY KEY,
+            plant_code TEXT NOT NULL REFERENCES plants(code),
+            name TEXT NOT NULL,
+            kind TEXT NOT NULL,
+            capacity_m3d REAL NOT NULL CHECK (capacity_m3d > 0),
+            status TEXT NOT NULL DEFAULT 'in_service',
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX idx_units_plant ON process_units(plant_code);
+        CREATE TABLE assets (
+            code TEXT PRIMARY KEY,
+            plant_code TEXT NOT NULL REFERENCES plants(code),
+            unit_code TEXT REFERENCES process_units(code),
+            name TEXT NOT NULL,
+            kind TEXT NOT NULL,
+            criticality TEXT NOT NULL DEFAULT 'medium',
+            status TEXT NOT NULL DEFAULT 'operational',
+            installed_on TEXT,
+            next_service_on TEXT,
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX idx_assets_plant ON assets(plant_code);
+        CREATE INDEX idx_assets_service ON assets(next_service_on);
+        CREATE TABLE permits (
+            code TEXT PRIMARY KEY,
+            plant_code TEXT NOT NULL REFERENCES plants(code),
+            authority TEXT NOT NULL,
+            issued_on TEXT NOT NULL,
+            expires_on TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'active',
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX idx_permits_plant ON permits(plant_code);
+        CREATE TABLE permit_limits (
+            permit_code TEXT NOT NULL REFERENCES permits(code),
+            parameter TEXT NOT NULL,
+            limit_value REAL NOT NULL CHECK (limit_value >= 0),
+            unit TEXT NOT NULL,
+            averaging TEXT NOT NULL DEFAULT 'daily',
+            PRIMARY KEY (permit_code, parameter, averaging)
+        );
+        CREATE TABLE samples (
+            code TEXT PRIMARY KEY,
+            plant_code TEXT NOT NULL REFERENCES plants(code),
+            unit_code TEXT REFERENCES process_units(code),
+            point TEXT NOT NULL,
+            sampled_at TEXT NOT NULL,
+            sampler TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX idx_samples_plant_time ON samples(plant_code, sampled_at);
+        CREATE TABLE lab_results (
+            sample_code TEXT NOT NULL REFERENCES samples(code),
+            parameter TEXT NOT NULL,
+            value REAL NOT NULL CHECK (value >= 0),
+            unit TEXT NOT NULL,
+            method TEXT NOT NULL DEFAULT '',
+            PRIMARY KEY (sample_code, parameter)
+        );
+        CREATE TABLE chemicals (
+            code TEXT PRIMARY KEY,
+            name TEXT NOT NULL,
+            unit TEXT NOT NULL,
+            reorder_level REAL NOT NULL DEFAULT 0 CHECK (reorder_level >= 0),
+            unit_cost_cents INTEGER NOT NULL DEFAULT 0 CHECK (unit_cost_cents >= 0),
+            created_at TEXT NOT NULL
+        );
+        CREATE TABLE chemical_stock (
+            plant_code TEXT NOT NULL REFERENCES plants(code),
+            chemical_code TEXT NOT NULL REFERENCES chemicals(code),
+            quantity REAL NOT NULL DEFAULT 0 CHECK (quantity >= 0),
+            PRIMARY KEY (plant_code, chemical_code)
+        );
+        CREATE TABLE chemical_movements (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            plant_code TEXT NOT NULL,
+            chemical_code TEXT NOT NULL,
+            delta REAL NOT NULL,
+            reason TEXT NOT NULL,
+            note TEXT NOT NULL DEFAULT '',
+            actor TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX idx_movements_plant ON chemical_movements(plant_code, chemical_code);
+        CREATE TABLE work_orders (
+            code TEXT PRIMARY KEY,
+            plant_code TEXT NOT NULL REFERENCES plants(code),
+            asset_code TEXT REFERENCES assets(code),
+            title TEXT NOT NULL,
+            priority TEXT NOT NULL DEFAULT 'normal',
+            status TEXT NOT NULL DEFAULT 'open',
+            due_on TEXT,
+            assignee TEXT NOT NULL DEFAULT '',
+            cost_cents INTEGER NOT NULL DEFAULT 0 CHECK (cost_cents >= 0),
+            created_at TEXT NOT NULL,
+            completed_at TEXT
+        );
+        CREATE INDEX idx_work_orders_status ON work_orders(status, due_on);
+        CREATE TABLE incidents (
+            code TEXT PRIMARY KEY,
+            plant_code TEXT NOT NULL REFERENCES plants(code),
+            title TEXT NOT NULL,
+            severity TEXT NOT NULL DEFAULT 'minor',
+            status TEXT NOT NULL DEFAULT 'open',
+            description TEXT NOT NULL DEFAULT '',
+            resolution TEXT NOT NULL DEFAULT '',
+            opened_at TEXT NOT NULL,
+            closed_at TEXT
+        );
+        CREATE INDEX idx_incidents_plant ON incidents(plant_code, status);
+        CREATE TABLE operators (
+            code TEXT PRIMARY KEY,
+            name TEXT NOT NULL,
+            licence_level TEXT NOT NULL DEFAULT 'operator',
+            active INTEGER NOT NULL DEFAULT 1,
+            created_at TEXT NOT NULL
+        );
+        CREATE TABLE shifts (
+            code TEXT PRIMARY KEY,
+            plant_code TEXT NOT NULL REFERENCES plants(code),
+            operator_code TEXT NOT NULL REFERENCES operators(code),
+            role TEXT NOT NULL DEFAULT 'operator',
+            starts_at TEXT NOT NULL,
+            ends_at TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX idx_shifts_operator ON shifts(operator_code, starts_at);
+        CREATE INDEX idx_shifts_plant ON shifts(plant_code, starts_at);
+        CREATE TABLE flow_readings (
+            plant_code TEXT NOT NULL REFERENCES plants(code),
+            reading_date TEXT NOT NULL,
+            flow_m3 REAL NOT NULL CHECK (flow_m3 >= 0),
+            rainfall_mm REAL NOT NULL DEFAULT 0 CHECK (rainfall_mm >= 0),
+            PRIMARY KEY (plant_code, reading_date)
+        );
+        CREATE TABLE customers (
+            code TEXT PRIMARY KEY,
+            name TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        );
+        CREATE TABLE invoices (
+            code TEXT PRIMARY KEY,
+            customer_code TEXT NOT NULL REFERENCES customers(code),
+            period_start TEXT NOT NULL,
+            period_end TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'draft',
+            total_cents INTEGER NOT NULL DEFAULT 0 CHECK (total_cents >= 0),
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX idx_invoices_customer ON invoices(customer_code, status);
+        CREATE TABLE invoice_lines (
+            invoice_code TEXT NOT NULL REFERENCES invoices(code),
+            line_no INTEGER NOT NULL,
+            description TEXT NOT NULL,
+            quantity REAL NOT NULL CHECK (quantity >= 0),
+            unit_price_cents INTEGER NOT NULL CHECK (unit_price_cents >= 0),
+            amount_cents INTEGER NOT NULL CHECK (amount_cents >= 0),
+            PRIMARY KEY (invoice_code, line_no)
+        );
+        CREATE TABLE audit_log (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            created_at TEXT NOT NULL,
+            actor TEXT NOT NULL,
+            action TEXT NOT NULL,
+            entity TEXT NOT NULL,
+            entity_code TEXT NOT NULL,
+            detail TEXT NOT NULL DEFAULT ''
+        );
+        CREATE INDEX idx_audit_entity ON audit_log(entity, entity_code);
+        """,
+    ),
+)
+
+
+def require_actor(actor: str | None) -> str:
+    if actor is None or not actor.strip():
+        raise actor_required()
+    return actor.strip()
+
+
+class Store:
+    """A SQLite database handle with explicit transaction control."""
+
+    def __init__(self, path: str | Path) -> None:
+        self.path = Path(path)
+        existed = self.path.exists()
+        self._conn = sqlite3.connect(self.path, isolation_level=None)
+        self._conn.row_factory = sqlite3.Row
+        self._depth = 0
+        try:
+            self._conn.execute("PRAGMA foreign_keys = ON")
+            self._conn.execute("PRAGMA journal_mode = WAL")
+            self._migrate()
+        except BaseException:
+            self._conn.close()
+            raise
+        if not existed and str(self.path) != ":memory:":
+            self.path.chmod(0o600)
+
+    def _migrate(self) -> None:
+        self._conn.execute("CREATE TABLE IF NOT EXISTS schema_version (version INTEGER NOT NULL)")
+        row = self._conn.execute("SELECT version FROM schema_version").fetchone()
+        current = int(row[0]) if row else 0
+        versions = [version for version, _ in _MIGRATIONS]
+        if versions != list(range(1, len(versions) + 1)):
+            raise DomainError("schema_error", "migrations are not contiguous")
+        if current > SCHEMA_VERSION:
+            raise DomainError(
+                "schema_error",
+                f"database schema {current} is newer than supported {SCHEMA_VERSION}",
+            )
+        for version, sql in _MIGRATIONS:
+            if version <= current:
+                continue
+            # executescript implicitly commits any open transaction first, so
+            # the transaction boundary must live inside the script itself.
+            script = (
+                "BEGIN IMMEDIATE;\n"
+                + sql
+                + "\nDELETE FROM schema_version;"
+                + f"\nINSERT INTO schema_version (version) VALUES ({int(version)});"
+                + "\nCOMMIT;"
+            )
+            try:
+                self._conn.executescript(script)
+            except BaseException:
+                if self._conn.in_transaction:
+                    self._conn.execute("ROLLBACK")
+                raise
+
+    @contextmanager
+    def transaction(self) -> Iterator[None]:
+        if self._depth > 0:
+            self._depth += 1
+            try:
+                yield
+            finally:
+                self._depth -= 1
+            return
+        self._conn.execute("BEGIN IMMEDIATE")
+        self._depth = 1
+        try:
+            yield
+        except BaseException:
+            self._conn.execute("ROLLBACK")
+            raise
+        else:
+            self._conn.execute("COMMIT")
+        finally:
+            self._depth = 0
+
+    @contextmanager
+    def savepoint(self, name: str) -> Iterator[None]:
+        # Savepoint names are internal constants, never caller input.
+        self._conn.execute(f"SAVEPOINT {name}")
+        try:
+            yield
+        except BaseException:
+            self._conn.execute(f"ROLLBACK TO {name}")
+            self._conn.execute(f"RELEASE {name}")
+            raise
+        else:
+            self._conn.execute(f"RELEASE {name}")
+
+    def execute(self, sql: str, params: Sequence[Any] = ()) -> sqlite3.Cursor:
+        return self._conn.execute(sql, params)
+
+    def query_one(self, sql: str, params: Sequence[Any] = ()) -> dict[str, Any] | None:
+        row = self._conn.execute(sql, params).fetchone()
+        return dict(row) if row is not None else None
+
+    def query_all(self, sql: str, params: Sequence[Any] = ()) -> list[dict[str, Any]]:
+        return [dict(row) for row in self._conn.execute(sql, params).fetchall()]
+
+    # Tables keyed by a caller-visible code; identifiers only ever come
+    # from this closed allowlist, values are always bound parameters.
+    _CODE_TABLES = frozenset(
+        {
+            "plants",
+            "process_units",
+            "assets",
+            "permits",
+            "samples",
+            "chemicals",
+            "work_orders",
+            "incidents",
+            "operators",
+            "shifts",
+            "customers",
+            "invoices",
+        }
+    )
+
+    def _check_table(self, table: str) -> str:
+        if table not in self._CODE_TABLES:
+            raise DomainError("schema_error", f"unknown table {table!r}")
+        return table
+
+    def exists(self, table: str, code: str) -> bool:
+        row = self._conn.execute(
+            f"SELECT 1 FROM {self._check_table(table)} WHERE code = ?",
+            (code,),
+        ).fetchone()
+        return row is not None
+
+    def fetch_code(self, table: str, entity: str, code: str) -> dict[str, Any]:
+        """Fetch one row by code or raise the typed not_found error."""
+        code = require_code(code)
+        row = self.query_one(
+            f"SELECT * FROM {self._check_table(table)} WHERE code = ?",
+            (code,),
+        )
+        if row is None:
+            raise not_found(entity, code)
+        return row
+
+    def audit(
+        self, actor: str, action: str, entity: str, entity_code: str, detail: str = ""
+    ) -> None:
+        self._conn.execute(
+            "INSERT INTO audit_log (created_at, actor, action, entity, entity_code, detail)"
+            " VALUES (?, ?, ?, ?, ?, ?)",
+            (format_datetime(now_utc()), actor, action, entity, entity_code, detail),
+        )
+
+    def integrity_check(self) -> str:
+        row = self._conn.execute("PRAGMA integrity_check").fetchone()
+        return str(row[0]) if row else "unknown"
+
+    def close(self) -> None:
+        self._conn.close()
+
+    def __enter__(self) -> Store:
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        self.close()
