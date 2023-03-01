@@ -27,6 +27,7 @@ from settlepoint import (
     specs,
     transfer,
 )
+from settlepoint.cli_render import render_text
 from settlepoint.errors import DomainError, invalid
 from settlepoint.store import Store
 
@@ -781,28 +782,6 @@ def leaf_commands(parser: argparse.ArgumentParser) -> list[str]:
 
     walk(parser, "")
     return sorted(found)
-
-
-def render_text(payload: Any, indent: int = 0) -> str:
-    pad = "  " * indent
-    if isinstance(payload, dict):
-        if not payload:
-            return f"{pad}(empty)"
-        lines = []
-        for key, value in payload.items():
-            if isinstance(value, (dict, list)) and value:
-                lines.append(f"{pad}{key}:")
-                lines.append(render_text(value, indent + 1))
-            elif isinstance(value, list):
-                lines.append(f"{pad}{key}: (none)")
-            else:
-                lines.append(f"{pad}{key}: {value}")
-        return "\n".join(lines)
-    if isinstance(payload, list):
-        if not payload:
-            return f"{pad}(none)"
-        return "\n".join(render_text(item, indent) for item in payload)
-    return f"{pad}{payload}"
 
 
 def main(argv: Sequence[str] | None = None) -> int:
