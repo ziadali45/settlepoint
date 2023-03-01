@@ -1,0 +1,112 @@
+"""Export/import round-trip, partial import, backup and restore."""
+
+from __future__ import annotations
+
+import json
+import stat
+from pathlib import Path
+
+import pytest
+
+from settlepoint import billing, chemicals, plants, transfer
+from settlepoint.errors import DomainError
+from settlepoint.store import Store
+from tests.conftest import ACTOR
+
+
+def _seed(store: Store) -> None:
+    plants.create_plant(store, ACTOR, "NORTH", "North Works", 42000.0)
+    chemicals.create_chemical(store, ACTOR, "FECL3", "Ferric", "kg")
+    chemicals.receive_stock(store, ACTOR, "NORTH", "FECL3", 100.0)
+    billing.create_customer(store, ACTOR, "ACME", "Acme")
+    billing.create_invoice(
+        store, ACTOR, "INV1", "ACME", "2026-03-01", "2026-03-31", [("Usage", 2.0, 150)]
+    )
+
+
+def test_export_import_round_trip(tmp_path: Path) -> None:
+    with Store(tmp_path / "a.db") as source:
+        _seed(source)
+        bundle = transfer.export_bundle(source)
+    assert bundle["format"] == "settlepoint-export"
+    with Store(tmp_path / "b.db") as target:
+        result = transfer.import_bundle(target, ACTOR, bundle)
+        assert result["partial"] is False
+        assert result["failure_count"] == 0
+        assert plants.get_plant(target, "NORTH")["name"] == "North Works"
+        assert billing.get_invoice(target, "INV1")["total_cents"] == 300
+        assert chemicals.stock_level(target, "NORTH", "FECL3")["quantity"] == 100.0
+
+
+def test_import_partial_reports_bad_rows(tmp_path: Path) -> None:
+    with Store(tmp_path / "a.db") as source:
+        _seed(source)
+        bundle = transfer.export_bundle(source)
+    bundle["data"]["plants"].append(
+        {
+            "code": "NORTH",
+            "name": "Dupe",
+            "design_flow_m3d": 1.0,
+            "status": "active",
+            "created_at": "2026-01-01T00:00:00Z",
+        }
+    )
+    bundle["data"]["customers"].append({"code": "BAD", "surprise": True})
+    with Store(tmp_path / "b.db") as target:
+        result = transfer.import_bundle(target, ACTOR, bundle)
+        assert result["partial"] is True
+        assert result["failure_count"] == 2
+        # Good rows still landed.
+        assert plants.get_plant(target, "NORTH")["name"] == "North Works"
+
+
+def test_import_rejects_wrong_format_and_unknown_tables(tmp_path: Path) -> None:
+    with Store(tmp_path / "b.db") as target:
+        with pytest.raises(DomainError):
+            transfer.import_bundle(target, ACTOR, {"format": "other"})
+        with pytest.raises(DomainError):
+            transfer.import_bundle(
+                target,
+                ACTOR,
+                {"format": "settlepoint-export", "format_version": 1, "data": {"secrets": []}},
+            )
+        with pytest.raises(DomainError):
+            transfer.import_bundle(
+                target, None, {"format": "settlepoint-export", "format_version": 1, "data": {}}
+            )
+
+
+def test_write_and_read_export_file(tmp_path: Path) -> None:
+    path = tmp_path / "bundle.json"
+    with Store(tmp_path / "a.db") as source:
+        _seed(source)
+        written = transfer.write_export(source, path)
+    assert written["total_rows"] >= 5
+    assert stat.S_IMODE(path.stat().st_mode) == 0o600
+    assert json.loads(path.read_text())["format"] == "settlepoint-export"
+    with Store(tmp_path / "b.db") as target:
+        result = transfer.read_import(target, ACTOR, path)
+        assert result["partial"] is False
+
+
+def test_backup_and_restore(tmp_path: Path) -> None:
+    backup = tmp_path / "backup.db"
+    restored = tmp_path / "restored.db"
+    with Store(tmp_path / "a.db") as source:
+        _seed(source)
+        result = transfer.backup_database(source, backup)
+    assert result["integrity"] == "ok"
+    assert stat.S_IMODE(backup.stat().st_mode) == 0o600
+    outcome = transfer.restore_database(backup, restored)
+    assert outcome["counts"]["plants"] == 1
+    with Store(restored) as store:
+        assert plants.get_plant(store, "NORTH")["design_flow_m3d"] == 42000.0
+
+
+def test_restore_rejects_non_settlepoint_file(tmp_path: Path) -> None:
+    junk = tmp_path / "junk.db"
+    junk.write_text("not a database")
+    with pytest.raises(DomainError):
+        transfer.restore_database(junk, tmp_path / "out.db")
+    with pytest.raises(DomainError):
+        transfer.restore_database(tmp_path / "missing.db", tmp_path / "out.db")

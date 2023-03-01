@@ -1,0 +1,34 @@
+# Security
+
+## Model
+
+Settlepoint is a local, single-file tool. The database file is the trust
+boundary: it is created with `0600` permissions, as are backups and JSON
+exports. Anyone who can read the file can read everything in it; protect it
+with filesystem permissions and encrypted backups.
+
+## Actor attribution
+
+Every mutation requires a non-blank `--actor`, recorded in the audit trail
+in the same transaction as the change. This is attribution, not
+authentication: Settlepoint does not verify that the caller is who they
+claim to be. Run it under an operating-system account whose access you
+control, and treat the audit trail as an operational record rather than
+proof of identity.
+
+## Input handling
+
+- All SQL values are bound parameters. Table identifiers come only from a
+  closed internal allowlist that raises a typed error otherwise.
+- Invalid input fails loudly with a stable error code: unknown enum
+  values, fractional cents, negative quantities, wrong parameter units,
+  and unknown import fields are all refused, never clamped or skipped
+  silently.
+- Imports validate format, version, tables and fields before writing, and
+  report partial results explicitly.
+- Restore validates integrity and schema before replacing a database.
+
+## Secrets
+
+Settlepoint needs no credentials and reads no secrets from the environment.
+Do not store credentials in free-text fields such as notes or descriptions.

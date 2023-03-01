@@ -1,0 +1,67 @@
+"""Validation rules: codes, money, dates, parameter units."""
+
+from __future__ import annotations
+
+import pytest
+
+from settlepoint import specs
+from settlepoint.errors import DomainError
+
+
+def test_code_normalised_to_upper() -> None:
+    assert specs.require_code(" north-1 ") == "NORTH-1"
+
+
+@pytest.mark.parametrize("bad", ["", "has space", "dot.name", "-LEAD", "x" * 65])
+def test_code_rejects_bad_shapes(bad: str) -> None:
+    with pytest.raises(DomainError) as exc:
+        specs.require_code(bad)
+    assert exc.value.code == "invalid_input"
+
+
+def test_money_parsed_to_exact_cents() -> None:
+    assert specs.parse_money_cents("12.34", "price") == 1234
+    assert specs.parse_money_cents("0", "price") == 0
+    assert specs.parse_money_cents("7.5", "price") == 750
+
+
+@pytest.mark.parametrize("bad", ["1.234", "-1", "abc", ""])
+def test_money_rejects_fractional_cents_and_negatives(bad: str) -> None:
+    with pytest.raises(DomainError):
+        specs.parse_money_cents(bad, "price")
+
+
+def test_format_money() -> None:
+    assert specs.format_money(1234) == "12.34"
+    assert specs.format_money(5) == "0.05"
+    assert specs.format_money(-250) == "-2.50"
+
+
+def test_parse_datetime_assumes_utc_and_converts() -> None:
+    parsed = specs.parse_datetime("2026-01-01T03:00:00+03:00", "at")
+    assert specs.format_datetime(parsed) == "2026-01-01T00:00:00Z"
+    naive = specs.parse_datetime("2026-01-01T00:00:00", "at")
+    assert specs.format_datetime(naive) == "2026-01-01T00:00:00Z"
+
+
+def test_parse_date_rejects_garbage() -> None:
+    with pytest.raises(DomainError):
+        specs.parse_date("01/02/2026", "on")
+
+
+def test_parameter_unit_must_match() -> None:
+    assert specs.check_parameter_unit("bod5", "mg/L") == ("bod5", "mg/L")
+    with pytest.raises(DomainError):
+        specs.check_parameter_unit("bod5", "NTU")
+    with pytest.raises(DomainError):
+        specs.check_parameter_unit("unknown_param", "mg/L")
+
+
+def test_positive_rejects_zero_negative_and_nan() -> None:
+    for bad in (0.0, -1.0, float("nan"), float("inf")):
+        with pytest.raises(DomainError):
+            specs.require_positive(bad, "flow")
+
+
+def test_escape_like() -> None:
+    assert specs.escape_like("50%_\\") == "50\\%\\_\\\\"

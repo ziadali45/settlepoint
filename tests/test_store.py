@@ -1,0 +1,85 @@
+"""Store: schema creation, transactions, audit, actor requirement."""
+
+from __future__ import annotations
+
+import stat
+from pathlib import Path
+
+import pytest
+
+from settlepoint.errors import DomainError
+from settlepoint.store import Store, require_actor
+
+
+def test_new_database_is_private_and_intact(tmp_path: Path) -> None:
+    path = tmp_path / "ops.db"
+    with Store(path) as store:
+        assert store.integrity_check() == "ok"
+    assert stat.S_IMODE(path.stat().st_mode) == 0o600
+
+
+def test_reopening_keeps_data(tmp_path: Path) -> None:
+    path = tmp_path / "ops.db"
+    with Store(path) as store, store.transaction():
+        store.execute(
+            "INSERT INTO customers (code, name, created_at) VALUES (?, ?, ?)",
+            ("ACME", "Acme", "2026-01-01T00:00:00Z"),
+        )
+    with Store(path) as store:
+        row = store.query_one("SELECT name FROM customers WHERE code = ?", ("ACME",))
+        assert row == {"name": "Acme"}
+
+
+def test_transaction_rolls_back_on_error(tmp_path: Path) -> None:
+    with Store(tmp_path / "ops.db") as store:
+        with pytest.raises(RuntimeError), store.transaction():
+            store.execute(
+                "INSERT INTO customers (code, name, created_at) VALUES (?, ?, ?)",
+                ("ACME", "Acme", "2026-01-01T00:00:00Z"),
+            )
+            raise RuntimeError("boom")
+        assert store.query_all("SELECT * FROM customers") == []
+
+
+def test_nested_transaction_joins_outer(tmp_path: Path) -> None:
+    with Store(tmp_path / "ops.db") as store:
+        with pytest.raises(RuntimeError), store.transaction():
+            with store.transaction():
+                store.execute(
+                    "INSERT INTO customers (code, name, created_at) VALUES (?, ?, ?)",
+                    ("ACME", "Acme", "2026-01-01T00:00:00Z"),
+                )
+            raise RuntimeError("outer fails after inner succeeded")
+        assert store.query_all("SELECT * FROM customers") == []
+
+
+def test_savepoint_rolls_back_one_row(tmp_path: Path) -> None:
+    with Store(tmp_path / "ops.db") as store, store.transaction():
+        store.execute(
+            "INSERT INTO customers (code, name, created_at) VALUES (?, ?, ?)",
+            ("KEEP", "Keep", "2026-01-01T00:00:00Z"),
+        )
+        with pytest.raises(RuntimeError), store.savepoint("row"):
+            store.execute(
+                "INSERT INTO customers (code, name, created_at) VALUES (?, ?, ?)",
+                ("DROP", "Drop", "2026-01-01T00:00:00Z"),
+            )
+            raise RuntimeError("bad row")
+    with Store(tmp_path / "ops.db") as store:
+        codes = [r["code"] for r in store.query_all("SELECT code FROM customers")]
+        assert codes == ["KEEP"]
+
+
+def test_actor_required_for_mutations() -> None:
+    assert require_actor(" alice ") == "alice"
+    for bad in (None, "", "   "):
+        with pytest.raises(DomainError) as exc:
+            require_actor(bad)
+        assert exc.value.code == "actor_required"
+
+
+def test_exists_rejects_unknown_table(tmp_path: Path) -> None:
+    with Store(tmp_path / "ops.db") as store:
+        assert store.exists("plants", "NOPE") is False
+        with pytest.raises(DomainError):
+            store.exists("plants; DROP TABLE plants", "X")
