@@ -1,0 +1,273 @@
+"""CLI handlers for plant operations: plants, units, assets, permits,
+samples, compliance, chemicals and stock.
+
+Handlers are thin: they unpack arguments, call one domain function, and
+decide the exit code. All rules live in the domain modules.
+"""
+
+from __future__ import annotations
+
+import argparse
+
+from settlepoint import __version__, assets, chemicals, compliance, plants, specs
+from settlepoint.cli_support import Handler, Result, negative_if, ok
+from settlepoint.store import Store
+
+
+def init(store: Store, args: argparse.Namespace) -> Result:
+    return ok(
+        {"database": str(store.path), "integrity": store.integrity_check(), "version": __version__}
+    )
+
+
+def version(store: Store, args: argparse.Namespace) -> Result:
+    return ok({"version": __version__})
+
+
+def plant_add(store: Store, args: argparse.Namespace) -> Result:
+    return ok(plants.create_plant(store, args.actor, args.code, args.name, args.design_flow_m3d))
+
+
+def plant_list(store: Store, args: argparse.Namespace) -> Result:
+    return ok(plants.list_plants(store, args.status))
+
+
+def plant_show(store: Store, args: argparse.Namespace) -> Result:
+    return ok(plants.get_plant(store, args.code))
+
+
+def plant_status(store: Store, args: argparse.Namespace) -> Result:
+    return ok(plants.set_plant_status(store, args.actor, args.code, args.status))
+
+
+def plant_capacity(store: Store, args: argparse.Namespace) -> Result:
+    return ok(plants.plant_capacity(store, args.code))
+
+
+def unit_add(store: Store, args: argparse.Namespace) -> Result:
+    return ok(
+        plants.create_unit(
+            store, args.actor, args.code, args.plant, args.name, args.kind, args.capacity_m3d
+        )
+    )
+
+
+def unit_list(store: Store, args: argparse.Namespace) -> Result:
+    return ok(plants.list_units(store, args.plant, args.status))
+
+
+def unit_status(store: Store, args: argparse.Namespace) -> Result:
+    return ok(plants.set_unit_status(store, args.actor, args.code, args.status))
+
+
+def asset_add(store: Store, args: argparse.Namespace) -> Result:
+    return ok(
+        assets.create_asset(
+            store,
+            args.actor,
+            args.code,
+            args.plant,
+            args.name,
+            args.kind,
+            unit_code=args.unit,
+            criticality=args.criticality,
+            installed_on=args.installed_on,
+            next_service_on=args.next_service_on,
+        )
+    )
+
+
+def asset_list(store: Store, args: argparse.Namespace) -> Result:
+    return ok(assets.list_assets(store, args.plant, args.status, args.criticality))
+
+
+def asset_show(store: Store, args: argparse.Namespace) -> Result:
+    return ok(assets.get_asset(store, args.code))
+
+
+def asset_status(store: Store, args: argparse.Namespace) -> Result:
+    return ok(assets.set_asset_status(store, args.actor, args.code, args.status))
+
+
+def asset_service(store: Store, args: argparse.Namespace) -> Result:
+    return ok(assets.record_service(store, args.actor, args.code, args.next_service_on))
+
+
+def asset_service_due(store: Store, args: argparse.Namespace) -> Result:
+    rows = assets.service_due(store, args.as_of)
+    return negative_if(rows, bool(rows))
+
+
+def permit_add(store: Store, args: argparse.Namespace) -> Result:
+    return ok(
+        compliance.create_permit(
+            store,
+            args.actor,
+            args.code,
+            args.plant,
+            args.authority,
+            args.issued_on,
+            args.expires_on,
+        )
+    )
+
+
+def permit_list(store: Store, args: argparse.Namespace) -> Result:
+    return ok(compliance.list_permits(store, args.plant, args.status))
+
+
+def permit_status(store: Store, args: argparse.Namespace) -> Result:
+    return ok(compliance.set_permit_status(store, args.actor, args.code, args.status))
+
+
+def permit_limit_add(store: Store, args: argparse.Namespace) -> Result:
+    return ok(
+        compliance.add_permit_limit(
+            store,
+            args.actor,
+            args.permit,
+            args.parameter,
+            args.limit_value,
+            args.unit,
+            args.averaging,
+        )
+    )
+
+
+def permit_limits(store: Store, args: argparse.Namespace) -> Result:
+    return ok(compliance.list_permit_limits(store, args.permit))
+
+
+def sample_add(store: Store, args: argparse.Namespace) -> Result:
+    return ok(
+        compliance.create_sample(
+            store,
+            args.actor,
+            args.code,
+            args.plant,
+            args.point,
+            args.sampled_at,
+            args.sampler,
+            unit_code=args.unit,
+        )
+    )
+
+
+def sample_list(store: Store, args: argparse.Namespace) -> Result:
+    return ok(compliance.list_samples(store, args.plant, args.point, args.limit))
+
+
+def result_add(store: Store, args: argparse.Namespace) -> Result:
+    return ok(
+        compliance.add_result(
+            store, args.actor, args.sample, args.parameter, args.value, args.unit, args.method
+        )
+    )
+
+
+def result_list(store: Store, args: argparse.Namespace) -> Result:
+    return ok(compliance.list_results(store, args.sample))
+
+
+def compliance_check(store: Store, args: argparse.Namespace) -> Result:
+    result = compliance.compliance_check(store, args.plant, since=args.since, until=args.until)
+    return negative_if(result, not bool(result["compliant"]))
+
+
+def removal(store: Store, args: argparse.Namespace) -> Result:
+    result = compliance.removal_efficiency(store, args.plant, args.parameter, on_date=args.on_date)
+    return negative_if(result, result["removal_pct"] is None)
+
+
+def chemical_add(store: Store, args: argparse.Namespace) -> Result:
+    return ok(
+        chemicals.create_chemical(
+            store,
+            args.actor,
+            args.code,
+            args.name,
+            args.unit,
+            reorder_level=args.reorder_level,
+            unit_cost_cents=specs.parse_money_cents(args.unit_cost, "unit_cost"),
+        )
+    )
+
+
+def chemical_list(store: Store, args: argparse.Namespace) -> Result:
+    return ok(chemicals.list_chemicals(store))
+
+
+def stock_receive(store: Store, args: argparse.Namespace) -> Result:
+    return ok(
+        chemicals.receive_stock(
+            store, args.actor, args.plant, args.chemical, args.quantity, args.note
+        )
+    )
+
+
+def stock_dose(store: Store, args: argparse.Namespace) -> Result:
+    return ok(
+        chemicals.dose_chemical(
+            store, args.actor, args.plant, args.chemical, args.quantity, args.note
+        )
+    )
+
+
+def stock_adjust(store: Store, args: argparse.Namespace) -> Result:
+    return ok(
+        chemicals.adjust_stock(
+            store, args.actor, args.plant, args.chemical, args.delta, args.reason, args.note
+        )
+    )
+
+
+def stock_list(store: Store, args: argparse.Namespace) -> Result:
+    return ok(chemicals.list_stock(store, args.plant))
+
+
+def stock_reorder(store: Store, args: argparse.Namespace) -> Result:
+    rows = chemicals.reorder_alerts(store, args.plant)
+    return negative_if(rows, bool(rows))
+
+
+def stock_movements(store: Store, args: argparse.Namespace) -> Result:
+    return ok(chemicals.list_movements(store, args.plant, args.limit))
+
+
+OPERATIONS_HANDLERS: dict[str, Handler] = {
+    "init": init,
+    "version": version,
+    "plant_add": plant_add,
+    "plant_list": plant_list,
+    "plant_show": plant_show,
+    "plant_status": plant_status,
+    "plant_capacity": plant_capacity,
+    "unit_add": unit_add,
+    "unit_list": unit_list,
+    "unit_status": unit_status,
+    "asset_add": asset_add,
+    "asset_list": asset_list,
+    "asset_show": asset_show,
+    "asset_status": asset_status,
+    "asset_service": asset_service,
+    "asset_service_due": asset_service_due,
+    "permit_add": permit_add,
+    "permit_list": permit_list,
+    "permit_status": permit_status,
+    "permit_limit_add": permit_limit_add,
+    "permit_limits": permit_limits,
+    "sample_add": sample_add,
+    "sample_list": sample_list,
+    "result_add": result_add,
+    "result_list": result_list,
+    "compliance_check": compliance_check,
+    "removal": removal,
+    "chemical_add": chemical_add,
+    "chemical_list": chemical_list,
+    "stock_receive": stock_receive,
+    "stock_dose": stock_dose,
+    "stock_adjust": stock_adjust,
+    "stock_list": stock_list,
+    "stock_reorder": stock_reorder,
+    "stock_movements": stock_movements,
+}
