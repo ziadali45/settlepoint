@@ -1,0 +1,244 @@
+"""CLI handlers for administration: work orders, incidents, people,
+flow, billing, reports, audit, and data movement.
+
+Handlers are thin: they unpack arguments, call one domain function, and
+decide the exit code. All rules live in the domain modules.
+"""
+
+from __future__ import annotations
+
+import argparse
+
+from settlepoint import billing, maintenance, people, reports, specs, transfer
+from settlepoint.cli_support import Handler, Result, negative_if, ok
+from settlepoint.errors import invalid
+from settlepoint.store import Store
+
+
+def work_order_add(store: Store, args: argparse.Namespace) -> Result:
+    return ok(
+        maintenance.create_work_order(
+            store,
+            args.actor,
+            args.code,
+            args.plant,
+            args.title,
+            asset_code=args.asset,
+            priority=args.priority,
+            due_on=args.due_on,
+            assignee=args.assignee,
+        )
+    )
+
+
+def work_order_list(store: Store, args: argparse.Namespace) -> Result:
+    return ok(maintenance.list_work_orders(store, args.plant, args.status, args.priority))
+
+
+def work_order_transition(store: Store, args: argparse.Namespace) -> Result:
+    cost = specs.parse_money_cents(args.cost, "cost") if args.cost is not None else None
+    return ok(
+        maintenance.transition_work_order(
+            store, args.actor, args.code, args.status, cost_cents=cost, assignee=args.assignee
+        )
+    )
+
+
+def work_order_overdue(store: Store, args: argparse.Namespace) -> Result:
+    rows = maintenance.overdue_work_orders(store, args.as_of)
+    return negative_if(rows, bool(rows))
+
+
+def incident_add(store: Store, args: argparse.Namespace) -> Result:
+    return ok(
+        maintenance.create_incident(
+            store,
+            args.actor,
+            args.code,
+            args.plant,
+            args.title,
+            severity=args.severity,
+            description=args.description,
+            opened_at=args.opened_at,
+        )
+    )
+
+
+def incident_list(store: Store, args: argparse.Namespace) -> Result:
+    return ok(maintenance.list_incidents(store, args.plant, args.status))
+
+
+def incident_transition(store: Store, args: argparse.Namespace) -> Result:
+    return ok(
+        maintenance.transition_incident(store, args.actor, args.code, args.status, args.resolution)
+    )
+
+
+def operator_add(store: Store, args: argparse.Namespace) -> Result:
+    return ok(people.create_operator(store, args.actor, args.code, args.name, args.licence_level))
+
+
+def operator_list(store: Store, args: argparse.Namespace) -> Result:
+    return ok(people.list_operators(store, args.active_only))
+
+
+def operator_deactivate(store: Store, args: argparse.Namespace) -> Result:
+    return ok(people.set_operator_active(store, args.actor, args.code, False))
+
+
+def operator_activate(store: Store, args: argparse.Namespace) -> Result:
+    return ok(people.set_operator_active(store, args.actor, args.code, True))
+
+
+def shift_add(store: Store, args: argparse.Namespace) -> Result:
+    return ok(
+        people.create_shift(
+            store,
+            args.actor,
+            args.code,
+            args.plant,
+            args.operator,
+            args.starts_at,
+            args.ends_at,
+            args.role,
+        )
+    )
+
+
+def shift_list(store: Store, args: argparse.Namespace) -> Result:
+    return ok(people.list_shifts(store, args.plant, args.operator, args.since, args.until))
+
+
+def shift_coverage(store: Store, args: argparse.Namespace) -> Result:
+    result = people.shift_coverage(store, args.plant, args.on_date)
+    return negative_if(result, result["total_shifts"] == 0)
+
+
+def flow_record(store: Store, args: argparse.Namespace) -> Result:
+    return ok(
+        billing.record_flow(
+            store, args.actor, args.plant, args.date, args.flow_m3, args.rainfall_mm
+        )
+    )
+
+
+def flow_list(store: Store, args: argparse.Namespace) -> Result:
+    return ok(billing.list_flow(store, args.plant, args.since, args.until))
+
+
+def flow_summary(store: Store, args: argparse.Namespace) -> Result:
+    result = billing.flow_summary(store, args.plant, args.since, args.until)
+    return negative_if(result, result["missing_days"] > 0)
+
+
+def customer_add(store: Store, args: argparse.Namespace) -> Result:
+    return ok(billing.create_customer(store, args.actor, args.code, args.name))
+
+
+def customer_list(store: Store, args: argparse.Namespace) -> Result:
+    return ok(billing.list_customers(store))
+
+
+def parse_invoice_line(raw: str) -> tuple[str, float, int]:
+    parts = [part.strip() for part in raw.split("|")]
+    if len(parts) != 3:
+        raise invalid("line", "expected 'description|quantity|unit-price'")
+    try:
+        quantity = float(parts[1])
+    except ValueError:
+        raise invalid("line", "quantity must be a number") from None
+    return parts[0], quantity, specs.parse_money_cents(parts[2], "line unit price")
+
+
+def invoice_create(store: Store, args: argparse.Namespace) -> Result:
+    lines = [parse_invoice_line(raw) for raw in args.line]
+    return ok(
+        billing.create_invoice(
+            store, args.actor, args.code, args.customer, args.period_start, args.period_end, lines
+        )
+    )
+
+
+def invoice_list(store: Store, args: argparse.Namespace) -> Result:
+    return ok(billing.list_invoices(store, args.customer, args.status))
+
+
+def invoice_show(store: Store, args: argparse.Namespace) -> Result:
+    return ok(billing.get_invoice(store, args.code))
+
+
+def invoice_transition(store: Store, args: argparse.Namespace) -> Result:
+    return ok(billing.transition_invoice(store, args.actor, args.code, args.status))
+
+
+def report_plant(store: Store, args: argparse.Namespace) -> Result:
+    return ok(reports.plant_report(store, args.plant))
+
+
+def report_digest(store: Store, args: argparse.Namespace) -> Result:
+    result = reports.operations_digest(store, args.as_of)
+    return negative_if(result, result["attention_count"] > 0)
+
+
+def report_revenue(store: Store, args: argparse.Namespace) -> Result:
+    return ok(billing.revenue_summary(store))
+
+
+def audit_list(store: Store, args: argparse.Namespace) -> Result:
+    return ok(
+        reports.list_audit(store, args.entity, args.entity_code, args.filter_actor, args.limit)
+    )
+
+
+def export(store: Store, args: argparse.Namespace) -> Result:
+    return ok(transfer.write_export(store, args.path))
+
+
+def import_bundle(store: Store, args: argparse.Namespace) -> Result:
+    result = transfer.read_import(store, args.actor, args.path)
+    return negative_if(result, bool(result["partial"]))
+
+
+def backup(store: Store, args: argparse.Namespace) -> Result:
+    return ok(transfer.backup_database(store, args.path))
+
+
+def restore(store: Store, args: argparse.Namespace) -> Result:
+    # Restore writes the --db path; main handles it without opening the
+    # database first. This handler exists for registry completeness.
+    return ok(transfer.restore_database(args.path, store.path))
+
+
+ADMIN_HANDLERS: dict[str, Handler] = {
+    "work_order_add": work_order_add,
+    "work_order_list": work_order_list,
+    "work_order_transition": work_order_transition,
+    "work_order_overdue": work_order_overdue,
+    "incident_add": incident_add,
+    "incident_list": incident_list,
+    "incident_transition": incident_transition,
+    "operator_add": operator_add,
+    "operator_list": operator_list,
+    "operator_deactivate": operator_deactivate,
+    "operator_activate": operator_activate,
+    "shift_add": shift_add,
+    "shift_list": shift_list,
+    "shift_coverage": shift_coverage,
+    "flow_record": flow_record,
+    "flow_list": flow_list,
+    "flow_summary": flow_summary,
+    "customer_add": customer_add,
+    "customer_list": customer_list,
+    "invoice_create": invoice_create,
+    "invoice_list": invoice_list,
+    "invoice_show": invoice_show,
+    "invoice_transition": invoice_transition,
+    "report_plant": report_plant,
+    "report_digest": report_digest,
+    "report_revenue": report_revenue,
+    "audit_list": audit_list,
+    "export": export,
+    "import": import_bundle,
+    "backup": backup,
+    "restore": restore,
+}

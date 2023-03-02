@@ -14,223 +14,15 @@ import sys
 from collections.abc import Sequence
 from typing import Any
 
-from settlepoint import billing, maintenance, people, reports, specs, transfer
+from settlepoint import specs, transfer
+from settlepoint.cli_handlers_admin import ADMIN_HANDLERS
 from settlepoint.cli_handlers_ops import OPERATIONS_HANDLERS
 from settlepoint.cli_render import render_text
-from settlepoint.cli_support import Handler, Result
-from settlepoint.cli_support import negative_if as _negative_if
-from settlepoint.cli_support import ok as _ok
-from settlepoint.errors import DomainError, invalid
+from settlepoint.cli_support import Handler, ok
+from settlepoint.errors import DomainError
 from settlepoint.store import Store
 
-
-def _work_order_add(store: Store, args: argparse.Namespace) -> Result:
-    return _ok(
-        maintenance.create_work_order(
-            store,
-            args.actor,
-            args.code,
-            args.plant,
-            args.title,
-            asset_code=args.asset,
-            priority=args.priority,
-            due_on=args.due_on,
-            assignee=args.assignee,
-        )
-    )
-
-
-def _work_order_list(store: Store, args: argparse.Namespace) -> Result:
-    return _ok(maintenance.list_work_orders(store, args.plant, args.status, args.priority))
-
-
-def _work_order_transition(store: Store, args: argparse.Namespace) -> Result:
-    cost = specs.parse_money_cents(args.cost, "cost") if args.cost is not None else None
-    return _ok(
-        maintenance.transition_work_order(
-            store, args.actor, args.code, args.status, cost_cents=cost, assignee=args.assignee
-        )
-    )
-
-
-def _work_order_overdue(store: Store, args: argparse.Namespace) -> Result:
-    rows = maintenance.overdue_work_orders(store, args.as_of)
-    return _negative_if(rows, bool(rows))
-
-
-def _incident_add(store: Store, args: argparse.Namespace) -> Result:
-    return _ok(
-        maintenance.create_incident(
-            store,
-            args.actor,
-            args.code,
-            args.plant,
-            args.title,
-            severity=args.severity,
-            description=args.description,
-            opened_at=args.opened_at,
-        )
-    )
-
-
-def _incident_list(store: Store, args: argparse.Namespace) -> Result:
-    return _ok(maintenance.list_incidents(store, args.plant, args.status))
-
-
-def _incident_transition(store: Store, args: argparse.Namespace) -> Result:
-    return _ok(
-        maintenance.transition_incident(store, args.actor, args.code, args.status, args.resolution)
-    )
-
-
-def _operator_add(store: Store, args: argparse.Namespace) -> Result:
-    return _ok(people.create_operator(store, args.actor, args.code, args.name, args.licence_level))
-
-
-def _operator_list(store: Store, args: argparse.Namespace) -> Result:
-    return _ok(people.list_operators(store, args.active_only))
-
-
-def _operator_deactivate(store: Store, args: argparse.Namespace) -> Result:
-    return _ok(people.set_operator_active(store, args.actor, args.code, False))
-
-
-def _operator_activate(store: Store, args: argparse.Namespace) -> Result:
-    return _ok(people.set_operator_active(store, args.actor, args.code, True))
-
-
-def _shift_add(store: Store, args: argparse.Namespace) -> Result:
-    return _ok(
-        people.create_shift(
-            store,
-            args.actor,
-            args.code,
-            args.plant,
-            args.operator,
-            args.starts_at,
-            args.ends_at,
-            args.role,
-        )
-    )
-
-
-def _shift_list(store: Store, args: argparse.Namespace) -> Result:
-    return _ok(people.list_shifts(store, args.plant, args.operator, args.since, args.until))
-
-
-def _shift_coverage(store: Store, args: argparse.Namespace) -> Result:
-    result = people.shift_coverage(store, args.plant, args.on_date)
-    return _negative_if(result, result["total_shifts"] == 0)
-
-
-def _flow_record(store: Store, args: argparse.Namespace) -> Result:
-    return _ok(
-        billing.record_flow(
-            store, args.actor, args.plant, args.date, args.flow_m3, args.rainfall_mm
-        )
-    )
-
-
-def _flow_list(store: Store, args: argparse.Namespace) -> Result:
-    return _ok(billing.list_flow(store, args.plant, args.since, args.until))
-
-
-def _flow_summary(store: Store, args: argparse.Namespace) -> Result:
-    result = billing.flow_summary(store, args.plant, args.since, args.until)
-    return _negative_if(result, result["missing_days"] > 0)
-
-
-def _customer_add(store: Store, args: argparse.Namespace) -> Result:
-    return _ok(billing.create_customer(store, args.actor, args.code, args.name))
-
-
-def _customer_list(store: Store, args: argparse.Namespace) -> Result:
-    return _ok(billing.list_customers(store))
-
-
-def _parse_invoice_line(raw: str) -> tuple[str, float, int]:
-    parts = [part.strip() for part in raw.split("|")]
-    if len(parts) != 3:
-        raise invalid("line", "expected 'description|quantity|unit-price'")
-    try:
-        quantity = float(parts[1])
-    except ValueError:
-        raise invalid("line", "quantity must be a number") from None
-    return parts[0], quantity, specs.parse_money_cents(parts[2], "line unit price")
-
-
-def _invoice_create(store: Store, args: argparse.Namespace) -> Result:
-    lines = [_parse_invoice_line(raw) for raw in args.line]
-    return _ok(
-        billing.create_invoice(
-            store, args.actor, args.code, args.customer, args.period_start, args.period_end, lines
-        )
-    )
-
-
-def _invoice_list(store: Store, args: argparse.Namespace) -> Result:
-    return _ok(billing.list_invoices(store, args.customer, args.status))
-
-
-def _invoice_show(store: Store, args: argparse.Namespace) -> Result:
-    return _ok(billing.get_invoice(store, args.code))
-
-
-def _invoice_transition(store: Store, args: argparse.Namespace) -> Result:
-    return _ok(billing.transition_invoice(store, args.actor, args.code, args.status))
-
-
-def _report_plant(store: Store, args: argparse.Namespace) -> Result:
-    return _ok(reports.plant_report(store, args.plant))
-
-
-def _report_digest(store: Store, args: argparse.Namespace) -> Result:
-    result = reports.operations_digest(store, args.as_of)
-    return _negative_if(result, result["attention_count"] > 0)
-
-
-def _report_revenue(store: Store, args: argparse.Namespace) -> Result:
-    return _ok(billing.revenue_summary(store))
-
-
-def _audit_list(store: Store, args: argparse.Namespace) -> Result:
-    return _ok(
-        reports.list_audit(store, args.entity, args.entity_code, args.filter_actor, args.limit)
-    )
-
-
-def _export(store: Store, args: argparse.Namespace) -> Result:
-    return _ok(transfer.write_export(store, args.path))
-
-
-def _import(store: Store, args: argparse.Namespace) -> Result:
-    result = transfer.read_import(store, args.actor, args.path)
-    return _negative_if(result, bool(result["partial"]))
-
-
-def _backup(store: Store, args: argparse.Namespace) -> Result:
-    return _ok(transfer.backup_database(store, args.path))
-
-
-def _restore(store: Store, args: argparse.Namespace) -> Result:
-    # Restore writes the --db path; the open handle is closed by main first
-    # via a dedicated flag handled there. Here we only validate the source.
-    return _ok(transfer.restore_database(args.path, store.path))
-
-
-HANDLERS: dict[str, Handler] = {
-    **OPERATIONS_HANDLERS,
-    **{
-        name[1:]: obj
-        for name, obj in list(globals().items())
-        if name.startswith("_")
-        and callable(obj)
-        and name not in {"_ok", "_negative_if", "_parse_invoice_line"}
-    },
-}
-
-
-# --- parser -----------------------------------------------------------------
+HANDLERS: dict[str, Handler] = {**OPERATIONS_HANDLERS, **ADMIN_HANDLERS}
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -554,7 +346,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         if args.handler == "restore":
             # Close nothing: restore replaces the --db file, so do not open it.
-            payload, code = _ok(transfer.restore_database(args.path, args.db))
+            payload, code = ok(transfer.restore_database(args.path, args.db))
         else:
             with Store(args.db) as store:
                 payload, code = handler(store, args)
