@@ -11,259 +11,17 @@ import argparse
 import json
 import sqlite3
 import sys
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 from typing import Any
 
-from settlepoint import (
-    __version__,
-    assets,
-    billing,
-    chemicals,
-    compliance,
-    maintenance,
-    people,
-    plants,
-    reports,
-    specs,
-    transfer,
-)
+from settlepoint import billing, maintenance, people, reports, specs, transfer
+from settlepoint.cli_handlers_ops import OPERATIONS_HANDLERS
 from settlepoint.cli_render import render_text
+from settlepoint.cli_support import Handler, Result
+from settlepoint.cli_support import negative_if as _negative_if
+from settlepoint.cli_support import ok as _ok
 from settlepoint.errors import DomainError, invalid
 from settlepoint.store import Store
-
-Result = tuple[Any, int]
-Handler = Callable[[Store, argparse.Namespace], Result]
-
-
-def _ok(payload: Any) -> Result:
-    return payload, 0
-
-
-def _negative_if(payload: Any, condition: bool) -> Result:
-    return payload, 1 if condition else 0
-
-
-# --- handlers ---------------------------------------------------------------
-
-
-def _init(store: Store, args: argparse.Namespace) -> Result:
-    return _ok(
-        {"database": str(store.path), "integrity": store.integrity_check(), "version": __version__}
-    )
-
-
-def _version(store: Store, args: argparse.Namespace) -> Result:
-    return _ok({"version": __version__})
-
-
-def _plant_add(store: Store, args: argparse.Namespace) -> Result:
-    return _ok(plants.create_plant(store, args.actor, args.code, args.name, args.design_flow_m3d))
-
-
-def _plant_list(store: Store, args: argparse.Namespace) -> Result:
-    return _ok(plants.list_plants(store, args.status))
-
-
-def _plant_show(store: Store, args: argparse.Namespace) -> Result:
-    return _ok(plants.get_plant(store, args.code))
-
-
-def _plant_status(store: Store, args: argparse.Namespace) -> Result:
-    return _ok(plants.set_plant_status(store, args.actor, args.code, args.status))
-
-
-def _plant_capacity(store: Store, args: argparse.Namespace) -> Result:
-    return _ok(plants.plant_capacity(store, args.code))
-
-
-def _unit_add(store: Store, args: argparse.Namespace) -> Result:
-    return _ok(
-        plants.create_unit(
-            store, args.actor, args.code, args.plant, args.name, args.kind, args.capacity_m3d
-        )
-    )
-
-
-def _unit_list(store: Store, args: argparse.Namespace) -> Result:
-    return _ok(plants.list_units(store, args.plant, args.status))
-
-
-def _unit_status(store: Store, args: argparse.Namespace) -> Result:
-    return _ok(plants.set_unit_status(store, args.actor, args.code, args.status))
-
-
-def _asset_add(store: Store, args: argparse.Namespace) -> Result:
-    return _ok(
-        assets.create_asset(
-            store,
-            args.actor,
-            args.code,
-            args.plant,
-            args.name,
-            args.kind,
-            unit_code=args.unit,
-            criticality=args.criticality,
-            installed_on=args.installed_on,
-            next_service_on=args.next_service_on,
-        )
-    )
-
-
-def _asset_list(store: Store, args: argparse.Namespace) -> Result:
-    return _ok(assets.list_assets(store, args.plant, args.status, args.criticality))
-
-
-def _asset_show(store: Store, args: argparse.Namespace) -> Result:
-    return _ok(assets.get_asset(store, args.code))
-
-
-def _asset_status(store: Store, args: argparse.Namespace) -> Result:
-    return _ok(assets.set_asset_status(store, args.actor, args.code, args.status))
-
-
-def _asset_service(store: Store, args: argparse.Namespace) -> Result:
-    return _ok(assets.record_service(store, args.actor, args.code, args.next_service_on))
-
-
-def _asset_service_due(store: Store, args: argparse.Namespace) -> Result:
-    rows = assets.service_due(store, args.as_of)
-    return _negative_if(rows, bool(rows))
-
-
-def _permit_add(store: Store, args: argparse.Namespace) -> Result:
-    return _ok(
-        compliance.create_permit(
-            store,
-            args.actor,
-            args.code,
-            args.plant,
-            args.authority,
-            args.issued_on,
-            args.expires_on,
-        )
-    )
-
-
-def _permit_list(store: Store, args: argparse.Namespace) -> Result:
-    return _ok(compliance.list_permits(store, args.plant, args.status))
-
-
-def _permit_status(store: Store, args: argparse.Namespace) -> Result:
-    return _ok(compliance.set_permit_status(store, args.actor, args.code, args.status))
-
-
-def _permit_limit_add(store: Store, args: argparse.Namespace) -> Result:
-    return _ok(
-        compliance.add_permit_limit(
-            store,
-            args.actor,
-            args.permit,
-            args.parameter,
-            args.limit_value,
-            args.unit,
-            args.averaging,
-        )
-    )
-
-
-def _permit_limits(store: Store, args: argparse.Namespace) -> Result:
-    return _ok(compliance.list_permit_limits(store, args.permit))
-
-
-def _sample_add(store: Store, args: argparse.Namespace) -> Result:
-    return _ok(
-        compliance.create_sample(
-            store,
-            args.actor,
-            args.code,
-            args.plant,
-            args.point,
-            args.sampled_at,
-            args.sampler,
-            unit_code=args.unit,
-        )
-    )
-
-
-def _sample_list(store: Store, args: argparse.Namespace) -> Result:
-    return _ok(compliance.list_samples(store, args.plant, args.point, args.limit))
-
-
-def _result_add(store: Store, args: argparse.Namespace) -> Result:
-    return _ok(
-        compliance.add_result(
-            store, args.actor, args.sample, args.parameter, args.value, args.unit, args.method
-        )
-    )
-
-
-def _result_list(store: Store, args: argparse.Namespace) -> Result:
-    return _ok(compliance.list_results(store, args.sample))
-
-
-def _compliance_check(store: Store, args: argparse.Namespace) -> Result:
-    result = compliance.compliance_check(store, args.plant, since=args.since, until=args.until)
-    return _negative_if(result, not bool(result["compliant"]))
-
-
-def _removal(store: Store, args: argparse.Namespace) -> Result:
-    result = compliance.removal_efficiency(store, args.plant, args.parameter, on_date=args.on_date)
-    return _negative_if(result, result["removal_pct"] is None)
-
-
-def _chemical_add(store: Store, args: argparse.Namespace) -> Result:
-    return _ok(
-        chemicals.create_chemical(
-            store,
-            args.actor,
-            args.code,
-            args.name,
-            args.unit,
-            reorder_level=args.reorder_level,
-            unit_cost_cents=specs.parse_money_cents(args.unit_cost, "unit_cost"),
-        )
-    )
-
-
-def _chemical_list(store: Store, args: argparse.Namespace) -> Result:
-    return _ok(chemicals.list_chemicals(store))
-
-
-def _stock_receive(store: Store, args: argparse.Namespace) -> Result:
-    return _ok(
-        chemicals.receive_stock(
-            store, args.actor, args.plant, args.chemical, args.quantity, args.note
-        )
-    )
-
-
-def _stock_dose(store: Store, args: argparse.Namespace) -> Result:
-    return _ok(
-        chemicals.dose_chemical(
-            store, args.actor, args.plant, args.chemical, args.quantity, args.note
-        )
-    )
-
-
-def _stock_adjust(store: Store, args: argparse.Namespace) -> Result:
-    return _ok(
-        chemicals.adjust_stock(
-            store, args.actor, args.plant, args.chemical, args.delta, args.reason, args.note
-        )
-    )
-
-
-def _stock_list(store: Store, args: argparse.Namespace) -> Result:
-    return _ok(chemicals.list_stock(store, args.plant))
-
-
-def _stock_reorder(store: Store, args: argparse.Namespace) -> Result:
-    rows = chemicals.reorder_alerts(store, args.plant)
-    return _negative_if(rows, bool(rows))
-
-
-def _stock_movements(store: Store, args: argparse.Namespace) -> Result:
-    return _ok(chemicals.list_movements(store, args.plant, args.limit))
 
 
 def _work_order_add(store: Store, args: argparse.Namespace) -> Result:
@@ -461,11 +219,14 @@ def _restore(store: Store, args: argparse.Namespace) -> Result:
 
 
 HANDLERS: dict[str, Handler] = {
-    name[1:]: obj
-    for name, obj in list(globals().items())
-    if name.startswith("_")
-    and callable(obj)
-    and name not in {"_ok", "_negative_if", "_parse_invoice_line"}
+    **OPERATIONS_HANDLERS,
+    **{
+        name[1:]: obj
+        for name, obj in list(globals().items())
+        if name.startswith("_")
+        and callable(obj)
+        and name not in {"_ok", "_negative_if", "_parse_invoice_line"}
+    },
 }
 
 
