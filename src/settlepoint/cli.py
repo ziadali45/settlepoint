@@ -1,201 +1,34 @@
-"""Thin command-line interface: parse, call the domain, format.
+"""Command-line entry point: parse, dispatch, format.
 
 Exit-code contract: 0 answered, 1 negative/partial answer (permit
 violations, reorder alerts, overdue work, partial import), 2 unusable
-input or environment. JSON mode always emits one JSON document.
+input or environment. JSON mode always emits one JSON document on
+stdout; diagnostics never pollute it.
+
+Argument definitions live in ``cli_parser*``, handlers in
+``cli_handlers_*``, and text rendering in ``cli_render``. This module
+only wires them together.
 """
 
 from __future__ import annotations
 
-import argparse
 import json
 import sqlite3
 import sys
 from collections.abc import Sequence
-from typing import Any
 
-from settlepoint import specs, transfer
+from settlepoint import transfer
 from settlepoint.cli_handlers_admin import ADMIN_HANDLERS
 from settlepoint.cli_handlers_ops import OPERATIONS_HANDLERS
-from settlepoint.cli_parser_ops import register_operations
+from settlepoint.cli_parser import build_parser, leaf_commands
 from settlepoint.cli_render import render_text
 from settlepoint.cli_support import Handler, ok
 from settlepoint.errors import DomainError
 from settlepoint.store import Store
 
+__all__ = ["HANDLERS", "build_parser", "leaf_commands", "main"]
+
 HANDLERS: dict[str, Handler] = {**OPERATIONS_HANDLERS, **ADMIN_HANDLERS}
-
-
-def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(
-        prog="settlepoint",
-        description="Wastewater treatment plant and sewer network operations",
-    )
-    parser.add_argument("--db", default="settlepoint.db", help="database path")
-    parser.add_argument("--json", action="store_true", help="emit JSON")
-    parser.add_argument("--actor", default=None, help="who is making a change")
-    sub = parser.add_subparsers(dest="command", required=True)
-
-    def leaf(
-        parent: argparse._SubParsersAction[Any], name: str, handler: str, help_text: str
-    ) -> argparse.ArgumentParser:
-        cmd: argparse.ArgumentParser = parent.add_parser(name, help=help_text)
-        cmd.set_defaults(handler=handler)
-        return cmd
-
-    def group(name: str, help_text: str) -> argparse._SubParsersAction[Any]:
-        cmd = sub.add_parser(name, help=help_text)
-        return cmd.add_subparsers(dest=f"{name}_command", required=True)
-
-    register_operations(sub, leaf, group)
-
-    g = group("work-order", "maintenance work orders")
-    cmd = leaf(g, "add", "work_order_add", "raise a work order")
-    cmd.add_argument("code")
-    cmd.add_argument("--plant", required=True)
-    cmd.add_argument("title")
-    cmd.add_argument("--asset")
-    cmd.add_argument("--priority", default="normal", choices=specs.WORK_ORDER_PRIORITIES)
-    cmd.add_argument("--due-on")
-    cmd.add_argument("--assignee", default="")
-    cmd = leaf(g, "list", "work_order_list", "list work orders")
-    cmd.add_argument("--plant")
-    cmd.add_argument("--status", choices=specs.WORK_ORDER_STATUSES)
-    cmd.add_argument("--priority", choices=specs.WORK_ORDER_PRIORITIES)
-    cmd = leaf(g, "transition", "work_order_transition", "move a work order")
-    cmd.add_argument("code")
-    cmd.add_argument("status", choices=specs.WORK_ORDER_STATUSES)
-    cmd.add_argument("--cost")
-    cmd.add_argument("--assignee")
-    cmd = leaf(g, "overdue", "work_order_overdue", "overdue work orders")
-    cmd.add_argument("--as-of")
-
-    g = group("incident", "operational incidents")
-    cmd = leaf(g, "add", "incident_add", "open an incident")
-    cmd.add_argument("code")
-    cmd.add_argument("--plant", required=True)
-    cmd.add_argument("title")
-    cmd.add_argument("--severity", default="minor", choices=specs.INCIDENT_SEVERITIES)
-    cmd.add_argument("--description", default="")
-    cmd.add_argument("--opened-at")
-    cmd = leaf(g, "list", "incident_list", "list incidents")
-    cmd.add_argument("--plant")
-    cmd.add_argument("--status", choices=specs.INCIDENT_STATUSES)
-    cmd = leaf(g, "transition", "incident_transition", "move an incident")
-    cmd.add_argument("code")
-    cmd.add_argument("status", choices=specs.INCIDENT_STATUSES)
-    cmd.add_argument("--resolution", default="")
-
-    g = group("operator", "operators")
-    cmd = leaf(g, "add", "operator_add", "add an operator")
-    cmd.add_argument("code")
-    cmd.add_argument("name")
-    cmd.add_argument("--licence-level", default="operator", choices=specs.LICENCE_LEVELS)
-    cmd = leaf(g, "list", "operator_list", "list operators")
-    cmd.add_argument("--active-only", action="store_true")
-    cmd = leaf(g, "deactivate", "operator_deactivate", "deactivate an operator")
-    cmd.add_argument("code")
-    cmd = leaf(g, "activate", "operator_activate", "activate an operator")
-    cmd.add_argument("code")
-
-    g = group("shift", "operator shifts")
-    cmd = leaf(g, "add", "shift_add", "roster a shift")
-    cmd.add_argument("code")
-    cmd.add_argument("--plant", required=True)
-    cmd.add_argument("--operator", required=True)
-    cmd.add_argument("--starts-at", required=True)
-    cmd.add_argument("--ends-at", required=True)
-    cmd.add_argument("--role", default="operator", choices=specs.SHIFT_ROLES)
-    cmd = leaf(g, "list", "shift_list", "list shifts")
-    cmd.add_argument("--plant")
-    cmd.add_argument("--operator")
-    cmd.add_argument("--since")
-    cmd.add_argument("--until")
-    cmd = leaf(g, "coverage", "shift_coverage", "shift coverage for a day")
-    cmd.add_argument("--plant", required=True)
-    cmd.add_argument("--on-date", required=True)
-
-    g = group("flow", "flow readings")
-    cmd = leaf(g, "record", "flow_record", "record a daily flow")
-    cmd.add_argument("--plant", required=True)
-    cmd.add_argument("date")
-    cmd.add_argument("flow_m3", type=float)
-    cmd.add_argument("--rainfall-mm", type=float, default=0.0)
-    cmd = leaf(g, "list", "flow_list", "list flow readings")
-    cmd.add_argument("--plant", required=True)
-    cmd.add_argument("--since")
-    cmd.add_argument("--until")
-    cmd = leaf(g, "summary", "flow_summary", "summarise flow over a period")
-    cmd.add_argument("--plant", required=True)
-    cmd.add_argument("--since", required=True)
-    cmd.add_argument("--until", required=True)
-
-    g = group("customer", "billing customers")
-    cmd = leaf(g, "add", "customer_add", "add a customer")
-    cmd.add_argument("code")
-    cmd.add_argument("name")
-    leaf(g, "list", "customer_list", "list customers")
-
-    g = group("invoice", "invoices")
-    cmd = leaf(g, "create", "invoice_create", "create an invoice")
-    cmd.add_argument("code")
-    cmd.add_argument("--customer", required=True)
-    cmd.add_argument("--period-start", required=True)
-    cmd.add_argument("--period-end", required=True)
-    cmd.add_argument(
-        "--line",
-        action="append",
-        required=True,
-        help="'description|quantity|unit-price', repeatable",
-    )
-    cmd = leaf(g, "list", "invoice_list", "list invoices")
-    cmd.add_argument("--customer")
-    cmd.add_argument("--status", choices=specs.INVOICE_STATUSES)
-    cmd = leaf(g, "show", "invoice_show", "show an invoice")
-    cmd.add_argument("code")
-    cmd = leaf(g, "transition", "invoice_transition", "move an invoice")
-    cmd.add_argument("code")
-    cmd.add_argument("status", choices=specs.INVOICE_STATUSES)
-
-    g = group("report", "operational reports")
-    cmd = leaf(g, "plant", "report_plant", "plant report")
-    cmd.add_argument("--plant", required=True)
-    cmd = leaf(g, "digest", "report_digest", "operations digest")
-    cmd.add_argument("--as-of")
-    leaf(g, "revenue", "report_revenue", "revenue summary")
-
-    cmd = leaf(sub, "audit", "audit_list", "audit trail")
-    cmd.add_argument("--entity")
-    cmd.add_argument("--entity-code")
-    cmd.add_argument("--filter-actor")
-    cmd.add_argument("--limit", type=int, default=100)
-
-    cmd = leaf(sub, "export", "export", "export JSON bundle")
-    cmd.add_argument("path")
-    cmd = leaf(sub, "import", "import", "import JSON bundle")
-    cmd.add_argument("path")
-    cmd = leaf(sub, "backup", "backup", "back up the database")
-    cmd.add_argument("path")
-    cmd = leaf(sub, "restore", "restore", "restore the database from a backup")
-    cmd.add_argument("path")
-    return parser
-
-
-def leaf_commands(parser: argparse.ArgumentParser) -> list[str]:
-    """All leaf command paths, e.g. 'plant add' — used by docs tests."""
-    found: list[str] = []
-
-    def walk(current: argparse.ArgumentParser, prefix: str) -> None:
-        for action in current._actions:
-            if isinstance(action, argparse._SubParsersAction):
-                for name, sub_parser in action.choices.items():
-                    path = f"{prefix} {name}".strip()
-                    if sub_parser.get_default("handler"):
-                        found.append(path)
-                    walk(sub_parser, path)
-
-    walk(parser, "")
-    return sorted(found)
 
 
 def main(argv: Sequence[str] | None = None) -> int:

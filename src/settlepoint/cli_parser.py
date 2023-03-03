@@ -1,0 +1,57 @@
+"""Top-level argument parser assembly.
+
+Global options come before the command. Command groups register
+themselves through the ``leaf``/``group`` factories defined here, so a
+new command area is one registration function plus its handlers.
+"""
+
+from __future__ import annotations
+
+import argparse
+from typing import Any
+
+from settlepoint.cli_parser_admin import register_admin
+from settlepoint.cli_parser_ops import register_operations
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="settlepoint",
+        description="Wastewater treatment plant and sewer network operations",
+    )
+    parser.add_argument("--db", default="settlepoint.db", help="database path")
+    parser.add_argument("--json", action="store_true", help="emit JSON")
+    parser.add_argument("--actor", default=None, help="who is making a change")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    def leaf(
+        parent: argparse._SubParsersAction[Any], name: str, handler: str, help_text: str
+    ) -> argparse.ArgumentParser:
+        cmd: argparse.ArgumentParser = parent.add_parser(name, help=help_text)
+        cmd.set_defaults(handler=handler)
+        return cmd
+
+    def group(name: str, help_text: str) -> argparse._SubParsersAction[Any]:
+        cmd = sub.add_parser(name, help=help_text)
+        return cmd.add_subparsers(dest=f"{name}_command", required=True)
+
+    register_operations(sub, leaf, group)
+    register_admin(sub, leaf, group)
+    return parser
+
+
+def leaf_commands(parser: argparse.ArgumentParser) -> list[str]:
+    """All leaf command paths, e.g. 'plant add' — used by docs tests."""
+    found: list[str] = []
+
+    def walk(current: argparse.ArgumentParser, prefix: str) -> None:
+        for action in current._actions:
+            if isinstance(action, argparse._SubParsersAction):
+                for name, sub_parser in action.choices.items():
+                    path = f"{prefix} {name}".strip()
+                    if sub_parser.get_default("handler"):
+                        found.append(path)
+                    walk(sub_parser, path)
+
+    walk(parser, "")
+    return sorted(found)
