@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from settlepoint.cli import build_parser, leaf_commands, main
+from settlepoint.cli import HANDLERS, build_parser, leaf_commands, main
 
 
 @pytest.fixture()
@@ -154,3 +154,21 @@ def test_leaf_command_count() -> None:
     assert "plant add" in commands
     assert "invoice create" in commands
     assert len(commands) == len(set(commands))
+
+
+def test_every_leaf_command_has_a_handler() -> None:
+    parser = build_parser()
+    handler_names: set[str] = set()
+
+    def walk(current: object) -> None:
+        for action in getattr(current, "_actions", []):
+            choices = getattr(action, "choices", None)
+            if isinstance(choices, dict):
+                for sub_parser in choices.values():
+                    handler = sub_parser.get_default("handler")
+                    if handler:
+                        handler_names.add(str(handler))
+                    walk(sub_parser)
+
+    walk(parser)
+    assert handler_names == set(HANDLERS)
