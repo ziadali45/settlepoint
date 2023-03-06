@@ -1,0 +1,7 @@
+# Pinned build toolchain for the container image and distributions.
+# The runtime itself has no third-party dependencies; these pins only
+# build the wheel. Install with:
+#   pip install -r requirements-build.lock
+packaging==26.4
+setuptools==84.2.1
+wheel==0.48.0
