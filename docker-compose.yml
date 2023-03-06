@@ -1,0 +1,17 @@
+# Run Settlepoint commands against a persistent database volume:
+#   docker compose run --rm settlepoint --actor alice init
+#   docker compose run --rm settlepoint report digest
+services:
+  settlepoint:
+    build: .
+    image: settlepoint:local
+    environment:
+      SETTLEPOINT_DB: /data/settlepoint.db
+      SETTLEPOINT_LOG_LEVEL: ${SETTLEPOINT_LOG_LEVEL:-WARNING}
+      SETTLEPOINT_LOG_FORMAT: ${SETTLEPOINT_LOG_FORMAT:-json}
+    volumes:
+      - settlepoint-data:/data
+    command: ["health"]
+
+volumes:
+  settlepoint-data:
