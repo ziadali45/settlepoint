@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import argparse
 
-from settlepoint import __version__, assets, chemicals, compliance, plants, specs
+from settlepoint import __version__, assets, chemicals, compliance, health, plants, specs
 from settlepoint.cli_support import Handler, Result, negative_if, ok
 from settlepoint.store import Store
 
@@ -22,6 +22,11 @@ def init(store: Store, args: argparse.Namespace) -> Result:
 
 def version(store: Store, args: argparse.Namespace) -> Result:
     return ok({"version": __version__})
+
+
+def health_check(store: Store, args: argparse.Namespace) -> Result:
+    report = health.health_report(store)
+    return negative_if(report, report["status"] != "ok")
 
 
 def plant_add(store: Store, args: argparse.Namespace) -> Result:
@@ -237,6 +242,7 @@ def stock_movements(store: Store, args: argparse.Namespace) -> Result:
 OPERATIONS_HANDLERS: dict[str, Handler] = {
     "init": init,
     "version": version,
+    "health": health_check,
     "plant_add": plant_add,
     "plant_list": plant_list,
     "plant_show": plant_show,
