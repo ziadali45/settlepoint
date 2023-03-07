@@ -7,10 +7,15 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   quality:
     name: Lint, types, duplication, audit
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
       - uses: actions/setup-python@0b93645e9fea7318ecaed2b359559ac225c90a2b # v5.3.0
@@ -32,11 +37,14 @@ jobs:
           python tools/check_duplication.py src tests
           --max-filtered-pct 32 --max-blocks 7
       - name: Dependency audit
-        run: pip-audit -r requirements-dev.lock
+        run: |
+          pip-audit -r requirements-dev.lock
+          pip-audit -r requirements-build.lock
 
   test:
     name: Tests (Python ${{ matrix.python }}, ${{ matrix.os }})
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
@@ -57,3 +65,27 @@ jobs:
           python -m pytest
           --cov=settlepoint
           --cov-report=term-missing
+          --cov-report=xml
+      - name: Upload coverage report
+        if: matrix.os == 'ubuntu-latest' && matrix.python == '3.12'
+        uses: actions/upload-artifact@b4b15b8c7c6ac21ea08fcf65892d2ee8f75cf882 # v4.4.3
+        with:
+          name: coverage
+          path: coverage.xml
+
+  docker:
+    name: Container build and smoke test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Build image
+        run: docker build --tag settlepoint:ci .
+      - name: Smoke-test as the non-root user
+        run: |
+          docker run --rm settlepoint:ci version
+          docker run --rm --volume settlepoint-ci:/data settlepoint:ci --actor ci init
+          docker run --rm --volume settlepoint-ci:/data settlepoint:ci health
+          test "$(docker run --rm --entrypoint id settlepoint:ci -u)" != "0"
+      - name: Validate compose file
+        run: docker compose config --quiet
