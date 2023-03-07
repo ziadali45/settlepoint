@@ -11,6 +11,7 @@ jobs:
   build:
     name: Verify tag, test, build distributions
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@b4ffde65f46336ab88eb53be808477a3936bae11 # v4.2.2
       - uses: actions/setup-python@0a5c61591373683505ea898e09a3ea4f39ef2b9c # v5.3.0
@@ -36,7 +37,13 @@ jobs:
           python -m venv /tmp/smoke
           /tmp/smoke/bin/pip install dist/*.whl
           /tmp/smoke/bin/settlepoint --db /tmp/smoke.db --actor ci init
+          /tmp/smoke/bin/settlepoint --db /tmp/smoke.db health
           /tmp/smoke/bin/settlepoint --db /tmp/smoke.db version
+      - name: Build and smoke-test the container image
+        run: |
+          docker build --tag settlepoint:release .
+          docker run --rm --volume settlepoint-release:/data settlepoint:release --actor ci init
+          docker run --rm --volume settlepoint-release:/data settlepoint:release health
       - uses: actions/upload-artifact@b4b15b8c7c6ac21ea08fcf65892d2ee8f75cf882 # v4.4.3
         with:
           name: distributions
