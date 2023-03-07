@@ -172,3 +172,40 @@ def test_every_leaf_command_has_a_handler() -> None:
 
     walk(parser)
     assert handler_names == set(HANDLERS)
+
+
+def test_db_path_from_environment(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    env_db = tmp_path / "from-env.db"
+    monkeypatch.setenv("SETTLEPOINT_DB", str(env_db))
+    assert main(["--actor", "alice", "init"]) == 0
+    capsys.readouterr()
+    assert env_db.exists()
+    # An explicit --db wins over the environment.
+    explicit = tmp_path / "explicit.db"
+    assert main(["--db", str(explicit), "--actor", "alice", "init"]) == 0
+    capsys.readouterr()
+    assert explicit.exists()
+
+
+def test_log_level_info_emits_json_to_stderr_only(
+    db: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    code = main(["--db", db, "--json", "--log-level", "info", "version"])
+    captured = capsys.readouterr()
+    assert code == 0
+    assert json.loads(captured.out)["version"]
+    records = [json.loads(line) for line in captured.err.strip().splitlines()]
+    assert [record["message"] for record in records] == ["command started", "command finished"]
+    assert records[-1]["handler"] == "version"
+    assert records[-1]["exit_code"] == 0
+    assert records[-1]["duration_ms"] >= 0
+
+
+def test_bad_log_env_is_exit_2(
+    db: str, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("SETTLEPOINT_LOG_LEVEL", "chatty")
+    assert main(["--db", db, "version"]) == 2
+    assert "SETTLEPOINT_LOG_LEVEL" in capsys.readouterr().err

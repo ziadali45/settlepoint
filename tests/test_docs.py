@@ -37,6 +37,37 @@ def test_readme_links_exist() -> None:
         assert (ROOT / target).exists(), target
 
 
+def test_dockerfile_is_locked_non_root_with_healthcheck() -> None:
+    dockerfile = (ROOT / "Dockerfile").read_text(encoding="utf-8")
+    assert "requirements-build.lock" in dockerfile
+    assert "--no-build-isolation" in dockerfile
+    assert "USER settlepoint" in dockerfile
+    assert "USER root" not in dockerfile
+    assert "HEALTHCHECK" in dockerfile
+    assert '"settlepoint", "health"' in dockerfile
+    assert 'VOLUME ["/data"]' in dockerfile
+
+
+def test_env_example_matches_code_configuration() -> None:
+    from settlepoint.logging_setup import ENV_DB, ENV_LOG_FORMAT, ENV_LOG_LEVEL
+
+    example = (ROOT / ".env.example").read_text(encoding="utf-8")
+    documented = {
+        line.split("=", 1)[0]
+        for line in example.splitlines()
+        if line and not line.startswith("#") and "=" in line
+    }
+    assert documented == {ENV_DB, ENV_LOG_LEVEL, ENV_LOG_FORMAT}
+
+
+def test_build_lock_matches_pyproject() -> None:
+    pyproject = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    lock = (ROOT / "requirements-build.lock").read_text(encoding="utf-8")
+    for line in lock.splitlines():
+        if line and not line.startswith("#"):
+            assert f'"{line}"' in pyproject, line
+
+
 def test_documented_examples_run(tmp_path: Path) -> None:
     commands_doc = (ROOT / "docs" / "commands.md").read_text(encoding="utf-8")
     examples = [

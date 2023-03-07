@@ -18,7 +18,7 @@ a stable code (`invalid_input`, `not_found`, `duplicate`, `conflict`,
 
 ## Commands
 
-Setup and data movement: `init`, `version`, `export`, `import`, `backup`,
+Setup and data movement: `init`, `version`, `health`, `export`, `import`, `backup`,
 `restore`, `audit`.
 
 Plants and process units: `plant add`, `plant list`, `plant show`,
