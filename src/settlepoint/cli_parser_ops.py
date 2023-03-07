@@ -20,6 +20,7 @@ Group = Callable[[str, str], Any]
 def register_operations(sub: Any, leaf: Leaf, group: Group) -> None:
     leaf(sub, "init", "init", "create or verify the database")
     leaf(sub, "version", "version", "print the version")
+    leaf(sub, "health", "health", "database health and status")
 
     g = group("plant", "treatment plants")
     cmd = leaf(g, "add", "plant_add", "add a plant")

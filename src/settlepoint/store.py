@@ -359,6 +359,24 @@ class Store:
         row = self._conn.execute("PRAGMA integrity_check").fetchone()
         return str(row[0]) if row else "unknown"
 
+    def schema_version(self) -> int:
+        row = self._conn.execute("SELECT version FROM schema_version").fetchone()
+        return int(row[0]) if row else 0
+
+    def foreign_key_violations(self) -> int:
+        rows = self._conn.execute("PRAGMA foreign_key_check").fetchall()
+        return len(rows)
+
+    # Read-only pragmas the health report may ask for; identifiers only
+    # ever come from this closed allowlist.
+    _READABLE_PRAGMAS = frozenset({"journal_mode", "page_count", "freelist_count", "user_version"})
+
+    def pragma_value(self, name: str) -> str:
+        if name not in self._READABLE_PRAGMAS:
+            raise DomainError("schema_error", f"unknown pragma {name!r}")
+        row = self._conn.execute(f"PRAGMA {name}").fetchone()
+        return str(row[0]) if row else ""
+
     def close(self) -> None:
         self._conn.close()
 
