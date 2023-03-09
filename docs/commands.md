@@ -24,6 +24,9 @@ Setup and data movement: `init`, `version`, `health`, `export`, `import`, `backu
 Plants and process units: `plant add`, `plant list`, `plant show`,
 `plant status`, `plant capacity`, `unit add`, `unit list`, `unit status`.
 
+Sewer network: `catchment add`, `catchment list`, `catchment show`,
+`catchment status`.
+
 Assets: `asset add`, `asset list`, `asset show`, `asset status`,
 `asset service`, `asset service-due`.
 
