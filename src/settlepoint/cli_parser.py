@@ -11,6 +11,7 @@ import argparse
 from typing import Any
 
 from settlepoint.cli_parser_admin import register_admin
+from settlepoint.cli_parser_network import register_network
 from settlepoint.cli_parser_ops import register_operations
 from settlepoint.logging_setup import LOG_LEVELS
 
@@ -48,6 +49,7 @@ def build_parser() -> argparse.ArgumentParser:
         return cmd.add_subparsers(dest=f"{name}_command", required=True)
 
     register_operations(sub, leaf, group)
+    register_network(sub, leaf, group)
     register_admin(sub, leaf, group)
     return parser
 
