@@ -66,3 +66,61 @@ def test_catchment_cli_round_trip(db: str, capsys: pytest.CaptureFixture[str]) -
     code, payload = run_json(db, capsys, "catchment", "show", "NE")
     assert code == 0
     assert payload["population_equivalent"] == 42000  # type: ignore[index]
+
+
+def test_manhole_cli_round_trip(db: str, capsys: pytest.CaptureFixture[str]) -> None:
+    run_json(
+        db,
+        capsys,
+        "catchment",
+        "add",
+        "NE",
+        "--plant",
+        "NORTH",
+        "North East",
+        "--area-ha",
+        "125.5",
+    )
+    code, payload = run_json(
+        db,
+        capsys,
+        "manhole",
+        "add",
+        "MH1",
+        "--catchment",
+        "NE",
+        "--depth-m",
+        "3.2",
+        "--cover-level-m",
+        "52.4",
+        "--invert-level-m",
+        "49.2",
+        "--location",
+        "High Street",
+    )
+    assert code == 0
+    assert payload["computed_depth_m"] == 3.2  # type: ignore[index]
+    code, payload = run_json(db, capsys, "manhole", "list", "--catchment", "NE")
+    assert code == 0
+    assert [row["code"] for row in payload] == ["MH1"]  # type: ignore[union-attr]
+    code, payload = run_json(db, capsys, "manhole", "status", "MH1", "blocked")
+    assert code == 0
+    assert payload["status"] == "blocked"  # type: ignore[index]
+    # Inconsistent levels are refused with exit 2.
+    code, payload = run_json(
+        db,
+        capsys,
+        "manhole",
+        "add",
+        "MH2",
+        "--catchment",
+        "NE",
+        "--depth-m",
+        "1.0",
+        "--cover-level-m",
+        "52.4",
+        "--invert-level-m",
+        "49.2",
+    )
+    assert code == 2
+    assert payload["error"] == "invalid_input"  # type: ignore[index]

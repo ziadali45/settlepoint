@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import argparse
 
-from settlepoint import network
+from settlepoint import network, network_assets
 from settlepoint.cli_support import Handler, Result, ok
 from settlepoint.store import Store
 
@@ -40,9 +40,40 @@ def catchment_status(store: Store, args: argparse.Namespace) -> Result:
     return ok(network.set_catchment_status(store, args.actor, args.code, args.status))
 
 
+def manhole_add(store: Store, args: argparse.Namespace) -> Result:
+    return ok(
+        network_assets.create_manhole(
+            store,
+            args.actor,
+            args.code,
+            args.catchment,
+            args.depth_m,
+            args.cover_level_m,
+            args.invert_level_m,
+            location=args.location,
+        )
+    )
+
+
+def manhole_list(store: Store, args: argparse.Namespace) -> Result:
+    return ok(network_assets.list_manholes(store, args.catchment, args.status))
+
+
+def manhole_show(store: Store, args: argparse.Namespace) -> Result:
+    return ok(network_assets.get_manhole(store, args.code))
+
+
+def manhole_status(store: Store, args: argparse.Namespace) -> Result:
+    return ok(network_assets.set_manhole_status(store, args.actor, args.code, args.status))
+
+
 NETWORK_HANDLERS: dict[str, Handler] = {
     "catchment_add": catchment_add,
     "catchment_list": catchment_list,
     "catchment_show": catchment_show,
     "catchment_status": catchment_status,
+    "manhole_add": manhole_add,
+    "manhole_list": manhole_list,
+    "manhole_show": manhole_show,
+    "manhole_status": manhole_status,
 }
