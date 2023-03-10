@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from settlepoint import network, plants
+from settlepoint import network, network_assets, plants
 from settlepoint.errors import DomainError
 from settlepoint.store import Store
 from tests.conftest import ACTOR
@@ -67,4 +67,54 @@ def test_catchment_status_transitions(store: Store, plant: dict[str, object]) ->
     network.set_catchment_status(store, ACTOR, "NE", "decommissioned")
     with pytest.raises(DomainError) as excinfo:
         network.set_catchment_status(store, ACTOR, "NE", "active")
+    assert excinfo.value.code == "invalid_transition"
+
+
+@pytest.fixture()
+def catchment(store: Store, plant: dict[str, object]) -> dict[str, object]:
+    return network.create_catchment(store, ACTOR, "NE", "NORTH", "North East", 100.0, 1000)
+
+
+def test_create_and_get_manhole(store: Store, catchment: dict[str, object]) -> None:
+    created = network_assets.create_manhole(
+        store, ACTOR, "MH1", "NE", 3.2, 52.4, 49.2, location="High Street junction"
+    )
+    assert created["status"] == "operational"
+    assert created["computed_depth_m"] == 3.2
+    assert created["incoming_pipes"] == 0
+    assert created["outgoing_pipes"] == 0
+    assert network.get_catchment(store, "NE")["manholes"] == 1
+
+
+def test_manhole_level_validation(store: Store, catchment: dict[str, object]) -> None:
+    # Cover below invert.
+    with pytest.raises(DomainError) as excinfo:
+        network_assets.create_manhole(store, ACTOR, "MH1", "NE", 3.0, 49.0, 52.0)
+    assert excinfo.value.code == "invalid_input"
+    # Recorded depth disagrees with the levels by more than tolerance.
+    with pytest.raises(DomainError) as excinfo:
+        network_assets.create_manhole(store, ACTOR, "MH1", "NE", 1.0, 52.4, 49.2)
+    assert "depth_m" in excinfo.value.message
+    # Within tolerance is accepted.
+    ok = network_assets.create_manhole(store, ACTOR, "MH1", "NE", 3.0, 52.4, 49.2)
+    assert ok["depth_m"] == 3.0
+    with pytest.raises(DomainError) as excinfo:
+        network_assets.create_manhole(store, ACTOR, "MH1", "NE", 3.2, 52.4, 49.2)
+    assert excinfo.value.code == "duplicate"
+    with pytest.raises(DomainError) as excinfo:
+        network_assets.create_manhole(store, ACTOR, "MH2", "GHOST", 3.2, 52.4, 49.2)
+    assert excinfo.value.code == "not_found"
+
+
+def test_manhole_list_and_status(store: Store, catchment: dict[str, object]) -> None:
+    network_assets.create_manhole(store, ACTOR, "MH1", "NE", 3.2, 52.4, 49.2)
+    network_assets.create_manhole(store, ACTOR, "MH2", "NE", 2.8, 51.0, 48.2)
+    network_assets.set_manhole_status(store, ACTOR, "MH2", "blocked")
+    assert [row["code"] for row in network_assets.list_manholes(store, "NE")] == ["MH1", "MH2"]
+    blocked = network_assets.list_manholes(store, status="blocked")
+    assert [row["code"] for row in blocked] == ["MH2"]
+    assert network_assets.set_manhole_status(store, ACTOR, "MH2", "operational")
+    network_assets.set_manhole_status(store, ACTOR, "MH1", "sealed")
+    with pytest.raises(DomainError) as excinfo:
+        network_assets.set_manhole_status(store, ACTOR, "MH1", "blocked")
     assert excinfo.value.code == "invalid_transition"
