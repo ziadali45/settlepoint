@@ -118,3 +118,69 @@ def test_manhole_list_and_status(store: Store, catchment: dict[str, object]) -> 
     with pytest.raises(DomainError) as excinfo:
         network_assets.set_manhole_status(store, ACTOR, "MH1", "blocked")
     assert excinfo.value.code == "invalid_transition"
+
+
+@pytest.fixture()
+def manholes(store: Store, catchment: dict[str, object]) -> None:
+    network_assets.create_manhole(store, ACTOR, "MH1", "NE", 3.2, 52.4, 49.2)
+    network_assets.create_manhole(store, ACTOR, "MH2", "NE", 3.4, 51.8, 48.4)
+    network_assets.create_manhole(store, ACTOR, "MH3", "NE", 3.5, 51.7, 48.2)
+
+
+def test_create_pipe_computes_gradient(store: Store, manholes: None) -> None:
+    pipe = network_assets.create_pipe(store, ACTOR, "P1", "MH1", "MH2", 300, 80.0, "clay")
+    assert pipe["catchment_code"] == "NE"
+    assert pipe["fall_m"] == 0.8
+    assert pipe["gradient_pct"] == 1.0
+    assert pipe["flat"] is False
+    assert pipe["latest_condition_grade"] is None
+    catchment_row = network.get_catchment(store, "NE")
+    assert catchment_row["pipe_segments"] == 1
+    assert catchment_row["in_service_length_m"] == 80.0
+    assert network_assets.get_manhole(store, "MH1")["outgoing_pipes"] == 1
+    assert network_assets.get_manhole(store, "MH2")["incoming_pipes"] == 1
+
+
+def test_flat_pipe_is_flagged_not_refused(store: Store, manholes: None) -> None:
+    pipe = network_assets.create_pipe(store, ACTOR, "P2", "MH2", "MH3", 225, 200.0, "pvc")
+    assert pipe["gradient_pct"] == 0.1
+    assert pipe["flat"] is True
+
+
+def test_pipe_validation(store: Store, manholes: None) -> None:
+    # Uphill: downstream invert above upstream.
+    with pytest.raises(DomainError) as excinfo:
+        network_assets.create_pipe(store, ACTOR, "PX", "MH2", "MH1", 300, 80.0, "clay")
+    assert excinfo.value.code == "conflict"
+    with pytest.raises(DomainError):
+        network_assets.create_pipe(store, ACTOR, "PX", "MH1", "MH1", 300, 80.0, "clay")
+    with pytest.raises(DomainError):
+        network_assets.create_pipe(store, ACTOR, "PX", "MH1", "MH2", 50, 80.0, "clay")
+    with pytest.raises(DomainError):
+        network_assets.create_pipe(store, ACTOR, "PX", "MH1", "MH2", 300, 80.0, "bamboo")
+    network_assets.create_pipe(store, ACTOR, "P1", "MH1", "MH2", 300, 80.0, "clay")
+    with pytest.raises(DomainError) as excinfo:
+        network_assets.create_pipe(store, ACTOR, "P2", "MH1", "MH2", 300, 80.0, "pvc")
+    assert excinfo.value.code == "conflict"
+
+
+def test_pipe_cross_catchment_refused(store: Store, manholes: None) -> None:
+    network.create_catchment(store, ACTOR, "NW", "NORTH", "North West", 50.0)
+    network_assets.create_manhole(store, ACTOR, "MH9", "NW", 3.0, 50.0, 47.0)
+    with pytest.raises(DomainError) as excinfo:
+        network_assets.create_pipe(store, ACTOR, "PX", "MH1", "MH9", 300, 80.0, "clay")
+    assert excinfo.value.code == "conflict"
+
+
+def test_pipe_list_and_status(store: Store, manholes: None) -> None:
+    network_assets.create_pipe(store, ACTOR, "P1", "MH1", "MH2", 300, 80.0, "clay")
+    network_assets.create_pipe(store, ACTOR, "P2", "MH2", "MH3", 225, 60.0, "pvc")
+    assert [row["code"] for row in network_assets.list_pipes(store, "NE")] == ["P1", "P2"]
+    assert [row["code"] for row in network_assets.list_pipes(store, material="pvc")] == ["P2"]
+    network_assets.set_pipe_status(store, ACTOR, "P1", "collapsed")
+    collapsed = network_assets.list_pipes(store, status="collapsed")
+    assert [row["code"] for row in collapsed] == ["P1"]
+    with pytest.raises(DomainError) as excinfo:
+        network_assets.set_pipe_status(store, ACTOR, "P1", "in_service")
+    assert excinfo.value.code == "invalid_transition"
+    assert network_assets.set_pipe_status(store, ACTOR, "P1", "out_of_service")
