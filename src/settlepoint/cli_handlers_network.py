@@ -67,6 +67,34 @@ def manhole_status(store: Store, args: argparse.Namespace) -> Result:
     return ok(network_assets.set_manhole_status(store, args.actor, args.code, args.status))
 
 
+def pipe_add(store: Store, args: argparse.Namespace) -> Result:
+    return ok(
+        network_assets.create_pipe(
+            store,
+            args.actor,
+            args.code,
+            args.upstream,
+            args.downstream,
+            args.diameter_mm,
+            args.length_m,
+            args.material,
+            installed_on=args.installed_on,
+        )
+    )
+
+
+def pipe_list(store: Store, args: argparse.Namespace) -> Result:
+    return ok(network_assets.list_pipes(store, args.catchment, args.status, args.material))
+
+
+def pipe_show(store: Store, args: argparse.Namespace) -> Result:
+    return ok(network_assets.get_pipe(store, args.code))
+
+
+def pipe_status(store: Store, args: argparse.Namespace) -> Result:
+    return ok(network_assets.set_pipe_status(store, args.actor, args.code, args.status))
+
+
 NETWORK_HANDLERS: dict[str, Handler] = {
     "catchment_add": catchment_add,
     "catchment_list": catchment_list,
@@ -76,4 +104,8 @@ NETWORK_HANDLERS: dict[str, Handler] = {
     "manhole_list": manhole_list,
     "manhole_show": manhole_show,
     "manhole_status": manhole_status,
+    "pipe_add": pipe_add,
+    "pipe_list": pipe_list,
+    "pipe_show": pipe_show,
+    "pipe_status": pipe_status,
 }

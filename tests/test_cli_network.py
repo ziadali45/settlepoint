@@ -124,3 +124,69 @@ def test_manhole_cli_round_trip(db: str, capsys: pytest.CaptureFixture[str]) -> 
     )
     assert code == 2
     assert payload["error"] == "invalid_input"  # type: ignore[index]
+
+
+def _seed_network(db: str, capsys: pytest.CaptureFixture[str]) -> None:
+    run_json(
+        db,
+        capsys,
+        "catchment",
+        "add",
+        "NE",
+        "--plant",
+        "NORTH",
+        "North East",
+        "--area-ha",
+        "125.5",
+    )
+    for code, depth, cover, invert in (
+        ("MH1", "3.2", "52.4", "49.2"),
+        ("MH2", "3.4", "51.8", "48.4"),
+    ):
+        run_json(
+            db,
+            capsys,
+            "manhole",
+            "add",
+            code,
+            "--catchment",
+            "NE",
+            "--depth-m",
+            depth,
+            "--cover-level-m",
+            cover,
+            "--invert-level-m",
+            invert,
+        )
+
+
+def test_pipe_cli_round_trip(db: str, capsys: pytest.CaptureFixture[str]) -> None:
+    _seed_network(db, capsys)
+    code, payload = run_json(
+        db,
+        capsys,
+        "pipe",
+        "add",
+        "P1",
+        "--upstream",
+        "MH1",
+        "--downstream",
+        "MH2",
+        "--diameter-mm",
+        "300",
+        "--length-m",
+        "80",
+        "--material",
+        "clay",
+    )
+    assert code == 0
+    assert payload["gradient_pct"] == 1.0  # type: ignore[index]
+    code, payload = run_json(db, capsys, "pipe", "list", "--catchment", "NE")
+    assert code == 0
+    assert [row["code"] for row in payload] == ["P1"]  # type: ignore[union-attr]
+    code, payload = run_json(db, capsys, "pipe", "show", "P1")
+    assert code == 0
+    assert payload["material"] == "clay"  # type: ignore[index]
+    code, payload = run_json(db, capsys, "pipe", "status", "P1", "out_of_service")
+    assert code == 0
+    assert payload["status"] == "out_of_service"  # type: ignore[index]
