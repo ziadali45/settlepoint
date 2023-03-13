@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from settlepoint import network, network_assets, plants
+from settlepoint import network, network_assets, network_events, plants
 from settlepoint.errors import DomainError
 from settlepoint.store import Store
 from tests.conftest import ACTOR
@@ -184,3 +184,75 @@ def test_pipe_list_and_status(store: Store, manholes: None) -> None:
         network_assets.set_pipe_status(store, ACTOR, "P1", "in_service")
     assert excinfo.value.code == "invalid_transition"
     assert network_assets.set_pipe_status(store, ACTOR, "P1", "out_of_service")
+
+
+@pytest.fixture()
+def pipes(store: Store, manholes: None) -> None:
+    network_assets.create_pipe(store, ACTOR, "P1", "MH1", "MH2", 300, 80.0, "clay")
+    network_assets.create_pipe(store, ACTOR, "P2", "MH2", "MH3", 225, 60.0, "pvc")
+
+
+def test_inspection_due_date_by_grade(store: Store, pipes: None) -> None:
+    poor = network_events.create_inspection(
+        store, ACTOR, "I1", "P1", "2026-01-01", "cctv", 4, "sam", defects="Root ingress"
+    )
+    assert poor["next_due_on"] == "2026-07-02"
+    sound = network_events.create_inspection(
+        store, ACTOR, "I2", "P2", "2026-01-01", "cctv", 1, "sam"
+    )
+    assert sound["next_due_on"] == "2030-12-31"
+    explicit = network_events.create_inspection(
+        store,
+        ACTOR,
+        "I3",
+        "P1",
+        "2026-02-01",
+        "sonar",
+        3,
+        "sam",
+        next_due_on="2027-01-15",
+    )
+    assert explicit["next_due_on"] == "2027-01-15"
+    assert network_assets.get_pipe(store, "P1")["latest_condition_grade"] == 3
+
+
+def test_inspection_validation(store: Store, pipes: None) -> None:
+    with pytest.raises(DomainError):
+        network_events.create_inspection(store, ACTOR, "I1", "P1", "2026-01-01", "cctv", 6, "sam")
+    with pytest.raises(DomainError):
+        network_events.create_inspection(store, ACTOR, "I1", "P1", "2026-01-01", "xray", 3, "sam")
+    with pytest.raises(DomainError) as excinfo:
+        network_events.create_inspection(
+            store,
+            ACTOR,
+            "I1",
+            "P1",
+            "2026-01-01",
+            "cctv",
+            3,
+            "sam",
+            next_due_on="2025-12-31",
+        )
+    assert excinfo.value.code == "invalid_input"
+    with pytest.raises(DomainError) as excinfo:
+        network_events.create_inspection(
+            store, ACTOR, "I1", "GHOST", "2026-01-01", "cctv", 3, "sam"
+        )
+    assert excinfo.value.code == "not_found"
+
+
+def test_inspections_due_and_condition_summary(store: Store, pipes: None) -> None:
+    # Neither pipe inspected yet: both due.
+    due = network_events.inspections_due(store, "2026-06-01")
+    assert [row["pipe_code"] for row in due] == ["P1", "P2"]
+    network_events.create_inspection(store, ACTOR, "I1", "P1", "2026-01-01", "cctv", 5, "sam")
+    network_events.create_inspection(store, ACTOR, "I2", "P2", "2026-01-01", "cctv", 2, "sam")
+    due = network_events.inspections_due(store, "2026-06-01")
+    assert [row["pipe_code"] for row in due] == ["P1"]
+    assert due[0]["condition_grade"] == 5
+    summary = network_events.condition_summary(store, "NE")
+    assert summary["poor_condition_pipes"] == 1
+    assert summary["uninspected_pipes"] == 0
+    assert {row["grade"]: row["pipes"] for row in summary["by_grade"]} == {2: 1, 5: 1}
+    listed = network_events.list_inspections(store, min_grade=4)
+    assert [row["code"] for row in listed] == ["I1"]
