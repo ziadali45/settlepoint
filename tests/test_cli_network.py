@@ -190,3 +190,55 @@ def test_pipe_cli_round_trip(db: str, capsys: pytest.CaptureFixture[str]) -> Non
     code, payload = run_json(db, capsys, "pipe", "status", "P1", "out_of_service")
     assert code == 0
     assert payload["status"] == "out_of_service"  # type: ignore[index]
+
+
+def test_inspection_cli_round_trip(db: str, capsys: pytest.CaptureFixture[str]) -> None:
+    _seed_network(db, capsys)
+    run_json(
+        db,
+        capsys,
+        "pipe",
+        "add",
+        "P1",
+        "--upstream",
+        "MH1",
+        "--downstream",
+        "MH2",
+        "--diameter-mm",
+        "300",
+        "--length-m",
+        "80",
+        "--material",
+        "clay",
+    )
+    # Never inspected: due list is a negative answer.
+    code, payload = run_json(db, capsys, "inspection", "due", "--as-of", "2026-06-01")
+    assert code == 1
+    assert [row["pipe_code"] for row in payload] == ["P1"]  # type: ignore[union-attr]
+    code, payload = run_json(
+        db,
+        capsys,
+        "inspection",
+        "add",
+        "I1",
+        "--pipe",
+        "P1",
+        "--inspected-on",
+        "2026-01-01",
+        "--method",
+        "cctv",
+        "--condition-grade",
+        "4",
+        "--inspector",
+        "sam",
+        "--defects",
+        "Root ingress",
+    )
+    assert code == 0
+    assert payload["next_due_on"] == "2026-07-02"  # type: ignore[index]
+    code, payload = run_json(db, capsys, "inspection", "list", "--pipe", "P1")
+    assert code == 0
+    assert [row["code"] for row in payload] == ["I1"]  # type: ignore[union-attr]
+    code, payload = run_json(db, capsys, "inspection", "condition", "--catchment", "NE")
+    assert code == 1
+    assert payload["poor_condition_pipes"] == 1  # type: ignore[index]

@@ -9,8 +9,8 @@ from __future__ import annotations
 
 import argparse
 
-from settlepoint import network, network_assets
-from settlepoint.cli_support import Handler, Result, ok
+from settlepoint import network, network_assets, network_events
+from settlepoint.cli_support import Handler, Result, negative_if, ok
 from settlepoint.store import Store
 
 
@@ -95,6 +95,37 @@ def pipe_status(store: Store, args: argparse.Namespace) -> Result:
     return ok(network_assets.set_pipe_status(store, args.actor, args.code, args.status))
 
 
+def inspection_add(store: Store, args: argparse.Namespace) -> Result:
+    return ok(
+        network_events.create_inspection(
+            store,
+            args.actor,
+            args.code,
+            args.pipe,
+            args.inspected_on,
+            args.method,
+            args.condition_grade,
+            args.inspector,
+            defects=args.defects,
+            next_due_on=args.next_due_on,
+        )
+    )
+
+
+def inspection_list(store: Store, args: argparse.Namespace) -> Result:
+    return ok(network_events.list_inspections(store, args.pipe, args.min_grade))
+
+
+def inspection_due(store: Store, args: argparse.Namespace) -> Result:
+    rows = network_events.inspections_due(store, args.as_of)
+    return negative_if(rows, bool(rows))
+
+
+def inspection_condition(store: Store, args: argparse.Namespace) -> Result:
+    result = network_events.condition_summary(store, args.catchment)
+    return negative_if(result, result["poor_condition_pipes"] > 0)
+
+
 NETWORK_HANDLERS: dict[str, Handler] = {
     "catchment_add": catchment_add,
     "catchment_list": catchment_list,
@@ -108,4 +139,8 @@ NETWORK_HANDLERS: dict[str, Handler] = {
     "pipe_list": pipe_list,
     "pipe_show": pipe_show,
     "pipe_status": pipe_status,
+    "inspection_add": inspection_add,
+    "inspection_list": inspection_list,
+    "inspection_due": inspection_due,
+    "inspection_condition": inspection_condition,
 }
