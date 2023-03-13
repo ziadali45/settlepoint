@@ -1,4 +1,4 @@
-"""Sewer network events: pipe inspections and overflow events.
+"""Pipe inspections and network condition.
 
 Condition grades run 1 (sound) to 5 (failed or imminent failure). The
 next inspection falls due sooner for worse grades; an explicit due

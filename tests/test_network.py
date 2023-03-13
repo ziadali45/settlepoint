@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from settlepoint import network, network_assets, network_events, plants
+from settlepoint import network, network_assets, network_events, network_overflows, plants
 from settlepoint.errors import DomainError
 from settlepoint.store import Store
 from tests.conftest import ACTOR
@@ -256,3 +256,123 @@ def test_inspections_due_and_condition_summary(store: Store, pipes: None) -> Non
     assert {row["grade"]: row["pipes"] for row in summary["by_grade"]} == {2: 1, 5: 1}
     listed = network_events.list_inspections(store, min_grade=4)
     assert [row["code"] for row in listed] == ["I1"]
+
+
+def test_overflow_lifecycle(store: Store, manholes: None) -> None:
+    event = network_overflows.create_overflow(
+        store,
+        ACTOR,
+        "CSO1",
+        "NE",
+        "2026-03-01T02:00:00Z",
+        "heavy_rainfall",
+        estimated_volume_m3=120.0,
+        manhole_code="MH1",
+        receiving_water="River North",
+    )
+    assert event["status"] == "open"
+    assert event["duration_hours"] is None
+    contained = network_overflows.transition_overflow(store, ACTOR, "CSO1", "contained")
+    assert contained["status"] == "contained"
+    with pytest.raises(DomainError) as excinfo:
+        network_overflows.transition_overflow(store, ACTOR, "CSO1", "closed")
+    assert excinfo.value.code == "invalid_input"
+    closed = network_overflows.transition_overflow(
+        store,
+        ACTOR,
+        "CSO1",
+        "closed",
+        ended_at="2026-03-01T05:30:00Z",
+        estimated_volume_m3=145.5,
+    )
+    assert closed["status"] == "closed"
+    assert closed["duration_hours"] == 3.5
+    assert closed["estimated_volume_m3"] == 145.5
+    with pytest.raises(DomainError) as excinfo:
+        network_overflows.transition_overflow(store, ACTOR, "CSO1", "open")
+    assert excinfo.value.code == "invalid_transition"
+
+
+def test_overflow_validation(store: Store, manholes: None) -> None:
+    network.create_catchment(store, ACTOR, "NW", "NORTH", "North West", 50.0)
+    network_assets.create_manhole(store, ACTOR, "MH9", "NW", 3.0, 50.0, 47.0)
+    with pytest.raises(DomainError) as excinfo:
+        network_overflows.create_overflow(
+            store,
+            ACTOR,
+            "CSO1",
+            "NE",
+            "2026-03-01T02:00:00Z",
+            "blockage",
+            manhole_code="MH9",
+        )
+    assert excinfo.value.code == "conflict"
+    with pytest.raises(DomainError):
+        network_overflows.create_overflow(
+            store,
+            ACTOR,
+            "CSO1",
+            "NE",
+            "2026-03-01T02:00:00Z",
+            "blockage",
+            ended_at="2026-03-01T01:00:00Z",
+        )
+    with pytest.raises(DomainError):
+        network_overflows.create_overflow(
+            store, ACTOR, "CSO1", "NE", "2026-03-01T02:00:00Z", "act_of_god"
+        )
+    historical = network_overflows.create_overflow(
+        store,
+        ACTOR,
+        "CSO2",
+        "NE",
+        "2026-02-01T00:00:00Z",
+        "pump_failure",
+        estimated_volume_m3=40.0,
+        ended_at="2026-02-01T02:00:00Z",
+    )
+    assert historical["status"] == "closed"
+    assert historical["duration_hours"] == 2.0
+
+
+def test_overflow_list_and_summary(store: Store, catchment: dict[str, object]) -> None:
+    network_overflows.create_overflow(
+        store,
+        ACTOR,
+        "CSO1",
+        "NE",
+        "2026-03-01T02:00:00Z",
+        "heavy_rainfall",
+        estimated_volume_m3=100.0,
+        ended_at="2026-03-01T06:00:00Z",
+    )
+    network_overflows.create_overflow(
+        store,
+        ACTOR,
+        "CSO2",
+        "NE",
+        "2026-03-15T02:00:00Z",
+        "heavy_rainfall",
+        estimated_volume_m3=50.0,
+    )
+    network_overflows.create_overflow(
+        store,
+        ACTOR,
+        "CSO3",
+        "NE",
+        "2026-04-01T02:00:00Z",
+        "blockage",
+        estimated_volume_m3=10.0,
+        ended_at="2026-04-01T03:00:00Z",
+    )
+    march = network_overflows.list_overflows(
+        store, "NE", since="2026-03-01T00:00:00Z", until="2026-03-31T23:59:59Z"
+    )
+    assert [row["code"] for row in march] == ["CSO2", "CSO1"]
+    summary = network_overflows.overflow_summary(store, "NE")
+    assert summary["events"] == 3
+    assert summary["total_volume_m3"] == 160.0
+    assert summary["open_events"] == 1
+    assert summary["mean_duration_hours"] == 2.5
+    by_cause = {row["cause"]: row["events"] for row in summary["by_cause"]}
+    assert by_cause == {"blockage": 1, "heavy_rainfall": 2}
