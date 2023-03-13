@@ -26,7 +26,9 @@ Plants and process units: `plant add`, `plant list`, `plant show`,
 
 Sewer network: `catchment add`, `catchment list`, `catchment show`,
 `catchment status`, `manhole add`, `manhole list`, `manhole show`,
-`manhole status`, `pipe add`, `pipe list`, `pipe show`, `pipe status`.
+`manhole status`, `pipe add`, `pipe list`, `pipe show`, `pipe status`,
+`inspection add`, `inspection list`, `inspection due`,
+`inspection condition`.
 
 Assets: `asset add`, `asset list`, `asset show`, `asset status`,
 `asset service`, `asset service-due`.
