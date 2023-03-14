@@ -242,3 +242,48 @@ def test_inspection_cli_round_trip(db: str, capsys: pytest.CaptureFixture[str]) 
     code, payload = run_json(db, capsys, "inspection", "condition", "--catchment", "NE")
     assert code == 1
     assert payload["poor_condition_pipes"] == 1  # type: ignore[index]
+
+
+def test_overflow_cli_round_trip(db: str, capsys: pytest.CaptureFixture[str]) -> None:
+    _seed_network(db, capsys)
+    code, payload = run_json(
+        db,
+        capsys,
+        "overflow",
+        "add",
+        "CSO1",
+        "--catchment",
+        "NE",
+        "--started-at",
+        "2026-03-01T02:00:00Z",
+        "--cause",
+        "heavy_rainfall",
+        "--estimated-volume-m3",
+        "120",
+        "--manhole",
+        "MH1",
+        "--receiving-water",
+        "River North",
+    )
+    assert code == 0
+    assert payload["status"] == "open"  # type: ignore[index]
+    code, payload = run_json(db, capsys, "overflow", "summary", "--catchment", "NE")
+    assert code == 1
+    assert payload["open_events"] == 1  # type: ignore[index]
+    code, payload = run_json(
+        db,
+        capsys,
+        "overflow",
+        "transition",
+        "CSO1",
+        "closed",
+        "--ended-at",
+        "2026-03-01T05:30:00Z",
+        "--estimated-volume-m3",
+        "145.5",
+    )
+    assert code == 0
+    assert payload["duration_hours"] == 3.5  # type: ignore[index]
+    code, payload = run_json(db, capsys, "overflow", "list", "--status", "closed")
+    assert code == 0
+    assert [row["code"] for row in payload] == ["CSO1"]  # type: ignore[union-attr]

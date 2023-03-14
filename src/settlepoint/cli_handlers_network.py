@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import argparse
 
-from settlepoint import network, network_assets, network_events
+from settlepoint import network, network_assets, network_events, network_overflows
 from settlepoint.cli_support import Handler, Result, negative_if, ok
 from settlepoint.store import Store
 
@@ -126,6 +126,51 @@ def inspection_condition(store: Store, args: argparse.Namespace) -> Result:
     return negative_if(result, result["poor_condition_pipes"] > 0)
 
 
+def overflow_add(store: Store, args: argparse.Namespace) -> Result:
+    return ok(
+        network_overflows.create_overflow(
+            store,
+            args.actor,
+            args.code,
+            args.catchment,
+            args.started_at,
+            args.cause,
+            estimated_volume_m3=args.estimated_volume_m3,
+            manhole_code=args.manhole,
+            receiving_water=args.receiving_water,
+            ended_at=args.ended_at,
+        )
+    )
+
+
+def overflow_list(store: Store, args: argparse.Namespace) -> Result:
+    return ok(
+        network_overflows.list_overflows(
+            store, args.catchment, args.status, since=args.since, until=args.until
+        )
+    )
+
+
+def overflow_transition(store: Store, args: argparse.Namespace) -> Result:
+    return ok(
+        network_overflows.transition_overflow(
+            store,
+            args.actor,
+            args.code,
+            args.status,
+            ended_at=args.ended_at,
+            estimated_volume_m3=args.estimated_volume_m3,
+        )
+    )
+
+
+def overflow_summary(store: Store, args: argparse.Namespace) -> Result:
+    result = network_overflows.overflow_summary(
+        store, args.catchment, since=args.since, until=args.until
+    )
+    return negative_if(result, result["open_events"] > 0)
+
+
 NETWORK_HANDLERS: dict[str, Handler] = {
     "catchment_add": catchment_add,
     "catchment_list": catchment_list,
@@ -143,4 +188,8 @@ NETWORK_HANDLERS: dict[str, Handler] = {
     "inspection_list": inspection_list,
     "inspection_due": inspection_due,
     "inspection_condition": inspection_condition,
+    "overflow_add": overflow_add,
+    "overflow_list": overflow_list,
+    "overflow_transition": overflow_transition,
+    "overflow_summary": overflow_summary,
 }
