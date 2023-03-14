@@ -2,7 +2,16 @@
 
 from __future__ import annotations
 
-from settlepoint import chemicals, compliance, maintenance, reports
+from settlepoint import (
+    chemicals,
+    compliance,
+    maintenance,
+    network,
+    network_assets,
+    network_events,
+    network_overflows,
+    reports,
+)
 from settlepoint.store import Store
 from tests.conftest import ACTOR
 
@@ -29,6 +38,33 @@ def test_operations_digest_collects_attention_items(store: Store, plant: dict[st
     # with a list; attention count covers at least the two seeded items.
     assert isinstance(digest["permits_expiring_within_90_days"], list)
     assert digest["attention_count"] >= 2
+
+
+def test_network_summary_aggregates(store: Store, plant: dict[str, object]) -> None:
+    network.create_catchment(store, ACTOR, "NE", "NORTH", "North East", 100.0, 1000)
+    network_assets.create_manhole(store, ACTOR, "MH1", "NE", 3.2, 52.4, 49.2)
+    network_assets.create_manhole(store, ACTOR, "MH2", "NE", 3.4, 51.8, 48.4)
+    network_assets.set_manhole_status(store, ACTOR, "MH2", "blocked")
+    network_assets.create_pipe(store, ACTOR, "P1", "MH1", "MH2", 300, 80.0, "clay")
+    network_events.create_inspection(store, ACTOR, "I1", "P1", "2026-01-01", "cctv", 4, "sam")
+    network_overflows.create_overflow(
+        store,
+        ACTOR,
+        "CSO1",
+        "NE",
+        "2026-03-01T02:00:00Z",
+        "blockage",
+        estimated_volume_m3=25.0,
+    )
+    summary = reports.network_summary(store)
+    assert summary["counts"]["catchments"] == 1
+    assert summary["counts"]["manholes"] == 2
+    assert summary["counts"]["blocked_manholes"] == 1
+    assert summary["counts"]["in_service_length_m"] == 80.0
+    assert summary["pipes_by_material"] == [{"material": "clay", "pipes": 1, "length_m": 80.0}]
+    assert summary["condition"]["poor_condition_pipes"] == 1
+    assert summary["overflows"]["open_events"] == 1
+    assert summary["overflows"]["total_volume_m3"] == 25.0
 
 
 def test_audit_trail_filters(store: Store, plant: dict[str, object]) -> None:

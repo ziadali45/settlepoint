@@ -11,6 +11,8 @@ from settlepoint.chemicals import reorder_alerts
 from settlepoint.compliance import compliance_check
 from settlepoint.errors import invalid
 from settlepoint.maintenance import maintenance_backlog, overdue_work_orders
+from settlepoint.network_events import condition_summary, inspections_due
+from settlepoint.network_overflows import overflow_summary
 from settlepoint.plants import get_plant, plant_capacity
 from settlepoint.store import Store
 
@@ -74,6 +76,33 @@ def operations_digest(store: Store, as_of: str | None = None) -> dict[str, Any]:
             len(overdue) + len(due_assets) + len(alerts) + len(critical) + len(expiring)
         ),
         "revenue": revenue_summary(store),
+    }
+
+
+def network_summary(store: Store) -> dict[str, Any]:
+    """Sewer-network totals across every catchment."""
+    counts = store.query_one(
+        "SELECT"
+        " (SELECT COUNT(*) FROM catchments) AS catchments,"
+        " (SELECT COUNT(*) FROM manholes) AS manholes,"
+        " (SELECT COUNT(*) FROM manholes WHERE status = 'blocked') AS blocked_manholes,"
+        " (SELECT COUNT(*) FROM pipe_segments) AS pipe_segments,"
+        " (SELECT COALESCE(SUM(length_m), 0) FROM pipe_segments"
+        "   WHERE status = 'in_service') AS in_service_length_m,"
+        " (SELECT COUNT(*) FROM pipe_segments WHERE status = 'collapsed')"
+        "   AS collapsed_pipes"
+    )
+    assert counts is not None
+    by_material = store.query_all(
+        "SELECT material, COUNT(*) AS pipes, COALESCE(SUM(length_m), 0) AS length_m"
+        " FROM pipe_segments GROUP BY material ORDER BY material"
+    )
+    return {
+        "counts": counts,
+        "pipes_by_material": by_material,
+        "condition": condition_summary(store),
+        "overflows": overflow_summary(store),
+        "inspections_due": len(inspections_due(store)),
     }
 
 
