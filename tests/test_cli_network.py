@@ -287,3 +287,11 @@ def test_overflow_cli_round_trip(db: str, capsys: pytest.CaptureFixture[str]) ->
     code, payload = run_json(db, capsys, "overflow", "list", "--status", "closed")
     assert code == 0
     assert [row["code"] for row in payload] == ["CSO1"]  # type: ignore[union-attr]
+
+
+def test_report_network_cli(db: str, capsys: pytest.CaptureFixture[str]) -> None:
+    _seed_network(db, capsys)
+    code, payload = run_json(db, capsys, "report", "network")
+    assert code == 0
+    assert payload["counts"]["catchments"] == 1  # type: ignore[index]
+    assert payload["counts"]["manholes"] == 2  # type: ignore[index]
