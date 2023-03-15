@@ -184,6 +184,16 @@ def report_revenue(store: Store, args: argparse.Namespace) -> Result:
     return ok(billing.revenue_summary(store))
 
 
+def report_network(store: Store, args: argparse.Namespace) -> Result:
+    result = reports.network_summary(store)
+    attention = (
+        result["counts"]["blocked_manholes"]
+        + result["counts"]["collapsed_pipes"]
+        + result["overflows"]["open_events"]
+    )
+    return negative_if(result, attention > 0)
+
+
 def audit_list(store: Store, args: argparse.Namespace) -> Result:
     return ok(
         reports.list_audit(store, args.entity, args.entity_code, args.filter_actor, args.limit)
@@ -236,6 +246,7 @@ ADMIN_HANDLERS: dict[str, Handler] = {
     "report_plant": report_plant,
     "report_digest": report_digest,
     "report_revenue": report_revenue,
+    "report_network": report_network,
     "audit_list": audit_list,
     "export": export,
     "import": import_bundle,

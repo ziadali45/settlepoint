@@ -40,6 +40,20 @@ def test_operations_digest_collects_attention_items(store: Store, plant: dict[st
     assert digest["attention_count"] >= 2
 
 
+def test_digest_includes_network_attention(store: Store, plant: dict[str, object]) -> None:
+    network.create_catchment(store, ACTOR, "NE", "NORTH", "North East", 100.0)
+    network_assets.create_manhole(store, ACTOR, "MH1", "NE", 3.2, 52.4, 49.2)
+    network_assets.set_manhole_status(store, ACTOR, "MH1", "blocked")
+    network_overflows.create_overflow(
+        store, ACTOR, "CSO1", "NE", "2026-03-01T02:00:00Z", "blockage"
+    )
+    digest = reports.operations_digest(store, "2026-03-02")
+    assert [row["code"] for row in digest["open_overflows"]] == ["CSO1"]
+    assert [row["code"] for row in digest["blocked_manholes"]] == ["MH1"]
+    assert digest["inspections_due"] == []
+    assert digest["attention_count"] >= 2
+
+
 def test_network_summary_aggregates(store: Store, plant: dict[str, object]) -> None:
     network.create_catchment(store, ACTOR, "NE", "NORTH", "North East", 100.0, 1000)
     network_assets.create_manhole(store, ACTOR, "MH1", "NE", 3.2, 52.4, 49.2)

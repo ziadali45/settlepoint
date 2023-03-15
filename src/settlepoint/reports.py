@@ -66,14 +66,31 @@ def operations_digest(store: Store, as_of: str | None = None) -> dict[str, Any]:
         "SELECT * FROM permits WHERE status = 'active'"
         " AND expires_on <= date('now', '+90 days') ORDER BY expires_on, code"
     )
+    open_overflows = store.query_all(
+        "SELECT * FROM overflow_events WHERE status != 'closed' ORDER BY started_at, code"
+    )
+    blocked_manholes = store.query_all(
+        "SELECT * FROM manholes WHERE status = 'blocked' ORDER BY catchment_code, code"
+    )
+    due_inspections = inspections_due(store, as_of)
     return {
         "overdue_work_orders": overdue,
         "service_due_assets": due_assets,
         "reorder_alerts": alerts,
         "open_critical_incidents": critical,
         "permits_expiring_within_90_days": expiring,
+        "open_overflows": open_overflows,
+        "blocked_manholes": blocked_manholes,
+        "inspections_due": due_inspections,
         "attention_count": (
-            len(overdue) + len(due_assets) + len(alerts) + len(critical) + len(expiring)
+            len(overdue)
+            + len(due_assets)
+            + len(alerts)
+            + len(critical)
+            + len(expiring)
+            + len(open_overflows)
+            + len(blocked_manholes)
+            + len(due_inspections)
         ),
         "revenue": revenue_summary(store),
     }

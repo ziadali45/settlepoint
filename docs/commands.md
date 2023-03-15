@@ -53,7 +53,8 @@ Flow and billing: `flow record`, `flow list`, `flow summary`,
 `customer add`, `customer list`, `invoice create`, `invoice list`,
 `invoice show`, `invoice transition`.
 
-Reports: `report plant`, `report digest`, `report revenue`.
+Reports: `report plant`, `report digest`, `report revenue`,
+`report network`.
 
 Run `settlepoint <command> --help` for the exact arguments of any command.
 
