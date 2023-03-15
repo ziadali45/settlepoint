@@ -8,7 +8,16 @@ from pathlib import Path
 
 import pytest
 
-from settlepoint import billing, chemicals, plants, transfer
+from settlepoint import (
+    billing,
+    chemicals,
+    network,
+    network_assets,
+    network_events,
+    network_overflows,
+    plants,
+    transfer,
+)
 from settlepoint.errors import DomainError
 from settlepoint.store import Store
 from tests.conftest import ACTOR
@@ -101,6 +110,37 @@ def test_backup_and_restore(tmp_path: Path) -> None:
     assert outcome["counts"]["plants"] == 1
     with Store(restored) as store:
         assert plants.get_plant(store, "NORTH")["design_flow_m3d"] == 42000.0
+
+
+def test_network_export_import_round_trip(tmp_path: Path) -> None:
+    with Store(tmp_path / "a.db") as source:
+        plants.create_plant(source, ACTOR, "NORTH", "North Works", 42000.0)
+        network.create_catchment(source, ACTOR, "NE", "NORTH", "North East", 100.0, 1000)
+        network_assets.create_manhole(source, ACTOR, "MH1", "NE", 3.2, 52.4, 49.2)
+        network_assets.create_manhole(source, ACTOR, "MH2", "NE", 3.4, 51.8, 48.4)
+        network_assets.create_pipe(source, ACTOR, "P1", "MH1", "MH2", 300, 80.0, "clay")
+        network_events.create_inspection(source, ACTOR, "I1", "P1", "2026-01-01", "cctv", 3, "sam")
+        network_overflows.create_overflow(
+            source,
+            ACTOR,
+            "CSO1",
+            "NE",
+            "2026-03-01T02:00:00Z",
+            "blockage",
+            estimated_volume_m3=25.0,
+            ended_at="2026-03-01T04:00:00Z",
+        )
+        bundle = transfer.export_bundle(source)
+    assert bundle["data"]["catchments"][0]["code"] == "NE"
+    with Store(tmp_path / "b.db") as target:
+        result = transfer.import_bundle(target, ACTOR, bundle)
+        assert result["partial"] is False
+        assert result["imported"]["pipe_segments"] == 1
+        assert result["imported"]["overflow_events"] == 1
+        pipe = network_assets.get_pipe(target, "P1")
+        assert pipe["gradient_pct"] == 1.0
+        assert pipe["latest_condition_grade"] == 3
+        assert network_overflows.get_overflow(target, "CSO1")["duration_hours"] == 2.0
 
 
 def test_restore_rejects_non_settlepoint_file(tmp_path: Path) -> None:
