@@ -84,6 +84,21 @@ LICENCE_LEVELS = ("trainee", "operator", "senior", "supervisor")
 SHIFT_ROLES = ("operator", "senior_operator", "lab", "maintenance", "on_call")
 INVOICE_STATUSES = ("draft", "issued", "paid", "void")
 MOVEMENT_REASONS = ("delivery", "dosing", "adjustment", "wastage", "return")
+CATCHMENT_STATUSES = ("active", "offline", "decommissioned")
+MANHOLE_STATUSES = ("operational", "blocked", "damaged", "sealed")
+PIPE_MATERIALS = ("clay", "concrete", "pvc", "hdpe", "cast_iron", "steel", "brick", "other")
+PIPE_STATUSES = ("in_service", "out_of_service", "collapsed", "abandoned")
+INSPECTION_METHODS = ("cctv", "sonar", "visual", "smoke_test", "dye_test")
+OVERFLOW_CAUSES = (
+    "heavy_rainfall",
+    "blockage",
+    "pump_failure",
+    "power_failure",
+    "structural_failure",
+    "capacity_exceeded",
+    "other",
+)
+OVERFLOW_STATUSES = ("open", "contained", "closed")
 
 _CODE_RE = re.compile(r"^[A-Z0-9][A-Z0-9_-]{0,63}$")
 

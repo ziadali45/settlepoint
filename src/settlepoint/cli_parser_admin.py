@@ -129,6 +129,7 @@ def register_admin(sub: Any, leaf: Leaf, group: Group) -> None:
     cmd = leaf(g, "digest", "report_digest", "operations digest")
     cmd.add_argument("--as-of")
     leaf(g, "revenue", "report_revenue", "revenue summary")
+    leaf(g, "network", "report_network", "sewer network summary")
 
     cmd = leaf(sub, "audit", "audit_list", "audit trail")
     cmd.add_argument("--entity")

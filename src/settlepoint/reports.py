@@ -11,6 +11,8 @@ from settlepoint.chemicals import reorder_alerts
 from settlepoint.compliance import compliance_check
 from settlepoint.errors import invalid
 from settlepoint.maintenance import maintenance_backlog, overdue_work_orders
+from settlepoint.network_events import condition_summary, inspections_due
+from settlepoint.network_overflows import overflow_summary
 from settlepoint.plants import get_plant, plant_capacity
 from settlepoint.store import Store
 
@@ -64,16 +66,60 @@ def operations_digest(store: Store, as_of: str | None = None) -> dict[str, Any]:
         "SELECT * FROM permits WHERE status = 'active'"
         " AND expires_on <= date('now', '+90 days') ORDER BY expires_on, code"
     )
+    open_overflows = store.query_all(
+        "SELECT * FROM overflow_events WHERE status != 'closed' ORDER BY started_at, code"
+    )
+    blocked_manholes = store.query_all(
+        "SELECT * FROM manholes WHERE status = 'blocked' ORDER BY catchment_code, code"
+    )
+    due_inspections = inspections_due(store, as_of)
     return {
         "overdue_work_orders": overdue,
         "service_due_assets": due_assets,
         "reorder_alerts": alerts,
         "open_critical_incidents": critical,
         "permits_expiring_within_90_days": expiring,
+        "open_overflows": open_overflows,
+        "blocked_manholes": blocked_manholes,
+        "inspections_due": due_inspections,
         "attention_count": (
-            len(overdue) + len(due_assets) + len(alerts) + len(critical) + len(expiring)
+            len(overdue)
+            + len(due_assets)
+            + len(alerts)
+            + len(critical)
+            + len(expiring)
+            + len(open_overflows)
+            + len(blocked_manholes)
+            + len(due_inspections)
         ),
         "revenue": revenue_summary(store),
+    }
+
+
+def network_summary(store: Store) -> dict[str, Any]:
+    """Sewer-network totals across every catchment."""
+    counts = store.query_one(
+        "SELECT"
+        " (SELECT COUNT(*) FROM catchments) AS catchments,"
+        " (SELECT COUNT(*) FROM manholes) AS manholes,"
+        " (SELECT COUNT(*) FROM manholes WHERE status = 'blocked') AS blocked_manholes,"
+        " (SELECT COUNT(*) FROM pipe_segments) AS pipe_segments,"
+        " (SELECT COALESCE(SUM(length_m), 0) FROM pipe_segments"
+        "   WHERE status = 'in_service') AS in_service_length_m,"
+        " (SELECT COUNT(*) FROM pipe_segments WHERE status = 'collapsed')"
+        "   AS collapsed_pipes"
+    )
+    assert counts is not None
+    by_material = store.query_all(
+        "SELECT material, COUNT(*) AS pipes, COALESCE(SUM(length_m), 0) AS length_m"
+        " FROM pipe_segments GROUP BY material ORDER BY material"
+    )
+    return {
+        "counts": counts,
+        "pipes_by_material": by_material,
+        "condition": condition_summary(store),
+        "overflows": overflow_summary(store),
+        "inspections_due": len(inspections_due(store)),
     }
 
 
