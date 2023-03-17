@@ -21,6 +21,7 @@ def test_fresh_database_is_at_current_schema(tmp_path: Path) -> None:
         tables = _table_names(store)
         assert {"catchments", "manholes", "pipe_segments"} <= tables
         assert {"pipe_inspections", "overflow_events"} <= tables
+        assert {"sludge_batches", "energy_meters", "energy_readings"} <= tables
 
 
 def test_upgrade_from_v1_preserves_existing_rows(tmp_path: Path) -> None:
