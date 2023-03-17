@@ -31,6 +31,16 @@ def test_money_rejects_fractional_cents_and_negatives(bad: str) -> None:
         specs.parse_money_cents(bad, "price")
 
 
+def test_tariff_parsed_to_exact_millicents() -> None:
+    assert specs.parse_tariff_millicents("0.125", "tariff") == 12500
+    assert specs.parse_tariff_millicents("0", "tariff") == 0
+    assert specs.parse_tariff_millicents("1.5", "tariff") == 150000
+    with pytest.raises(DomainError):
+        specs.parse_tariff_millicents("0.000001", "tariff")
+    with pytest.raises(DomainError):
+        specs.parse_tariff_millicents("-0.1", "tariff")
+
+
 def test_format_money() -> None:
     assert specs.format_money(1234) == "12.34"
     assert specs.format_money(5) == "0.05"
