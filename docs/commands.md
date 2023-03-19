@@ -42,6 +42,9 @@ Chemicals and stock: `chemical add`, `chemical list`, `stock receive`,
 `stock dose`, `stock adjust`, `stock list`, `stock reorder`,
 `stock movements`.
 
+Sludge: `sludge add`, `sludge list`, `sludge show`, `sludge transition`,
+`sludge summary`.
+
 Maintenance and incidents: `work-order add`, `work-order list`,
 `work-order transition`, `work-order overdue`, `incident add`,
 `incident list`, `incident transition`.

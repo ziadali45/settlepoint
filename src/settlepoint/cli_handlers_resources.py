@@ -1,0 +1,65 @@
+"""CLI handlers for plant resources: sludge and energy.
+
+Handlers are thin: they unpack arguments, call one domain function, and
+decide the exit code. All rules live in the domain modules.
+"""
+
+from __future__ import annotations
+
+import argparse
+
+from settlepoint import sludge, specs
+from settlepoint.cli_support import Handler, Result, ok
+from settlepoint.store import Store
+
+
+def sludge_add(store: Store, args: argparse.Namespace) -> Result:
+    return ok(
+        sludge.create_sludge_batch(
+            store,
+            args.actor,
+            args.code,
+            args.plant,
+            args.produced_on,
+            args.wet_tonnes,
+            args.dry_solids_pct,
+            unit_code=args.unit,
+        )
+    )
+
+
+def sludge_list(store: Store, args: argparse.Namespace) -> Result:
+    return ok(sludge.list_sludge_batches(store, args.plant, args.status))
+
+
+def sludge_show(store: Store, args: argparse.Namespace) -> Result:
+    return ok(sludge.get_sludge_batch(store, args.code))
+
+
+def sludge_transition(store: Store, args: argparse.Namespace) -> Result:
+    cost = specs.parse_money_cents(args.cost, "cost") if args.cost is not None else None
+    return ok(
+        sludge.transition_sludge_batch(
+            store,
+            args.actor,
+            args.code,
+            args.status,
+            disposal_route=args.disposal_route,
+            disposed_on=args.disposed_on,
+            contractor=args.contractor,
+            cost_cents=cost,
+        )
+    )
+
+
+def sludge_summary(store: Store, args: argparse.Namespace) -> Result:
+    return ok(sludge.sludge_summary(store, args.plant, since=args.since, until=args.until))
+
+
+RESOURCE_HANDLERS: dict[str, Handler] = {
+    "sludge_add": sludge_add,
+    "sludge_list": sludge_list,
+    "sludge_show": sludge_show,
+    "sludge_transition": sludge_transition,
+    "sludge_summary": sludge_summary,
+}
