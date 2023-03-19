@@ -53,3 +53,58 @@ def test_list_batches_filters(store: Store, plant: dict[str, object]) -> None:
     assert sludge.list_sludge_batches(store, status="disposed") == []
     with pytest.raises(DomainError):
         sludge.list_sludge_batches(store, status="composted")
+
+
+def test_sludge_lifecycle_and_disposal_rules(store: Store, plant: dict[str, object]) -> None:
+    sludge.create_sludge_batch(store, ACTOR, "SB1", "NORTH", "2026-03-01", 40.0, 25.0)
+    assert sludge.transition_sludge_batch(store, ACTOR, "SB1", "digesting")["status"] == "digesting"
+    with pytest.raises(DomainError) as excinfo:
+        sludge.transition_sludge_batch(
+            store, ACTOR, "SB1", "disposed", disposal_route="landfill", disposed_on="2026-03-10"
+        )
+    assert excinfo.value.code == "invalid_transition"
+    sludge.transition_sludge_batch(store, ACTOR, "SB1", "digested")
+    sludge.transition_sludge_batch(store, ACTOR, "SB1", "dewatered")
+    with pytest.raises(DomainError) as excinfo:
+        sludge.transition_sludge_batch(store, ACTOR, "SB1", "disposed")
+    assert excinfo.value.code == "invalid_input"
+    disposed = sludge.transition_sludge_batch(
+        store,
+        ACTOR,
+        "SB1",
+        "disposed",
+        disposal_route="land_application",
+        disposed_on="2026-03-20",
+        contractor="AgriSpread",
+        cost_cents=45000,
+    )
+    assert disposed["disposal_route"] == "land_application"
+    assert disposed["contractor"] == "AgriSpread"
+    assert disposed["dry_tonnes"] == 10.0
+    with pytest.raises(DomainError):
+        sludge.transition_sludge_batch(store, ACTOR, "SB1", "stored")
+
+
+def test_sludge_summary(store: Store, plant: dict[str, object]) -> None:
+    sludge.create_sludge_batch(store, ACTOR, "SB1", "NORTH", "2026-03-01", 40.0, 25.0)
+    sludge.transition_sludge_batch(
+        store,
+        ACTOR,
+        "SB1",
+        "disposed",
+        disposal_route="landfill",
+        disposed_on="2026-03-10",
+        cost_cents=30000,
+    )
+    sludge.create_sludge_batch(store, ACTOR, "SB2", "NORTH", "2026-03-05", 20.0, 20.0)
+    summary = sludge.sludge_summary(store, "NORTH")
+    assert summary["batches"] == 2
+    assert summary["wet_tonnes"] == 60.0
+    assert summary["dry_tonnes"] == 14.0
+    assert summary["disposed_dry_tonnes"] == 10.0
+    assert summary["disposal_cost_cents"] == 30000
+    assert summary["cost_per_dry_tonne_cents"] == 3000
+    assert summary["open_batches"] == 1
+    assert summary["by_route"][0]["disposal_route"] == "landfill"
+    march = sludge.sludge_summary(store, "NORTH", since="2026-03-02", until="2026-03-31")
+    assert march["batches"] == 1
