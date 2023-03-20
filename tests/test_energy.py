@@ -56,3 +56,37 @@ def test_reading_cost_rounds_half_up() -> None:
     assert energy.reading_cost_cents(3.0, 12500) == 38
     assert energy.reading_cost_cents(0.0, 12500) == 0
     assert energy.reading_cost_cents(100.0, 0) == 0
+
+
+@pytest.fixture()
+def meter(store: Store, plant: dict[str, object]) -> dict[str, object]:
+    return energy.create_meter(store, ACTOR, "ELEC1", "NORTH", "Main", "electricity", 12500)
+
+
+def test_record_and_list_readings(store: Store, meter: dict[str, object]) -> None:
+    reading = energy.record_reading(store, ACTOR, "ELEC1", "2026-03-01", 12000.0)
+    assert reading["cost_cents"] == 150000
+    assert reading["unit"] == "kWh"
+    energy.record_reading(store, ACTOR, "ELEC1", "2026-03-02", 11000.0)
+    rows = energy.list_readings(store, "ELEC1")
+    assert [row["reading_date"] for row in rows] == ["2026-03-01", "2026-03-02"]
+    march = energy.list_readings(store, "ELEC1", since="2026-03-02", until="2026-03-31")
+    assert len(march) == 1
+    totals = energy.list_meters(store, "NORTH")[0]
+    assert totals["readings"] == 2
+    assert totals["total_consumption"] == 23000.0
+    assert totals["total_cost_cents"] == 150000 + 137500
+
+
+def test_reading_validation(store: Store, meter: dict[str, object]) -> None:
+    energy.record_reading(store, ACTOR, "ELEC1", "2026-03-01", 100.0)
+    with pytest.raises(DomainError) as excinfo:
+        energy.record_reading(store, ACTOR, "ELEC1", "2026-03-01", 100.0)
+    assert excinfo.value.code == "duplicate"
+    with pytest.raises(DomainError):
+        energy.record_reading(store, ACTOR, "ELEC1", "2026-03-02", -1.0)
+    with pytest.raises(DomainError) as excinfo:
+        energy.record_reading(store, ACTOR, "GHOST", "2026-03-02", 100.0)
+    assert excinfo.value.code == "not_found"
+    with pytest.raises(DomainError):
+        energy.list_readings(store, "ELEC1", since="2026-03-31", until="2026-03-01")

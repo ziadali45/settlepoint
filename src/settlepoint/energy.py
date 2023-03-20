@@ -89,3 +89,70 @@ def reading_cost_cents(consumption: float, tariff_millicents_per_unit: int) -> i
     millicents = Decimal(str(consumption)) * Decimal(tariff_millicents_per_unit)
     cents = (millicents / Decimal(1000)).quantize(Decimal("1"), rounding=ROUND_HALF_UP)
     return int(cents)
+
+
+def record_reading(
+    store: Store,
+    actor: str | None,
+    meter_code: str,
+    reading_date: str,
+    consumption: float,
+) -> dict[str, Any]:
+    actor = require_actor(actor)
+    day = specs.parse_date(reading_date, "reading_date")
+    amount = specs.require_non_negative(consumption, "consumption")
+    with store.transaction():
+        meter = get_meter(store, meter_code)
+        existing = store.query_one(
+            "SELECT 1 AS x FROM energy_readings WHERE meter_code = ? AND reading_date = ?",
+            (meter["code"], day.isoformat()),
+        )
+        if existing is not None:
+            raise duplicate("energy reading", f"{meter['code']}/{day.isoformat()}")
+        cost = reading_cost_cents(amount, int(meter["tariff_millicents_per_unit"]))
+        store.execute(
+            "INSERT INTO energy_readings (meter_code, reading_date, consumption, cost_cents)"
+            " VALUES (?, ?, ?, ?)",
+            (meter["code"], day.isoformat(), amount, cost),
+        )
+        store.audit(
+            actor,
+            "energy_reading",
+            "energy_meter",
+            str(meter["code"]),
+            f"{day.isoformat()} consumption={amount} {meter['unit']}",
+        )
+    return {
+        "meter_code": meter["code"],
+        "plant_code": meter["plant_code"],
+        "kind": meter["kind"],
+        "unit": meter["unit"],
+        "reading_date": day.isoformat(),
+        "consumption": amount,
+        "cost_cents": cost,
+    }
+
+
+def list_readings(
+    store: Store,
+    meter_code: str,
+    since: str | None = None,
+    until: str | None = None,
+) -> list[dict[str, Any]]:
+    meter = get_meter(store, meter_code)
+    since_day = specs.parse_date(since, "since") if since else None
+    until_day = specs.parse_date(until, "until") if until else None
+    if since_day and until_day and until_day < since_day:
+        raise invalid("until", "must not precede since")
+    return store.query_all(
+        "SELECT * FROM energy_readings WHERE meter_code = ?"
+        " AND (? IS NULL OR reading_date >= ?) AND (? IS NULL OR reading_date <= ?)"
+        " ORDER BY reading_date",
+        (
+            meter["code"],
+            since_day.isoformat() if since_day else None,
+            since_day.isoformat() if since_day else None,
+            until_day.isoformat() if until_day else None,
+            until_day.isoformat() if until_day else None,
+        ),
+    )
