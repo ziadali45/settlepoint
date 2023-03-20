@@ -156,3 +156,52 @@ def list_readings(
             until_day.isoformat() if until_day else None,
         ),
     )
+
+
+def energy_summary(store: Store, plant_code: str, since: str, until: str) -> dict[str, Any]:
+    """Consumption and cost by kind, plus electricity intensity.
+
+    Intensity is kWh per cubic metre treated over the same period. If
+    flow readings are missing for part of the period the intensity is
+    still reported but flagged partial, never silently presented as
+    complete.
+    """
+    plant = get_plant(store, plant_code)
+    since_day = specs.parse_date(since, "since")
+    until_day = specs.parse_date(until, "until")
+    if until_day < since_day:
+        raise invalid("until", "must not precede since")
+    by_kind = store.query_all(
+        "SELECT m.kind, m.unit, COUNT(r.reading_date) AS readings,"
+        " COALESCE(SUM(r.consumption), 0) AS consumption,"
+        " COALESCE(SUM(r.cost_cents), 0) AS cost_cents"
+        " FROM energy_meters m LEFT JOIN energy_readings r"
+        "   ON r.meter_code = m.code AND r.reading_date BETWEEN ? AND ?"
+        " WHERE m.plant_code = ?"
+        " GROUP BY m.kind, m.unit ORDER BY m.kind",
+        (since_day.isoformat(), until_day.isoformat(), plant["code"]),
+    )
+    flow = store.query_one(
+        "SELECT COUNT(*) AS days, COALESCE(SUM(flow_m3), 0) AS total_flow_m3"
+        " FROM flow_readings WHERE plant_code = ? AND reading_date BETWEEN ? AND ?",
+        (plant["code"], since_day.isoformat(), until_day.isoformat()),
+    )
+    assert flow is not None
+    expected_days = (until_day - since_day).days + 1
+    recorded_days = int(flow["days"])
+    total_flow = float(flow["total_flow_m3"])
+    electricity = next((row for row in by_kind if row["kind"] == "electricity"), None)
+    kwh = float(electricity["consumption"]) if electricity else 0.0
+    return {
+        "plant_code": plant["code"],
+        "since": since_day.isoformat(),
+        "until": until_day.isoformat(),
+        "by_kind": by_kind,
+        "total_cost_cents": sum(int(row["cost_cents"]) for row in by_kind),
+        "electricity_kwh": kwh,
+        "total_flow_m3": total_flow,
+        "kwh_per_m3": round(kwh / total_flow, 4) if total_flow > 0 else None,
+        "expected_flow_days": expected_days,
+        "recorded_flow_days": recorded_days,
+        "partial": recorded_days < expected_days,
+    }

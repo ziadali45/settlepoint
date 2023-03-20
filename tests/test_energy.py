@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from settlepoint import energy, specs
+from settlepoint import billing, energy, specs
 from settlepoint.errors import DomainError
 from settlepoint.store import Store
 from tests.conftest import ACTOR
@@ -90,3 +90,31 @@ def test_reading_validation(store: Store, meter: dict[str, object]) -> None:
     assert excinfo.value.code == "not_found"
     with pytest.raises(DomainError):
         energy.list_readings(store, "ELEC1", since="2026-03-31", until="2026-03-01")
+
+
+def test_energy_summary_intensity(store: Store, meter: dict[str, object]) -> None:
+    energy.create_meter(store, ACTOR, "GAS1", "NORTH", "Boiler", "natural_gas", 40000)
+    energy.record_reading(store, ACTOR, "ELEC1", "2026-03-01", 12000.0)
+    energy.record_reading(store, ACTOR, "ELEC1", "2026-03-02", 11000.0)
+    energy.record_reading(store, ACTOR, "GAS1", "2026-03-01", 500.0)
+    billing.record_flow(store, ACTOR, "NORTH", "2026-03-01", 40000.0)
+    billing.record_flow(store, ACTOR, "NORTH", "2026-03-02", 38000.0)
+    summary = energy.energy_summary(store, "NORTH", "2026-03-01", "2026-03-02")
+    assert summary["electricity_kwh"] == 23000.0
+    assert summary["total_flow_m3"] == 78000.0
+    assert summary["kwh_per_m3"] == round(23000.0 / 78000.0, 4)
+    assert summary["partial"] is False
+    kinds = {row["kind"]: row for row in summary["by_kind"]}
+    assert kinds["natural_gas"]["consumption"] == 500.0
+    assert summary["total_cost_cents"] == 287500 + 20000
+
+
+def test_energy_summary_partial_flow_flagged(store: Store, meter: dict[str, object]) -> None:
+    energy.record_reading(store, ACTOR, "ELEC1", "2026-03-01", 12000.0)
+    summary = energy.energy_summary(store, "NORTH", "2026-03-01", "2026-03-31")
+    assert summary["partial"] is True
+    assert summary["recorded_flow_days"] == 0
+    assert summary["expected_flow_days"] == 31
+    assert summary["kwh_per_m3"] is None
+    with pytest.raises(DomainError):
+        energy.energy_summary(store, "NORTH", "2026-03-31", "2026-03-01")
