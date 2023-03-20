@@ -1,0 +1,58 @@
+"""Energy meters: kind/unit pairing and exact tariff arithmetic."""
+
+from __future__ import annotations
+
+import pytest
+
+from settlepoint import energy, specs
+from settlepoint.errors import DomainError
+from settlepoint.store import Store
+from tests.conftest import ACTOR
+
+
+def test_create_meter_sets_unit_from_kind(store: Store, plant: dict[str, object]) -> None:
+    tariff = specs.parse_tariff_millicents("0.125", "tariff")
+    meter = energy.create_meter(
+        store, ACTOR, "ELEC1", "NORTH", "Main incomer", "electricity", tariff
+    )
+    assert meter["unit"] == "kWh"
+    assert meter["tariff_millicents_per_unit"] == 12500
+    assert meter["tariff_usd_per_unit"] == 0.125
+    gas = energy.create_meter(store, ACTOR, "GAS1", "NORTH", "Boiler gas", "natural_gas")
+    assert gas["unit"] == "m3"
+
+
+def test_meter_validation(store: Store, plant: dict[str, object]) -> None:
+    with pytest.raises(DomainError):
+        energy.create_meter(store, ACTOR, "X1", "NORTH", "Steam", "steam")
+    with pytest.raises(DomainError) as excinfo:
+        energy.create_meter(store, ACTOR, "X1", "GHOST", "Main", "electricity")
+    assert excinfo.value.code == "not_found"
+    with pytest.raises(DomainError):
+        energy.create_meter(store, ACTOR, "X1", "NORTH", "Main", "electricity", -5)
+    energy.create_meter(store, ACTOR, "ELEC1", "NORTH", "Main", "electricity")
+    with pytest.raises(DomainError) as excinfo:
+        energy.create_meter(store, ACTOR, "ELEC1", "NORTH", "Again", "electricity")
+    assert excinfo.value.code == "duplicate"
+
+
+def test_list_meters_filters_and_totals(store: Store, plant: dict[str, object]) -> None:
+    energy.create_meter(store, ACTOR, "ELEC1", "NORTH", "Main", "electricity", 12500)
+    energy.create_meter(store, ACTOR, "GAS1", "NORTH", "Boiler", "natural_gas", 40000)
+    meters = energy.list_meters(store, "NORTH")
+    assert [row["code"] for row in meters] == ["ELEC1", "GAS1"]
+    assert meters[0]["readings"] == 0
+    assert meters[0]["total_consumption"] == 0
+    electric = energy.list_meters(store, kind="electricity")
+    assert [row["code"] for row in electric] == ["ELEC1"]
+
+
+def test_reading_cost_rounds_half_up() -> None:
+    # 100 kWh at $0.125/kWh = $12.50 exactly.
+    assert energy.reading_cost_cents(100.0, 12500) == 1250
+    # 1 kWh at $0.125 = 12.5 cents, half-up to 13.
+    assert energy.reading_cost_cents(1.0, 12500) == 13
+    # 3 kWh at $0.125 = 37.5 cents, half-up to 38.
+    assert energy.reading_cost_cents(3.0, 12500) == 38
+    assert energy.reading_cost_cents(0.0, 12500) == 0
+    assert energy.reading_cost_cents(100.0, 0) == 0
