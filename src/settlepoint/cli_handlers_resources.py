@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import argparse
 
-from settlepoint import sludge, specs
+from settlepoint import energy, sludge, specs
 from settlepoint.cli_support import Handler, Result, ok
 from settlepoint.store import Store
 
@@ -56,10 +56,30 @@ def sludge_summary(store: Store, args: argparse.Namespace) -> Result:
     return ok(sludge.sludge_summary(store, args.plant, since=args.since, until=args.until))
 
 
+def energy_meter_add(store: Store, args: argparse.Namespace) -> Result:
+    return ok(
+        energy.create_meter(
+            store,
+            args.actor,
+            args.code,
+            args.plant,
+            args.name,
+            args.kind,
+            tariff_millicents_per_unit=specs.parse_tariff_millicents(args.tariff, "tariff"),
+        )
+    )
+
+
+def energy_meter_list(store: Store, args: argparse.Namespace) -> Result:
+    return ok(energy.list_meters(store, args.plant, args.kind))
+
+
 RESOURCE_HANDLERS: dict[str, Handler] = {
     "sludge_add": sludge_add,
     "sludge_list": sludge_list,
     "sludge_show": sludge_show,
     "sludge_transition": sludge_transition,
     "sludge_summary": sludge_summary,
+    "energy_meter_add": energy_meter_add,
+    "energy_meter_list": energy_meter_list,
 }
