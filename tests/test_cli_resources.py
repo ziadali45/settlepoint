@@ -85,3 +85,27 @@ def test_sludge_cli_round_trip(db: str, capsys: pytest.CaptureFixture[str]) -> N
     code, payload = run_json(db, capsys, "sludge", "summary", "--plant", "NORTH")
     assert code == 0
     assert payload["cost_per_dry_tonne_cents"] == 4500  # type: ignore[index]
+
+
+def test_energy_meter_cli(db: str, capsys: pytest.CaptureFixture[str]) -> None:
+    capsys.readouterr()
+    code, payload = run_json(
+        db,
+        capsys,
+        "energy",
+        "meter-add",
+        "ELEC1",
+        "--plant",
+        "NORTH",
+        "Main incomer",
+        "--kind",
+        "electricity",
+        "--tariff",
+        "0.125",
+    )
+    assert code == 0
+    assert payload["unit"] == "kWh"  # type: ignore[index]
+    assert payload["tariff_usd_per_unit"] == 0.125  # type: ignore[index]
+    code, payload = run_json(db, capsys, "energy", "meter-list", "--plant", "NORTH")
+    assert code == 0
+    assert [row["code"] for row in payload] == ["ELEC1"]  # type: ignore[union-attr]
