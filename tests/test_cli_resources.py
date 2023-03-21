@@ -109,3 +109,58 @@ def test_energy_meter_cli(db: str, capsys: pytest.CaptureFixture[str]) -> None:
     code, payload = run_json(db, capsys, "energy", "meter-list", "--plant", "NORTH")
     assert code == 0
     assert [row["code"] for row in payload] == ["ELEC1"]  # type: ignore[union-attr]
+
+
+def test_energy_readings_and_summary_cli(db: str, capsys: pytest.CaptureFixture[str]) -> None:
+    run_json(
+        db,
+        capsys,
+        "energy",
+        "meter-add",
+        "ELEC1",
+        "--plant",
+        "NORTH",
+        "Main incomer",
+        "--kind",
+        "electricity",
+        "--tariff",
+        "0.125",
+    )
+    code, payload = run_json(
+        db, capsys, "energy", "record", "--meter", "ELEC1", "2026-03-01", "12000"
+    )
+    assert code == 0
+    assert payload["cost_cents"] == 150000  # type: ignore[index]
+    run_json(db, capsys, "flow", "record", "--plant", "NORTH", "2026-03-01", "40000")
+    code, payload = run_json(db, capsys, "energy", "readings", "--meter", "ELEC1")
+    assert code == 0
+    assert len(payload) == 1  # type: ignore[arg-type]
+    code, payload = run_json(
+        db,
+        capsys,
+        "energy",
+        "summary",
+        "--plant",
+        "NORTH",
+        "--since",
+        "2026-03-01",
+        "--until",
+        "2026-03-01",
+    )
+    assert code == 0
+    assert payload["kwh_per_m3"] == 0.3  # type: ignore[index]
+    # Missing flow days make the summary a partial answer.
+    code, payload = run_json(
+        db,
+        capsys,
+        "energy",
+        "summary",
+        "--plant",
+        "NORTH",
+        "--since",
+        "2026-03-01",
+        "--until",
+        "2026-03-31",
+    )
+    assert code == 1
+    assert payload["partial"] is True  # type: ignore[index]

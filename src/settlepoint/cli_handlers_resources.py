@@ -9,7 +9,7 @@ from __future__ import annotations
 import argparse
 
 from settlepoint import energy, sludge, specs
-from settlepoint.cli_support import Handler, Result, ok
+from settlepoint.cli_support import Handler, Result, negative_if, ok
 from settlepoint.store import Store
 
 
@@ -74,6 +74,19 @@ def energy_meter_list(store: Store, args: argparse.Namespace) -> Result:
     return ok(energy.list_meters(store, args.plant, args.kind))
 
 
+def energy_record(store: Store, args: argparse.Namespace) -> Result:
+    return ok(energy.record_reading(store, args.actor, args.meter, args.date, args.consumption))
+
+
+def energy_readings(store: Store, args: argparse.Namespace) -> Result:
+    return ok(energy.list_readings(store, args.meter, since=args.since, until=args.until))
+
+
+def energy_summary(store: Store, args: argparse.Namespace) -> Result:
+    result = energy.energy_summary(store, args.plant, args.since, args.until)
+    return negative_if(result, bool(result["partial"]))
+
+
 RESOURCE_HANDLERS: dict[str, Handler] = {
     "sludge_add": sludge_add,
     "sludge_list": sludge_list,
@@ -82,4 +95,7 @@ RESOURCE_HANDLERS: dict[str, Handler] = {
     "sludge_summary": sludge_summary,
     "energy_meter_add": energy_meter_add,
     "energy_meter_list": energy_meter_list,
+    "energy_record": energy_record,
+    "energy_readings": energy_readings,
+    "energy_summary": energy_summary,
 }
