@@ -16,7 +16,7 @@ from typing import Any
 from settlepoint.errors import DomainError, actor_required, not_found
 from settlepoint.specs import format_datetime, now_utc, require_code
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 _MIGRATIONS: tuple[tuple[int, str], ...] = (
     (
@@ -274,6 +274,47 @@ _MIGRATIONS: tuple[tuple[int, str], ...] = (
         CREATE INDEX idx_overflows_status ON overflow_events(status);
         """,
     ),
+    (
+        3,
+        """
+        CREATE TABLE sludge_batches (
+            code TEXT PRIMARY KEY,
+            plant_code TEXT NOT NULL REFERENCES plants(code),
+            unit_code TEXT REFERENCES process_units(code),
+            produced_on TEXT NOT NULL,
+            wet_tonnes REAL NOT NULL CHECK (wet_tonnes > 0),
+            dry_solids_pct REAL NOT NULL
+                CHECK (dry_solids_pct > 0 AND dry_solids_pct <= 100),
+            status TEXT NOT NULL DEFAULT 'stored',
+            disposal_route TEXT,
+            disposed_on TEXT,
+            contractor TEXT NOT NULL DEFAULT '',
+            cost_cents INTEGER NOT NULL DEFAULT 0 CHECK (cost_cents >= 0),
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX idx_sludge_plant ON sludge_batches(plant_code, produced_on);
+        CREATE INDEX idx_sludge_status ON sludge_batches(status);
+        CREATE TABLE energy_meters (
+            code TEXT PRIMARY KEY,
+            plant_code TEXT NOT NULL REFERENCES plants(code),
+            name TEXT NOT NULL,
+            kind TEXT NOT NULL,
+            unit TEXT NOT NULL,
+            tariff_millicents_per_unit INTEGER NOT NULL DEFAULT 0
+                CHECK (tariff_millicents_per_unit >= 0),
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX idx_energy_meters_plant ON energy_meters(plant_code);
+        CREATE TABLE energy_readings (
+            meter_code TEXT NOT NULL REFERENCES energy_meters(code),
+            reading_date TEXT NOT NULL,
+            consumption REAL NOT NULL CHECK (consumption >= 0),
+            cost_cents INTEGER NOT NULL DEFAULT 0 CHECK (cost_cents >= 0),
+            PRIMARY KEY (meter_code, reading_date)
+        );
+        CREATE INDEX idx_energy_readings_date ON energy_readings(reading_date);
+        """,
+    ),
 )
 
 
@@ -398,6 +439,8 @@ class Store:
             "pipe_segments",
             "pipe_inspections",
             "overflow_events",
+            "sludge_batches",
+            "energy_meters",
         }
     )
 

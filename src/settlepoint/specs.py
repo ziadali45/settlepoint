@@ -99,6 +99,25 @@ OVERFLOW_CAUSES = (
     "other",
 )
 OVERFLOW_STATUSES = ("open", "contained", "closed")
+SLUDGE_STATUSES = ("stored", "digesting", "digested", "dewatered", "disposed", "rejected")
+DISPOSAL_ROUTES = (
+    "land_application",
+    "composting",
+    "incineration",
+    "landfill",
+    "external_digestion",
+    "other",
+)
+ENERGY_KINDS = ("electricity", "natural_gas", "diesel", "biogas", "solar")
+# The unit each energy kind is metered in; anything else is refused
+# rather than silently converted.
+ENERGY_KIND_UNITS: dict[str, str] = {
+    "electricity": "kWh",
+    "natural_gas": "m3",
+    "diesel": "L",
+    "biogas": "m3",
+    "solar": "kWh",
+}
 
 _CODE_RE = re.compile(r"^[A-Z0-9][A-Z0-9_-]{0,63}$")
 
@@ -180,6 +199,24 @@ def parse_money_cents(value: str, field: str) -> int:
     if cents < 0:
         raise invalid(field, "must not be negative")
     return int(cents)
+
+
+def parse_tariff_millicents(value: str, field: str) -> int:
+    """Parse a USD-per-unit tariff into exact milli-cents per unit.
+
+    Energy tariffs are fractions of a cent (for example $0.125/kWh), so
+    cents are too coarse; milli-cents keep the arithmetic exact.
+    """
+    try:
+        amount = Decimal(value.strip())
+    except InvalidOperation:
+        raise invalid(field, "must be a decimal amount") from None
+    millicents = amount * 100_000
+    if millicents != millicents.to_integral_value():
+        raise invalid(field, "tariff is finer than a milli-cent")
+    if millicents < 0:
+        raise invalid(field, "must not be negative")
+    return int(millicents)
 
 
 def format_money(cents: int) -> str:
