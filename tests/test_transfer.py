@@ -11,11 +11,13 @@ import pytest
 from settlepoint import (
     billing,
     chemicals,
+    energy,
     network,
     network_assets,
     network_events,
     network_overflows,
     plants,
+    sludge,
     transfer,
 )
 from settlepoint.errors import DomainError
@@ -141,6 +143,32 @@ def test_network_export_import_round_trip(tmp_path: Path) -> None:
         assert pipe["gradient_pct"] == 1.0
         assert pipe["latest_condition_grade"] == 3
         assert network_overflows.get_overflow(target, "CSO1")["duration_hours"] == 2.0
+
+
+def test_sludge_energy_export_import_round_trip(tmp_path: Path) -> None:
+    with Store(tmp_path / "a.db") as source:
+        plants.create_plant(source, ACTOR, "NORTH", "North Works", 42000.0)
+        sludge.create_sludge_batch(source, ACTOR, "SB1", "NORTH", "2026-03-01", 40.0, 25.0)
+        sludge.transition_sludge_batch(
+            source,
+            ACTOR,
+            "SB1",
+            "disposed",
+            disposal_route="landfill",
+            disposed_on="2026-03-10",
+            cost_cents=30000,
+        )
+        energy.create_meter(source, ACTOR, "ELEC1", "NORTH", "Main", "electricity", 12500)
+        energy.record_reading(source, ACTOR, "ELEC1", "2026-03-01", 12000.0)
+        bundle = transfer.export_bundle(source)
+    with Store(tmp_path / "b.db") as target:
+        result = transfer.import_bundle(target, ACTOR, bundle)
+        assert result["partial"] is False
+        assert result["imported"]["sludge_batches"] == 1
+        assert result["imported"]["energy_readings"] == 1
+        assert sludge.get_sludge_batch(target, "SB1")["dry_tonnes"] == 10.0
+        readings = energy.list_readings(target, "ELEC1")
+        assert readings[0]["cost_cents"] == 150000
 
 
 def test_restore_rejects_non_settlepoint_file(tmp_path: Path) -> None:

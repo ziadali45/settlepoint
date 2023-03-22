@@ -23,6 +23,7 @@ from settlepoint import transfer
 from settlepoint.cli_handlers_admin import ADMIN_HANDLERS
 from settlepoint.cli_handlers_network import NETWORK_HANDLERS
 from settlepoint.cli_handlers_ops import OPERATIONS_HANDLERS
+from settlepoint.cli_handlers_resources import RESOURCE_HANDLERS
 from settlepoint.cli_parser import build_parser, leaf_commands
 from settlepoint.cli_render import render_text
 from settlepoint.cli_support import Handler, ok
@@ -32,7 +33,12 @@ from settlepoint.store import Store
 
 __all__ = ["HANDLERS", "build_parser", "leaf_commands", "main"]
 
-HANDLERS: dict[str, Handler] = {**OPERATIONS_HANDLERS, **NETWORK_HANDLERS, **ADMIN_HANDLERS}
+HANDLERS: dict[str, Handler] = {
+    **OPERATIONS_HANDLERS,
+    **NETWORK_HANDLERS,
+    **RESOURCE_HANDLERS,
+    **ADMIN_HANDLERS,
+}
 DEFAULT_DB = "settlepoint.db"
 
 
