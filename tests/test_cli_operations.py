@@ -101,3 +101,80 @@ def test_unit_and_asset_cli(db: str, capsys: pytest.CaptureFixture[str]) -> None
     assert payload["status"] == "degraded"  # type: ignore[index]
     code, payload = run_json(db, capsys, "plant", "status", "NORTH", "offline")
     assert payload["status"] == "offline"  # type: ignore[index]
+
+
+def test_permit_sample_and_removal_cli(db: str, capsys: pytest.CaptureFixture[str]) -> None:
+    capsys.readouterr()
+    code, payload = run_json(
+        db,
+        capsys,
+        "permit",
+        "add",
+        "PER1",
+        "--plant",
+        "NORTH",
+        "--authority",
+        "Agency",
+        "--issued-on",
+        "2026-01-01",
+        "--expires-on",
+        "2030-12-31",
+    )
+    assert code == 0
+    code, payload = run_json(db, capsys, "permit", "list", "--plant", "NORTH")
+    assert [row["code"] for row in payload] == ["PER1"]  # type: ignore[union-attr]
+    run_json(db, capsys, "permit", "limit-add", "PER1", "bod5", "25", "mg/L")
+    code, payload = run_json(db, capsys, "permit", "limits", "PER1")
+    assert payload[0]["limit_value"] == 25  # type: ignore[index]
+    code, payload = run_json(db, capsys, "permit", "status", "PER1", "suspended")
+    assert payload["status"] == "suspended"  # type: ignore[index]
+    run_json(db, capsys, "permit", "status", "PER1", "active")
+    run_json(
+        db,
+        capsys,
+        "sample",
+        "add",
+        "S-IN",
+        "--plant",
+        "NORTH",
+        "--point",
+        "influent",
+        "--sampled-at",
+        "2026-03-01T08:00:00Z",
+        "--sampler",
+        "sam",
+    )
+    run_json(db, capsys, "sample", "result-add", "S-IN", "bod5", "200", "mg/L")
+    run_json(
+        db,
+        capsys,
+        "sample",
+        "add",
+        "S-OUT",
+        "--plant",
+        "NORTH",
+        "--point",
+        "effluent",
+        "--sampled-at",
+        "2026-03-01T09:00:00Z",
+        "--sampler",
+        "sam",
+    )
+    run_json(db, capsys, "sample", "result-add", "S-OUT", "bod5", "10", "mg/L")
+    code, payload = run_json(db, capsys, "sample", "list", "--plant", "NORTH")
+    assert len(payload) == 2  # type: ignore[arg-type]
+    code, payload = run_json(db, capsys, "sample", "results", "S-OUT")
+    assert payload[0]["value"] == 10  # type: ignore[index]
+    code, payload = run_json(
+        db,
+        capsys,
+        "removal",
+        "--plant",
+        "NORTH",
+        "--parameter",
+        "bod5",
+        "--on-date",
+        "2026-03-01",
+    )
+    assert code == 0
+    assert payload["removal_pct"] == 95.0  # type: ignore[index]
