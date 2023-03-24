@@ -178,3 +178,51 @@ def test_permit_sample_and_removal_cli(db: str, capsys: pytest.CaptureFixture[st
     )
     assert code == 0
     assert payload["removal_pct"] == 95.0  # type: ignore[index]
+
+
+def test_chemical_and_stock_cli(db: str, capsys: pytest.CaptureFixture[str]) -> None:
+    capsys.readouterr()
+    code, payload = run_json(
+        db,
+        capsys,
+        "chemical",
+        "add",
+        "FECL3",
+        "Ferric chloride",
+        "--unit",
+        "kg",
+        "--reorder-level",
+        "100",
+        "--unit-cost",
+        "0.80",
+    )
+    assert code == 0
+    assert payload["unit_cost_cents"] == 80  # type: ignore[index]
+    code, payload = run_json(db, capsys, "chemical", "list")
+    assert [row["code"] for row in payload] == ["FECL3"]  # type: ignore[union-attr]
+    run_json(db, capsys, "stock", "receive", "--plant", "NORTH", "--chemical", "FECL3", "500")
+    code, payload = run_json(
+        db, capsys, "stock", "dose", "--plant", "NORTH", "--chemical", "FECL3", "450"
+    )
+    assert payload["quantity"] == 50  # type: ignore[index]
+    code, payload = run_json(db, capsys, "stock", "list", "--plant", "NORTH")
+    assert payload[0]["quantity"] == 50  # type: ignore[index]
+    code, payload = run_json(db, capsys, "stock", "reorder", "--plant", "NORTH")
+    assert code == 1
+    assert [row["chemical_code"] for row in payload] == ["FECL3"]  # type: ignore[union-attr]
+    code, payload = run_json(
+        db,
+        capsys,
+        "stock",
+        "adjust",
+        "--plant",
+        "NORTH",
+        "--chemical",
+        "FECL3",
+        "10",
+        "--reason",
+        "adjustment",
+    )
+    assert payload["quantity"] == 60  # type: ignore[index]
+    code, payload = run_json(db, capsys, "stock", "movements", "--plant", "NORTH")
+    assert len(payload) == 3  # type: ignore[arg-type]
