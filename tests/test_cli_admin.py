@@ -101,3 +101,48 @@ def test_work_order_and_incident_cli(db: str, capsys: pytest.CaptureFixture[str]
     )
     assert payload["status"] == "closed"  # type: ignore[index]
     assert payload["resolution"] == "Dosed antifoam"  # type: ignore[index]
+
+
+def test_operator_and_shift_cli(db: str, capsys: pytest.CaptureFixture[str]) -> None:
+    capsys.readouterr()
+    code, payload = run_json(
+        db, capsys, "operator", "add", "OP1", "Olga Operator", "--licence-level", "senior"
+    )
+    assert code == 0
+    assert payload["active"] == 1  # type: ignore[index]
+    code, payload = run_json(db, capsys, "operator", "list", "--active-only")
+    assert [row["code"] for row in payload] == ["OP1"]  # type: ignore[union-attr]
+    code, payload = run_json(
+        db,
+        capsys,
+        "shift",
+        "add",
+        "SH1",
+        "--plant",
+        "NORTH",
+        "--operator",
+        "OP1",
+        "--starts-at",
+        "2026-03-01T06:00:00Z",
+        "--ends-at",
+        "2026-03-01T14:00:00Z",
+        "--role",
+        "senior_operator",
+    )
+    assert code == 0
+    code, payload = run_json(db, capsys, "shift", "list", "--plant", "NORTH")
+    assert [row["code"] for row in payload] == ["SH1"]  # type: ignore[union-attr]
+    code, payload = run_json(
+        db, capsys, "shift", "coverage", "--plant", "NORTH", "--on-date", "2026-03-01"
+    )
+    assert code == 0
+    assert payload["total_shifts"] == 1  # type: ignore[index]
+    code, payload = run_json(
+        db, capsys, "shift", "coverage", "--plant", "NORTH", "--on-date", "2026-03-02"
+    )
+    assert code == 1
+    assert payload["total_shifts"] == 0  # type: ignore[index]
+    code, payload = run_json(db, capsys, "operator", "deactivate", "OP1")
+    assert payload["active"] == 0  # type: ignore[index]
+    code, payload = run_json(db, capsys, "operator", "activate", "OP1")
+    assert payload["active"] == 1  # type: ignore[index]
