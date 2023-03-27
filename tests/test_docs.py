@@ -68,6 +68,17 @@ def test_build_lock_matches_pyproject() -> None:
             assert f'"{line}"' in pyproject, line
 
 
+def test_architecture_doc_covers_every_module() -> None:
+    architecture = (ROOT / "docs" / "architecture.md").read_text(encoding="utf-8")
+    modules = sorted(
+        path.stem
+        for path in (ROOT / "src" / "settlepoint").glob("*.py")
+        if path.stem not in {"__init__", "__main__"}
+    )
+    missing = [module for module in modules if module not in architecture]
+    assert missing == []
+
+
 def test_documented_examples_run(tmp_path: Path) -> None:
     commands_doc = (ROOT / "docs" / "commands.md").read_text(encoding="utf-8")
     examples = [
