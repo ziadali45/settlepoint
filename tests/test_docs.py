@@ -79,6 +79,21 @@ def test_architecture_doc_covers_every_module() -> None:
     assert missing == []
 
 
+def test_global_options_documented() -> None:
+    commands_doc = (ROOT / "docs" / "commands.md").read_text(encoding="utf-8")
+    parser = build_parser()
+    options = {
+        option
+        for action in parser._actions
+        for option in action.option_strings
+        if option.startswith("--")
+    }
+    missing = [option for option in sorted(options) if f"`{option}`" not in commands_doc]
+    assert missing == []
+    for env_var in ("SETTLEPOINT_DB", "SETTLEPOINT_LOG_LEVEL", "SETTLEPOINT_LOG_FORMAT"):
+        assert env_var in commands_doc
+
+
 def test_documented_examples_run(tmp_path: Path) -> None:
     commands_doc = (ROOT / "docs" / "commands.md").read_text(encoding="utf-8")
     examples = [
