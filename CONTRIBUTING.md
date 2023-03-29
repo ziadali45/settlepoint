@@ -16,6 +16,9 @@ python -m venv .venv
 .venv/bin/ruff format --check src tests tools
 .venv/bin/mypy
 .venv/bin/python tools/check_duplication.py src tests --max-filtered-pct 32 --max-blocks 7
+.venv/bin/pip-audit -r requirements-dev.lock
+.venv/bin/pip-audit -r requirements-build.lock
+docker build -t settlepoint .   # if Docker is available; CI always builds it
 ```
 
 Duplication ceilings ratchet down only. If a change needs a higher ceiling,
@@ -30,9 +33,14 @@ that is a design discussion, not a number edit.
   share it.
 - Invalid input fails with a typed error and a stable code. Never clamp,
   default or silently skip.
-- Money is integer USD cents. Quantities that can go negative in reality
-  still may not drive recorded stock below zero.
+- Money is integer USD cents; energy tariffs are integer milli-cents
+  per unit. Quantities that can go negative in reality still may not
+  drive recorded stock below zero.
+- Schema changes are append-only migrations in `store.py`, with an
+  upgrade test. Export/import table lists in `transfer.py` must cover
+  new tables in foreign-key order.
 - Update `docs/commands.md` in the same change as any CLI surface change;
-  a test enforces that every command is documented and examples run.
+  tests enforce that every command and global option is documented,
+  examples run, and the architecture doc covers every module.
 - Changelog entries go under Unreleased; the version lives only in
   `pyproject.toml` and `settlepoint.__version__` must match it.
