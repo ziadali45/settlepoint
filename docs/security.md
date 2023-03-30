@@ -30,5 +30,22 @@ proof of identity.
 
 ## Secrets
 
-Settlepoint needs no credentials and reads no secrets from the environment.
-Do not store credentials in free-text fields such as notes or descriptions.
+Settlepoint needs no credentials and reads no secrets from the
+environment. The only environment variables are configuration
+(`SETTLEPOINT_DB`, `SETTLEPOINT_LOG_LEVEL`, `SETTLEPOINT_LOG_FORMAT`;
+see `.env.example`). Do not store credentials in free-text fields such
+as notes or descriptions.
+
+## Logging
+
+Structured logs go to stderr and contain command names, exit codes,
+error codes and durations — never argument values, actor names, or
+database contents. Keep log files under the same access controls as
+the database anyway: operational patterns are sensitive.
+
+## Container
+
+The Docker image runs as a non-root user, contains no credentials,
+and expects the database on a mounted `/data` volume. Protect the
+volume with the same care as the database file itself, and back it up
+off-host.

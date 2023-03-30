@@ -6,15 +6,24 @@ Global options come before the command:
 settlepoint --db PATH --actor NAME [--json] <command> ...
 ```
 
-- `--db` — SQLite database path (default `settlepoint.db`), created `0600`.
+- `--db` — SQLite database path (default `$SETTLEPOINT_DB` or
+  `settlepoint.db`), created `0600`.
 - `--actor` — required for every mutation; recorded in the audit trail.
 - `--json` — emit one JSON document instead of text.
+- `--help` — show help for the parser or any command and exit.
+- `--log-level` — `DEBUG`, `INFO`, `WARNING`, `ERROR` or `CRITICAL`
+  (default `$SETTLEPOINT_LOG_LEVEL` or `WARNING`). Logs are structured
+  JSON on stderr (`SETTLEPOINT_LOG_FORMAT=text` for plain text) and
+  never pollute stdout. See `.env.example` for all environment
+  variables.
 
 Exit codes: `0` answered, `1` negative or partial answer (permit
 violations, overdue work, reorder alerts, partial import, missing flow
-days, unrostered coverage), `2` unusable input or environment. Errors carry
-a stable code (`invalid_input`, `not_found`, `duplicate`, `conflict`,
-`invalid_transition`, `insufficient_stock`, `actor_required`).
+days, unrostered coverage, degraded health, open overflows, inspections
+due, partial energy summary), `2` unusable input or environment. Errors
+carry a stable code (`invalid_input`, `not_found`, `duplicate`,
+`conflict`, `invalid_transition`, `insufficient_stock`,
+`actor_required`).
 
 ## Commands
 
@@ -76,6 +85,23 @@ settlepoint --db north.db --actor alice sample add S1 --plant NORTH --point effl
 settlepoint --db north.db --actor alice sample result-add S1 bod5 12 mg/L
 settlepoint --db north.db compliance --plant NORTH
 settlepoint --db north.db --json report plant --plant NORTH
+```
+
+Sewer network, sludge and energy in the same session:
+
+```bash
+settlepoint --db north.db --actor alice catchment add NE --plant NORTH "North East" --area-ha 125.5 --population-equivalent 42000
+settlepoint --db north.db --actor alice manhole add MH1 --catchment NE --depth-m 3.2 --cover-level-m 52.4 --invert-level-m 49.2
+settlepoint --db north.db --actor alice manhole add MH2 --catchment NE --depth-m 3.4 --cover-level-m 51.8 --invert-level-m 48.4
+settlepoint --db north.db --actor alice pipe add P1 --upstream MH1 --downstream MH2 --diameter-mm 300 --length-m 80 --material clay
+settlepoint --db north.db --actor alice inspection add I1 --pipe P1 --inspected-on 2026-03-01 --method cctv --condition-grade 2 --inspector sam
+settlepoint --db north.db --actor alice sludge add SB1 --plant NORTH --produced-on 2026-03-01 --wet-tonnes 40 --dry-solids-pct 25
+settlepoint --db north.db --actor alice energy meter-add ELEC1 --plant NORTH "Main incomer" --kind electricity --tariff 0.125
+settlepoint --db north.db --actor alice energy record --meter ELEC1 2026-03-01 12000
+settlepoint --db north.db --actor alice flow record --plant NORTH 2026-03-01 40000
+settlepoint --db north.db energy summary --plant NORTH --since 2026-03-01 --until 2026-03-01
+settlepoint --db north.db report network
+settlepoint --db north.db health
 ```
 
 Invoice lines are repeatable `--line 'description|quantity|unit-price'`
