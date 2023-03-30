@@ -2,6 +2,28 @@
 
 ## Unreleased
 
+## 0.2.0
+
+- Sewer network: catchments, manholes with level consistency checks,
+  pipe segments with gravity-gradient validation, condition
+  inspections with grade-based reinspection dates, and overflow (CSO)
+  events with lifecycle, duration and volume reporting.
+- Sludge batches with dry-tonnes accounting, disposal routes and cost
+  per dry tonne; energy meters and daily readings with exact
+  milli-cent tariffs and kWh/m3 intensity reporting.
+- Network summary report; operations digest now includes open
+  overflows, blocked manholes and inspections due.
+- Structured JSON logging to stderr (`--log-level`,
+  `SETTLEPOINT_LOG_LEVEL`, `SETTLEPOINT_LOG_FORMAT`) and
+  `SETTLEPOINT_DB` database path configuration.
+- `health` command verifying integrity, foreign keys and schema
+  currency with table counts.
+- Container image with pinned build toolchain, non-root user,
+  `/data` volume and healthcheck, plus a compose service and
+  `.env.example`.
+- CLI split into parser, handler and rendering modules; export/import
+  coverage for all new entities; coverage floor raised to 93%.
+
 ## 0.1.0
 
 - Plants and process units with capacity/bottleneck reporting.

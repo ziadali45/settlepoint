@@ -1,42 +1,99 @@
 # Architecture
 
-Settlepoint is a single-package Python CLI over one SQLite database. There
-are no runtime dependencies beyond the standard library.
+Settlepoint is a single-package Python CLI over one SQLite database.
+There are no runtime dependencies beyond the standard library; the
+development and build toolchains are pinned in `requirements-dev.lock`
+and `requirements-build.lock`.
 
 ## Layers
 
-1. **Declarations** (`specs.py`, `errors.py`) — enumerations, limits, and
-   parsers that turn raw input into checked values. Typed errors carry
-   stable codes. Nothing here touches the database.
-2. **Store** (`store.py`) — schema, append-only migrations, transactions
-   (`BEGIN IMMEDIATE`; nested calls join the outer transaction), savepoints,
-   the audit trail, and the closed allowlist for code-keyed tables. Values
-   are always bound parameters; identifiers only come from that allowlist.
-3. **Domain** (`plants`, `assets`, `compliance`, `chemicals`,
-   `maintenance`, `people`, `billing`, `reports`, `transfer`) — the rules:
-   state machines, permit evaluation, stock that never goes negative,
-   shift overlap and rest rules, exact-cent billing. Aggregations are
-   set-based SQL, not whole-table loads.
-4. **CLI** (`cli.py`) — parse, call the domain, format. Renderers format
+1. **Declarations** (`specs.py`, `errors.py`) — enumerations, limits,
+   and parsers that turn raw input into checked values: codes, dates,
+   exact USD cents, milli-cent energy tariffs, parameter units. Typed
+   errors carry stable codes. Nothing here touches the database.
+2. **Store** (`store.py`) — schema, append-only migrations (currently
+   version 3), transactions (`BEGIN IMMEDIATE`; nested calls join the
+   outer transaction), savepoints, the audit trail, and closed
+   allowlists for code-keyed tables and readable pragmas. Values are
+   always bound parameters; identifiers only come from those allowlists.
+3. **Domain** — the rules, one module per area:
+   - Plants and process units (`plants`), equipment assets (`assets`).
+   - Discharge permits, samples, lab results, compliance evaluation and
+     removal efficiency (`compliance`).
+   - Chemical catalogue, stock ledger, dosing and reorder alerts
+     (`chemicals`).
+   - Work orders and incidents (`maintenance`), operators and shift
+     rostering with overlap and rest rules (`people`).
+   - Flow readings, customers and exact-cent invoices (`billing`).
+   - Sewer network: catchments (`network`), manholes and pipe segments
+     with level/gradient checks (`network_assets`), pipe inspections
+     and condition grades (`network_events`), overflow/CSO events
+     (`network_overflows`).
+   - Sludge batches, disposal routes and dry-tonnes accounting
+     (`sludge`); energy meters, daily readings and kWh/m3 intensity
+     (`energy`).
+   - Cross-entity reports and the operations digest (`reports`),
+     JSON export/import and backup/restore (`transfer`), database
+     health (`health`).
+   Aggregations are set-based SQL, not whole-table loads.
+4. **CLI** — argument definitions (`cli_parser`, `cli_parser_ops`,
+   `cli_parser_network`, `cli_parser_resources`, `cli_parser_admin`),
+   thin handlers (`cli_handlers_ops`, `cli_handlers_network`,
+   `cli_handlers_resources`, `cli_handlers_admin`, shared types in
+   `cli_support`) that unpack arguments, call one domain function and
+   decide the exit code, text rendering (`cli_render`), and the entry
+   point (`cli`) that resolves
+   environment configuration once and dispatches. Renderers format
    only; derivations live in the domain layer.
+5. **Logging** (`logging_setup`) — structured JSON logs to stderr
+   (never stdout, so `--json` stays one clean document), configured
+   from `--log-level` / `SETTLEPOINT_LOG_LEVEL` and
+   `SETTLEPOINT_LOG_FORMAT`. The domain layer never reads the
+   environment itself.
 
 ## Data model
 
-Plants own process units, assets, permits, samples, stock, work orders,
-incidents, shifts and flow readings. Permit limits are per parameter and
-averaging period; lab results are checked against the limits of permits
-active on the sampling date, and results with no matching limit are
-reported as unassessed rather than compliant. Chemical movements are an
-append-only ledger behind the stock balance. Invoices store exact integer
-cents; line amounts round half-up from quantity × unit price.
+Plants own process units, assets, permits, samples, stock, work
+orders, incidents, shifts, flow readings, catchments, sludge batches
+and energy meters. Permit limits are per parameter and averaging
+period; lab results are checked against the limits of permits active
+on the sampling date, and results with no matching limit are reported
+as unassessed rather than compliant. Chemical movements are an
+append-only ledger behind the stock balance. Invoices store exact
+integer cents; line amounts round half-up from quantity × unit price.
+
+Catchments drain to one plant. Manholes record cover and invert
+levels that must agree with their depth; pipe segments connect two
+manholes in the same catchment and must fall downstream for gravity
+flow — flat pipes (gradient under 0.2%) are flagged, not refused.
+Inspections grade condition 1–5 and set the next due date by grade.
+Overflow events stay open until contained and close only with an end
+time, so duration and estimated volume are always reportable.
+
+Sludge batches are tracked in wet tonnes and dry-solids percentage;
+dry tonnes drive disposal cost reporting. Energy meters measure one
+kind in its natural unit at a milli-cent tariff; reading costs round
+half-up to whole cents, and the energy summary reports electricity
+intensity (kWh per m3 treated), flagged partial when flow days are
+missing.
 
 ## Transactions and audit
 
-Every multi-row write runs in one transaction, and check-then-write rules
-re-read inside the write lock. Imports run in one transaction with a
-savepoint per row, so bad rows are reported while good rows land. Every
-mutation requires a non-blank actor and writes an audit row in the same
-transaction.
+Every multi-row write runs in one transaction, and check-then-write
+rules re-read inside the write lock. Imports run in one transaction
+with a savepoint per row, so bad rows are reported while good rows
+land. Every mutation requires a non-blank actor and writes an audit
+row in the same transaction.
+
+## Health and deployment
+
+`settlepoint health` verifies SQLite integrity, foreign-key
+consistency and schema currency, and reports table row counts; it
+exits 1 when degraded. The container image (`Dockerfile`) builds the
+wheel with the pinned build toolchain, runs as a non-root user with
+the database on a `/data` volume, and uses `health` as its
+HEALTHCHECK. `docker-compose.yml` wires the same image to a named
+volume; `.env.example` documents the three environment variables.
 
 ## Exit codes
 
