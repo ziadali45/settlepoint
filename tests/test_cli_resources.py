@@ -2,16 +2,13 @@
 
 from __future__ import annotations
 
-import pytest
+from collections.abc import Callable
 
-from tests.conftest import run_json
+from tests.conftest import CliRunner
 
 
-def test_sludge_cli_round_trip(db: str, capsys: pytest.CaptureFixture[str]) -> None:
-    capsys.readouterr()
-    code, payload = run_json(
-        db,
-        capsys,
+def test_sludge_cli_round_trip(cli_ok: Callable[..., object]) -> None:
+    payload = cli_ok(
         "sludge",
         "add",
         "SB1",
@@ -24,11 +21,8 @@ def test_sludge_cli_round_trip(db: str, capsys: pytest.CaptureFixture[str]) -> N
         "--dry-solids-pct",
         "25",
     )
-    assert code == 0
     assert payload["dry_tonnes"] == 10.0  # type: ignore[index]
-    code, payload = run_json(
-        db,
-        capsys,
+    payload = cli_ok(
         "sludge",
         "transition",
         "SB1",
@@ -42,24 +36,17 @@ def test_sludge_cli_round_trip(db: str, capsys: pytest.CaptureFixture[str]) -> N
         "--cost",
         "450.00",
     )
-    assert code == 0
     assert payload["cost_cents"] == 45000  # type: ignore[index]
-    code, payload = run_json(db, capsys, "sludge", "list", "--plant", "NORTH")
-    assert code == 0
+    payload = cli_ok("sludge", "list", "--plant", "NORTH")
     assert [row["code"] for row in payload] == ["SB1"]  # type: ignore[union-attr]
-    code, payload = run_json(db, capsys, "sludge", "show", "SB1")
-    assert code == 0
+    payload = cli_ok("sludge", "show", "SB1")
     assert payload["status"] == "disposed"  # type: ignore[index]
-    code, payload = run_json(db, capsys, "sludge", "summary", "--plant", "NORTH")
-    assert code == 0
+    payload = cli_ok("sludge", "summary", "--plant", "NORTH")
     assert payload["cost_per_dry_tonne_cents"] == 4500  # type: ignore[index]
 
 
-def test_energy_meter_cli(db: str, capsys: pytest.CaptureFixture[str]) -> None:
-    capsys.readouterr()
-    code, payload = run_json(
-        db,
-        capsys,
+def test_energy_meter_cli(cli_ok: Callable[..., object]) -> None:
+    payload = cli_ok(
         "energy",
         "meter-add",
         "ELEC1",
@@ -71,18 +58,14 @@ def test_energy_meter_cli(db: str, capsys: pytest.CaptureFixture[str]) -> None:
         "--tariff",
         "0.125",
     )
-    assert code == 0
     assert payload["unit"] == "kWh"  # type: ignore[index]
     assert payload["tariff_usd_per_unit"] == 0.125  # type: ignore[index]
-    code, payload = run_json(db, capsys, "energy", "meter-list", "--plant", "NORTH")
-    assert code == 0
+    payload = cli_ok("energy", "meter-list", "--plant", "NORTH")
     assert [row["code"] for row in payload] == ["ELEC1"]  # type: ignore[union-attr]
 
 
-def test_energy_readings_and_summary_cli(db: str, capsys: pytest.CaptureFixture[str]) -> None:
-    run_json(
-        db,
-        capsys,
+def test_energy_readings_and_summary_cli(cli: CliRunner, cli_ok: Callable[..., object]) -> None:
+    cli_ok(
         "energy",
         "meter-add",
         "ELEC1",
@@ -94,18 +77,12 @@ def test_energy_readings_and_summary_cli(db: str, capsys: pytest.CaptureFixture[
         "--tariff",
         "0.125",
     )
-    code, payload = run_json(
-        db, capsys, "energy", "record", "--meter", "ELEC1", "2026-03-01", "12000"
-    )
-    assert code == 0
+    payload = cli_ok("energy", "record", "--meter", "ELEC1", "2026-03-01", "12000")
     assert payload["cost_cents"] == 150000  # type: ignore[index]
-    run_json(db, capsys, "flow", "record", "--plant", "NORTH", "2026-03-01", "40000")
-    code, payload = run_json(db, capsys, "energy", "readings", "--meter", "ELEC1")
-    assert code == 0
+    cli_ok("flow", "record", "--plant", "NORTH", "2026-03-01", "40000")
+    payload = cli_ok("energy", "readings", "--meter", "ELEC1")
     assert len(payload) == 1  # type: ignore[arg-type]
-    code, payload = run_json(
-        db,
-        capsys,
+    payload = cli_ok(
         "energy",
         "summary",
         "--plant",
@@ -115,12 +92,9 @@ def test_energy_readings_and_summary_cli(db: str, capsys: pytest.CaptureFixture[
         "--until",
         "2026-03-01",
     )
-    assert code == 0
     assert payload["kwh_per_m3"] == 0.3  # type: ignore[index]
     # Missing flow days make the summary a partial answer.
-    code, payload = run_json(
-        db,
-        capsys,
+    code, payload = cli(
         "energy",
         "summary",
         "--plant",

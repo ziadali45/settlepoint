@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
 import pytest
@@ -55,3 +55,29 @@ def run_json(db: str, capsys: pytest.CaptureFixture[str], *args: str) -> tuple[i
     """Run one CLI command in JSON mode; return (exit code, payload)."""
     code = main(["--db", db, "--actor", ACTOR, "--json", *args])
     return code, json.loads(capsys.readouterr().out)
+
+
+CliRunner = Callable[..., tuple[int, object]]
+
+
+@pytest.fixture()
+def cli(db: str, capsys: pytest.CaptureFixture[str]) -> CliRunner:
+    """JSON CLI runner bound to the seeded database."""
+    capsys.readouterr()
+
+    def run(*args: str) -> tuple[int, object]:
+        return run_json(db, capsys, *args)
+
+    return run
+
+
+@pytest.fixture()
+def cli_ok(cli: CliRunner) -> Callable[..., object]:
+    """Like ``cli`` but asserts success and returns only the payload."""
+
+    def run(*args: str) -> object:
+        code, payload = cli(*args)
+        assert code == 0, payload
+        return payload
+
+    return run
