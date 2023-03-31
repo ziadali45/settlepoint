@@ -2,41 +2,9 @@
 
 from __future__ import annotations
 
-import json
-from pathlib import Path
-
 import pytest
 
-from settlepoint.cli import main
-
-
-@pytest.fixture()
-def db(tmp_path: Path) -> str:
-    path = str(tmp_path / "admin.db")
-    assert main(["--db", path, "--actor", "alice", "init"]) == 0
-    assert (
-        main(
-            [
-                "--db",
-                path,
-                "--actor",
-                "alice",
-                "plant",
-                "add",
-                "NORTH",
-                "North Works",
-                "--design-flow-m3d",
-                "42000",
-            ]
-        )
-        == 0
-    )
-    return path
-
-
-def run_json(db: str, capsys: pytest.CaptureFixture[str], *args: str) -> tuple[int, object]:
-    code = main(["--db", db, "--actor", "alice", "--json", *args])
-    return code, json.loads(capsys.readouterr().out)
+from tests.conftest import run_json
 
 
 def test_work_order_and_incident_cli(db: str, capsys: pytest.CaptureFixture[str]) -> None:
