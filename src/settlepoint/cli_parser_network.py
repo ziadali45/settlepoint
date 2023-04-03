@@ -1,8 +1,8 @@
 """Argument definitions for sewer-network commands.
 
-Registration only: each leaf names the handler that will run it, and
-choice lists come from ``specs`` so the parser and the domain can never
-disagree about an enumeration.
+Covers catchments, manholes, pipe segments, condition inspections, and
+overflow (CSO) events. Levels are metres above datum, diameters are
+millimetres, and inspection grades run 1 (best) to 5 (worst).
 """
 
 from __future__ import annotations

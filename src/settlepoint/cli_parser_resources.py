@@ -1,8 +1,8 @@
-"""Argument definitions for plant-resource commands: sludge, energy.
+"""Argument definitions for plant-resource commands.
 
-Registration only: each leaf names the handler that will run it, and
-choice lists come from ``specs`` so the parser and the domain can never
-disagree about an enumeration.
+Covers sludge batches and their disposal lifecycle, plus energy meters
+and daily readings. Tariffs are decimal USD per unit; the domain stores
+them exactly as milli-cents.
 """
 
 from __future__ import annotations

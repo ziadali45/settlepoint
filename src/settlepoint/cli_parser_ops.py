@@ -1,8 +1,8 @@
 """Argument definitions for plant-operations commands.
 
-Registration only: each leaf names the handler that will run it, and
-choice lists come from ``specs`` so the parser and the domain can never
-disagree about an enumeration.
+Covers plants and treatment units, assets, discharge permits, sampling
+and removal efficiency, and chemical stock. Shared argument helpers for
+the other parser modules live here.
 """
 
 from __future__ import annotations
