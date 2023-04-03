@@ -15,11 +15,7 @@ MIN_REST_HOURS = 8.0
 
 
 def create_operator(
-    store: Store,
-    actor: str | None,
-    code: str,
-    name: str,
-    licence_level: str = "operator",
+    store: Store, actor: str | None, code: str, name: str, licence_level: str = "operator"
 ) -> dict[str, Any]:
     actor = require_actor(actor)
     code = specs.require_code(code)
@@ -53,8 +49,7 @@ def set_operator_active(store: Store, actor: str | None, code: str, active: bool
     with store.transaction():
         operator = get_operator(store, code)
         store.execute(
-            "UPDATE operators SET active = ? WHERE code = ?",
-            (1 if active else 0, operator["code"]),
+            "UPDATE operators SET active = ? WHERE code = ?", (1 if active else 0, operator["code"])
         )
         store.audit(actor, "active" if active else "deactivate", "operator", str(operator["code"]))
     return get_operator(store, code)
@@ -106,10 +101,7 @@ def create_shift(
                     f"operator {operator['code']} already rostered on shift {other['code']}"
                 )
             gap_hours = (
-                max(
-                    (starts - other_end).total_seconds(),
-                    (other_start - ends).total_seconds(),
-                )
+                max((starts - other_end).total_seconds(), (other_start - ends).total_seconds())
                 / 3600.0
             )
             if gap_hours < MIN_REST_HOURS:

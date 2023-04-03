@@ -167,10 +167,7 @@ def get_sample(store: Store, code: str) -> dict[str, Any]:
 
 
 def list_samples(
-    store: Store,
-    plant_code: str | None = None,
-    point: str | None = None,
-    limit: int = 100,
+    store: Store, plant_code: str | None = None, point: str | None = None, limit: int = 100
 ) -> list[dict[str, Any]]:
     if point is not None:
         point = specs.require_choice(point, specs.SAMPLE_POINTS, "point")
@@ -229,8 +226,7 @@ def add_result(
 def list_results(store: Store, sample_code: str) -> list[dict[str, Any]]:
     sample = get_sample(store, sample_code)
     return store.query_all(
-        "SELECT * FROM lab_results WHERE sample_code = ? ORDER BY parameter",
-        (sample["code"],),
+        "SELECT * FROM lab_results WHERE sample_code = ? ORDER BY parameter", (sample["code"],)
     )
 
 

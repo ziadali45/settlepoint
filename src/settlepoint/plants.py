@@ -47,8 +47,7 @@ def list_plants(store: Store, status: str | None = None) -> list[dict[str, Any]]
     if status is not None:
         status = specs.require_choice(status, specs.PLANT_STATUSES, "status")
     return store.query_all(
-        "SELECT * FROM plants WHERE (? IS NULL OR status = ?) ORDER BY code",
-        (status, status),
+        "SELECT * FROM plants WHERE (? IS NULL OR status = ?) ORDER BY code", (status, status)
     )
 
 
@@ -87,14 +86,7 @@ def create_unit(
             "INSERT INTO process_units"
             " (code, plant_code, name, kind, capacity_m3d, status, created_at)"
             " VALUES (?, ?, ?, ?, ?, 'in_service', ?)",
-            (
-                code,
-                plant["code"],
-                name,
-                kind,
-                capacity,
-                specs.format_datetime(specs.now_utc()),
-            ),
+            (code, plant["code"], name, kind, capacity, specs.format_datetime(specs.now_utc())),
         )
         store.audit(actor, "create", "process_unit", code, f"plant={plant['code']}")
     return get_unit(store, code)

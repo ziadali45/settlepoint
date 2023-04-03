@@ -147,15 +147,7 @@ def test_chemical_and_stock_cli(cli: CliRunner, cli_ok: Callable[..., object]) -
     assert code == 1
     assert [row["chemical_code"] for row in payload] == ["FECL3"]  # type: ignore[union-attr]
     payload = cli_ok(
-        "stock",
-        "adjust",
-        "--plant",
-        "NORTH",
-        "--chemical",
-        "FECL3",
-        "10",
-        "--reason",
-        "adjustment",
+        "stock", "adjust", "--plant", "NORTH", "--chemical", "FECL3", "10", "--reason", "adjustment"
     )
     assert payload["quantity"] == 60  # type: ignore[index]
     payload = cli_ok("stock", "movements", "--plant", "NORTH")

@@ -200,8 +200,7 @@ def create_invoice(
 def get_invoice(store: Store, code: str) -> dict[str, Any]:
     row = store.fetch_code("invoices", "invoice", code)
     row["lines"] = store.query_all(
-        "SELECT * FROM invoice_lines WHERE invoice_code = ? ORDER BY line_no",
-        (row["code"],),
+        "SELECT * FROM invoice_lines WHERE invoice_code = ? ORDER BY line_no", (row["code"],)
     )
     row["total"] = specs.format_money(int(row["total_cents"]))
     return row

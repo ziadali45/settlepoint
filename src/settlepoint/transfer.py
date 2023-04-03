@@ -89,15 +89,7 @@ _TABLES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("flow_readings", ("plant_code", "reading_date", "flow_m3", "rainfall_mm")),
     (
         "catchments",
-        (
-            "code",
-            "plant_code",
-            "name",
-            "area_ha",
-            "population_equivalent",
-            "status",
-            "created_at",
-        ),
+        ("code", "plant_code", "name", "area_ha", "population_equivalent", "status", "created_at"),
     ),
     (
         "manholes",
@@ -175,20 +167,9 @@ _TABLES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ),
     (
         "energy_meters",
-        (
-            "code",
-            "plant_code",
-            "name",
-            "kind",
-            "unit",
-            "tariff_millicents_per_unit",
-            "created_at",
-        ),
+        ("code", "plant_code", "name", "kind", "unit", "tariff_millicents_per_unit", "created_at"),
     ),
-    (
-        "energy_readings",
-        ("meter_code", "reading_date", "consumption", "cost_cents"),
-    ),
+    ("energy_readings", ("meter_code", "reading_date", "consumption", "cost_cents")),
     ("customers", ("code", "name", "created_at")),
     (
         "invoices",
