@@ -1,9 +1,9 @@
-"""Argument definitions for administration commands: work orders,
-incidents, people, flow, billing, reports, audit, and data movement.
+"""Argument definitions for administration commands.
 
-Registration only: each leaf names the handler that will run it, and
-choice lists come from ``specs`` so the parser and the domain can never
-disagree about an enumeration.
+Covers work orders, incidents, operators and shifts, flow recording,
+customers and invoices, reports, the audit trail, and bundle/backup
+data movement. Each leaf names its handler; enumeration choices are
+imported from ``specs``.
 """
 
 from __future__ import annotations
