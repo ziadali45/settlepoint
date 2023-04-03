@@ -20,11 +20,7 @@ def test_health_report_ok(store: Store, plant: dict[str, object]) -> None:
     assert report["integrity"] == "ok"
     assert report["foreign_key_violations"] == 0
     assert report["schema_version"] == SCHEMA_VERSION
-    assert report["checks"] == {
-        "integrity": True,
-        "foreign_keys": True,
-        "schema_current": True,
-    }
+    assert report["checks"] == {"integrity": True, "foreign_keys": True, "schema_current": True}
     assert report["tables"]["plants"] == 1
     assert report["tables"]["audit_log"] == 1
     assert "schema_version" not in report["tables"]

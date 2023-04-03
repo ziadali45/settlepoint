@@ -62,13 +62,7 @@ def test_network_summary_aggregates(store: Store, plant: dict[str, object]) -> N
     network_assets.create_pipe(store, ACTOR, "P1", "MH1", "MH2", 300, 80.0, "clay")
     network_events.create_inspection(store, ACTOR, "I1", "P1", "2026-01-01", "cctv", 4, "sam")
     network_overflows.create_overflow(
-        store,
-        ACTOR,
-        "CSO1",
-        "NE",
-        "2026-03-01T02:00:00Z",
-        "blockage",
-        estimated_volume_m3=25.0,
+        store, ACTOR, "CSO1", "NE", "2026-03-01T02:00:00Z", "blockage", estimated_volume_m3=25.0
     )
     summary = reports.network_summary(store)
     assert summary["counts"]["catchments"] == 1

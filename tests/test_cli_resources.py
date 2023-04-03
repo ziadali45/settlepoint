@@ -83,26 +83,12 @@ def test_energy_readings_and_summary_cli(cli: CliRunner, cli_ok: Callable[..., o
     payload = cli_ok("energy", "readings", "--meter", "ELEC1")
     assert len(payload) == 1  # type: ignore[arg-type]
     payload = cli_ok(
-        "energy",
-        "summary",
-        "--plant",
-        "NORTH",
-        "--since",
-        "2026-03-01",
-        "--until",
-        "2026-03-01",
+        "energy", "summary", "--plant", "NORTH", "--since", "2026-03-01", "--until", "2026-03-01"
     )
     assert payload["kwh_per_m3"] == 0.3  # type: ignore[index]
     # Missing flow days make the summary a partial answer.
     code, payload = cli(
-        "energy",
-        "summary",
-        "--plant",
-        "NORTH",
-        "--since",
-        "2026-03-01",
-        "--until",
-        "2026-03-31",
+        "energy", "summary", "--plant", "NORTH", "--since", "2026-03-01", "--until", "2026-03-31"
     )
     assert code == 1
     assert payload["partial"] is True  # type: ignore[index]

@@ -119,9 +119,7 @@ def test_invoice_via_cli(db: str, capsys: pytest.CaptureFixture[str]) -> None:
     run(db, "customer", "add", "ACME", "Acme Foods")
     capsys.readouterr()
     code, payload = run_json(
-        db,
-        capsys,
-        *_invoice_args("INV1", "Trade effluent|100|0.42", "Fixed|1|99.00"),
+        db, capsys, *_invoice_args("INV1", "Trade effluent|100|0.42", "Fixed|1|99.00")
     )
     assert code == 0
     assert payload["total_cents"] == 4200 + 9900  # type: ignore[index]

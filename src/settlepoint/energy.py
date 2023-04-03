@@ -92,11 +92,7 @@ def reading_cost_cents(consumption: float, tariff_millicents_per_unit: int) -> i
 
 
 def record_reading(
-    store: Store,
-    actor: str | None,
-    meter_code: str,
-    reading_date: str,
-    consumption: float,
+    store: Store, actor: str | None, meter_code: str, reading_date: str, consumption: float
 ) -> dict[str, Any]:
     actor = require_actor(actor)
     day = specs.parse_date(reading_date, "reading_date")
@@ -134,10 +130,7 @@ def record_reading(
 
 
 def list_readings(
-    store: Store,
-    meter_code: str,
-    since: str | None = None,
-    until: str | None = None,
+    store: Store, meter_code: str, since: str | None = None, until: str | None = None
 ) -> list[dict[str, Any]]:
     meter = get_meter(store, meter_code)
     since_day = specs.parse_date(since, "since") if since else None

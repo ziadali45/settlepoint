@@ -451,18 +451,14 @@ class Store:
 
     def exists(self, table: str, code: str) -> bool:
         row = self._conn.execute(
-            f"SELECT 1 FROM {self._check_table(table)} WHERE code = ?",
-            (code,),
+            f"SELECT 1 FROM {self._check_table(table)} WHERE code = ?", (code,)
         ).fetchone()
         return row is not None
 
     def fetch_code(self, table: str, entity: str, code: str) -> dict[str, Any]:
         """Fetch one row by code or raise the typed not_found error."""
         code = require_code(code)
-        row = self.query_one(
-            f"SELECT * FROM {self._check_table(table)} WHERE code = ?",
-            (code,),
-        )
+        row = self.query_one(f"SELECT * FROM {self._check_table(table)} WHERE code = ?", (code,))
         if row is None:
             raise not_found(entity, code)
         return row

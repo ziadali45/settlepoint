@@ -210,11 +210,7 @@ def create_pipe(
             ),
         )
         store.audit(
-            actor,
-            "create",
-            "pipe_segment",
-            code,
-            f"{upstream['code']}->{downstream['code']}",
+            actor, "create", "pipe_segment", code, f"{upstream['code']}->{downstream['code']}"
         )
     return get_pipe(store, code)
 

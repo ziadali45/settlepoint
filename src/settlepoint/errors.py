@@ -37,10 +37,7 @@ def duplicate(entity: str, code: str) -> DomainError:
 
 
 def invalid_transition(entity: str, current: str, target: str) -> DomainError:
-    return DomainError(
-        "invalid_transition",
-        f"{entity} cannot move from {current!r} to {target!r}",
-    )
+    return DomainError("invalid_transition", f"{entity} cannot move from {current!r} to {target!r}")
 
 
 def insufficient(detail: str) -> DomainError:
