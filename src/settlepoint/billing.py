@@ -59,22 +59,11 @@ def list_flow(
     store: Store, plant_code: str, since: str | None = None, until: str | None = None
 ) -> list[dict[str, Any]]:
     plant = get_plant(store, plant_code)
-    since_day = specs.parse_date(since, "since") if since else None
-    until_day = specs.parse_date(until, "until") if until else None
-    if since_day and until_day and until_day < since_day:
-        raise invalid("until", "must not precede since")
     return store.query_all(
         "SELECT *, ROUND(100.0 * flow_m3 / ?, 2) AS utilisation_pct FROM flow_readings"
         " WHERE plant_code = ? AND (? IS NULL OR reading_date >= ?)"
         " AND (? IS NULL OR reading_date <= ?) ORDER BY reading_date",
-        (
-            plant["design_flow_m3d"],
-            plant["code"],
-            since_day.isoformat() if since_day else None,
-            since_day.isoformat() if since_day else None,
-            until_day.isoformat() if until_day else None,
-            until_day.isoformat() if until_day else None,
-        ),
+        (plant["design_flow_m3d"], plant["code"], *specs.optional_date_range(since, until)),
     )
 
 

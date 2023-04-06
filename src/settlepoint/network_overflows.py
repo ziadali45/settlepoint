@@ -100,25 +100,12 @@ def list_overflows(
     if status is not None:
         status = specs.require_choice(status, specs.OVERFLOW_STATUSES, "status")
     catchment = specs.require_code(catchment_code, "catchment") if catchment_code else None
-    since_dt = specs.parse_datetime(since, "since") if since else None
-    until_dt = specs.parse_datetime(until, "until") if until else None
-    if since_dt and until_dt and until_dt < since_dt:
-        raise invalid("until", "must not precede since")
     rows = store.query_all(
         "SELECT * FROM overflow_events"
         " WHERE (? IS NULL OR catchment_code = ?) AND (? IS NULL OR status = ?)"
         " AND (? IS NULL OR started_at >= ?) AND (? IS NULL OR started_at <= ?)"
         " ORDER BY started_at DESC, code DESC",
-        (
-            catchment,
-            catchment,
-            status,
-            status,
-            specs.format_datetime(since_dt) if since_dt else None,
-            specs.format_datetime(since_dt) if since_dt else None,
-            specs.format_datetime(until_dt) if until_dt else None,
-            specs.format_datetime(until_dt) if until_dt else None,
-        ),
+        (catchment, catchment, status, status, *specs.optional_datetime_range(since, until)),
     )
     return [_with_duration(row) for row in rows]
 
@@ -169,18 +156,7 @@ def overflow_summary(
     until: str | None = None,
 ) -> dict[str, Any]:
     catchment = specs.require_code(catchment_code, "catchment") if catchment_code else None
-    since_dt = specs.parse_datetime(since, "since") if since else None
-    until_dt = specs.parse_datetime(until, "until") if until else None
-    if since_dt and until_dt and until_dt < since_dt:
-        raise invalid("until", "must not precede since")
-    params = (
-        catchment,
-        catchment,
-        specs.format_datetime(since_dt) if since_dt else None,
-        specs.format_datetime(since_dt) if since_dt else None,
-        specs.format_datetime(until_dt) if until_dt else None,
-        specs.format_datetime(until_dt) if until_dt else None,
-    )
+    params = (catchment, catchment, *specs.optional_datetime_range(since, until))
     where = (
         " WHERE (? IS NULL OR catchment_code = ?)"
         " AND (? IS NULL OR started_at >= ?) AND (? IS NULL OR started_at <= ?)"

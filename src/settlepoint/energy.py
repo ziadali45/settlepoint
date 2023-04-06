@@ -133,21 +133,11 @@ def list_readings(
     store: Store, meter_code: str, since: str | None = None, until: str | None = None
 ) -> list[dict[str, Any]]:
     meter = get_meter(store, meter_code)
-    since_day = specs.parse_date(since, "since") if since else None
-    until_day = specs.parse_date(until, "until") if until else None
-    if since_day and until_day and until_day < since_day:
-        raise invalid("until", "must not precede since")
     return store.query_all(
         "SELECT * FROM energy_readings WHERE meter_code = ?"
         " AND (? IS NULL OR reading_date >= ?) AND (? IS NULL OR reading_date <= ?)"
         " ORDER BY reading_date",
-        (
-            meter["code"],
-            since_day.isoformat() if since_day else None,
-            since_day.isoformat() if since_day else None,
-            until_day.isoformat() if until_day else None,
-            until_day.isoformat() if until_day else None,
-        ),
+        (meter["code"], *specs.optional_date_range(since, until)),
     )
 
 

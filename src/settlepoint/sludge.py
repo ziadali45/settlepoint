@@ -156,18 +156,7 @@ def sludge_summary(
     store: Store, plant_code: str | None = None, since: str | None = None, until: str | None = None
 ) -> dict[str, Any]:
     plant = specs.require_code(plant_code, "plant") if plant_code else None
-    since_day = specs.parse_date(since, "since") if since else None
-    until_day = specs.parse_date(until, "until") if until else None
-    if since_day and until_day and until_day < since_day:
-        raise invalid("until", "must not precede since")
-    params = (
-        plant,
-        plant,
-        since_day.isoformat() if since_day else None,
-        since_day.isoformat() if since_day else None,
-        until_day.isoformat() if until_day else None,
-        until_day.isoformat() if until_day else None,
-    )
+    params = (plant, plant, *specs.optional_date_range(since, until))
     where = (
         " WHERE (? IS NULL OR plant_code = ?)"
         " AND (? IS NULL OR produced_on >= ?) AND (? IS NULL OR produced_on <= ?)"
