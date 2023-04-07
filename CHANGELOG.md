@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Duplication gate: the filtered metric and repeated-block count now
+  ignore formatter fragments of a single logical line (punctuation, a
+  lone string literal, a lone name) instead of counting layout as
+  duplicated logic. Ceilings are unchanged (filtered 32%, blocks 7)
+  and the raw percentage is still reported. Shared CLI test fixtures,
+  parser argument helpers, and optional date/datetime range parameters
+  remove the underlying repetition.
+
 ## 0.2.0
 
 - Sewer network: catchments, manholes with level consistency checks,
