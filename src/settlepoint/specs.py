@@ -183,6 +183,32 @@ def format_datetime(value: datetime) -> str:
     return value.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
 
 
+def optional_date_range(
+    since: str | None, until: str | None
+) -> tuple[str | None, str | None, str | None, str | None]:
+    """SQL parameters for ``(? IS NULL OR day >= ?) AND (? IS NULL OR day <= ?)``."""
+    since_day = parse_date(since, "since") if since else None
+    until_day = parse_date(until, "until") if until else None
+    if since_day and until_day and until_day < since_day:
+        raise invalid("until", "must not precede since")
+    since_iso = since_day.isoformat() if since_day else None
+    until_iso = until_day.isoformat() if until_day else None
+    return since_iso, since_iso, until_iso, until_iso
+
+
+def optional_datetime_range(
+    since: str | None, until: str | None
+) -> tuple[str | None, str | None, str | None, str | None]:
+    """Datetime counterpart of :func:`optional_date_range`."""
+    since_dt = parse_datetime(since, "since") if since else None
+    until_dt = parse_datetime(until, "until") if until else None
+    if since_dt and until_dt and until_dt < since_dt:
+        raise invalid("until", "must not precede since")
+    since_iso = format_datetime(since_dt) if since_dt else None
+    until_iso = format_datetime(until_dt) if until_dt else None
+    return since_iso, since_iso, until_iso, until_iso
+
+
 def now_utc() -> datetime:
     return datetime.now(timezone.utc)
 

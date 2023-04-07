@@ -12,13 +12,7 @@ from tests.conftest import ACTOR
 
 def _ferric(store: Store) -> None:
     chemicals.create_chemical(
-        store,
-        ACTOR,
-        "FECL3",
-        "Ferric chloride",
-        "kg",
-        reorder_level=500.0,
-        unit_cost_cents=85,
+        store, ACTOR, "FECL3", "Ferric chloride", "kg", reorder_level=500.0, unit_cost_cents=85
     )
 
 

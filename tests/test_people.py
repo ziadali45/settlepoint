@@ -25,13 +25,7 @@ def test_create_and_list_operators(store: Store) -> None:
 def test_shift_happy_path(store: Store, plant: dict[str, object]) -> None:
     _operator(store)
     shift = people.create_shift(
-        store,
-        ACTOR,
-        "SH1",
-        "NORTH",
-        "OP1",
-        "2026-03-01T06:00:00Z",
-        "2026-03-01T14:00:00Z",
+        store, ACTOR, "SH1", "NORTH", "OP1", "2026-03-01T06:00:00Z", "2026-03-01T14:00:00Z"
     )
     assert shift["role"] == "operator"
     rows = people.list_shifts(store, plant_code="NORTH")

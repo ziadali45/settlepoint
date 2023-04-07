@@ -167,10 +167,7 @@ def get_sample(store: Store, code: str) -> dict[str, Any]:
 
 
 def list_samples(
-    store: Store,
-    plant_code: str | None = None,
-    point: str | None = None,
-    limit: int = 100,
+    store: Store, plant_code: str | None = None, point: str | None = None, limit: int = 100
 ) -> list[dict[str, Any]]:
     if point is not None:
         point = specs.require_choice(point, specs.SAMPLE_POINTS, "point")
@@ -229,8 +226,7 @@ def add_result(
 def list_results(store: Store, sample_code: str) -> list[dict[str, Any]]:
     sample = get_sample(store, sample_code)
     return store.query_all(
-        "SELECT * FROM lab_results WHERE sample_code = ? ORDER BY parameter",
-        (sample["code"],),
+        "SELECT * FROM lab_results WHERE sample_code = ? ORDER BY parameter", (sample["code"],)
     )
 
 
@@ -243,10 +239,6 @@ def compliance_check(
     than silently counted as compliant.
     """
     plant = get_plant(store, plant_code)
-    since_dt = specs.parse_datetime(since, "since") if since else None
-    until_dt = specs.parse_datetime(until, "until") if until else None
-    if since_dt and until_dt and until_dt < since_dt:
-        raise invalid("until", "must not precede since")
     rows = store.query_all(
         "SELECT s.code AS sample_code, s.sampled_at, r.parameter, r.value, r.unit,"
         " p.code AS permit_code, l.limit_value, l.averaging"
@@ -259,13 +251,7 @@ def compliance_check(
         " WHERE s.plant_code = ? AND s.point = 'effluent'"
         "   AND (? IS NULL OR s.sampled_at >= ?) AND (? IS NULL OR s.sampled_at <= ?)"
         " ORDER BY s.sampled_at, r.parameter",
-        (
-            plant["code"],
-            specs.format_datetime(since_dt) if since_dt else None,
-            specs.format_datetime(since_dt) if since_dt else None,
-            specs.format_datetime(until_dt) if until_dt else None,
-            specs.format_datetime(until_dt) if until_dt else None,
-        ),
+        (plant["code"], *specs.optional_datetime_range(since, until)),
     )
     violations: list[dict[str, Any]] = []
     unassessed: list[dict[str, Any]] = []
