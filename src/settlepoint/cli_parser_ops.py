@@ -1,20 +1,38 @@
 """Argument definitions for plant-operations commands.
 
-Registration only: each leaf names the handler that will run it, and
-choice lists come from ``specs`` so the parser and the domain can never
-disagree about an enumeration.
+Covers plants and treatment units, assets, discharge permits, sampling
+and removal efficiency, and chemical stock. Shared argument helpers for
+the other parser modules live here.
 """
 
 from __future__ import annotations
 
 import argparse
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from typing import Any
 
 from settlepoint import specs
 
 Leaf = Callable[[Any, str, str, str], argparse.ArgumentParser]
 Group = Callable[[str, str], Any]
+
+
+def code_arg(cmd: argparse.ArgumentParser) -> None:
+    """Positional entity code, present on most leaf commands."""
+    cmd.add_argument("code")
+
+
+def plant_arg(cmd: argparse.ArgumentParser, *, required: bool = False) -> None:
+    cmd.add_argument("--plant", required=required)
+
+
+def status_arg(cmd: argparse.ArgumentParser, choices: Iterable[str]) -> None:
+    """Positional target status for a status-change command."""
+    cmd.add_argument("status", choices=tuple(choices))
+
+
+def status_filter(cmd: argparse.ArgumentParser, choices: Iterable[str]) -> None:
+    cmd.add_argument("--status", choices=tuple(choices))
 
 
 def register_operations(sub: Any, leaf: Leaf, group: Group) -> None:
@@ -24,37 +42,37 @@ def register_operations(sub: Any, leaf: Leaf, group: Group) -> None:
 
     g = group("plant", "treatment plants")
     cmd = leaf(g, "add", "plant_add", "add a plant")
-    cmd.add_argument("code")
+    code_arg(cmd)
     cmd.add_argument("name")
     cmd.add_argument("--design-flow-m3d", type=float, required=True)
     cmd = leaf(g, "list", "plant_list", "list plants")
     cmd.add_argument("--status")
     cmd = leaf(g, "show", "plant_show", "show a plant")
-    cmd.add_argument("code")
+    code_arg(cmd)
     cmd = leaf(g, "status", "plant_status", "change plant status")
-    cmd.add_argument("code")
-    cmd.add_argument("status", choices=specs.PLANT_STATUSES)
+    code_arg(cmd)
+    status_arg(cmd, specs.PLANT_STATUSES)
     cmd = leaf(g, "capacity", "plant_capacity", "capacity and bottleneck")
-    cmd.add_argument("code")
+    code_arg(cmd)
 
     g = group("unit", "process units")
     cmd = leaf(g, "add", "unit_add", "add a process unit")
-    cmd.add_argument("code")
-    cmd.add_argument("--plant", required=True)
+    code_arg(cmd)
+    plant_arg(cmd, required=True)
     cmd.add_argument("name")
     cmd.add_argument("--kind", required=True, choices=specs.UNIT_KINDS)
     cmd.add_argument("--capacity-m3d", type=float, required=True)
     cmd = leaf(g, "list", "unit_list", "list process units")
-    cmd.add_argument("--plant")
-    cmd.add_argument("--status", choices=specs.UNIT_STATUSES)
+    plant_arg(cmd)
+    status_filter(cmd, specs.UNIT_STATUSES)
     cmd = leaf(g, "status", "unit_status", "change unit status")
-    cmd.add_argument("code")
-    cmd.add_argument("status", choices=specs.UNIT_STATUSES)
+    code_arg(cmd)
+    status_arg(cmd, specs.UNIT_STATUSES)
 
     g = group("asset", "equipment assets")
     cmd = leaf(g, "add", "asset_add", "add an asset")
-    cmd.add_argument("code")
-    cmd.add_argument("--plant", required=True)
+    code_arg(cmd)
+    plant_arg(cmd, required=True)
     cmd.add_argument("name")
     cmd.add_argument("--kind", required=True, choices=specs.ASSET_KINDS)
     cmd.add_argument("--unit")
@@ -62,33 +80,33 @@ def register_operations(sub: Any, leaf: Leaf, group: Group) -> None:
     cmd.add_argument("--installed-on")
     cmd.add_argument("--next-service-on")
     cmd = leaf(g, "list", "asset_list", "list assets")
-    cmd.add_argument("--plant")
-    cmd.add_argument("--status", choices=specs.ASSET_STATUSES)
+    plant_arg(cmd)
+    status_filter(cmd, specs.ASSET_STATUSES)
     cmd.add_argument("--criticality", choices=specs.CRITICALITIES)
     cmd = leaf(g, "show", "asset_show", "show an asset")
-    cmd.add_argument("code")
+    code_arg(cmd)
     cmd = leaf(g, "status", "asset_status", "change asset status")
-    cmd.add_argument("code")
-    cmd.add_argument("status", choices=specs.ASSET_STATUSES)
+    code_arg(cmd)
+    status_arg(cmd, specs.ASSET_STATUSES)
     cmd = leaf(g, "service", "asset_service", "record a service")
-    cmd.add_argument("code")
+    code_arg(cmd)
     cmd.add_argument("--next-service-on", required=True)
     cmd = leaf(g, "service-due", "asset_service_due", "assets due for service")
     cmd.add_argument("--as-of")
 
     g = group("permit", "discharge permits")
     cmd = leaf(g, "add", "permit_add", "add a permit")
-    cmd.add_argument("code")
-    cmd.add_argument("--plant", required=True)
+    code_arg(cmd)
+    plant_arg(cmd, required=True)
     cmd.add_argument("--authority", required=True)
     cmd.add_argument("--issued-on", required=True)
     cmd.add_argument("--expires-on", required=True)
     cmd = leaf(g, "list", "permit_list", "list permits")
-    cmd.add_argument("--plant")
-    cmd.add_argument("--status", choices=specs.PERMIT_STATUSES)
+    plant_arg(cmd)
+    status_filter(cmd, specs.PERMIT_STATUSES)
     cmd = leaf(g, "status", "permit_status", "change permit status")
-    cmd.add_argument("code")
-    cmd.add_argument("status", choices=specs.PERMIT_STATUSES)
+    code_arg(cmd)
+    status_arg(cmd, specs.PERMIT_STATUSES)
     cmd = leaf(g, "limit-add", "permit_limit_add", "add a permit limit")
     cmd.add_argument("permit")
     cmd.add_argument("parameter", choices=specs.PARAMETERS)
@@ -100,14 +118,14 @@ def register_operations(sub: Any, leaf: Leaf, group: Group) -> None:
 
     g = group("sample", "samples and lab results")
     cmd = leaf(g, "add", "sample_add", "record a sample")
-    cmd.add_argument("code")
-    cmd.add_argument("--plant", required=True)
+    code_arg(cmd)
+    plant_arg(cmd, required=True)
     cmd.add_argument("--point", required=True, choices=specs.SAMPLE_POINTS)
     cmd.add_argument("--sampled-at", required=True)
     cmd.add_argument("--sampler", required=True)
     cmd.add_argument("--unit")
     cmd = leaf(g, "list", "sample_list", "list samples")
-    cmd.add_argument("--plant")
+    plant_arg(cmd)
     cmd.add_argument("--point", choices=specs.SAMPLE_POINTS)
     cmd.add_argument("--limit", type=int, default=100)
     cmd = leaf(g, "result-add", "result_add", "add a lab result")
@@ -120,17 +138,17 @@ def register_operations(sub: Any, leaf: Leaf, group: Group) -> None:
     cmd.add_argument("sample")
 
     cmd = leaf(sub, "compliance", "compliance_check", "check permit compliance")
-    cmd.add_argument("--plant", required=True)
+    plant_arg(cmd, required=True)
     cmd.add_argument("--since")
     cmd.add_argument("--until")
     cmd = leaf(sub, "removal", "removal", "removal efficiency")
-    cmd.add_argument("--plant", required=True)
+    plant_arg(cmd, required=True)
     cmd.add_argument("--parameter", required=True, choices=specs.PARAMETERS)
     cmd.add_argument("--on-date")
 
     g = group("chemical", "treatment chemicals")
     cmd = leaf(g, "add", "chemical_add", "add a chemical")
-    cmd.add_argument("code")
+    code_arg(cmd)
     cmd.add_argument("name")
     cmd.add_argument("--unit", required=True)
     cmd.add_argument("--reorder-level", type=float, default=0.0)
@@ -143,20 +161,20 @@ def register_operations(sub: Any, leaf: Leaf, group: Group) -> None:
         ("dose", "stock_dose", "dose from stock"),
     ):
         cmd = leaf(g, name, handler, help_text)
-        cmd.add_argument("--plant", required=True)
+        plant_arg(cmd, required=True)
         cmd.add_argument("--chemical", required=True)
         cmd.add_argument("quantity", type=float)
         cmd.add_argument("--note", default="")
     cmd = leaf(g, "adjust", "stock_adjust", "adjust stock by a signed delta")
-    cmd.add_argument("--plant", required=True)
+    plant_arg(cmd, required=True)
     cmd.add_argument("--chemical", required=True)
     cmd.add_argument("delta", type=float)
     cmd.add_argument("--reason", required=True, choices=specs.MOVEMENT_REASONS)
     cmd.add_argument("--note", default="")
     cmd = leaf(g, "list", "stock_list", "list stock levels")
-    cmd.add_argument("--plant")
+    plant_arg(cmd)
     cmd = leaf(g, "reorder", "stock_reorder", "stock at or below reorder level")
-    cmd.add_argument("--plant")
+    plant_arg(cmd)
     cmd = leaf(g, "movements", "stock_movements", "stock movement history")
-    cmd.add_argument("--plant")
+    plant_arg(cmd)
     cmd.add_argument("--limit", type=int, default=100)

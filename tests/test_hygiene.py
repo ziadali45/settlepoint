@@ -24,11 +24,7 @@ FORBIDDEN_PARTS = {"__pycache__", ".venv", "htmlcov", "node_modules", ".git"}
 
 def tracked_files() -> list[str]:
     result = subprocess.run(
-        ["git", "ls-files"],
-        cwd=ROOT,
-        capture_output=True,
-        text=True,
-        check=False,
+        ["git", "ls-files"], cwd=ROOT, capture_output=True, text=True, check=False
     )
     if result.returncode != 0:  # exported tree without .git: scan the files
         return [

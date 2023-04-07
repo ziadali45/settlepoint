@@ -19,13 +19,10 @@ from settlepoint.logging_setup import LOG_LEVELS
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="settlepoint",
-        description="Wastewater treatment plant and sewer network operations",
+        prog="settlepoint", description="Wastewater treatment plant and sewer network operations"
     )
     parser.add_argument(
-        "--db",
-        default=None,
-        help="database path (default: $SETTLEPOINT_DB or settlepoint.db)",
+        "--db", default=None, help="database path (default: $SETTLEPOINT_DB or settlepoint.db)"
     )
     parser.add_argument("--json", action="store_true", help="emit JSON")
     parser.add_argument("--actor", default=None, help="who is making a change")

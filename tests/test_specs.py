@@ -75,3 +75,17 @@ def test_positive_rejects_zero_negative_and_nan() -> None:
 
 def test_escape_like() -> None:
     assert specs.escape_like("50%_\\") == "50\\%\\_\\\\"
+
+
+def test_optional_date_range_params() -> None:
+    assert specs.optional_date_range(None, None) == (None, None, None, None)
+    assert specs.optional_date_range("2026-03-01", None) == ("2026-03-01", "2026-03-01", None, None)
+    with pytest.raises(DomainError):
+        specs.optional_date_range("2026-03-02", "2026-03-01")
+
+
+def test_optional_datetime_range_params() -> None:
+    params = specs.optional_datetime_range("2026-03-01T03:00:00+03:00", None)
+    assert params == ("2026-03-01T00:00:00Z", "2026-03-01T00:00:00Z", None, None)
+    with pytest.raises(DomainError):
+        specs.optional_datetime_range("2026-03-02T00:00:00Z", "2026-03-01T00:00:00Z")

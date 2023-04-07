@@ -202,15 +202,7 @@ def test_inspection_due_date_by_grade(store: Store, pipes: None) -> None:
     )
     assert sound["next_due_on"] == "2030-12-31"
     explicit = network_events.create_inspection(
-        store,
-        ACTOR,
-        "I3",
-        "P1",
-        "2026-02-01",
-        "sonar",
-        3,
-        "sam",
-        next_due_on="2027-01-15",
+        store, ACTOR, "I3", "P1", "2026-02-01", "sonar", 3, "sam", next_due_on="2027-01-15"
     )
     assert explicit["next_due_on"] == "2027-01-15"
     assert network_assets.get_pipe(store, "P1")["latest_condition_grade"] == 3
@@ -223,15 +215,7 @@ def test_inspection_validation(store: Store, pipes: None) -> None:
         network_events.create_inspection(store, ACTOR, "I1", "P1", "2026-01-01", "xray", 3, "sam")
     with pytest.raises(DomainError) as excinfo:
         network_events.create_inspection(
-            store,
-            ACTOR,
-            "I1",
-            "P1",
-            "2026-01-01",
-            "cctv",
-            3,
-            "sam",
-            next_due_on="2025-12-31",
+            store, ACTOR, "I1", "P1", "2026-01-01", "cctv", 3, "sam", next_due_on="2025-12-31"
         )
     assert excinfo.value.code == "invalid_input"
     with pytest.raises(DomainError) as excinfo:
@@ -278,12 +262,7 @@ def test_overflow_lifecycle(store: Store, manholes: None) -> None:
         network_overflows.transition_overflow(store, ACTOR, "CSO1", "closed")
     assert excinfo.value.code == "invalid_input"
     closed = network_overflows.transition_overflow(
-        store,
-        ACTOR,
-        "CSO1",
-        "closed",
-        ended_at="2026-03-01T05:30:00Z",
-        estimated_volume_m3=145.5,
+        store, ACTOR, "CSO1", "closed", ended_at="2026-03-01T05:30:00Z", estimated_volume_m3=145.5
     )
     assert closed["status"] == "closed"
     assert closed["duration_hours"] == 3.5
@@ -298,13 +277,7 @@ def test_overflow_validation(store: Store, manholes: None) -> None:
     network_assets.create_manhole(store, ACTOR, "MH9", "NW", 3.0, 50.0, 47.0)
     with pytest.raises(DomainError) as excinfo:
         network_overflows.create_overflow(
-            store,
-            ACTOR,
-            "CSO1",
-            "NE",
-            "2026-03-01T02:00:00Z",
-            "blockage",
-            manhole_code="MH9",
+            store, ACTOR, "CSO1", "NE", "2026-03-01T02:00:00Z", "blockage", manhole_code="MH9"
         )
     assert excinfo.value.code == "conflict"
     with pytest.raises(DomainError):
