@@ -1,10 +1,16 @@
 """Measure duplicated lines and repeated blocks in Python sources.
 
 Reports, over non-blank non-comment lines:
-- exact duplicate-line percentage (raw, and filtered of trivial lines such
-  as imports, closing brackets and ``return`` statements),
-- repeated 6-line blocks,
+- exact duplicate-line percentage (raw, and filtered of trivial lines),
+- repeated 6-line blocks over the filtered lines,
 - near-duplicate function pairs (token-set Jaccard >= 0.80).
+
+Trivial lines are imports, closing brackets, ``return``/``raise``
+statements, and fragments of a larger logical line that the formatter
+split across lines: punctuation alone, a lone string literal, or a lone
+name. Those fragments are layout, not duplicated logic; a duplicated
+statement still counts. The raw percentage is always reported alongside
+the filtered one so the filter cannot hide growth.
 
 Exits 1 when a ceiling passed on the command line is exceeded. Ceilings
 ratchet down only; raise one only with a recorded reason in the changelog.
@@ -23,7 +29,9 @@ from pathlib import Path
 _TRIVIAL = re.compile(
     r"^("
     r"import |from \S+ import|\)|\]|\}|else:|try:|except.*:|finally:|"
-    r"return\b.*|raise\b.*|pass|\"\"\"|'''|@\w+|def \w+\(.*\).*:|class \w+.*:"
+    r"return\b.*|raise\b.*|pass|\"\"\"|'''|@\w+|def \w+\(.*\).*:|class \w+.*:|"
+    # Fragments of one logical line split by the formatter.
+    r"[()\[\]{},]+|\"[^\"]*\",?|'[^']*',?|[\w.]+,"
     r")$"
 )
 
@@ -52,7 +60,8 @@ def duplicate_pct(lines: list[tuple[Path, int, str]], *, filtered: bool) -> floa
 def repeated_blocks(lines: list[tuple[Path, int, str]], size: int = 6) -> int:
     by_file: dict[Path, list[str]] = defaultdict(list)
     for path, _, text in lines:
-        by_file[path].append(text)
+        if not _TRIVIAL.match(text):
+            by_file[path].append(text)
     blocks: Counter[tuple[str, ...]] = Counter()
     for texts in by_file.values():
         for index in range(len(texts) - size + 1):
