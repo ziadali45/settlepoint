@@ -24,7 +24,9 @@ and `requirements-build.lock`.
      (`chemicals`).
    - Work orders and incidents (`maintenance`), operators and shift
      rostering with overlap and rest rules (`people`).
-   - Flow readings, customers and exact-cent invoices (`billing`).
+   - Flow readings, customers and exact-cent invoices (`billing`);
+     rainfall/infiltration response and wet-weather analysis over the
+     same readings (`hydrology`).
    - Sewer network: catchments (`network`), manholes and pipe segments
      with level/gradient checks (`network_assets`), pipe inspections
      and condition grades (`network_events`), overflow/CSO events
