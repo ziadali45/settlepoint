@@ -122,3 +122,58 @@ def rainfall_response(
         "over_design_days": int(row["over_design_days"] or 0),
         "wet_over_design_days": int(row["wet_over_design_days"] or 0),
     }
+
+
+def overflow_rainfall(
+    store: Store,
+    plant_code: str,
+    since: str,
+    until: str,
+    wet_threshold_mm: float = DEFAULT_WET_THRESHOLD_MM,
+) -> dict[str, Any]:
+    """Overflow events classified by rainfall on and before the event day.
+
+    An event whose plant has no flow reading that day is ``unknown``,
+    not dry: absence of a rainfall record must not exonerate the network.
+    Antecedent rainfall sums the event day and the two days before it.
+    """
+    plant = get_plant(store, plant_code)
+    since_iso, until_iso, _ = _period(since, until)
+    threshold = specs.require_non_negative(wet_threshold_mm, "wet_threshold_mm")
+    events = store.query_all(
+        "SELECT o.code, o.catchment_code, o.started_at, o.cause, o.status,"
+        " o.estimated_volume_m3, f.rainfall_mm AS rainfall_mm,"
+        " (SELECT SUM(a.rainfall_mm) FROM flow_readings a"
+        "   WHERE a.plant_code = c.plant_code"
+        "     AND a.reading_date BETWEEN date(o.started_at, '-2 days')"
+        "       AND date(o.started_at)) AS antecedent_rainfall_mm"
+        " FROM overflow_events o JOIN catchments c ON c.code = o.catchment_code"
+        " LEFT JOIN flow_readings f ON f.plant_code = c.plant_code"
+        "   AND f.reading_date = date(o.started_at)"
+        " WHERE c.plant_code = ? AND date(o.started_at) BETWEEN ? AND ?"
+        " ORDER BY o.started_at, o.code",
+        (plant["code"], since_iso, until_iso),
+    )
+    classes: dict[str, dict[str, Any]] = {
+        name: {"events": 0, "volume_m3": 0.0} for name in ("wet", "dry", "unknown")
+    }
+    for event in events:
+        rainfall = event["rainfall_mm"]
+        name = "unknown" if rainfall is None else "wet" if float(rainfall) >= threshold else "dry"
+        event["rainfall_class"] = name
+        classes[name]["events"] += 1
+        classes[name]["volume_m3"] = round(
+            classes[name]["volume_m3"] + float(event["estimated_volume_m3"]), 3
+        )
+    total = len(events)
+    return {
+        "plant_code": plant["code"],
+        "since": since_iso,
+        "until": until_iso,
+        "wet_threshold_mm": threshold,
+        "events": events,
+        "event_count": total,
+        "by_rainfall_class": classes,
+        "wet_share_pct": round(100.0 * classes["wet"]["events"] / total, 2) if total else None,
+        "total_volume_m3": round(sum(float(e["estimated_volume_m3"]) for e in events), 3),
+    }

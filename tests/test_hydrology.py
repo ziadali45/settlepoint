@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from settlepoint import billing, hydrology
+from settlepoint import billing, hydrology, network, network_overflows
 from settlepoint.errors import DomainError
 from settlepoint.store import Store
 from tests.conftest import ACTOR
@@ -59,3 +59,37 @@ def test_rainfall_response_rejects_bad_period_and_threshold(
     assert exc.value.code == "invalid_input"
     with pytest.raises(DomainError):
         hydrology.rainfall_response(store, "NORTH", "2026-03-01", "2026-03-02", -1.0)
+
+
+def test_overflow_rainfall_classifies_wet_dry_and_unknown(
+    store: Store, plant: dict[str, object]
+) -> None:
+    _seed(store)
+    network.create_catchment(store, ACTOR, "NE", "NORTH", "North East", 125.5, 42000)
+    network_overflows.create_overflow(
+        store, ACTOR, "OV1", "NE", "2026-03-04T06:00:00Z", "heavy_rainfall", 900.0
+    )
+    network_overflows.create_overflow(
+        store, ACTOR, "OV2", "NE", "2026-03-01T06:00:00Z", "blockage", 120.0
+    )
+    network_overflows.create_overflow(
+        store, ACTOR, "OV3", "NE", "2026-03-09T06:00:00Z", "blockage", 50.0
+    )
+    result = hydrology.overflow_rainfall(store, "NORTH", "2026-03-01", "2026-03-31")
+    assert result["event_count"] == 3
+    assert result["by_rainfall_class"]["wet"] == {"events": 1, "volume_m3": 900.0}
+    assert result["by_rainfall_class"]["dry"] == {"events": 1, "volume_m3": 120.0}
+    assert result["by_rainfall_class"]["unknown"] == {"events": 1, "volume_m3": 50.0}
+    assert result["wet_share_pct"] == 33.33
+    assert result["total_volume_m3"] == 1070.0
+    wet = next(e for e in result["events"] if e["code"] == "OV1")
+    assert wet["rainfall_mm"] == 15.0
+    # Antecedent: 03-02 (0.2) + 03-03 (5) + 03-04 (15).
+    assert wet["antecedent_rainfall_mm"] == 20.2
+
+
+def test_overflow_rainfall_empty_period(store: Store, plant: dict[str, object]) -> None:
+    result = hydrology.overflow_rainfall(store, "NORTH", "2026-03-01", "2026-03-31")
+    assert result["event_count"] == 0
+    assert result["wet_share_pct"] is None
+    assert result["total_volume_m3"] == 0
