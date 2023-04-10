@@ -16,7 +16,7 @@ from typing import Any
 from settlepoint.errors import DomainError, actor_required, not_found
 from settlepoint.specs import format_datetime, now_utc, require_code
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 
 _MIGRATIONS: tuple[tuple[int, str], ...] = (
     (
@@ -315,6 +315,48 @@ _MIGRATIONS: tuple[tuple[int, str], ...] = (
         CREATE INDEX idx_energy_readings_date ON energy_readings(reading_date);
         """,
     ),
+    (
+        4,
+        """
+        CREATE TABLE trade_consents (
+            code TEXT PRIMARY KEY,
+            customer_code TEXT NOT NULL REFERENCES customers(code),
+            plant_code TEXT NOT NULL REFERENCES plants(code),
+            issued_on TEXT NOT NULL,
+            expires_on TEXT NOT NULL,
+            max_daily_flow_m3 REAL NOT NULL CHECK (max_daily_flow_m3 > 0),
+            status TEXT NOT NULL DEFAULT 'active',
+            created_at TEXT NOT NULL,
+            CHECK (expires_on > issued_on)
+        );
+        CREATE INDEX idx_consents_customer ON trade_consents(customer_code);
+        CREATE INDEX idx_consents_plant ON trade_consents(plant_code, status);
+        CREATE TABLE consent_limits (
+            consent_code TEXT NOT NULL REFERENCES trade_consents(code),
+            parameter TEXT NOT NULL,
+            limit_value REAL NOT NULL CHECK (limit_value >= 0),
+            unit TEXT NOT NULL,
+            PRIMARY KEY (consent_code, parameter)
+        );
+        CREATE TABLE consent_discharges (
+            consent_code TEXT NOT NULL REFERENCES trade_consents(code),
+            discharge_date TEXT NOT NULL,
+            flow_m3 REAL NOT NULL CHECK (flow_m3 >= 0),
+            PRIMARY KEY (consent_code, discharge_date)
+        );
+        CREATE INDEX idx_discharges_date ON consent_discharges(discharge_date);
+        CREATE TABLE consent_results (
+            consent_code TEXT NOT NULL,
+            discharge_date TEXT NOT NULL,
+            parameter TEXT NOT NULL,
+            value REAL NOT NULL CHECK (value >= 0),
+            unit TEXT NOT NULL,
+            PRIMARY KEY (consent_code, discharge_date, parameter),
+            FOREIGN KEY (consent_code, discharge_date)
+                REFERENCES consent_discharges(consent_code, discharge_date)
+        );
+        """,
+    ),
 )
 
 
@@ -441,6 +483,7 @@ class Store:
             "overflow_events",
             "sludge_batches",
             "energy_meters",
+            "trade_consents",
         }
     )
 
