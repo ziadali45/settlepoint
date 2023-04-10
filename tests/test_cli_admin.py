@@ -128,3 +128,30 @@ def test_flow_billing_and_report_cli(cli: CliRunner, cli_ok: Callable[..., objec
     assert "attention_count" in payload  # type: ignore[operator]
     payload = cli_ok("audit", "--entity", "invoice")
     assert payload[0]["entity_code"] == "INV1"  # type: ignore[index]
+
+
+def test_rainfall_reports_cli(cli: CliRunner, cli_ok: Callable[..., object]) -> None:
+    cli_ok("flow", "record", "--plant", "NORTH", "2026-03-01", "30000")
+    cli_ok("flow", "record", "--plant", "NORTH", "2026-03-02", "46000", "--rainfall-mm", "20")
+    code, payload = cli(
+        "report", "rainfall", "--plant", "NORTH", "--since", "2026-03-01", "--until", "2026-03-02"
+    )
+    assert code == 1  # over design flow on the wet day
+    assert payload["infiltration_uplift_m3"] == 16000.0  # type: ignore[index]
+    code, payload = cli(
+        "flow", "wet-days", "--plant", "NORTH", "--since", "2026-03-01", "--until", "2026-03-02"
+    )
+    assert code == 0
+    assert payload[0]["reading_date"] == "2026-03-02"  # type: ignore[index]
+    code, payload = cli(
+        "report",
+        "overflow-rainfall",
+        "--plant",
+        "NORTH",
+        "--since",
+        "2026-03-01",
+        "--until",
+        "2026-03-02",
+    )
+    assert code == 0
+    assert payload["event_count"] == 0  # type: ignore[index]

@@ -65,11 +65,15 @@ People: `operator add`, `operator list`, `operator activate`,
 `operator deactivate`, `shift add`, `shift list`, `shift coverage`.
 
 Flow and billing: `flow record`, `flow list`, `flow summary`,
-`customer add`, `customer list`, `invoice create`, `invoice list`,
-`invoice show`, `invoice transition`.
+`flow wet-days`, `customer add`, `customer list`, `invoice create`,
+`invoice list`, `invoice show`, `invoice transition`.
 
 Reports: `report plant`, `report digest`, `report revenue`,
-`report network`.
+`report network`, `report rainfall` (dry/wet flow split, infiltration
+uplift, rainfall-flow correlation; exit 1 when partial or over design
+flow), `report overflow-rainfall` (overflow events classified wet, dry
+or unknown by event-day rainfall, with antecedent rainfall; exit 1 on
+dry-weather or unclassified events).
 
 Run `settlepoint <command> --help` for the exact arguments of any command.
 

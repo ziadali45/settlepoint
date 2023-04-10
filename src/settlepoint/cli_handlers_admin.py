@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import argparse
 
-from settlepoint import billing, maintenance, people, reports, specs, transfer
+from settlepoint import billing, hydrology, maintenance, people, reports, specs, transfer
 from settlepoint.cli_support import Handler, Result, negative_if, ok
 from settlepoint.errors import invalid
 from settlepoint.store import Store
@@ -131,6 +131,13 @@ def flow_summary(store: Store, args: argparse.Namespace) -> Result:
     return negative_if(result, result["missing_days"] > 0)
 
 
+def flow_wet_days(store: Store, args: argparse.Namespace) -> Result:
+    rows = hydrology.wet_weather_days(
+        store, args.plant, args.since, args.until, args.min_rainfall_mm, args.limit
+    )
+    return negative_if(rows, any(row["overflow_events"] for row in rows))
+
+
 def customer_add(store: Store, args: argparse.Namespace) -> Result:
     return ok(billing.create_customer(store, args.actor, args.code, args.name))
 
@@ -194,6 +201,22 @@ def report_network(store: Store, args: argparse.Namespace) -> Result:
     return negative_if(result, attention > 0)
 
 
+def report_rainfall(store: Store, args: argparse.Namespace) -> Result:
+    result = hydrology.rainfall_response(
+        store, args.plant, args.since, args.until, args.wet_threshold_mm
+    )
+    return negative_if(result, bool(result["partial"] or result["over_design_days"]))
+
+
+def report_overflow_rainfall(store: Store, args: argparse.Namespace) -> Result:
+    result = hydrology.overflow_rainfall(
+        store, args.plant, args.since, args.until, args.wet_threshold_mm
+    )
+    dry = result["by_rainfall_class"]["dry"]["events"]
+    unknown = result["by_rainfall_class"]["unknown"]["events"]
+    return negative_if(result, bool(dry or unknown))
+
+
 def audit_list(store: Store, args: argparse.Namespace) -> Result:
     return ok(
         reports.list_audit(store, args.entity, args.entity_code, args.filter_actor, args.limit)
@@ -237,6 +260,7 @@ ADMIN_HANDLERS: dict[str, Handler] = {
     "flow_record": flow_record,
     "flow_list": flow_list,
     "flow_summary": flow_summary,
+    "flow_wet_days": flow_wet_days,
     "customer_add": customer_add,
     "customer_list": customer_list,
     "invoice_create": invoice_create,
@@ -247,6 +271,8 @@ ADMIN_HANDLERS: dict[str, Handler] = {
     "report_digest": report_digest,
     "report_revenue": report_revenue,
     "report_network": report_network,
+    "report_rainfall": report_rainfall,
+    "report_overflow_rainfall": report_overflow_rainfall,
     "audit_list": audit_list,
     "export": export,
     "import": import_bundle,
