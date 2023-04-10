@@ -177,3 +177,40 @@ def overflow_rainfall(
         "wet_share_pct": round(100.0 * classes["wet"]["events"] / total, 2) if total else None,
         "total_volume_m3": round(sum(float(e["estimated_volume_m3"]) for e in events), 3),
     }
+
+
+def wet_weather_days(
+    store: Store,
+    plant_code: str,
+    since: str,
+    until: str,
+    min_rainfall_mm: float = 10.0,
+    limit: int = 100,
+) -> list[dict[str, Any]]:
+    """Wettest days first, with flow, utilisation and overflow count.
+
+    Overflow count joins through the plant's catchments, so a wet day
+    with no overflows is evidence the network coped, not missing data.
+    """
+    plant = get_plant(store, plant_code)
+    since_iso, until_iso, _ = _period(since, until)
+    minimum = specs.require_non_negative(min_rainfall_mm, "min_rainfall_mm")
+    if limit < 1 or limit > 10000:
+        raise invalid("limit", "must be between 1 and 10000")
+    return store.query_all(
+        "SELECT f.reading_date, f.flow_m3, f.rainfall_mm,"
+        " ROUND(100.0 * f.flow_m3 / ?, 2) AS utilisation_pct,"
+        " (SELECT COUNT(*) FROM overflow_events o"
+        "   JOIN catchments c ON c.code = o.catchment_code"
+        "   WHERE c.plant_code = f.plant_code"
+        "     AND date(o.started_at) = f.reading_date) AS overflow_events,"
+        " (SELECT COALESCE(SUM(o.estimated_volume_m3), 0) FROM overflow_events o"
+        "   JOIN catchments c ON c.code = o.catchment_code"
+        "   WHERE c.plant_code = f.plant_code"
+        "     AND date(o.started_at) = f.reading_date) AS overflow_volume_m3"
+        " FROM flow_readings f"
+        " WHERE f.plant_code = ? AND f.reading_date BETWEEN ? AND ?"
+        "   AND f.rainfall_mm >= ?"
+        " ORDER BY f.rainfall_mm DESC, f.reading_date LIMIT ?",
+        (plant["design_flow_m3d"], plant["code"], since_iso, until_iso, minimum, limit),
+    )
