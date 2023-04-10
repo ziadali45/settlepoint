@@ -93,3 +93,27 @@ def test_overflow_rainfall_empty_period(store: Store, plant: dict[str, object]) 
     assert result["event_count"] == 0
     assert result["wet_share_pct"] is None
     assert result["total_volume_m3"] == 0
+
+
+def test_wet_weather_days_ranked_with_overflow_counts(
+    store: Store, plant: dict[str, object]
+) -> None:
+    _seed(store)
+    network.create_catchment(store, ACTOR, "NE", "NORTH", "North East", 125.5, 42000)
+    network_overflows.create_overflow(
+        store, ACTOR, "OV1", "NE", "2026-03-05T06:00:00Z", "heavy_rainfall", 900.0
+    )
+    days = hydrology.wet_weather_days(store, "NORTH", "2026-03-01", "2026-03-05")
+    assert [d["reading_date"] for d in days] == ["2026-03-05", "2026-03-04"]
+    assert days[0]["rainfall_mm"] == 25.0
+    assert days[0]["utilisation_pct"] == 119.05
+    assert days[0]["overflow_events"] == 1
+    assert days[0]["overflow_volume_m3"] == 900.0
+    assert days[1]["overflow_events"] == 0
+    assert days[1]["overflow_volume_m3"] == 0
+
+
+def test_wet_weather_days_validates_limit(store: Store, plant: dict[str, object]) -> None:
+    with pytest.raises(DomainError) as exc:
+        hydrology.wet_weather_days(store, "NORTH", "2026-03-01", "2026-03-05", limit=0)
+    assert exc.value.code == "invalid_input"
