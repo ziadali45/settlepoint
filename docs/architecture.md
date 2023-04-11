@@ -31,6 +31,8 @@ and `requirements-build.lock`.
      with level/gradient checks (`network_assets`), pipe inspections
      and condition grades (`network_events`), overflow/CSO events
      (`network_overflows`).
+   - Trade-effluent consents, strength limits and discharge compliance
+     (`trade`).
    - Sludge batches, disposal routes and dry-tonnes accounting
      (`sludge`); energy meters, daily readings and kWh/m3 intensity
      (`energy`).

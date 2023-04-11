@@ -1,0 +1,104 @@
+"""Trade-effluent consents: industrial discharges into the sewer.
+
+A consent lets one customer discharge to one plant up to a maximum
+daily flow and per-parameter strength limits, for a fixed term.
+Discharges and sampled results are checked against those limits;
+results with no matching limit are unassessed, never compliant.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from settlepoint import specs
+from settlepoint.billing import get_customer
+from settlepoint.errors import duplicate, invalid, invalid_transition
+from settlepoint.plants import get_plant
+from settlepoint.store import Store, require_actor
+
+_CONSENT_TRANSITIONS: dict[str, tuple[str, ...]] = {
+    "active": ("suspended", "expired", "revoked"),
+    "suspended": ("active", "expired", "revoked"),
+    "expired": (),
+    "revoked": (),
+}
+
+
+def create_consent(
+    store: Store,
+    actor: str | None,
+    code: str,
+    customer_code: str,
+    plant_code: str,
+    issued_on: str,
+    expires_on: str,
+    max_daily_flow_m3: float,
+) -> dict[str, Any]:
+    actor = require_actor(actor)
+    code = specs.require_code(code)
+    issued = specs.parse_date(issued_on, "issued_on")
+    expires = specs.parse_date(expires_on, "expires_on")
+    if expires <= issued:
+        raise invalid("expires_on", "must be after issued_on")
+    max_flow = specs.require_positive(max_daily_flow_m3, "max_daily_flow_m3")
+    with store.transaction():
+        customer = get_customer(store, customer_code)
+        plant = get_plant(store, plant_code)
+        if store.exists("trade_consents", code):
+            raise duplicate("trade consent", code)
+        store.execute(
+            "INSERT INTO trade_consents (code, customer_code, plant_code, issued_on,"
+            " expires_on, max_daily_flow_m3, status, created_at)"
+            " VALUES (?, ?, ?, ?, ?, ?, 'active', ?)",
+            (
+                code,
+                customer["code"],
+                plant["code"],
+                issued.isoformat(),
+                expires.isoformat(),
+                max_flow,
+                specs.format_datetime(specs.now_utc()),
+            ),
+        )
+        store.audit(actor, "create", "trade_consent", code, f"customer={customer['code']}")
+    return get_consent(store, code)
+
+
+def get_consent(store: Store, code: str) -> dict[str, Any]:
+    return store.fetch_code("trade_consents", "trade consent", code)
+
+
+def list_consents(
+    store: Store,
+    customer_code: str | None = None,
+    plant_code: str | None = None,
+    status: str | None = None,
+) -> list[dict[str, Any]]:
+    if status is not None:
+        status = specs.require_choice(status, specs.CONSENT_STATUSES, "status")
+    customer = specs.require_code(customer_code, "customer") if customer_code else None
+    plant = specs.require_code(plant_code, "plant") if plant_code else None
+    return store.query_all(
+        "SELECT c.*, (SELECT COUNT(*) FROM consent_limits l WHERE l.consent_code = c.code)"
+        "   AS limits,"
+        " (SELECT COUNT(*) FROM consent_discharges d WHERE d.consent_code = c.code)"
+        "   AS discharge_days"
+        " FROM trade_consents c"
+        " WHERE (? IS NULL OR c.customer_code = ?) AND (? IS NULL OR c.plant_code = ?)"
+        "   AND (? IS NULL OR c.status = ?)"
+        " ORDER BY c.expires_on, c.code",
+        (customer, customer, plant, plant, status, status),
+    )
+
+
+def set_consent_status(store: Store, actor: str | None, code: str, status: str) -> dict[str, Any]:
+    actor = require_actor(actor)
+    status = specs.require_choice(status, specs.CONSENT_STATUSES, "status")
+    with store.transaction():
+        consent = get_consent(store, code)
+        current = str(consent["status"])
+        if status != current and status not in _CONSENT_TRANSITIONS[current]:
+            raise invalid_transition("trade consent", current, status)
+        store.execute("UPDATE trade_consents SET status = ? WHERE code = ?", (status, code))
+        store.audit(actor, "status", "trade_consent", str(consent["code"]), f"{current}->{status}")
+    return get_consent(store, code)
