@@ -65,3 +65,23 @@ def test_consent_limits(store: Store, plant: dict[str, object]) -> None:
         trade.add_consent_limit(store, ACTOR, "TE1", "ph", 15.0, "pH")
     with pytest.raises(DomainError):
         trade.add_consent_limit(store, ACTOR, "TE1", "tss", 300.0, "NTU")
+
+
+def test_record_discharge_flags_over_limit_flow(store: Store, plant: dict[str, object]) -> None:
+    _consent(store)
+    normal = trade.record_discharge(store, ACTOR, "TE1", "2026-03-01", 420.0)
+    assert normal["over_limit"] is False
+    assert normal["utilisation_pct"] == 84.0
+    over = trade.record_discharge(store, ACTOR, "TE1", "2026-03-02", 610.0)
+    assert over["over_limit"] is True
+    rows = trade.list_discharges(store, "TE1")
+    assert [bool(row["over_limit"]) for row in rows] == [False, True]
+    with pytest.raises(DomainError) as exc:
+        trade.record_discharge(store, ACTOR, "TE1", "2026-03-02", 10.0)
+    assert exc.value.code == "duplicate"
+    with pytest.raises(DomainError):
+        trade.record_discharge(store, ACTOR, "TE1", "2029-01-01", 10.0)
+    trade.set_consent_status(store, ACTOR, "TE1", "suspended")
+    with pytest.raises(DomainError) as exc:
+        trade.record_discharge(store, ACTOR, "TE1", "2026-03-03", 10.0)
+    assert exc.value.code == "invalid_transition"
