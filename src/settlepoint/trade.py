@@ -102,3 +102,51 @@ def set_consent_status(store: Store, actor: str | None, code: str, status: str) 
         store.execute("UPDATE trade_consents SET status = ? WHERE code = ?", (status, code))
         store.audit(actor, "status", "trade_consent", str(consent["code"]), f"{current}->{status}")
     return get_consent(store, code)
+
+
+def add_consent_limit(
+    store: Store,
+    actor: str | None,
+    consent_code: str,
+    parameter: str,
+    limit_value: float,
+    unit: str,
+) -> dict[str, Any]:
+    actor = require_actor(actor)
+    parameter, unit = specs.check_parameter_unit(parameter, unit)
+    limit = specs.require_non_negative(limit_value, "limit_value")
+    if parameter == "ph" and limit > 14:
+        raise invalid("limit_value", "pH limit cannot exceed 14")
+    with store.transaction():
+        consent = get_consent(store, consent_code)
+        existing = store.query_one(
+            "SELECT 1 AS x FROM consent_limits WHERE consent_code = ? AND parameter = ?",
+            (consent["code"], parameter),
+        )
+        if existing is not None:
+            raise duplicate("consent limit", f"{consent['code']}/{parameter}")
+        store.execute(
+            "INSERT INTO consent_limits (consent_code, parameter, limit_value, unit)"
+            " VALUES (?, ?, ?, ?)",
+            (consent["code"], parameter, limit, unit),
+        )
+        store.audit(
+            actor,
+            "limit_add",
+            "trade_consent",
+            str(consent["code"]),
+            f"{parameter}<={limit} {unit}",
+        )
+    return {
+        "consent_code": consent["code"],
+        "parameter": parameter,
+        "limit_value": limit,
+        "unit": unit,
+    }
+
+
+def list_consent_limits(store: Store, consent_code: str) -> list[dict[str, Any]]:
+    consent = get_consent(store, consent_code)
+    return store.query_all(
+        "SELECT * FROM consent_limits WHERE consent_code = ? ORDER BY parameter", (consent["code"],)
+    )

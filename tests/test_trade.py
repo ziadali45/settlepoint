@@ -47,3 +47,21 @@ def test_consent_status_transitions(store: Store, plant: dict[str, object]) -> N
     with pytest.raises(DomainError) as exc:
         trade.set_consent_status(store, ACTOR, "TE1", "active")
     assert exc.value.code == "invalid_transition"
+
+
+def test_consent_limits(store: Store, plant: dict[str, object]) -> None:
+    _consent(store)
+    trade.add_consent_limit(store, ACTOR, "TE1", "cod", 1000.0, "mg/L")
+    trade.add_consent_limit(store, ACTOR, "TE1", "bod5", 400.0, "mg/L")
+    limits = trade.list_consent_limits(store, "TE1")
+    assert [(row["parameter"], row["limit_value"]) for row in limits] == [
+        ("bod5", 400.0),
+        ("cod", 1000.0),
+    ]
+    with pytest.raises(DomainError) as exc:
+        trade.add_consent_limit(store, ACTOR, "TE1", "cod", 900.0, "mg/L")
+    assert exc.value.code == "duplicate"
+    with pytest.raises(DomainError):
+        trade.add_consent_limit(store, ACTOR, "TE1", "ph", 15.0, "pH")
+    with pytest.raises(DomainError):
+        trade.add_consent_limit(store, ACTOR, "TE1", "tss", 300.0, "NTU")
