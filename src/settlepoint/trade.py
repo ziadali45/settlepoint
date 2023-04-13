@@ -210,3 +210,54 @@ def list_discharges(
         " ORDER BY d.discharge_date",
         (consent["code"], *specs.optional_date_range(since, until)),
     )
+
+
+def add_discharge_result(
+    store: Store,
+    actor: str | None,
+    consent_code: str,
+    discharge_date: str,
+    parameter: str,
+    value: float,
+    unit: str,
+) -> dict[str, Any]:
+    actor = require_actor(actor)
+    day = specs.parse_date(discharge_date, "discharge_date")
+    parameter, unit = specs.check_parameter_unit(parameter, unit)
+    value = specs.require_non_negative(value, "value")
+    if parameter == "ph" and value > 14:
+        raise invalid("value", "pH cannot exceed 14")
+    with store.transaction():
+        consent = get_consent(store, consent_code)
+        discharge = store.query_one(
+            "SELECT 1 AS x FROM consent_discharges WHERE consent_code = ? AND discharge_date = ?",
+            (consent["code"], day.isoformat()),
+        )
+        if discharge is None:
+            raise invalid("discharge_date", "no discharge recorded that day")
+        existing = store.query_one(
+            "SELECT 1 AS x FROM consent_results WHERE consent_code = ?"
+            " AND discharge_date = ? AND parameter = ?",
+            (consent["code"], day.isoformat(), parameter),
+        )
+        if existing is not None:
+            raise duplicate("consent result", f"{consent['code']}/{day}/{parameter}")
+        store.execute(
+            "INSERT INTO consent_results (consent_code, discharge_date, parameter, value, unit)"
+            " VALUES (?, ?, ?, ?, ?)",
+            (consent["code"], day.isoformat(), parameter, value, unit),
+        )
+        store.audit(
+            actor,
+            "result_add",
+            "trade_consent",
+            str(consent["code"]),
+            f"{parameter}={value} {unit}",
+        )
+    return {
+        "consent_code": consent["code"],
+        "discharge_date": day.isoformat(),
+        "parameter": parameter,
+        "value": value,
+        "unit": unit,
+    }

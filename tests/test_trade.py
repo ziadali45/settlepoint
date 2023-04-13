@@ -85,3 +85,17 @@ def test_record_discharge_flags_over_limit_flow(store: Store, plant: dict[str, o
     with pytest.raises(DomainError) as exc:
         trade.record_discharge(store, ACTOR, "TE1", "2026-03-03", 10.0)
     assert exc.value.code == "invalid_transition"
+
+
+def test_discharge_results_need_a_discharge_day(store: Store, plant: dict[str, object]) -> None:
+    _consent(store)
+    with pytest.raises(DomainError):
+        trade.add_discharge_result(store, ACTOR, "TE1", "2026-03-01", "cod", 800.0, "mg/L")
+    trade.record_discharge(store, ACTOR, "TE1", "2026-03-01", 420.0)
+    result = trade.add_discharge_result(store, ACTOR, "TE1", "2026-03-01", "cod", 800.0, "mg/L")
+    assert result["value"] == 800.0
+    with pytest.raises(DomainError) as exc:
+        trade.add_discharge_result(store, ACTOR, "TE1", "2026-03-01", "cod", 700.0, "mg/L")
+    assert exc.value.code == "duplicate"
+    rows = trade.list_discharges(store, "TE1")
+    assert rows[0]["results"] == 1
