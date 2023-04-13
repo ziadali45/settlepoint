@@ -99,3 +99,28 @@ def test_discharge_results_need_a_discharge_day(store: Store, plant: dict[str, o
     assert exc.value.code == "duplicate"
     rows = trade.list_discharges(store, "TE1")
     assert rows[0]["results"] == 1
+
+
+def test_consent_compliance_reports_each_exceedance_kind(
+    store: Store, plant: dict[str, object]
+) -> None:
+    _consent(store)
+    trade.add_consent_limit(store, ACTOR, "TE1", "cod", 1000.0, "mg/L")
+    trade.record_discharge(store, ACTOR, "TE1", "2026-03-01", 420.0)
+    trade.add_discharge_result(store, ACTOR, "TE1", "2026-03-01", "cod", 800.0, "mg/L")
+    trade.add_discharge_result(store, ACTOR, "TE1", "2026-03-01", "tss", 250.0, "mg/L")
+    trade.record_discharge(store, ACTOR, "TE1", "2026-03-02", 610.0)
+    trade.add_discharge_result(store, ACTOR, "TE1", "2026-03-02", "cod", 1400.0, "mg/L")
+    result = trade.consent_compliance(store, "TE1")
+    assert result["discharge_days"] == 2
+    assert result["total_flow_m3"] == 1030.0
+    assert result["flow_violation_count"] == 1
+    assert result["flow_violations"][0]["exceedance_m3"] == 110.0
+    assert result["assessed_results"] == 2
+    assert result["violation_count"] == 1
+    assert result["violations"][0]["exceedance"] == 400.0
+    assert result["unassessed_count"] == 1
+    assert result["unassessed"][0]["parameter"] == "tss"
+    assert result["compliant"] is False
+    clean = trade.consent_compliance(store, "TE1", since="2026-03-01", until="2026-03-01")
+    assert clean["flow_violation_count"] == 0
