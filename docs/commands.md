@@ -57,6 +57,12 @@ Sludge: `sludge add`, `sludge list`, `sludge show`, `sludge transition`,
 Energy: `energy meter-add`, `energy meter-list`, `energy record`,
 `energy readings`, `energy summary`.
 
+Trade effluent: `consent add`, `consent list`, `consent show`,
+`consent status`, `consent limit-add`, `consent limits`,
+`consent discharge` (exit 1 when over the consented daily flow),
+`consent discharges`, `consent result-add`, `consent compliance`
+(exit 1 on flow/strength violations or unassessed results).
+
 Maintenance and incidents: `work-order add`, `work-order list`,
 `work-order transition`, `work-order overdue`, `incident add`,
 `incident list`, `incident transition`.
