@@ -92,3 +92,41 @@ def test_energy_readings_and_summary_cli(cli: CliRunner, cli_ok: Callable[..., o
     )
     assert code == 1
     assert payload["partial"] is True  # type: ignore[index]
+
+
+def test_consent_cli(cli: CliRunner, cli_ok: Callable[..., object]) -> None:
+    cli_ok("customer", "add", "ACME", "Acme Foods")
+    payload = cli_ok(
+        "consent",
+        "add",
+        "TE1",
+        "--customer",
+        "ACME",
+        "--plant",
+        "NORTH",
+        "--issued-on",
+        "2026-01-01",
+        "--expires-on",
+        "2028-12-31",
+        "--max-daily-flow-m3",
+        "500",
+    )
+    assert payload["status"] == "active"  # type: ignore[index]
+    cli_ok("consent", "limit-add", "TE1", "cod", "1000", "mg/L")
+    payload = cli_ok("consent", "limits", "TE1")
+    assert payload[0]["parameter"] == "cod"  # type: ignore[index]
+    code, payload = cli("consent", "discharge", "TE1", "2026-03-01", "610")
+    assert code == 1
+    assert payload["over_limit"] is True  # type: ignore[index]
+    cli_ok("consent", "result-add", "TE1", "2026-03-01", "cod", "1400", "mg/L")
+    code, payload = cli("consent", "compliance", "TE1")
+    assert code == 1
+    assert payload["violation_count"] == 1  # type: ignore[index]
+    payload = cli_ok("consent", "list", "--customer", "ACME")
+    assert payload[0]["code"] == "TE1"  # type: ignore[index]
+    payload = cli_ok("consent", "show", "TE1")
+    assert payload["customer_code"] == "ACME"  # type: ignore[index]
+    code, payload = cli("consent", "discharges", "TE1")
+    assert code == 1
+    payload = cli_ok("consent", "status", "TE1", "suspended")
+    assert payload["status"] == "suspended"  # type: ignore[index]
