@@ -1,4 +1,4 @@
-"""CLI handlers for plant resources: sludge and energy.
+"""CLI handlers for plant resources: sludge, energy and consents.
 
 Handlers are thin: they unpack arguments, call one domain function, and
 decide the exit code. All rules live in the domain modules.
@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import argparse
 
-from settlepoint import energy, sludge, specs
+from settlepoint import energy, sludge, specs, trade
 from settlepoint.cli_support import Handler, Result, negative_if, ok
 from settlepoint.store import Store
 
@@ -87,6 +87,68 @@ def energy_summary(store: Store, args: argparse.Namespace) -> Result:
     return negative_if(result, bool(result["partial"]))
 
 
+def consent_add(store: Store, args: argparse.Namespace) -> Result:
+    return ok(
+        trade.create_consent(
+            store,
+            args.actor,
+            args.code,
+            args.customer,
+            args.plant,
+            args.issued_on,
+            args.expires_on,
+            args.max_daily_flow_m3,
+        )
+    )
+
+
+def consent_list(store: Store, args: argparse.Namespace) -> Result:
+    return ok(trade.list_consents(store, args.customer, args.plant, args.status))
+
+
+def consent_show(store: Store, args: argparse.Namespace) -> Result:
+    return ok(trade.get_consent(store, args.code))
+
+
+def consent_status(store: Store, args: argparse.Namespace) -> Result:
+    return ok(trade.set_consent_status(store, args.actor, args.code, args.status))
+
+
+def consent_limit_add(store: Store, args: argparse.Namespace) -> Result:
+    return ok(
+        trade.add_consent_limit(
+            store, args.actor, args.consent, args.parameter, args.limit_value, args.unit
+        )
+    )
+
+
+def consent_limits(store: Store, args: argparse.Namespace) -> Result:
+    return ok(trade.list_consent_limits(store, args.consent))
+
+
+def consent_discharge(store: Store, args: argparse.Namespace) -> Result:
+    result = trade.record_discharge(store, args.actor, args.consent, args.date, args.flow_m3)
+    return negative_if(result, bool(result["over_limit"]))
+
+
+def consent_discharges(store: Store, args: argparse.Namespace) -> Result:
+    rows = trade.list_discharges(store, args.consent, since=args.since, until=args.until)
+    return negative_if(rows, any(row["over_limit"] for row in rows))
+
+
+def consent_result_add(store: Store, args: argparse.Namespace) -> Result:
+    return ok(
+        trade.add_discharge_result(
+            store, args.actor, args.consent, args.date, args.parameter, args.value, args.unit
+        )
+    )
+
+
+def consent_compliance(store: Store, args: argparse.Namespace) -> Result:
+    result = trade.consent_compliance(store, args.consent, since=args.since, until=args.until)
+    return negative_if(result, not result["compliant"])
+
+
 RESOURCE_HANDLERS: dict[str, Handler] = {
     "sludge_add": sludge_add,
     "sludge_list": sludge_list,
@@ -98,4 +160,14 @@ RESOURCE_HANDLERS: dict[str, Handler] = {
     "energy_record": energy_record,
     "energy_readings": energy_readings,
     "energy_summary": energy_summary,
+    "consent_add": consent_add,
+    "consent_list": consent_list,
+    "consent_show": consent_show,
+    "consent_status": consent_status,
+    "consent_limit_add": consent_limit_add,
+    "consent_limits": consent_limits,
+    "consent_discharge": consent_discharge,
+    "consent_discharges": consent_discharges,
+    "consent_result_add": consent_result_add,
+    "consent_compliance": consent_compliance,
 }
