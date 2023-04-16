@@ -1,8 +1,8 @@
 """Argument definitions for plant-resource commands.
 
-Covers sludge batches and their disposal lifecycle, plus energy meters
-and daily readings. Tariffs are decimal USD per unit; the domain stores
-them exactly as milli-cents.
+Covers sludge batches and their disposal lifecycle, energy meters and
+daily readings, and trade-effluent consents. Tariffs are decimal USD
+per unit; the domain stores them exactly as milli-cents.
 """
 
 from __future__ import annotations
@@ -61,3 +61,46 @@ def register_resources(sub: Any, leaf: Leaf, group: Group) -> None:
     plant_arg(cmd, required=True)
     cmd.add_argument("--since", required=True)
     cmd.add_argument("--until", required=True)
+
+    g = group("consent", "trade-effluent consents")
+    cmd = leaf(g, "add", "consent_add", "grant a trade-effluent consent")
+    code_arg(cmd)
+    cmd.add_argument("--customer", required=True)
+    plant_arg(cmd, required=True)
+    cmd.add_argument("--issued-on", required=True)
+    cmd.add_argument("--expires-on", required=True)
+    cmd.add_argument("--max-daily-flow-m3", type=float, required=True)
+    cmd = leaf(g, "list", "consent_list", "list trade-effluent consents")
+    cmd.add_argument("--customer")
+    plant_arg(cmd)
+    status_filter(cmd, specs.CONSENT_STATUSES)
+    cmd = leaf(g, "show", "consent_show", "show a trade-effluent consent")
+    code_arg(cmd)
+    cmd = leaf(g, "status", "consent_status", "change consent status")
+    code_arg(cmd)
+    status_arg(cmd, specs.CONSENT_STATUSES)
+    cmd = leaf(g, "limit-add", "consent_limit_add", "add a consent strength limit")
+    cmd.add_argument("consent")
+    cmd.add_argument("parameter", choices=specs.PARAMETERS)
+    cmd.add_argument("limit_value", type=float)
+    cmd.add_argument("unit")
+    cmd = leaf(g, "limits", "consent_limits", "list consent strength limits")
+    cmd.add_argument("consent")
+    cmd = leaf(g, "discharge", "consent_discharge", "record a day's discharge")
+    cmd.add_argument("consent")
+    cmd.add_argument("date")
+    cmd.add_argument("flow_m3", type=float)
+    cmd = leaf(g, "discharges", "consent_discharges", "list recorded discharges")
+    cmd.add_argument("consent")
+    cmd.add_argument("--since")
+    cmd.add_argument("--until")
+    cmd = leaf(g, "result-add", "consent_result_add", "add a sampled discharge result")
+    cmd.add_argument("consent")
+    cmd.add_argument("date")
+    cmd.add_argument("parameter", choices=specs.PARAMETERS)
+    cmd.add_argument("value", type=float)
+    cmd.add_argument("unit")
+    cmd = leaf(g, "compliance", "consent_compliance", "check consent compliance")
+    cmd.add_argument("consent")
+    cmd.add_argument("--since")
+    cmd.add_argument("--until")
