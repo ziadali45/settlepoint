@@ -18,6 +18,7 @@ from settlepoint import (
     network_overflows,
     plants,
     sludge,
+    trade,
     transfer,
 )
 from settlepoint.errors import DomainError
@@ -178,3 +179,24 @@ def test_restore_rejects_non_settlepoint_file(tmp_path: Path) -> None:
         transfer.restore_database(junk, tmp_path / "out.db")
     with pytest.raises(DomainError):
         transfer.restore_database(tmp_path / "missing.db", tmp_path / "out.db")
+
+
+def test_trade_consent_export_import_round_trip(tmp_path: Path) -> None:
+    with Store(tmp_path / "a.db") as source:
+        plants.create_plant(source, ACTOR, "NORTH", "North Works", 42000.0)
+        billing.create_customer(source, ACTOR, "ACME", "Acme Foods")
+        trade.create_consent(
+            source, ACTOR, "TE1", "ACME", "NORTH", "2026-01-01", "2028-12-31", 500.0
+        )
+        trade.add_consent_limit(source, ACTOR, "TE1", "cod", 1000.0, "mg/L")
+        trade.record_discharge(source, ACTOR, "TE1", "2026-03-01", 420.0)
+        trade.add_discharge_result(source, ACTOR, "TE1", "2026-03-01", "cod", 800.0, "mg/L")
+        bundle = transfer.export_bundle(source)
+    with Store(tmp_path / "b.db") as target:
+        result = transfer.import_bundle(target, ACTOR, bundle)
+        assert result["partial"] is False
+        assert result["imported"]["trade_consents"] == 1
+        assert result["imported"]["consent_results"] == 1
+        compliance = trade.consent_compliance(target, "TE1")
+        assert compliance["compliant"] is True
+        assert compliance["total_flow_m3"] == 420.0

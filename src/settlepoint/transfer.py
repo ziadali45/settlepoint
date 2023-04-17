@@ -172,6 +172,22 @@ _TABLES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("energy_readings", ("meter_code", "reading_date", "consumption", "cost_cents")),
     ("customers", ("code", "name", "created_at")),
     (
+        "trade_consents",
+        (
+            "code",
+            "customer_code",
+            "plant_code",
+            "issued_on",
+            "expires_on",
+            "max_daily_flow_m3",
+            "status",
+            "created_at",
+        ),
+    ),
+    ("consent_limits", ("consent_code", "parameter", "limit_value", "unit")),
+    ("consent_discharges", ("consent_code", "discharge_date", "flow_m3")),
+    ("consent_results", ("consent_code", "discharge_date", "parameter", "value", "unit")),
+    (
         "invoices",
         (
             "code",
