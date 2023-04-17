@@ -19,7 +19,8 @@ and `requirements-build.lock`.
 3. **Domain** — the rules, one module per area:
    - Plants and process units (`plants`), equipment assets (`assets`).
    - Discharge permits, samples, lab results, compliance evaluation and
-     removal efficiency (`compliance`).
+     removal efficiency (`compliance`); sampling schedules and sample
+     chain-of-custody (`sampling`).
    - Chemical catalogue, stock ledger, dosing and reorder alerts
      (`chemicals`).
    - Work orders and incidents (`maintenance`), operators and shift
