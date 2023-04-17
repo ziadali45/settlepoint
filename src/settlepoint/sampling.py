@@ -9,10 +9,12 @@ with its seal and condition, so a result can be traced to the sampler.
 
 from __future__ import annotations
 
+from datetime import timedelta
 from typing import Any
 
 from settlepoint import specs
-from settlepoint.errors import duplicate, invalid
+from settlepoint.compliance import get_sample
+from settlepoint.errors import conflict, duplicate, invalid
 from settlepoint.plants import get_plant
 from settlepoint.store import Store, require_actor
 
@@ -73,3 +75,69 @@ def list_schedules(
         " ORDER BY next_due_on, code",
         (plant, plant, 1 if active_only else 0),
     )
+
+
+def schedules_due(store: Store, as_of: str | None = None) -> list[dict[str, Any]]:
+    """Active schedules whose next sample is due, most overdue first."""
+    day = specs.parse_date(as_of, "as_of") if as_of else specs.now_utc().date()
+    return store.query_all(
+        "SELECT *, CAST(julianday(?) - julianday(next_due_on) AS INTEGER) AS days_overdue"
+        " FROM sampling_schedules WHERE active = 1 AND next_due_on <= ?"
+        " ORDER BY days_overdue DESC, code",
+        (day.isoformat(), day.isoformat()),
+    )
+
+
+def complete_schedule(
+    store: Store, actor: str | None, code: str, sample_code: str
+) -> dict[str, Any]:
+    """Mark a schedule sampled; next due counts from the sampling day.
+
+    The sample must match the schedule's plant and point, and must not
+    predate the schedule start: completing with an unrelated bottle
+    would falsify the compliance record.
+    """
+    actor = require_actor(actor)
+    with store.transaction():
+        schedule = get_schedule(store, code)
+        if not schedule["active"]:
+            raise conflict(f"sampling schedule {schedule['code']} is inactive")
+        sample = get_sample(store, sample_code)
+        if sample["plant_code"] != schedule["plant_code"] or sample["point"] != schedule["point"]:
+            raise invalid("sample", "does not match the schedule plant and point")
+        sampled_day = specs.parse_datetime(str(sample["sampled_at"]), "sampled_at").date()
+        if sampled_day.isoformat() < str(schedule["starts_on"]):
+            raise invalid("sample", "predates the schedule start")
+        next_due = sampled_day + timedelta(days=int(schedule["frequency_days"]))
+        store.execute(
+            "UPDATE sampling_schedules SET next_due_on = ? WHERE code = ?",
+            (next_due.isoformat(), schedule["code"]),
+        )
+        store.audit(
+            actor,
+            "complete",
+            "sampling_schedule",
+            str(schedule["code"]),
+            f"sample={sample['code']} next_due_on={next_due.isoformat()}",
+        )
+    result = get_schedule(store, code)
+    result["completed_with_sample"] = sample["code"]
+    result["sampled_on"] = sampled_day.isoformat()
+    result["was_overdue_days"] = max(
+        0, (sampled_day - specs.parse_date(str(schedule["next_due_on"]), "next_due_on")).days
+    )
+    return result
+
+
+def set_schedule_active(store: Store, actor: str | None, code: str, active: bool) -> dict[str, Any]:
+    actor = require_actor(actor)
+    with store.transaction():
+        schedule = get_schedule(store, code)
+        store.execute(
+            "UPDATE sampling_schedules SET active = ? WHERE code = ?",
+            (1 if active else 0, schedule["code"]),
+        )
+        store.audit(
+            actor, "active" if active else "deactivate", "sampling_schedule", str(schedule["code"])
+        )
+    return get_schedule(store, code)
