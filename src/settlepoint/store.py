@@ -16,7 +16,7 @@ from typing import Any
 from settlepoint.errors import DomainError, actor_required, not_found
 from settlepoint.specs import format_datetime, now_utc, require_code
 
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 
 _MIGRATIONS: tuple[tuple[int, str], ...] = (
     (
@@ -357,6 +357,37 @@ _MIGRATIONS: tuple[tuple[int, str], ...] = (
         );
         """,
     ),
+    (
+        5,
+        """
+        CREATE TABLE sampling_schedules (
+            code TEXT PRIMARY KEY,
+            plant_code TEXT NOT NULL REFERENCES plants(code),
+            point TEXT NOT NULL,
+            parameter TEXT NOT NULL,
+            frequency_days INTEGER NOT NULL CHECK (frequency_days > 0),
+            starts_on TEXT NOT NULL,
+            next_due_on TEXT NOT NULL,
+            active INTEGER NOT NULL DEFAULT 1,
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX idx_schedules_plant ON sampling_schedules(plant_code, active);
+        CREATE INDEX idx_schedules_due ON sampling_schedules(next_due_on);
+        CREATE TABLE custody_events (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            sample_code TEXT NOT NULL REFERENCES samples(code),
+            handed_from TEXT NOT NULL,
+            handed_to TEXT NOT NULL,
+            handed_at TEXT NOT NULL,
+            condition TEXT NOT NULL DEFAULT 'sealed',
+            seal_code TEXT NOT NULL DEFAULT '',
+            note TEXT NOT NULL DEFAULT '',
+            actor TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX idx_custody_sample ON custody_events(sample_code, handed_at);
+        """,
+    ),
 )
 
 
@@ -484,6 +515,7 @@ class Store:
             "sludge_batches",
             "energy_meters",
             "trade_consents",
+            "sampling_schedules",
         }
     )
 

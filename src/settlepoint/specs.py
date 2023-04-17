@@ -109,6 +109,7 @@ DISPOSAL_ROUTES = (
     "other",
 )
 CONSENT_STATUSES = ("active", "suspended", "expired", "revoked")
+CUSTODY_CONDITIONS = ("sealed", "intact", "damaged", "leaking", "temperature_breach")
 ENERGY_KINDS = ("electricity", "natural_gas", "diesel", "biogas", "solar")
 # The unit each energy kind is metered in; anything else is refused
 # rather than silently converted.
