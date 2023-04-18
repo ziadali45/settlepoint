@@ -141,3 +141,88 @@ def set_schedule_active(store: Store, actor: str | None, code: str, active: bool
             actor, "active" if active else "deactivate", "sampling_schedule", str(schedule["code"])
         )
     return get_schedule(store, code)
+
+
+def record_custody(
+    store: Store,
+    actor: str | None,
+    sample_code: str,
+    handed_from: str,
+    handed_to: str,
+    handed_at: str,
+    condition: str = "sealed",
+    seal_code: str = "",
+    note: str = "",
+) -> dict[str, Any]:
+    """Record one hand-off; the chain must stay in time order.
+
+    The first hand-off must come from the sampler named on the sample,
+    and each later one from whoever received it last, so gaps in the
+    chain are refused instead of papered over.
+    """
+    actor = require_actor(actor)
+    handed_from = specs.require_text(handed_from, "handed_from", max_length=200)
+    handed_to = specs.require_text(handed_to, "handed_to", max_length=200)
+    if handed_from == handed_to:
+        raise invalid("handed_to", "must differ from handed_from")
+    condition = specs.require_choice(condition, specs.CUSTODY_CONDITIONS, "condition")
+    at = specs.parse_datetime(handed_at, "handed_at")
+    seal_code = seal_code.strip()
+    note = note.strip()
+    if len(seal_code) > 100 or len(note) > 500:
+        raise invalid("seal_code", "seal_code or note is too long")
+    with store.transaction():
+        sample = get_sample(store, sample_code)
+        sampled_at = specs.parse_datetime(str(sample["sampled_at"]), "sampled_at")
+        if at < sampled_at:
+            raise invalid("handed_at", "must not precede sampling")
+        last = store.query_one(
+            "SELECT handed_to, handed_at FROM custody_events WHERE sample_code = ?"
+            " ORDER BY handed_at DESC, id DESC LIMIT 1",
+            (sample["code"],),
+        )
+        expected_from = str(last["handed_to"]) if last else str(sample["sampler"])
+        if handed_from != expected_from:
+            raise conflict(f"sample {sample['code']} is held by {expected_from!r}")
+        if last and at < specs.parse_datetime(str(last["handed_at"]), "handed_at"):
+            raise invalid("handed_at", "must not precede the previous hand-off")
+        cursor = store.execute(
+            "INSERT INTO custody_events (sample_code, handed_from, handed_to, handed_at,"
+            " condition, seal_code, note, actor, created_at)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                sample["code"],
+                handed_from,
+                handed_to,
+                specs.format_datetime(at),
+                condition,
+                seal_code,
+                note,
+                actor,
+                specs.format_datetime(specs.now_utc()),
+            ),
+        )
+        store.audit(actor, "custody", "sample", str(sample["code"]), f"{handed_from}->{handed_to}")
+        event_id = cursor.lastrowid
+    row = store.query_one("SELECT * FROM custody_events WHERE id = ?", (event_id,))
+    assert row is not None
+    return row
+
+
+def custody_chain(store: Store, sample_code: str) -> dict[str, Any]:
+    sample = get_sample(store, sample_code)
+    events = store.query_all(
+        "SELECT * FROM custody_events WHERE sample_code = ? ORDER BY handed_at, id",
+        (sample["code"],),
+    )
+    damaged = [e for e in events if e["condition"] not in ("sealed", "intact")]
+    return {
+        "sample_code": sample["code"],
+        "sampler": sample["sampler"],
+        "sampled_at": sample["sampled_at"],
+        "events": events,
+        "hand_offs": len(events),
+        "current_holder": events[-1]["handed_to"] if events else sample["sampler"],
+        "condition_flags": len(damaged),
+        "intact": not damaged,
+    }

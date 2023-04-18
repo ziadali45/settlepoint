@@ -51,3 +51,28 @@ def test_due_and_complete_schedule(store: Store, plant: dict[str, object]) -> No
     with pytest.raises(DomainError) as exc:
         sampling.complete_schedule(store, ACTOR, "SCH1", "S1")
     assert exc.value.code == "conflict"
+
+
+def test_custody_chain_tracks_holder_and_condition(store: Store, plant: dict[str, object]) -> None:
+    compliance.create_sample(store, ACTOR, "S1", "NORTH", "effluent", "2026-03-01T08:00:00Z", "sam")
+    sampling.record_custody(
+        store, ACTOR, "S1", "sam", "courier", "2026-03-01T10:00:00Z", seal_code="SEAL9"
+    )
+    sampling.record_custody(
+        store, ACTOR, "S1", "courier", "lab", "2026-03-01T15:00:00Z", condition="intact"
+    )
+    chain = sampling.custody_chain(store, "S1")
+    assert chain["hand_offs"] == 2
+    assert chain["current_holder"] == "lab"
+    assert chain["intact"] is True
+    with pytest.raises(DomainError) as exc:
+        sampling.record_custody(store, ACTOR, "S1", "sam", "other", "2026-03-01T16:00:00Z")
+    assert exc.value.code == "conflict"
+    with pytest.raises(DomainError):
+        sampling.record_custody(store, ACTOR, "S1", "lab", "archive", "2026-03-01T14:00:00Z")
+    sampling.record_custody(
+        store, ACTOR, "S1", "lab", "archive", "2026-03-02T09:00:00Z", condition="damaged"
+    )
+    chain = sampling.custody_chain(store, "S1")
+    assert chain["condition_flags"] == 1
+    assert chain["intact"] is False
