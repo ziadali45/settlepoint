@@ -83,3 +83,15 @@ def test_exists_rejects_unknown_table(tmp_path: Path) -> None:
         assert store.exists("plants", "NOPE") is False
         with pytest.raises(DomainError):
             store.exists("plants; DROP TABLE plants", "X")
+
+
+def test_query_one_required_raises_typed_internal_error(tmp_path: Path) -> None:
+    with Store(tmp_path / "ops.db") as store:
+        row = store.query_one_required("SELECT COUNT(*) AS n FROM plants")
+        assert row["n"] == 0
+        with pytest.raises(DomainError) as exc:
+            store.query_one_required(
+                "SELECT * FROM plants WHERE code = ?", ("NOPE",), what="plant row"
+            )
+        assert exc.value.code == "internal_error"
+        assert "plant row" in exc.value.message

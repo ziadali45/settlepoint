@@ -23,7 +23,7 @@ days, unrostered coverage, degraded health, open overflows, inspections
 due, partial energy summary), `2` unusable input or environment. Errors
 carry a stable code (`invalid_input`, `not_found`, `duplicate`,
 `conflict`, `invalid_transition`, `insufficient_stock`,
-`actor_required`).
+`actor_required`, `internal_error`).
 
 ## Commands
 
