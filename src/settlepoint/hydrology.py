@@ -60,7 +60,7 @@ def rainfall_response(
     plant = get_plant(store, plant_code)
     since_iso, until_iso, expected_days = _period(since, until)
     threshold = specs.require_non_negative(wet_threshold_mm, "wet_threshold_mm")
-    row = store.query_one(
+    row = store.query_one_required(
         "SELECT COUNT(*) AS days,"
         " SUM(CASE WHEN rainfall_mm < ? THEN 1 ELSE 0 END) AS dry_days,"
         " SUM(CASE WHEN rainfall_mm >= ? THEN 1 ELSE 0 END) AS wet_days,"
@@ -90,7 +90,6 @@ def rainfall_response(
             until_iso,
         ),
     )
-    assert row is not None
     dry_mean = row["dry_mean_flow_m3"]
     wet_mean = row["wet_mean_flow_m3"]
     uplift = None

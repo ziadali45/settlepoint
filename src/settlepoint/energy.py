@@ -164,12 +164,11 @@ def energy_summary(store: Store, plant_code: str, since: str, until: str) -> dic
         " GROUP BY m.kind, m.unit ORDER BY m.kind",
         (since_day.isoformat(), until_day.isoformat(), plant["code"]),
     )
-    flow = store.query_one(
+    flow = store.query_one_required(
         "SELECT COUNT(*) AS days, COALESCE(SUM(flow_m3), 0) AS total_flow_m3"
         " FROM flow_readings WHERE plant_code = ? AND reading_date BETWEEN ? AND ?",
         (plant["code"], since_day.isoformat(), until_day.isoformat()),
     )
-    assert flow is not None
     expected_days = (until_day - since_day).days + 1
     recorded_days = int(flow["days"])
     total_flow = float(flow["total_flow_m3"])
