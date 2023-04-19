@@ -126,7 +126,7 @@ def set_unit_status(store: Store, actor: str | None, code: str, status: str) -> 
 def plant_capacity(store: Store, plant_code: str) -> dict[str, Any]:
     """In-service unit capacity versus design flow: the real bottleneck."""
     plant = get_plant(store, plant_code)
-    row = store.query_one(
+    row = store.query_one_required(
         "SELECT COUNT(*) AS units,"
         " COALESCE(SUM(CASE WHEN status = 'in_service' THEN capacity_m3d END), 0)"
         "   AS in_service_capacity_m3d,"
@@ -135,7 +135,6 @@ def plant_capacity(store: Store, plant_code: str) -> dict[str, Any]:
         " FROM process_units WHERE plant_code = ?",
         (plant["code"],),
     )
-    assert row is not None
     design = float(plant["design_flow_m3d"])
     bottleneck = float(row["bottleneck_m3d"])
     return {

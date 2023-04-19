@@ -73,7 +73,7 @@ def flow_summary(store: Store, plant_code: str, since: str, until: str) -> dict[
     until_day = specs.parse_date(until, "until")
     if until_day < since_day:
         raise invalid("until", "must not precede since")
-    row = store.query_one(
+    row = store.query_one_required(
         "SELECT COUNT(*) AS days, COALESCE(SUM(flow_m3), 0) AS total_flow_m3,"
         " COALESCE(AVG(flow_m3), 0) AS mean_flow_m3,"
         " COALESCE(MAX(flow_m3), 0) AS peak_flow_m3,"
@@ -82,7 +82,6 @@ def flow_summary(store: Store, plant_code: str, since: str, until: str) -> dict[
         " FROM flow_readings WHERE plant_code = ? AND reading_date BETWEEN ? AND ?",
         (plant["design_flow_m3d"], plant["code"], since_day.isoformat(), until_day.isoformat()),
     )
-    assert row is not None
     expected_days = (until_day - since_day).days + 1
     return {
         "plant_code": plant["code"],
