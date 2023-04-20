@@ -253,10 +253,6 @@ def format_money(cents: int) -> str:
     return f"{sign}{absolute // 100}.{absolute % 100:02d}"
 
 
-def escape_like(value: str) -> str:
-    return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-
-
 def check_parameter_unit(parameter: str, unit: str) -> tuple[str, str]:
     param = require_choice(parameter, PARAMETERS, "parameter")
     allowed = PARAMETER_UNITS[param]

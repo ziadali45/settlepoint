@@ -73,10 +73,6 @@ def test_positive_rejects_zero_negative_and_nan() -> None:
             specs.require_positive(bad, "flow")
 
 
-def test_escape_like() -> None:
-    assert specs.escape_like("50%_\\") == "50\\%\\_\\\\"
-
-
 def test_optional_date_range_params() -> None:
     assert specs.optional_date_range(None, None) == (None, None, None, None)
     assert specs.optional_date_range("2026-03-01", None) == ("2026-03-01", "2026-03-01", None, None)
