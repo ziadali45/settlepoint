@@ -7,6 +7,7 @@ nested calls join the outer transaction instead of committing early.
 
 from __future__ import annotations
 
+import re
 import sqlite3
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
@@ -17,6 +18,8 @@ from settlepoint.errors import DomainError, actor_required, internal, not_found
 from settlepoint.specs import format_datetime, now_utc, require_code
 
 SCHEMA_VERSION = 5
+
+_SAVEPOINT_NAME = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
 
 _MIGRATIONS: tuple[tuple[int, str], ...] = (
     (
@@ -470,7 +473,10 @@ class Store:
 
     @contextmanager
     def savepoint(self, name: str) -> Iterator[None]:
-        # Savepoint names are internal constants, never caller input.
+        # Savepoint names cannot be bound parameters, so the identifier
+        # is validated against a strict pattern before interpolation.
+        if not _SAVEPOINT_NAME.match(name):
+            raise DomainError("schema_error", f"invalid savepoint name {name!r}")
         self._conn.execute(f"SAVEPOINT {name}")
         try:
             yield
