@@ -95,3 +95,13 @@ def test_query_one_required_raises_typed_internal_error(tmp_path: Path) -> None:
             )
         assert exc.value.code == "internal_error"
         assert "plant row" in exc.value.message
+
+
+def test_savepoint_rejects_unsafe_names(tmp_path: Path) -> None:
+    with Store(tmp_path / "ops.db") as store, store.transaction():
+        for bad in ("row; DROP TABLE plants", "Row", "1row", "", "a b"):
+            with pytest.raises(DomainError) as exc, store.savepoint(bad):
+                pass
+            assert exc.value.code == "schema_error"
+        with store.savepoint("import_row"):
+            pass
