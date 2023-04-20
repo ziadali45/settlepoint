@@ -161,7 +161,7 @@ def overflow_summary(
         " WHERE (? IS NULL OR catchment_code = ?)"
         " AND (? IS NULL OR started_at >= ?) AND (? IS NULL OR started_at <= ?)"
     )
-    totals = store.query_one(
+    totals = store.query_one_required(
         "SELECT COUNT(*) AS events,"
         " COALESCE(SUM(estimated_volume_m3), 0) AS total_volume_m3,"
         " SUM(CASE WHEN status != 'closed' THEN 1 ELSE 0 END) AS open_events,"
@@ -171,7 +171,6 @@ def overflow_summary(
         " FROM overflow_events" + where,
         params,
     )
-    assert totals is not None
     by_cause = store.query_all(
         "SELECT cause, COUNT(*) AS events,"
         " COALESCE(SUM(estimated_volume_m3), 0) AS total_volume_m3"

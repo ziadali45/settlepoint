@@ -204,9 +204,9 @@ def record_custody(
         )
         store.audit(actor, "custody", "sample", str(sample["code"]), f"{handed_from}->{handed_to}")
         event_id = cursor.lastrowid
-    row = store.query_one("SELECT * FROM custody_events WHERE id = ?", (event_id,))
-    assert row is not None
-    return row
+    return store.query_one_required(
+        "SELECT * FROM custody_events WHERE id = ?", (event_id,), what="custody event row"
+    )
 
 
 def custody_chain(store: Store, sample_code: str) -> dict[str, Any]:

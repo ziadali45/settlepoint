@@ -73,3 +73,13 @@ def test_gitignore_covers_required_patterns() -> None:
         "SCRATCH.md",
     ):
         assert pattern in gitignore, pattern
+
+
+def test_no_assert_as_control_flow_in_source() -> None:
+    # Asserts vanish under `python -O`; invariants raise typed errors.
+    offenders = []
+    for path in sorted((ROOT / "src" / "settlepoint").glob("*.py")):
+        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            if line.lstrip().startswith("assert "):
+                offenders.append(f"{path.name}:{number}")
+    assert offenders == []

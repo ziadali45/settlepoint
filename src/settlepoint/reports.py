@@ -20,7 +20,7 @@ from settlepoint.store import Store
 def plant_report(store: Store, plant_code: str) -> dict[str, Any]:
     plant = get_plant(store, plant_code)
     code = str(plant["code"])
-    counts = store.query_one(
+    counts = store.query_one_required(
         "SELECT"
         " (SELECT COUNT(*) FROM process_units WHERE plant_code = ?) AS units,"
         " (SELECT COUNT(*) FROM assets WHERE plant_code = ?) AS assets,"
@@ -35,7 +35,6 @@ def plant_report(store: Store, plant_code: str) -> dict[str, Any]:
         "   AND status != 'closed' AND severity = 'critical') AS open_critical_incidents",
         (code, code, code, code, code, code, code),
     )
-    assert counts is not None
     compliance = compliance_check(store, code)
     return {
         "plant": plant,
@@ -98,7 +97,7 @@ def operations_digest(store: Store, as_of: str | None = None) -> dict[str, Any]:
 
 def network_summary(store: Store) -> dict[str, Any]:
     """Sewer-network totals across every catchment."""
-    counts = store.query_one(
+    counts = store.query_one_required(
         "SELECT"
         " (SELECT COUNT(*) FROM catchments) AS catchments,"
         " (SELECT COUNT(*) FROM manholes) AS manholes,"
@@ -109,7 +108,6 @@ def network_summary(store: Store) -> dict[str, Any]:
         " (SELECT COUNT(*) FROM pipe_segments WHERE status = 'collapsed')"
         "   AS collapsed_pipes"
     )
-    assert counts is not None
     by_material = store.query_all(
         "SELECT material, COUNT(*) AS pipes, COALESCE(SUM(length_m), 0) AS length_m"
         " FROM pipe_segments GROUP BY material ORDER BY material"
