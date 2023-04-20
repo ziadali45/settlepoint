@@ -161,7 +161,7 @@ def sludge_summary(
         " WHERE (? IS NULL OR plant_code = ?)"
         " AND (? IS NULL OR produced_on >= ?) AND (? IS NULL OR produced_on <= ?)"
     )
-    totals = store.query_one(
+    totals = store.query_one_required(
         "SELECT COUNT(*) AS batches,"
         " COALESCE(SUM(wet_tonnes), 0) AS wet_tonnes,"
         " COALESCE(SUM(wet_tonnes * dry_solids_pct / 100.0), 0) AS dry_tonnes,"
@@ -174,7 +174,6 @@ def sludge_summary(
         " FROM sludge_batches" + where,
         params,
     )
-    assert totals is not None
     by_status = store.query_all(
         "SELECT status, COUNT(*) AS batches,"
         " COALESCE(SUM(wet_tonnes * dry_solids_pct / 100.0), 0) AS dry_tonnes"

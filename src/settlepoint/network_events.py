@@ -126,14 +126,13 @@ def condition_summary(store: Store, catchment_code: str | None = None) -> dict[s
         " GROUP BY i.condition_grade ORDER BY i.condition_grade",
         (catchment, catchment),
     )
-    uninspected = store.query_one(
+    uninspected = store.query_one_required(
         "SELECT COUNT(*) AS pipes, COALESCE(SUM(p.length_m), 0) AS length_m"
         " FROM pipe_segments p"
         " WHERE (? IS NULL OR p.catchment_code = ?)"
         " AND NOT EXISTS (SELECT 1 FROM pipe_inspections i WHERE i.pipe_code = p.code)",
         (catchment, catchment),
     )
-    assert uninspected is not None
     poor = sum(int(row["pipes"]) for row in rows if int(row["grade"]) >= 4)
     return {
         "catchment_code": catchment,
