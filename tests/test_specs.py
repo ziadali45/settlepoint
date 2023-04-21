@@ -85,3 +85,13 @@ def test_optional_datetime_range_params() -> None:
     assert params == ("2026-03-01T00:00:00Z", "2026-03-01T00:00:00Z", None, None)
     with pytest.raises(DomainError):
         specs.optional_datetime_range("2026-03-02T00:00:00Z", "2026-03-01T00:00:00Z")
+
+
+def test_optional_choice_and_code() -> None:
+    assert specs.optional_choice(None, specs.PLANT_STATUSES, "status") is None
+    assert specs.optional_choice(" Active ", specs.PLANT_STATUSES, "status") == "active"
+    with pytest.raises(DomainError):
+        specs.optional_choice("bogus", specs.PLANT_STATUSES, "status")
+    assert specs.optional_code(None, "plant") is None
+    assert specs.optional_code("", "plant") is None
+    assert specs.optional_code("north", "plant") == "NORTH"
