@@ -67,9 +67,8 @@ def get_meter(store: Store, code: str) -> dict[str, Any]:
 def list_meters(
     store: Store, plant_code: str | None = None, kind: str | None = None
 ) -> list[dict[str, Any]]:
-    if kind is not None:
-        kind = specs.require_choice(kind, specs.ENERGY_KINDS, "kind")
-    plant = specs.require_code(plant_code, "plant") if plant_code else None
+    kind = specs.optional_choice(kind, specs.ENERGY_KINDS, "kind")
+    plant = specs.optional_code(plant_code, "plant")
     rows = store.query_all(
         "SELECT m.*, COUNT(r.reading_date) AS readings,"
         " COALESCE(SUM(r.consumption), 0) AS total_consumption,"

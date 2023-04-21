@@ -197,9 +197,8 @@ def get_invoice(store: Store, code: str) -> dict[str, Any]:
 def list_invoices(
     store: Store, customer_code: str | None = None, status: str | None = None
 ) -> list[dict[str, Any]]:
-    if status is not None:
-        status = specs.require_choice(status, specs.INVOICE_STATUSES, "status")
-    customer = specs.require_code(customer_code, "customer") if customer_code else None
+    status = specs.optional_choice(status, specs.INVOICE_STATUSES, "status")
+    customer = specs.optional_code(customer_code, "customer")
     return store.query_all(
         "SELECT * FROM invoices WHERE (? IS NULL OR customer_code = ?)"
         " AND (? IS NULL OR status = ?) ORDER BY period_start, code",
