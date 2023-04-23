@@ -74,10 +74,9 @@ def list_consents(
     plant_code: str | None = None,
     status: str | None = None,
 ) -> list[dict[str, Any]]:
-    if status is not None:
-        status = specs.require_choice(status, specs.CONSENT_STATUSES, "status")
-    customer = specs.require_code(customer_code, "customer") if customer_code else None
-    plant = specs.require_code(plant_code, "plant") if plant_code else None
+    status = specs.optional_choice(status, specs.CONSENT_STATUSES, "status")
+    customer = specs.optional_code(customer_code, "customer")
+    plant = specs.optional_code(plant_code, "plant")
     return store.query_all(
         "SELECT c.*, (SELECT COUNT(*) FROM consent_limits l WHERE l.consent_code = c.code)"
         "   AS limits,"

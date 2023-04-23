@@ -82,9 +82,8 @@ def get_catchment(store: Store, code: str) -> dict[str, Any]:
 def list_catchments(
     store: Store, plant_code: str | None = None, status: str | None = None
 ) -> list[dict[str, Any]]:
-    if status is not None:
-        status = specs.require_choice(status, specs.CATCHMENT_STATUSES, "status")
-    plant = specs.require_code(plant_code, "plant") if plant_code else None
+    status = specs.optional_choice(status, specs.CATCHMENT_STATUSES, "status")
+    plant = specs.optional_code(plant_code, "plant")
     return store.query_all(
         _CATCHMENT_SELECT + " WHERE (? IS NULL OR c.plant_code = ?) AND (? IS NULL OR c.status = ?)"
         " ORDER BY c.plant_code, c.code",

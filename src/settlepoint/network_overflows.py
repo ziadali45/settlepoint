@@ -97,9 +97,8 @@ def list_overflows(
     since: str | None = None,
     until: str | None = None,
 ) -> list[dict[str, Any]]:
-    if status is not None:
-        status = specs.require_choice(status, specs.OVERFLOW_STATUSES, "status")
-    catchment = specs.require_code(catchment_code, "catchment") if catchment_code else None
+    status = specs.optional_choice(status, specs.OVERFLOW_STATUSES, "status")
+    catchment = specs.optional_code(catchment_code, "catchment")
     rows = store.query_all(
         "SELECT * FROM overflow_events"
         " WHERE (? IS NULL OR catchment_code = ?) AND (? IS NULL OR status = ?)"
@@ -155,7 +154,7 @@ def overflow_summary(
     since: str | None = None,
     until: str | None = None,
 ) -> dict[str, Any]:
-    catchment = specs.require_code(catchment_code, "catchment") if catchment_code else None
+    catchment = specs.optional_code(catchment_code, "catchment")
     params = (catchment, catchment, *specs.optional_datetime_range(since, until))
     where = (
         " WHERE (? IS NULL OR catchment_code = ?)"

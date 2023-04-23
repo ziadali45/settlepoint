@@ -75,9 +75,8 @@ def get_sludge_batch(store: Store, code: str) -> dict[str, Any]:
 def list_sludge_batches(
     store: Store, plant_code: str | None = None, status: str | None = None
 ) -> list[dict[str, Any]]:
-    if status is not None:
-        status = specs.require_choice(status, specs.SLUDGE_STATUSES, "status")
-    plant = specs.require_code(plant_code, "plant") if plant_code else None
+    status = specs.optional_choice(status, specs.SLUDGE_STATUSES, "status")
+    plant = specs.optional_code(plant_code, "plant")
     return store.query_all(
         _SLUDGE_SELECT + " WHERE (? IS NULL OR plant_code = ?) AND (? IS NULL OR status = ?)"
         " ORDER BY produced_on DESC, code DESC",
@@ -155,7 +154,7 @@ def transition_sludge_batch(
 def sludge_summary(
     store: Store, plant_code: str | None = None, since: str | None = None, until: str | None = None
 ) -> dict[str, Any]:
-    plant = specs.require_code(plant_code, "plant") if plant_code else None
+    plant = specs.optional_code(plant_code, "plant")
     params = (plant, plant, *specs.optional_date_range(since, until))
     where = (
         " WHERE (? IS NULL OR plant_code = ?)"
