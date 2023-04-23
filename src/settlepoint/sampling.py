@@ -68,7 +68,7 @@ def get_schedule(store: Store, code: str) -> dict[str, Any]:
 def list_schedules(
     store: Store, plant_code: str | None = None, active_only: bool = False
 ) -> list[dict[str, Any]]:
-    plant = specs.require_code(plant_code, "plant") if plant_code else None
+    plant = specs.optional_code(plant_code, "plant")
     return store.query_all(
         "SELECT * FROM sampling_schedules"
         " WHERE (? IS NULL OR plant_code = ?) AND (? = 0 OR active = 1)"

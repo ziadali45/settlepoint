@@ -130,7 +130,7 @@ def list_audit(
 ) -> list[dict[str, Any]]:
     if limit < 1 or limit > 10000:
         raise invalid("limit", "must be between 1 and 10000")
-    code = specs.require_code(entity_code, "entity_code") if entity_code else None
+    code = specs.optional_code(entity_code, "entity_code")
     return store.query_all(
         "SELECT * FROM audit_log WHERE (? IS NULL OR entity = ?)"
         " AND (? IS NULL OR entity_code = ?) AND (? IS NULL OR actor = ?)"

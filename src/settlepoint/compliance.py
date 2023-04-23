@@ -171,7 +171,7 @@ def list_samples(
     point = specs.optional_choice(point, specs.SAMPLE_POINTS, "point")
     if limit < 1 or limit > 10000:
         raise invalid("limit", "must be between 1 and 10000")
-    plant = specs.require_code(plant_code, "plant") if plant_code else None
+    plant = specs.optional_code(plant_code, "plant")
     return store.query_all(
         "SELECT s.*, COUNT(r.parameter) AS result_count FROM samples s"
         " LEFT JOIN lab_results r ON r.sample_code = s.code"
