@@ -53,9 +53,8 @@ def get_permit(store: Store, code: str) -> dict[str, Any]:
 def list_permits(
     store: Store, plant_code: str | None = None, status: str | None = None
 ) -> list[dict[str, Any]]:
-    if status is not None:
-        status = specs.require_choice(status, specs.PERMIT_STATUSES, "status")
-    plant = specs.require_code(plant_code, "plant") if plant_code else None
+    status = specs.optional_choice(status, specs.PERMIT_STATUSES, "status")
+    plant = specs.optional_code(plant_code, "plant")
     return store.query_all(
         "SELECT * FROM permits WHERE (? IS NULL OR plant_code = ?)"
         " AND (? IS NULL OR status = ?) ORDER BY expires_on, code",
@@ -169,11 +168,10 @@ def get_sample(store: Store, code: str) -> dict[str, Any]:
 def list_samples(
     store: Store, plant_code: str | None = None, point: str | None = None, limit: int = 100
 ) -> list[dict[str, Any]]:
-    if point is not None:
-        point = specs.require_choice(point, specs.SAMPLE_POINTS, "point")
+    point = specs.optional_choice(point, specs.SAMPLE_POINTS, "point")
     if limit < 1 or limit > 10000:
         raise invalid("limit", "must be between 1 and 10000")
-    plant = specs.require_code(plant_code, "plant") if plant_code else None
+    plant = specs.optional_code(plant_code, "plant")
     return store.query_all(
         "SELECT s.*, COUNT(r.parameter) AS result_count FROM samples s"
         " LEFT JOIN lab_results r ON r.sample_code = s.code"

@@ -7,16 +7,19 @@ nested calls join the outer transaction instead of committing early.
 
 from __future__ import annotations
 
+import re
 import sqlite3
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
-from settlepoint.errors import DomainError, actor_required, not_found
+from settlepoint.errors import DomainError, actor_required, internal, not_found
 from settlepoint.specs import format_datetime, now_utc, require_code
 
 SCHEMA_VERSION = 5
+
+_SAVEPOINT_NAME = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
 
 _MIGRATIONS: tuple[tuple[int, str], ...] = (
     (
@@ -470,7 +473,10 @@ class Store:
 
     @contextmanager
     def savepoint(self, name: str) -> Iterator[None]:
-        # Savepoint names are internal constants, never caller input.
+        # Savepoint names cannot be bound parameters, so the identifier
+        # is validated against a strict pattern before interpolation.
+        if not _SAVEPOINT_NAME.match(name):
+            raise DomainError("schema_error", f"invalid savepoint name {name!r}")
         self._conn.execute(f"SAVEPOINT {name}")
         try:
             yield
@@ -490,6 +496,20 @@ class Store:
 
     def query_all(self, sql: str, params: Sequence[Any] = ()) -> list[dict[str, Any]]:
         return [dict(row) for row in self._conn.execute(sql, params).fetchall()]
+
+    def query_one_required(
+        self, sql: str, params: Sequence[Any] = (), *, what: str = "aggregate row"
+    ) -> dict[str, Any]:
+        """One row that must exist (aggregates always return a row).
+
+        A missing row means a broken invariant, so it raises the typed
+        internal error instead of relying on ``assert`` (stripped
+        under ``python -O``) or crashing on ``None`` downstream.
+        """
+        row = self.query_one(sql, params)
+        if row is None:
+            raise internal(f"expected {what} to exist")
+        return row
 
     # Tables keyed by a caller-visible code; identifiers only ever come
     # from this closed allowlist, values are always bound parameters.

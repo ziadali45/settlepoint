@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sqlite3
 import stat
 from pathlib import Path
 
@@ -83,3 +84,45 @@ def test_exists_rejects_unknown_table(tmp_path: Path) -> None:
         assert store.exists("plants", "NOPE") is False
         with pytest.raises(DomainError):
             store.exists("plants; DROP TABLE plants", "X")
+
+
+def test_query_one_required_raises_typed_internal_error(tmp_path: Path) -> None:
+    with Store(tmp_path / "ops.db") as store:
+        row = store.query_one_required("SELECT COUNT(*) AS n FROM plants")
+        assert row["n"] == 0
+        with pytest.raises(DomainError) as exc:
+            store.query_one_required(
+                "SELECT * FROM plants WHERE code = ?", ("NOPE",), what="plant row"
+            )
+        assert exc.value.code == "internal_error"
+        assert "plant row" in exc.value.message
+
+
+def test_savepoint_rejects_unsafe_names(tmp_path: Path) -> None:
+    with Store(tmp_path / "ops.db") as store, store.transaction():
+        for bad in ("row; DROP TABLE plants", "Row", "1row", "", "a b"):
+            with pytest.raises(DomainError) as exc, store.savepoint(bad):
+                pass
+            assert exc.value.code == "schema_error"
+        with store.savepoint("import_row"):
+            pass
+
+
+def test_second_writer_is_blocked_by_write_lock(tmp_path: Path) -> None:
+    # BEGIN IMMEDIATE takes the write lock up front: a second connection
+    # cannot start a write transaction until the first one commits, so
+    # check-then-write rules cannot race another process.
+    path = tmp_path / "ops.db"
+    with Store(path) as first, Store(path) as second:
+        second.execute("PRAGMA busy_timeout = 100")
+        with first.transaction():
+            first.execute(
+                "INSERT INTO customers (code, name, created_at) VALUES (?, ?, ?)",
+                ("ACME", "Acme", "2026-01-01T00:00:00Z"),
+            )
+            with pytest.raises(sqlite3.OperationalError), second.transaction():
+                pass
+        # After the first commit the second writer proceeds and sees the row.
+        with second.transaction():
+            rows = second.query_all("SELECT code FROM customers")
+            assert [row["code"] for row in rows] == ["ACME"]
