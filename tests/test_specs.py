@@ -73,10 +73,6 @@ def test_positive_rejects_zero_negative_and_nan() -> None:
             specs.require_positive(bad, "flow")
 
 
-def test_escape_like() -> None:
-    assert specs.escape_like("50%_\\") == "50\\%\\_\\\\"
-
-
 def test_optional_date_range_params() -> None:
     assert specs.optional_date_range(None, None) == (None, None, None, None)
     assert specs.optional_date_range("2026-03-01", None) == ("2026-03-01", "2026-03-01", None, None)
@@ -89,3 +85,13 @@ def test_optional_datetime_range_params() -> None:
     assert params == ("2026-03-01T00:00:00Z", "2026-03-01T00:00:00Z", None, None)
     with pytest.raises(DomainError):
         specs.optional_datetime_range("2026-03-02T00:00:00Z", "2026-03-01T00:00:00Z")
+
+
+def test_optional_choice_and_code() -> None:
+    assert specs.optional_choice(None, specs.PLANT_STATUSES, "status") is None
+    assert specs.optional_choice(" Active ", specs.PLANT_STATUSES, "status") == "active"
+    with pytest.raises(DomainError):
+        specs.optional_choice("bogus", specs.PLANT_STATUSES, "status")
+    assert specs.optional_code(None, "plant") is None
+    assert specs.optional_code("", "plant") is None
+    assert specs.optional_code("north", "plant") == "NORTH"

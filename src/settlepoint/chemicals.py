@@ -167,7 +167,7 @@ def stock_level(store: Store, plant_code: str, chemical_code: str) -> dict[str, 
 
 
 def list_stock(store: Store, plant_code: str | None = None) -> list[dict[str, Any]]:
-    plant = specs.require_code(plant_code, "plant") if plant_code else None
+    plant = specs.optional_code(plant_code, "plant")
     return store.query_all(
         "SELECT s.plant_code, s.chemical_code, s.quantity, c.unit, c.reorder_level,"
         " c.unit_cost_cents,"
@@ -189,7 +189,7 @@ def list_movements(
 ) -> list[dict[str, Any]]:
     if limit < 1 or limit > 10000:
         raise invalid("limit", "must be between 1 and 10000")
-    plant = specs.require_code(plant_code, "plant") if plant_code else None
+    plant = specs.optional_code(plant_code, "plant")
     return store.query_all(
         "SELECT * FROM chemical_movements WHERE (? IS NULL OR plant_code = ?)"
         " ORDER BY id DESC LIMIT ?",

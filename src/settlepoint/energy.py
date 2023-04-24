@@ -67,9 +67,8 @@ def get_meter(store: Store, code: str) -> dict[str, Any]:
 def list_meters(
     store: Store, plant_code: str | None = None, kind: str | None = None
 ) -> list[dict[str, Any]]:
-    if kind is not None:
-        kind = specs.require_choice(kind, specs.ENERGY_KINDS, "kind")
-    plant = specs.require_code(plant_code, "plant") if plant_code else None
+    kind = specs.optional_choice(kind, specs.ENERGY_KINDS, "kind")
+    plant = specs.optional_code(plant_code, "plant")
     rows = store.query_all(
         "SELECT m.*, COUNT(r.reading_date) AS readings,"
         " COALESCE(SUM(r.consumption), 0) AS total_consumption,"
@@ -164,12 +163,11 @@ def energy_summary(store: Store, plant_code: str, since: str, until: str) -> dic
         " GROUP BY m.kind, m.unit ORDER BY m.kind",
         (since_day.isoformat(), until_day.isoformat(), plant["code"]),
     )
-    flow = store.query_one(
+    flow = store.query_one_required(
         "SELECT COUNT(*) AS days, COALESCE(SUM(flow_m3), 0) AS total_flow_m3"
         " FROM flow_readings WHERE plant_code = ? AND reading_date BETWEEN ? AND ?",
         (plant["code"], since_day.isoformat(), until_day.isoformat()),
     )
-    assert flow is not None
     expected_days = (until_day - since_day).days + 1
     recorded_days = int(flow["days"])
     total_flow = float(flow["total_flow_m3"])

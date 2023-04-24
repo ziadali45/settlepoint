@@ -96,9 +96,8 @@ def get_manhole(store: Store, code: str) -> dict[str, Any]:
 def list_manholes(
     store: Store, catchment_code: str | None = None, status: str | None = None
 ) -> list[dict[str, Any]]:
-    if status is not None:
-        status = specs.require_choice(status, specs.MANHOLE_STATUSES, "status")
-    catchment = specs.require_code(catchment_code, "catchment") if catchment_code else None
+    status = specs.optional_choice(status, specs.MANHOLE_STATUSES, "status")
+    catchment = specs.optional_code(catchment_code, "catchment")
     return store.query_all(
         _MANHOLE_SELECT
         + " WHERE (? IS NULL OR m.catchment_code = ?) AND (? IS NULL OR m.status = ?)"
@@ -229,11 +228,9 @@ def list_pipes(
     status: str | None = None,
     material: str | None = None,
 ) -> list[dict[str, Any]]:
-    if status is not None:
-        status = specs.require_choice(status, specs.PIPE_STATUSES, "status")
-    if material is not None:
-        material = specs.require_choice(material, specs.PIPE_MATERIALS, "material")
-    catchment = specs.require_code(catchment_code, "catchment") if catchment_code else None
+    status = specs.optional_choice(status, specs.PIPE_STATUSES, "status")
+    material = specs.optional_choice(material, specs.PIPE_MATERIALS, "material")
+    catchment = specs.optional_code(catchment_code, "catchment")
     rows = store.query_all(
         _PIPE_SELECT + " WHERE (? IS NULL OR p.catchment_code = ?)"
         " AND (? IS NULL OR p.status = ?) AND (? IS NULL OR p.material = ?)"

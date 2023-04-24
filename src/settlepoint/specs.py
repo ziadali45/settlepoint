@@ -147,6 +147,16 @@ def require_choice(value: str, choices: tuple[str, ...], field: str) -> str:
     return normalised
 
 
+def optional_choice(value: str | None, choices: tuple[str, ...], field: str) -> str | None:
+    """Validate an optional filter value; ``None`` stays ``None``."""
+    return require_choice(value, choices, field) if value is not None else None
+
+
+def optional_code(value: str | None, field: str) -> str | None:
+    """Validate an optional code filter; blank means no filter."""
+    return require_code(value, field) if value else None
+
+
 def require_positive(value: float, field: str) -> float:
     if value != value or value in (float("inf"), float("-inf")):
         raise invalid(field, "must be a finite number")
@@ -251,10 +261,6 @@ def format_money(cents: int) -> str:
     sign = "-" if cents < 0 else ""
     absolute = abs(cents)
     return f"{sign}{absolute // 100}.{absolute % 100:02d}"
-
-
-def escape_like(value: str) -> str:
-    return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
 def check_parameter_unit(parameter: str, unit: str) -> tuple[str, str]:

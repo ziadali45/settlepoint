@@ -68,7 +68,7 @@ def get_schedule(store: Store, code: str) -> dict[str, Any]:
 def list_schedules(
     store: Store, plant_code: str | None = None, active_only: bool = False
 ) -> list[dict[str, Any]]:
-    plant = specs.require_code(plant_code, "plant") if plant_code else None
+    plant = specs.optional_code(plant_code, "plant")
     return store.query_all(
         "SELECT * FROM sampling_schedules"
         " WHERE (? IS NULL OR plant_code = ?) AND (? = 0 OR active = 1)"
@@ -204,9 +204,9 @@ def record_custody(
         )
         store.audit(actor, "custody", "sample", str(sample["code"]), f"{handed_from}->{handed_to}")
         event_id = cursor.lastrowid
-    row = store.query_one("SELECT * FROM custody_events WHERE id = ?", (event_id,))
-    assert row is not None
-    return row
+    return store.query_one_required(
+        "SELECT * FROM custody_events WHERE id = ?", (event_id,), what="custody event row"
+    )
 
 
 def custody_chain(store: Store, sample_code: str) -> dict[str, Any]:
