@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sqlite3
 import stat
 from pathlib import Path
 
@@ -105,3 +106,23 @@ def test_savepoint_rejects_unsafe_names(tmp_path: Path) -> None:
             assert exc.value.code == "schema_error"
         with store.savepoint("import_row"):
             pass
+
+
+def test_second_writer_is_blocked_by_write_lock(tmp_path: Path) -> None:
+    # BEGIN IMMEDIATE takes the write lock up front: a second connection
+    # cannot start a write transaction until the first one commits, so
+    # check-then-write rules cannot race another process.
+    path = tmp_path / "ops.db"
+    with Store(path) as first, Store(path) as second:
+        second.execute("PRAGMA busy_timeout = 100")
+        with first.transaction():
+            first.execute(
+                "INSERT INTO customers (code, name, created_at) VALUES (?, ?, ?)",
+                ("ACME", "Acme", "2026-01-01T00:00:00Z"),
+            )
+            with pytest.raises(sqlite3.OperationalError), second.transaction():
+                pass
+        # After the first commit the second writer proceeds and sees the row.
+        with second.transaction():
+            rows = second.query_all("SELECT code FROM customers")
+            assert [row["code"] for row in rows] == ["ACME"]
