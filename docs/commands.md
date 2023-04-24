@@ -45,7 +45,13 @@ Assets: `asset add`, `asset list`, `asset show`, `asset status`,
 
 Permits and laboratory: `permit add`, `permit list`, `permit status`,
 `permit limit-add`, `permit limits`, `sample add`, `sample list`,
-`sample result-add`, `sample results`, `compliance`, `removal`.
+`sample result-add`, `sample results`, `sample custody` (record a
+chain-of-custody hand-off; exit 1 on a damaged/leaking condition),
+`sample custody-chain`, `compliance`, `removal`.
+
+Sampling schedules: `schedule add`, `schedule list`, `schedule due`
+(exit 1 when any schedule is due), `schedule complete` (exit 1 when
+the sample was taken late), `schedule deactivate`, `schedule activate`.
 
 Chemicals and stock: `chemical add`, `chemical list`, `stock receive`,
 `stock dose`, `stock adjust`, `stock list`, `stock reorder`,
