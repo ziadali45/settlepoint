@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import argparse
 
-from settlepoint import __version__, assets, chemicals, compliance, health, plants, specs
+from settlepoint import __version__, assets, chemicals, compliance, health, plants, sampling, specs
 from settlepoint.cli_support import Handler, Result, negative_if, ok
 from settlepoint.store import Store
 
@@ -174,6 +174,63 @@ def result_list(store: Store, args: argparse.Namespace) -> Result:
     return ok(compliance.list_results(store, args.sample))
 
 
+def sample_custody(store: Store, args: argparse.Namespace) -> Result:
+    result = sampling.record_custody(
+        store,
+        args.actor,
+        args.sample,
+        args.handed_from,
+        args.handed_to,
+        args.at,
+        condition=args.condition,
+        seal_code=args.seal_code,
+        note=args.note,
+    )
+    return negative_if(result, result["condition"] not in ("sealed", "intact"))
+
+
+def sample_custody_chain(store: Store, args: argparse.Namespace) -> Result:
+    result = sampling.custody_chain(store, args.sample)
+    return negative_if(result, not result["intact"])
+
+
+def schedule_add(store: Store, args: argparse.Namespace) -> Result:
+    return ok(
+        sampling.create_schedule(
+            store,
+            args.actor,
+            args.code,
+            args.plant,
+            args.point,
+            args.parameter,
+            args.frequency_days,
+            args.starts_on,
+        )
+    )
+
+
+def schedule_list(store: Store, args: argparse.Namespace) -> Result:
+    return ok(sampling.list_schedules(store, args.plant, args.active_only))
+
+
+def schedule_due(store: Store, args: argparse.Namespace) -> Result:
+    rows = sampling.schedules_due(store, args.as_of)
+    return negative_if(rows, bool(rows))
+
+
+def schedule_complete(store: Store, args: argparse.Namespace) -> Result:
+    result = sampling.complete_schedule(store, args.actor, args.code, args.sample)
+    return negative_if(result, result["was_overdue_days"] > 0)
+
+
+def schedule_deactivate(store: Store, args: argparse.Namespace) -> Result:
+    return ok(sampling.set_schedule_active(store, args.actor, args.code, False))
+
+
+def schedule_activate(store: Store, args: argparse.Namespace) -> Result:
+    return ok(sampling.set_schedule_active(store, args.actor, args.code, True))
+
+
 def compliance_check(store: Store, args: argparse.Namespace) -> Result:
     result = compliance.compliance_check(store, args.plant, since=args.since, until=args.until)
     return negative_if(result, not bool(result["compliant"]))
@@ -266,6 +323,14 @@ OPERATIONS_HANDLERS: dict[str, Handler] = {
     "sample_list": sample_list,
     "result_add": result_add,
     "result_list": result_list,
+    "sample_custody": sample_custody,
+    "sample_custody_chain": sample_custody_chain,
+    "schedule_add": schedule_add,
+    "schedule_list": schedule_list,
+    "schedule_due": schedule_due,
+    "schedule_complete": schedule_complete,
+    "schedule_deactivate": schedule_deactivate,
+    "schedule_activate": schedule_activate,
     "compliance_check": compliance_check,
     "removal": removal,
     "chemical_add": chemical_add,
