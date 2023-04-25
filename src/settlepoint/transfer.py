@@ -188,6 +188,35 @@ _TABLES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("consent_discharges", ("consent_code", "discharge_date", "flow_m3")),
     ("consent_results", ("consent_code", "discharge_date", "parameter", "value", "unit")),
     (
+        "sampling_schedules",
+        (
+            "code",
+            "plant_code",
+            "point",
+            "parameter",
+            "frequency_days",
+            "starts_on",
+            "next_due_on",
+            "active",
+            "created_at",
+        ),
+    ),
+    (
+        "custody_events",
+        (
+            "id",
+            "sample_code",
+            "handed_from",
+            "handed_to",
+            "handed_at",
+            "condition",
+            "seal_code",
+            "note",
+            "actor",
+            "created_at",
+        ),
+    ),
+    (
         "invoices",
         (
             "code",
