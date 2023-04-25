@@ -16,7 +16,9 @@ from settlepoint import (
     network_assets,
     network_events,
     network_overflows,
+    compliance,
     plants,
+    sampling,
     sludge,
     trade,
     transfer,
@@ -200,3 +202,22 @@ def test_trade_consent_export_import_round_trip(tmp_path: Path) -> None:
         compliance = trade.consent_compliance(target, "TE1")
         assert compliance["compliant"] is True
         assert compliance["total_flow_m3"] == 420.0
+
+
+def test_sampling_export_import_round_trip(tmp_path: Path) -> None:
+    with Store(tmp_path / "a.db") as source:
+        plants.create_plant(source, ACTOR, "NORTH", "North Works", 42000.0)
+        sampling.create_schedule(
+            source, ACTOR, "SCH1", "NORTH", "effluent", "bod5", 7, "2026-03-01"
+        )
+        compliance.create_sample(
+            source, ACTOR, "S1", "NORTH", "effluent", "2026-03-01T08:00:00Z", "sam"
+        )
+        sampling.record_custody(source, ACTOR, "S1", "sam", "lab", "2026-03-01T12:00:00Z")
+        bundle = transfer.export_bundle(source)
+    with Store(tmp_path / "b.db") as target:
+        result = transfer.import_bundle(target, ACTOR, bundle)
+        assert result["partial"] is False
+        assert result["imported"]["sampling_schedules"] == 1
+        assert result["imported"]["custody_events"] == 1
+        assert sampling.custody_chain(target, "S1")["current_holder"] == "lab"
