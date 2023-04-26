@@ -11,12 +11,12 @@ import pytest
 from settlepoint import (
     billing,
     chemicals,
+    compliance,
     energy,
     network,
     network_assets,
     network_events,
     network_overflows,
-    compliance,
     plants,
     sampling,
     sludge,
