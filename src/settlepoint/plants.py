@@ -44,8 +44,7 @@ def get_plant(store: Store, code: str) -> dict[str, Any]:
 
 
 def list_plants(store: Store, status: str | None = None) -> list[dict[str, Any]]:
-    if status is not None:
-        status = specs.require_choice(status, specs.PLANT_STATUSES, "status")
+    status = specs.optional_choice(status, specs.PLANT_STATUSES, "status")
     return store.query_all(
         "SELECT * FROM plants WHERE (? IS NULL OR status = ?) ORDER BY code", (status, status)
     )
@@ -99,9 +98,8 @@ def get_unit(store: Store, code: str) -> dict[str, Any]:
 def list_units(
     store: Store, plant_code: str | None = None, status: str | None = None
 ) -> list[dict[str, Any]]:
-    if status is not None:
-        status = specs.require_choice(status, specs.UNIT_STATUSES, "status")
-    plant = specs.require_code(plant_code, "plant") if plant_code else None
+    status = specs.optional_choice(status, specs.UNIT_STATUSES, "status")
+    plant = specs.optional_code(plant_code, "plant")
     return store.query_all(
         "SELECT * FROM process_units"
         " WHERE (? IS NULL OR plant_code = ?) AND (? IS NULL OR status = ?)"
@@ -126,7 +124,7 @@ def set_unit_status(store: Store, actor: str | None, code: str, status: str) -> 
 def plant_capacity(store: Store, plant_code: str) -> dict[str, Any]:
     """In-service unit capacity versus design flow: the real bottleneck."""
     plant = get_plant(store, plant_code)
-    row = store.query_one(
+    row = store.query_one_required(
         "SELECT COUNT(*) AS units,"
         " COALESCE(SUM(CASE WHEN status = 'in_service' THEN capacity_m3d END), 0)"
         "   AS in_service_capacity_m3d,"
@@ -135,7 +133,6 @@ def plant_capacity(store: Store, plant_code: str) -> dict[str, Any]:
         " FROM process_units WHERE plant_code = ?",
         (plant["code"],),
     )
-    assert row is not None
     design = float(plant["design_flow_m3d"])
     bottleneck = float(row["bottleneck_m3d"])
     return {

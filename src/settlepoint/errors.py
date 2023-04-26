@@ -46,3 +46,8 @@ def insufficient(detail: str) -> DomainError:
 
 def actor_required() -> DomainError:
     return DomainError("actor_required", "mutations require a non-blank --actor")
+
+
+def internal(detail: str) -> DomainError:
+    """An invariant the code relies on did not hold; never caller input."""
+    return DomainError("internal_error", detail)

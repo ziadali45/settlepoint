@@ -76,11 +76,9 @@ def list_assets(
     status: str | None = None,
     criticality: str | None = None,
 ) -> list[dict[str, Any]]:
-    if status is not None:
-        status = specs.require_choice(status, specs.ASSET_STATUSES, "status")
-    if criticality is not None:
-        criticality = specs.require_choice(criticality, specs.CRITICALITIES, "criticality")
-    plant = specs.require_code(plant_code, "plant") if plant_code else None
+    status = specs.optional_choice(status, specs.ASSET_STATUSES, "status")
+    criticality = specs.optional_choice(criticality, specs.CRITICALITIES, "criticality")
+    plant = specs.optional_code(plant_code, "plant")
     return store.query_all(
         "SELECT * FROM assets WHERE (? IS NULL OR plant_code = ?)"
         " AND (? IS NULL OR status = ?) AND (? IS NULL OR criticality = ?)"

@@ -137,8 +137,8 @@ def list_shifts(
     since: str | None = None,
     until: str | None = None,
 ) -> list[dict[str, Any]]:
-    plant = specs.require_code(plant_code, "plant") if plant_code else None
-    operator = specs.require_code(operator_code, "operator") if operator_code else None
+    plant = specs.optional_code(plant_code, "plant")
+    operator = specs.optional_code(operator_code, "operator")
     since_text = specs.format_datetime(specs.parse_datetime(since, "since")) if since else None
     until_text = specs.format_datetime(specs.parse_datetime(until, "until")) if until else None
     return store.query_all(

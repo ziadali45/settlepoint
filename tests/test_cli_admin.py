@@ -2,8 +2,15 @@
 
 from __future__ import annotations
 
+import argparse
 from collections.abc import Callable
+from pathlib import Path
 
+import pytest
+
+from settlepoint.cli_handlers_admin import restore
+from settlepoint.errors import DomainError
+from settlepoint.store import Store
 from tests.conftest import CliRunner
 
 
@@ -155,3 +162,12 @@ def test_rainfall_reports_cli(cli: CliRunner, cli_ok: Callable[..., object]) -> 
     )
     assert code == 0
     assert payload["event_count"] == 0  # type: ignore[index]
+
+
+def test_restore_handler_refuses_open_store(tmp_path: Path) -> None:
+    # The CLI entry point restores without opening the target; the
+    # registry handler must never overwrite a live database.
+    with Store(tmp_path / "live.db") as store:
+        with pytest.raises(DomainError) as exc:
+            restore(store, argparse.Namespace(path=str(tmp_path / "backup.db")))
+        assert exc.value.code == "invalid_input"
