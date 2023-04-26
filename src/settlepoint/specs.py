@@ -109,6 +109,7 @@ DISPOSAL_ROUTES = (
     "other",
 )
 CONSENT_STATUSES = ("active", "suspended", "expired", "revoked")
+CUSTODY_CONDITIONS = ("sealed", "intact", "damaged", "leaking", "temperature_breach")
 ENERGY_KINDS = ("electricity", "natural_gas", "diesel", "biogas", "solar")
 # The unit each energy kind is metered in; anything else is refused
 # rather than silently converted.
@@ -144,6 +145,16 @@ def require_choice(value: str, choices: tuple[str, ...], field: str) -> str:
     if normalised not in choices:
         raise invalid(field, f"must be one of {', '.join(choices)}")
     return normalised
+
+
+def optional_choice(value: str | None, choices: tuple[str, ...], field: str) -> str | None:
+    """Validate an optional filter value; ``None`` stays ``None``."""
+    return require_choice(value, choices, field) if value is not None else None
+
+
+def optional_code(value: str | None, field: str) -> str | None:
+    """Validate an optional code filter; blank means no filter."""
+    return require_code(value, field) if value else None
 
 
 def require_positive(value: float, field: str) -> float:
@@ -250,10 +261,6 @@ def format_money(cents: int) -> str:
     sign = "-" if cents < 0 else ""
     absolute = abs(cents)
     return f"{sign}{absolute // 100}.{absolute % 100:02d}"
-
-
-def escape_like(value: str) -> str:
-    return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
 def check_parameter_unit(parameter: str, unit: str) -> tuple[str, str]:

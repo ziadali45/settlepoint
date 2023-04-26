@@ -86,7 +86,7 @@ def list_inspections(
 ) -> list[dict[str, Any]]:
     if min_grade is not None and not 1 <= min_grade <= 5:
         raise invalid("min_grade", "must be between 1 and 5")
-    pipe = specs.require_code(pipe_code, "pipe") if pipe_code else None
+    pipe = specs.optional_code(pipe_code, "pipe")
     return store.query_all(
         "SELECT * FROM pipe_inspections"
         " WHERE (? IS NULL OR pipe_code = ?) AND (? IS NULL OR condition_grade >= ?)"
@@ -114,7 +114,7 @@ def inspections_due(store: Store, as_of: str | None = None) -> list[dict[str, An
 
 def condition_summary(store: Store, catchment_code: str | None = None) -> dict[str, Any]:
     """Latest-grade distribution and uninspected length, by catchment."""
-    catchment = specs.require_code(catchment_code, "catchment") if catchment_code else None
+    catchment = specs.optional_code(catchment_code, "catchment")
     rows = store.query_all(
         "SELECT i.condition_grade AS grade, COUNT(*) AS pipes,"
         " COALESCE(SUM(p.length_m), 0) AS length_m"
@@ -126,14 +126,13 @@ def condition_summary(store: Store, catchment_code: str | None = None) -> dict[s
         " GROUP BY i.condition_grade ORDER BY i.condition_grade",
         (catchment, catchment),
     )
-    uninspected = store.query_one(
+    uninspected = store.query_one_required(
         "SELECT COUNT(*) AS pipes, COALESCE(SUM(p.length_m), 0) AS length_m"
         " FROM pipe_segments p"
         " WHERE (? IS NULL OR p.catchment_code = ?)"
         " AND NOT EXISTS (SELECT 1 FROM pipe_inspections i WHERE i.pipe_code = p.code)",
         (catchment, catchment),
     )
-    assert uninspected is not None
     poor = sum(int(row["pipes"]) for row in rows if int(row["grade"]) >= 4)
     return {
         "catchment_code": catchment,

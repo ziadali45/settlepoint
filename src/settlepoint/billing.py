@@ -73,7 +73,7 @@ def flow_summary(store: Store, plant_code: str, since: str, until: str) -> dict[
     until_day = specs.parse_date(until, "until")
     if until_day < since_day:
         raise invalid("until", "must not precede since")
-    row = store.query_one(
+    row = store.query_one_required(
         "SELECT COUNT(*) AS days, COALESCE(SUM(flow_m3), 0) AS total_flow_m3,"
         " COALESCE(AVG(flow_m3), 0) AS mean_flow_m3,"
         " COALESCE(MAX(flow_m3), 0) AS peak_flow_m3,"
@@ -82,7 +82,6 @@ def flow_summary(store: Store, plant_code: str, since: str, until: str) -> dict[
         " FROM flow_readings WHERE plant_code = ? AND reading_date BETWEEN ? AND ?",
         (plant["design_flow_m3d"], plant["code"], since_day.isoformat(), until_day.isoformat()),
     )
-    assert row is not None
     expected_days = (until_day - since_day).days + 1
     return {
         "plant_code": plant["code"],
@@ -198,9 +197,8 @@ def get_invoice(store: Store, code: str) -> dict[str, Any]:
 def list_invoices(
     store: Store, customer_code: str | None = None, status: str | None = None
 ) -> list[dict[str, Any]]:
-    if status is not None:
-        status = specs.require_choice(status, specs.INVOICE_STATUSES, "status")
-    customer = specs.require_code(customer_code, "customer") if customer_code else None
+    status = specs.optional_choice(status, specs.INVOICE_STATUSES, "status")
+    customer = specs.optional_code(customer_code, "customer")
     return store.query_all(
         "SELECT * FROM invoices WHERE (? IS NULL OR customer_code = ?)"
         " AND (? IS NULL OR status = ?) ORDER BY period_start, code",

@@ -77,11 +77,9 @@ def list_work_orders(
     status: str | None = None,
     priority: str | None = None,
 ) -> list[dict[str, Any]]:
-    if status is not None:
-        status = specs.require_choice(status, specs.WORK_ORDER_STATUSES, "status")
-    if priority is not None:
-        priority = specs.require_choice(priority, specs.WORK_ORDER_PRIORITIES, "priority")
-    plant = specs.require_code(plant_code, "plant") if plant_code else None
+    status = specs.optional_choice(status, specs.WORK_ORDER_STATUSES, "status")
+    priority = specs.optional_choice(priority, specs.WORK_ORDER_PRIORITIES, "priority")
+    plant = specs.optional_code(plant_code, "plant")
     return store.query_all(
         "SELECT * FROM work_orders WHERE (? IS NULL OR plant_code = ?)"
         " AND (? IS NULL OR status = ?) AND (? IS NULL OR priority = ?)"
@@ -199,9 +197,8 @@ def get_incident(store: Store, code: str) -> dict[str, Any]:
 def list_incidents(
     store: Store, plant_code: str | None = None, status: str | None = None
 ) -> list[dict[str, Any]]:
-    if status is not None:
-        status = specs.require_choice(status, specs.INCIDENT_STATUSES, "status")
-    plant = specs.require_code(plant_code, "plant") if plant_code else None
+    status = specs.optional_choice(status, specs.INCIDENT_STATUSES, "status")
+    plant = specs.optional_code(plant_code, "plant")
     return store.query_all(
         "SELECT * FROM incidents WHERE (? IS NULL OR plant_code = ?)"
         " AND (? IS NULL OR status = ?)"

@@ -237,9 +237,11 @@ def backup(store: Store, args: argparse.Namespace) -> Result:
 
 
 def restore(store: Store, args: argparse.Namespace) -> Result:
-    # Restore writes the --db path; main handles it without opening the
-    # database first. This handler exists for registry completeness.
-    return ok(transfer.restore_database(args.path, store.path))
+    # Restore replaces the --db file, so main handles it without opening
+    # the database first. This registry entry exists so every leaf
+    # command has exactly one handler; calling it with an open store
+    # would overwrite a live database, so it refuses loudly.
+    raise invalid("restore", "restore must run without opening the target database")
 
 
 ADMIN_HANDLERS: dict[str, Handler] = {

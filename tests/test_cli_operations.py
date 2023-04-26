@@ -152,3 +152,52 @@ def test_chemical_and_stock_cli(cli: CliRunner, cli_ok: Callable[..., object]) -
     assert payload["quantity"] == 60  # type: ignore[index]
     payload = cli_ok("stock", "movements", "--plant", "NORTH")
     assert len(payload) == 3  # type: ignore[arg-type]
+
+
+def test_schedule_and_custody_cli(cli: CliRunner, cli_ok: Callable[..., object]) -> None:
+    payload = cli_ok(
+        "schedule",
+        "add",
+        "SCH1",
+        "--plant",
+        "NORTH",
+        "--point",
+        "effluent",
+        "--parameter",
+        "bod5",
+        "--frequency-days",
+        "7",
+        "--starts-on",
+        "2026-03-01",
+    )
+    assert payload["next_due_on"] == "2026-03-01"  # type: ignore[index]
+    code, payload = cli("schedule", "due", "--as-of", "2026-03-03")
+    assert code == 1
+    assert payload[0]["days_overdue"] == 2  # type: ignore[index]
+    cli_ok(
+        "sample",
+        "add",
+        "S1",
+        "--plant",
+        "NORTH",
+        "--point",
+        "effluent",
+        "--sampled-at",
+        "2026-03-03T08:00:00Z",
+        "--sampler",
+        "sam",
+    )
+    code, payload = cli("schedule", "complete", "SCH1", "--sample", "S1")
+    assert code == 1  # sampled two days late
+    assert payload["next_due_on"] == "2026-03-10"  # type: ignore[index]
+    payload = cli_ok("schedule", "list", "--plant", "NORTH", "--active-only")
+    assert payload[0]["code"] == "SCH1"  # type: ignore[index]
+    cli_ok(
+        "sample", "custody", "S1", "--from", "sam", "--to", "lab", "--at", "2026-03-03T12:00:00Z"
+    )
+    payload = cli_ok("sample", "custody-chain", "S1")
+    assert payload["current_holder"] == "lab"  # type: ignore[index]
+    payload = cli_ok("schedule", "deactivate", "SCH1")
+    assert payload["active"] == 0  # type: ignore[index]
+    payload = cli_ok("schedule", "activate", "SCH1")
+    assert payload["active"] == 1  # type: ignore[index]
