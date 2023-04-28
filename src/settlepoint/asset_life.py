@@ -15,6 +15,7 @@ from typing import Any
 from settlepoint import specs
 from settlepoint.assets import get_asset
 from settlepoint.errors import invalid
+from settlepoint.plants import get_plant
 from settlepoint.store import Store, require_actor
 
 
@@ -114,3 +115,60 @@ def asset_depreciation(store: Store, code: str, as_of: str | None = None) -> dic
         }
     )
     return result
+
+
+def replacement_forecast(
+    store: Store, plant_code: str | None = None, horizon_years: int = 10, as_of: str | None = None
+) -> dict[str, Any]:
+    """Replacement cost falling due per year over the horizon.
+
+    Assets already past end of life are reported separately as overdue
+    rather than folded into the first forecast year, and assets with
+    no financials are counted as unknown, not as free.
+    """
+    if horizon_years < 1 or horizon_years > 50:
+        raise invalid("horizon_years", "must be between 1 and 50")
+    plant = get_plant(store, plant_code) if plant_code else None
+    day = specs.parse_date(as_of, "as_of") if as_of else specs.now_utc().date()
+    rows = store.query_all(
+        "SELECT code, plant_code, status, installed_on, useful_life_years,"
+        " replacement_cost_cents, purchase_cost_cents, residual_value_cents"
+        " FROM assets WHERE status != 'retired'"
+        "   AND (? IS NULL OR plant_code = ?) ORDER BY code",
+        (plant["code"] if plant else None, plant["code"] if plant else None),
+    )
+    by_year: dict[int, dict[str, Any]] = {}
+    overdue: list[dict[str, Any]] = []
+    unknown = 0
+    for row in rows:
+        if not row["installed_on"] or not row["useful_life_years"]:
+            unknown += 1
+            continue
+        installed = specs.parse_date(str(row["installed_on"]), "installed_on")
+        end = _end_of_life(installed, float(row["useful_life_years"]))
+        entry = {
+            "asset_code": row["code"],
+            "plant_code": row["plant_code"],
+            "end_of_life_on": end.isoformat(),
+            "replacement_cost_cents": int(row["replacement_cost_cents"]),
+        }
+        if end <= day:
+            overdue.append(entry)
+        elif end.year <= day.year + horizon_years:
+            bucket = by_year.setdefault(
+                end.year, {"year": end.year, "assets": 0, "replacement_cost_cents": 0}
+            )
+            bucket["assets"] += 1
+            bucket["replacement_cost_cents"] += int(row["replacement_cost_cents"])
+    years = [by_year[year] for year in sorted(by_year)]
+    return {
+        "plant_code": plant["code"] if plant else None,
+        "as_of": day.isoformat(),
+        "horizon_years": horizon_years,
+        "by_year": years,
+        "forecast_total_cents": sum(int(y["replacement_cost_cents"]) for y in years),
+        "overdue": overdue,
+        "overdue_count": len(overdue),
+        "overdue_cost_cents": sum(int(e["replacement_cost_cents"]) for e in overdue),
+        "unknown_financials": unknown,
+    }
