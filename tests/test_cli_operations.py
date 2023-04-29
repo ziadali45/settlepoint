@@ -201,3 +201,40 @@ def test_schedule_and_custody_cli(cli: CliRunner, cli_ok: Callable[..., object])
     assert payload["active"] == 0  # type: ignore[index]
     payload = cli_ok("schedule", "activate", "SCH1")
     assert payload["active"] == 1  # type: ignore[index]
+
+
+def test_asset_life_cli(cli: CliRunner, cli_ok: Callable[..., object]) -> None:
+    cli_ok(
+        "asset",
+        "add",
+        "PUMP1",
+        "--plant",
+        "NORTH",
+        "Inlet pump",
+        "--kind",
+        "pump",
+        "--installed-on",
+        "2020-01-01",
+    )
+    payload = cli_ok(
+        "asset",
+        "financials",
+        "PUMP1",
+        "--purchase-cost",
+        "10000.00",
+        "--useful-life-years",
+        "10",
+        "--residual-value",
+        "1000.00",
+        "--replacement-cost",
+        "12000.00",
+    )
+    assert payload["purchase_cost_cents"] == 1_000_000  # type: ignore[index]
+    payload = cli_ok("asset", "depreciation", "PUMP1", "--as-of", "2025-01-01")
+    assert payload["book_value_cents"] == 549_815  # type: ignore[index]
+    code, payload = cli("asset", "forecast", "--plant", "NORTH", "--as-of", "2026-01-01")
+    assert code == 0
+    assert payload["forecast_total_cents"] == 1_200_000  # type: ignore[index]
+    code, payload = cli("asset", "depreciation", "PUMP1", "--as-of", "2031-01-01")
+    assert code == 1
+    assert payload["past_end_of_life"] is True  # type: ignore[index]
