@@ -41,7 +41,11 @@ Sewer network: `catchment add`, `catchment list`, `catchment show`,
 `overflow transition`, `overflow summary`.
 
 Assets: `asset add`, `asset list`, `asset show`, `asset status`,
-`asset service`, `asset service-due`.
+`asset service`, `asset service-due`, `asset financials` (purchase
+cost, useful life, residual and replacement cost in USD),
+`asset depreciation` (book value and remaining life; exit 1 past end
+of life), `asset forecast` (replacement cost by year; exit 1 when
+replacements are already overdue).
 
 Permits and laboratory: `permit add`, `permit list`, `permit status`,
 `permit limit-add`, `permit limits`, `sample add`, `sample list`,

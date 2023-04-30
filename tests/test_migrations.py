@@ -41,6 +41,15 @@ def test_upgrade_from_v1_preserves_existing_rows(tmp_path: Path) -> None:
         "INSERT INTO plants VALUES ('NORTH', 'North Works', 42000, 'active',"
         " '2026-01-01T00:00:00Z')"
     )
+    # A real v1 database has the full v1 schema; later migrations alter
+    # existing tables (v6 adds asset financial columns).
+    conn.execute(
+        "CREATE TABLE assets (code TEXT PRIMARY KEY, plant_code TEXT NOT NULL,"
+        " unit_code TEXT, name TEXT NOT NULL, kind TEXT NOT NULL,"
+        " criticality TEXT NOT NULL DEFAULT 'medium',"
+        " status TEXT NOT NULL DEFAULT 'operational', installed_on TEXT,"
+        " next_service_on TEXT, created_at TEXT NOT NULL)"
+    )
     conn.commit()
     conn.close()
 
@@ -59,3 +68,14 @@ def test_reopening_current_database_is_a_no_op(tmp_path: Path) -> None:
     with Store(path) as store:
         assert store.schema_version() == first == SCHEMA_VERSION
         assert store.integrity_check() == "ok"
+
+
+def test_asset_financial_columns_exist(tmp_path: Path) -> None:
+    with Store(tmp_path / "fresh.db") as store:
+        columns = {str(row["name"]) for row in store.query_all("PRAGMA table_info(assets)")}
+        assert {
+            "purchase_cost_cents",
+            "residual_value_cents",
+            "useful_life_years",
+            "replacement_cost_cents",
+        } <= columns
