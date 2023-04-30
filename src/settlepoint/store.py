@@ -17,7 +17,7 @@ from typing import Any
 from settlepoint.errors import DomainError, actor_required, internal, not_found
 from settlepoint.specs import format_datetime, now_utc, require_code
 
-SCHEMA_VERSION = 5
+SCHEMA_VERSION = 6
 
 _SAVEPOINT_NAME = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
 
@@ -389,6 +389,19 @@ _MIGRATIONS: tuple[tuple[int, str], ...] = (
             created_at TEXT NOT NULL
         );
         CREATE INDEX idx_custody_sample ON custody_events(sample_code, handed_at);
+        """,
+    ),
+    (
+        6,
+        """
+        ALTER TABLE assets ADD COLUMN purchase_cost_cents INTEGER NOT NULL DEFAULT 0
+            CHECK (purchase_cost_cents >= 0);
+        ALTER TABLE assets ADD COLUMN residual_value_cents INTEGER NOT NULL DEFAULT 0
+            CHECK (residual_value_cents >= 0);
+        ALTER TABLE assets ADD COLUMN useful_life_years REAL
+            CHECK (useful_life_years IS NULL OR useful_life_years > 0);
+        ALTER TABLE assets ADD COLUMN replacement_cost_cents INTEGER NOT NULL DEFAULT 0
+            CHECK (replacement_cost_cents >= 0);
         """,
     ),
 )

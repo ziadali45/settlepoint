@@ -9,7 +9,17 @@ from __future__ import annotations
 
 import argparse
 
-from settlepoint import __version__, assets, chemicals, compliance, health, plants, sampling, specs
+from settlepoint import (
+    __version__,
+    asset_life,
+    assets,
+    chemicals,
+    compliance,
+    health,
+    plants,
+    sampling,
+    specs,
+)
 from settlepoint.cli_support import Handler, Result, negative_if, ok
 from settlepoint.store import Store
 
@@ -101,6 +111,34 @@ def asset_service(store: Store, args: argparse.Namespace) -> Result:
 def asset_service_due(store: Store, args: argparse.Namespace) -> Result:
     rows = assets.service_due(store, args.as_of)
     return negative_if(rows, bool(rows))
+
+
+def asset_financials(store: Store, args: argparse.Namespace) -> Result:
+    return ok(
+        asset_life.set_asset_financials(
+            store,
+            args.actor,
+            args.code,
+            specs.parse_money_cents(args.purchase_cost, "purchase_cost"),
+            args.useful_life_years,
+            residual_value_cents=specs.parse_money_cents(args.residual_value, "residual_value"),
+            replacement_cost_cents=specs.parse_money_cents(
+                args.replacement_cost, "replacement_cost"
+            ),
+        )
+    )
+
+
+def asset_depreciation(store: Store, args: argparse.Namespace) -> Result:
+    result = asset_life.asset_depreciation(store, args.code, as_of=args.as_of)
+    return negative_if(result, bool(result["past_end_of_life"]))
+
+
+def asset_forecast(store: Store, args: argparse.Namespace) -> Result:
+    result = asset_life.replacement_forecast(
+        store, args.plant, horizon_years=args.horizon_years, as_of=args.as_of
+    )
+    return negative_if(result, result["overdue_count"] > 0)
 
 
 def permit_add(store: Store, args: argparse.Namespace) -> Result:
@@ -314,6 +352,9 @@ OPERATIONS_HANDLERS: dict[str, Handler] = {
     "asset_status": asset_status,
     "asset_service": asset_service,
     "asset_service_due": asset_service_due,
+    "asset_financials": asset_financials,
+    "asset_depreciation": asset_depreciation,
+    "asset_forecast": asset_forecast,
     "permit_add": permit_add,
     "permit_list": permit_list,
     "permit_status": permit_status,

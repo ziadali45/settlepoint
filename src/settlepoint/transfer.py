@@ -37,6 +37,10 @@ _TABLES: tuple[tuple[str, tuple[str, ...]], ...] = (
             "installed_on",
             "next_service_on",
             "created_at",
+            "purchase_cost_cents",
+            "residual_value_cents",
+            "useful_life_years",
+            "replacement_cost_cents",
         ),
     ),
     (
