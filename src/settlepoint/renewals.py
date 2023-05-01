@@ -12,7 +12,7 @@ from typing import Any
 
 from settlepoint import specs
 from settlepoint.compliance import get_permit
-from settlepoint.errors import conflict, duplicate, invalid
+from settlepoint.errors import conflict, duplicate, invalid, invalid_transition
 from settlepoint.store import Store, require_actor
 
 _RENEWAL_TRANSITIONS: dict[str, tuple[str, ...]] = {
@@ -69,4 +69,61 @@ def list_renewals(
         " WHERE (? IS NULL OR r.permit_code = ?) AND (? IS NULL OR r.status = ?)"
         " ORDER BY r.created_at, r.code",
         (permit, permit, status, status),
+    )
+
+
+def transition_renewal(
+    store: Store,
+    actor: str | None,
+    code: str,
+    status: str,
+    on_date: str | None = None,
+    note: str = "",
+) -> dict[str, Any]:
+    actor = require_actor(actor)
+    status = specs.require_choice(status, specs.RENEWAL_STATUSES, "status")
+    day = specs.parse_date(on_date, "on_date") if on_date else specs.now_utc().date()
+    note = note.strip()
+    if len(note) > 500:
+        raise invalid("note", "must be at most 500 characters")
+    with store.transaction():
+        renewal = get_renewal(store, code)
+        current = str(renewal["status"])
+        if status not in _RENEWAL_TRANSITIONS[current]:
+            raise invalid_transition("permit renewal", current, status)
+        submitted = day.isoformat() if status == "submitted" else renewal["submitted_on"]
+        decision = day.isoformat() if status in ("approved", "rejected") else renewal["decision_on"]
+        store.execute(
+            "UPDATE permit_renewals SET status = ?, submitted_on = ?, decision_on = ?,"
+            " note = CASE WHEN ? != '' THEN ? ELSE note END WHERE code = ?",
+            (status, submitted, decision, note, note, renewal["code"]),
+        )
+        if status == "approved":
+            # The decision and the permit extension land together.
+            store.execute(
+                "UPDATE permits SET expires_on = ?, status = 'active' WHERE code = ?",
+                (renewal["requested_expires_on"], renewal["permit_code"]),
+            )
+        store.audit(actor, "status", "permit_renewal", str(renewal["code"]), f"{current}->{status}")
+    result = get_renewal(store, code)
+    result["permit_expires_on"] = get_permit(store, str(renewal["permit_code"]))["expires_on"]
+    return result
+
+
+def permits_expiring(
+    store: Store, within_days: int = 180, as_of: str | None = None
+) -> list[dict[str, Any]]:
+    """Active permits expiring soon, with any open renewal attached."""
+    if within_days < 0 or within_days > 3650:
+        raise invalid("within_days", "must be between 0 and 3650")
+    day = specs.parse_date(as_of, "as_of") if as_of else specs.now_utc().date()
+    return store.query_all(
+        "SELECT p.*, CAST(julianday(p.expires_on) - julianday(?) AS INTEGER) AS days_left,"
+        " (SELECT r.code FROM permit_renewals r WHERE r.permit_code = p.code"
+        "   AND r.status IN ('draft', 'submitted') ORDER BY r.created_at LIMIT 1)"
+        "   AS open_renewal"
+        " FROM permits p WHERE p.status = 'active'"
+        "   AND p.expires_on <= date(?, '+' || ? || ' days')"
+        " ORDER BY p.expires_on, p.code",
+        (day.isoformat(), day.isoformat(), within_days),
     )
