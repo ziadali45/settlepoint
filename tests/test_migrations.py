@@ -25,6 +25,7 @@ def test_fresh_database_is_at_current_schema(tmp_path: Path) -> None:
         assert {"trade_consents", "consent_limits"} <= tables
         assert {"consent_discharges", "consent_results"} <= tables
         assert {"sampling_schedules", "custody_events"} <= tables
+        assert {"permit_renewals", "operator_certifications"} <= tables
 
 
 def test_upgrade_from_v1_preserves_existing_rows(tmp_path: Path) -> None:
