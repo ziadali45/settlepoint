@@ -72,3 +72,41 @@ def list_certifications(
         " ORDER BY c.expires_on, c.code",
         (operator, operator, kind, kind),
     )
+
+
+def certifications_expiring(
+    store: Store, within_days: int = 90, as_of: str | None = None
+) -> list[dict[str, Any]]:
+    """Certifications expired or expiring soon, soonest first.
+
+    Already-expired rows are included with negative days_left: a lapsed
+    certification is the urgent case, not one to filter away.
+    """
+    if within_days < 0 or within_days > 3650:
+        raise invalid("within_days", "must be between 0 and 3650")
+    day = specs.parse_date(as_of, "as_of") if as_of else specs.now_utc().date()
+    return store.query_all(
+        "SELECT c.*, o.name AS operator_name, o.active AS operator_active,"
+        " CAST(julianday(c.expires_on) - julianday(?) AS INTEGER) AS days_left"
+        " FROM operator_certifications c JOIN operators o ON o.code = c.operator_code"
+        " WHERE c.expires_on <= date(?, '+' || ? || ' days')"
+        " ORDER BY c.expires_on, c.code",
+        (day.isoformat(), day.isoformat(), within_days),
+    )
+
+
+def qualified_operators(
+    store: Store, kind: str, on_date: str | None = None
+) -> list[dict[str, Any]]:
+    """Active operators holding a current certification of one kind."""
+    kind = specs.require_choice(kind, specs.CERTIFICATION_KINDS, "kind")
+    day = specs.parse_date(on_date, "on_date") if on_date else specs.now_utc().date()
+    return store.query_all(
+        "SELECT o.code AS operator_code, o.name, o.licence_level,"
+        " c.code AS certification_code, c.expires_on"
+        " FROM operator_certifications c JOIN operators o ON o.code = c.operator_code"
+        " WHERE c.kind = ? AND o.active = 1"
+        "   AND c.issued_on <= ? AND c.expires_on >= ?"
+        " ORDER BY c.expires_on, o.code",
+        (kind, day.isoformat(), day.isoformat()),
+    )
