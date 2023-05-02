@@ -34,7 +34,8 @@ and `requirements-build.lock`.
      and condition grades (`network_events`), overflow/CSO events
      (`network_overflows`).
    - Trade-effluent consents, strength limits and discharge compliance
-     (`trade`); permit renewal workflow (`renewals`).
+     (`trade`); permit renewal workflow (`renewals`), operator
+     certifications (`certifications`).
    - Sludge batches, disposal routes and dry-tonnes accounting
      (`sludge`); energy meters, daily readings and kWh/m3 intensity
      (`energy`).
