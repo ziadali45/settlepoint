@@ -82,6 +82,9 @@ Maintenance and incidents: `work-order add`, `work-order list`,
 
 People: `operator add`, `operator list`, `operator activate`,
 `operator deactivate`, `shift add`, `shift list`, `shift coverage`.
+Certifications: `certification add`, `certification list`,
+`certification expiring` (exit 1 when any expire within the window),
+`certification qualified` (exit 1 when nobody is qualified).
 
 Flow and billing: `flow record`, `flow list`, `flow summary`,
 `flow wet-days`, `customer add`, `customer list`, `invoice create`,
