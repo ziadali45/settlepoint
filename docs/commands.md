@@ -48,7 +48,10 @@ of life), `asset forecast` (replacement cost by year; exit 1 when
 replacements are already overdue).
 
 Permits and laboratory: `permit add`, `permit list`, `permit status`,
-`permit limit-add`, `permit limits`, `sample add`, `sample list`,
+`permit limit-add`, `permit limits`, `permit renewal-add`,
+`permit renewals`, `permit renewal-transition` (approval extends the
+permit expiry), `permit expiring` (exit 1 when a permit has no open
+renewal), `sample add`, `sample list`,
 `sample result-add`, `sample results`, `sample custody` (record a
 chain-of-custody hand-off; exit 1 on a damaged/leaking condition),
 `sample custody-chain`, `compliance`, `removal`.

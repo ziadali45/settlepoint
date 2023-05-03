@@ -238,3 +238,30 @@ def test_asset_life_cli(cli: CliRunner, cli_ok: Callable[..., object]) -> None:
     code, payload = cli("asset", "depreciation", "PUMP1", "--as-of", "2031-01-01")
     assert code == 1
     assert payload["past_end_of_life"] is True  # type: ignore[index]
+
+
+def test_permit_renewal_cli(cli: CliRunner, cli_ok: Callable[..., object]) -> None:
+    cli_ok(
+        "permit",
+        "add",
+        "PER1",
+        "--plant",
+        "NORTH",
+        "--authority",
+        "Environment Agency",
+        "--issued-on",
+        "2026-01-01",
+        "--expires-on",
+        "2027-12-31",
+    )
+    code, payload = cli("permit", "expiring", "--within-days", "365", "--as-of", "2027-06-01")
+    assert code == 1
+    assert payload[0]["open_renewal"] is None  # type: ignore[index]
+    cli_ok(
+        "permit", "renewal-add", "REN1", "--permit", "PER1", "--requested-expires-on", "2030-12-31"
+    )
+    payload = cli_ok("permit", "renewals", "--permit", "PER1")
+    assert payload[0]["status"] == "draft"  # type: ignore[index]
+    cli_ok("permit", "renewal-transition", "REN1", "submitted", "--on-date", "2027-06-01")
+    payload = cli_ok("permit", "renewal-transition", "REN1", "approved", "--on-date", "2027-09-01")
+    assert payload["permit_expires_on"] == "2030-12-31"  # type: ignore[index]
