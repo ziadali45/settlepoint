@@ -9,7 +9,16 @@ from __future__ import annotations
 
 import argparse
 
-from settlepoint import billing, hydrology, maintenance, people, reports, specs, transfer
+from settlepoint import (
+    billing,
+    certifications,
+    hydrology,
+    maintenance,
+    people,
+    reports,
+    specs,
+    transfer,
+)
 from settlepoint.cli_support import Handler, Result, negative_if, ok
 from settlepoint.errors import invalid
 from settlepoint.store import Store
@@ -88,6 +97,35 @@ def operator_deactivate(store: Store, args: argparse.Namespace) -> Result:
 
 def operator_activate(store: Store, args: argparse.Namespace) -> Result:
     return ok(people.set_operator_active(store, args.actor, args.code, True))
+
+
+def certification_add(store: Store, args: argparse.Namespace) -> Result:
+    return ok(
+        certifications.create_certification(
+            store,
+            args.actor,
+            args.code,
+            args.operator,
+            args.kind,
+            args.issued_on,
+            args.expires_on,
+            issuer=args.issuer,
+        )
+    )
+
+
+def certification_list(store: Store, args: argparse.Namespace) -> Result:
+    return ok(certifications.list_certifications(store, args.operator, args.kind))
+
+
+def certification_expiring(store: Store, args: argparse.Namespace) -> Result:
+    rows = certifications.certifications_expiring(store, args.within_days, as_of=args.as_of)
+    return negative_if(rows, bool(rows))
+
+
+def certification_qualified(store: Store, args: argparse.Namespace) -> Result:
+    rows = certifications.qualified_operators(store, args.kind, on_date=args.on_date)
+    return negative_if(rows, not rows)
 
 
 def shift_add(store: Store, args: argparse.Namespace) -> Result:
@@ -256,6 +294,10 @@ ADMIN_HANDLERS: dict[str, Handler] = {
     "operator_list": operator_list,
     "operator_deactivate": operator_deactivate,
     "operator_activate": operator_activate,
+    "certification_add": certification_add,
+    "certification_list": certification_list,
+    "certification_expiring": certification_expiring,
+    "certification_qualified": certification_qualified,
     "shift_add": shift_add,
     "shift_list": shift_list,
     "shift_coverage": shift_coverage,
