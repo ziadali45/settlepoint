@@ -10,6 +10,7 @@ import pytest
 
 from settlepoint import (
     billing,
+    certifications,
     chemicals,
     compliance,
     energy,
@@ -17,7 +18,9 @@ from settlepoint import (
     network_assets,
     network_events,
     network_overflows,
+    people,
     plants,
+    renewals,
     sampling,
     sludge,
     trade,
@@ -221,3 +224,23 @@ def test_sampling_export_import_round_trip(tmp_path: Path) -> None:
         assert result["imported"]["sampling_schedules"] == 1
         assert result["imported"]["custody_events"] == 1
         assert sampling.custody_chain(target, "S1")["current_holder"] == "lab"
+
+
+def test_renewal_certification_export_import_round_trip(tmp_path: Path) -> None:
+    with Store(tmp_path / "a.db") as source:
+        plants.create_plant(source, ACTOR, "NORTH", "North Works", 42000.0)
+        compliance.create_permit(
+            source, ACTOR, "PER1", "NORTH", "Agency", "2026-01-01", "2027-12-31"
+        )
+        renewals.create_renewal(source, ACTOR, "REN1", "PER1", "2030-12-31")
+        people.create_operator(source, ACTOR, "OP1", "Omar Operator")
+        certifications.create_certification(
+            source, ACTOR, "CERT1", "OP1", "first_aid", "2026-01-01", "2028-01-01"
+        )
+        bundle = transfer.export_bundle(source)
+    with Store(tmp_path / "b.db") as target:
+        result = transfer.import_bundle(target, ACTOR, bundle)
+        assert result["partial"] is False
+        assert result["imported"]["permit_renewals"] == 1
+        assert result["imported"]["operator_certifications"] == 1
+        assert renewals.get_renewal(target, "REN1")["status"] == "draft"
