@@ -17,6 +17,7 @@ from settlepoint import (
     compliance,
     health,
     plants,
+    renewals,
     sampling,
     specs,
 )
@@ -179,6 +180,30 @@ def permit_limit_add(store: Store, args: argparse.Namespace) -> Result:
 
 def permit_limits(store: Store, args: argparse.Namespace) -> Result:
     return ok(compliance.list_permit_limits(store, args.permit))
+
+
+def permit_renewal_add(store: Store, args: argparse.Namespace) -> Result:
+    return ok(
+        renewals.create_renewal(
+            store, args.actor, args.code, args.permit, args.requested_expires_on
+        )
+    )
+
+
+def permit_renewals(store: Store, args: argparse.Namespace) -> Result:
+    return ok(renewals.list_renewals(store, args.permit, args.status))
+
+
+def permit_renewal_transition(store: Store, args: argparse.Namespace) -> Result:
+    result = renewals.transition_renewal(
+        store, args.actor, args.code, args.status, on_date=args.on_date, note=args.note
+    )
+    return negative_if(result, result["status"] == "rejected")
+
+
+def permit_expiring(store: Store, args: argparse.Namespace) -> Result:
+    rows = renewals.permits_expiring(store, args.within_days, as_of=args.as_of)
+    return negative_if(rows, any(row["open_renewal"] is None for row in rows))
 
 
 def sample_add(store: Store, args: argparse.Namespace) -> Result:
@@ -360,6 +385,10 @@ OPERATIONS_HANDLERS: dict[str, Handler] = {
     "permit_status": permit_status,
     "permit_limit_add": permit_limit_add,
     "permit_limits": permit_limits,
+    "permit_renewal_add": permit_renewal_add,
+    "permit_renewals": permit_renewals,
+    "permit_renewal_transition": permit_renewal_transition,
+    "permit_expiring": permit_expiring,
     "sample_add": sample_add,
     "sample_list": sample_list,
     "result_add": result_add,
