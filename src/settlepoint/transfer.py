@@ -221,6 +221,23 @@ _TABLES: tuple[tuple[str, tuple[str, ...]], ...] = (
         ),
     ),
     (
+        "permit_renewals",
+        (
+            "code",
+            "permit_code",
+            "status",
+            "submitted_on",
+            "requested_expires_on",
+            "decision_on",
+            "note",
+            "created_at",
+        ),
+    ),
+    (
+        "operator_certifications",
+        ("code", "operator_code", "kind", "issuer", "issued_on", "expires_on", "created_at"),
+    ),
+    (
         "invoices",
         (
             "code",

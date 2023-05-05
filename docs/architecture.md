@@ -12,7 +12,7 @@ and `requirements-build.lock`.
    exact USD cents, milli-cent energy tariffs, parameter units. Typed
    errors carry stable codes. Nothing here touches the database.
 2. **Store** (`store.py`) — schema, append-only migrations (currently
-   version 6), transactions (`BEGIN IMMEDIATE`; nested calls join the
+   version 7), transactions (`BEGIN IMMEDIATE`; nested calls join the
    outer transaction), savepoints, the audit trail, and closed
    allowlists for code-keyed tables and readable pragmas. Values are
    always bound parameters; identifiers only come from those allowlists.
@@ -34,7 +34,8 @@ and `requirements-build.lock`.
      and condition grades (`network_events`), overflow/CSO events
      (`network_overflows`).
    - Trade-effluent consents, strength limits and discharge compliance
-     (`trade`).
+     (`trade`); permit renewal workflow (`renewals`), operator
+     certifications (`certifications`).
    - Sludge batches, disposal routes and dry-tonnes accounting
      (`sludge`); energy meters, daily readings and kWh/m3 intensity
      (`energy`).

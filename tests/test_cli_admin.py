@@ -171,3 +171,30 @@ def test_restore_handler_refuses_open_store(tmp_path: Path) -> None:
         with pytest.raises(DomainError) as exc:
             restore(store, argparse.Namespace(path=str(tmp_path / "backup.db")))
         assert exc.value.code == "invalid_input"
+
+
+def test_certification_cli(cli: CliRunner, cli_ok: Callable[..., object]) -> None:
+    cli_ok("operator", "add", "OP1", "Omar Operator", "--licence-level", "senior")
+    payload = cli_ok(
+        "certification",
+        "add",
+        "CERT1",
+        "--operator",
+        "OP1",
+        "--kind",
+        "confined_space",
+        "--issued-on",
+        "2025-01-01",
+        "--expires-on",
+        "2027-06-01",
+    )
+    assert payload["operator_code"] == "OP1"  # type: ignore[index]
+    payload = cli_ok("certification", "list", "--operator", "OP1")
+    assert payload[0]["code"] == "CERT1"  # type: ignore[index]
+    payload = cli_ok(
+        "certification", "qualified", "--kind", "confined_space", "--on-date", "2026-03-01"
+    )
+    assert payload[0]["operator_code"] == "OP1"  # type: ignore[index]
+    code, payload = cli("certification", "expiring", "--within-days", "90", "--as-of", "2027-05-01")
+    assert code == 1
+    assert payload[0]["days_left"] == 31  # type: ignore[index]

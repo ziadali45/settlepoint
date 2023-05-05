@@ -17,7 +17,7 @@ from typing import Any
 from settlepoint.errors import DomainError, actor_required, internal, not_found
 from settlepoint.specs import format_datetime, now_utc, require_code
 
-SCHEMA_VERSION = 6
+SCHEMA_VERSION = 7
 
 _SAVEPOINT_NAME = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
 
@@ -404,6 +404,34 @@ _MIGRATIONS: tuple[tuple[int, str], ...] = (
             CHECK (replacement_cost_cents >= 0);
         """,
     ),
+    (
+        7,
+        """
+        CREATE TABLE permit_renewals (
+            code TEXT PRIMARY KEY,
+            permit_code TEXT NOT NULL REFERENCES permits(code),
+            status TEXT NOT NULL DEFAULT 'draft',
+            submitted_on TEXT,
+            requested_expires_on TEXT NOT NULL,
+            decision_on TEXT,
+            note TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX idx_renewals_permit ON permit_renewals(permit_code, status);
+        CREATE TABLE operator_certifications (
+            code TEXT PRIMARY KEY,
+            operator_code TEXT NOT NULL REFERENCES operators(code),
+            kind TEXT NOT NULL,
+            issuer TEXT NOT NULL DEFAULT '',
+            issued_on TEXT NOT NULL,
+            expires_on TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            CHECK (expires_on > issued_on)
+        );
+        CREATE INDEX idx_certs_operator ON operator_certifications(operator_code);
+        CREATE INDEX idx_certs_expiry ON operator_certifications(expires_on);
+        """,
+    ),
 )
 
 
@@ -549,6 +577,8 @@ class Store:
             "energy_meters",
             "trade_consents",
             "sampling_schedules",
+            "permit_renewals",
+            "operator_certifications",
         }
     )
 
