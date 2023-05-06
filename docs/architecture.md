@@ -37,8 +37,8 @@ and `requirements-build.lock`.
      (`trade`); permit renewal workflow (`renewals`), operator
      certifications (`certifications`).
    - Sludge batches, disposal routes and dry-tonnes accounting
-     (`sludge`); energy meters, daily readings and kWh/m3 intensity
-     (`energy`).
+     (`sludge`), sludge transfer manifests (`manifests`); energy
+     meters, daily readings and kWh/m3 intensity (`energy`).
    - Cross-entity reports and the operations digest (`reports`),
      JSON export/import and backup/restore (`transfer`), database
      health (`health`).
