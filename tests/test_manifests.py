@@ -35,3 +35,23 @@ def test_manifest_refuses_undispatchable_batch(store: Store, plant: dict[str, ob
     with pytest.raises(DomainError) as exc:
         manifests.create_manifest(store, ACTOR, "MAN1", "SB1", "Haul Co", "Landfill")
     assert exc.value.code == "invalid_transition"
+
+
+def test_manifest_delivery_variance(store: Store, plant: dict[str, object]) -> None:
+    _batch(store)
+    manifests.create_manifest(store, ACTOR, "MAN1", "SB1", "Haul Co", "Landfill")
+    with pytest.raises(DomainError) as exc:
+        manifests.transition_manifest(store, ACTOR, "MAN1", "delivered", received_wet_tonnes=39.0)
+    assert exc.value.code == "invalid_transition"
+    manifests.transition_manifest(store, ACTOR, "MAN1", "in_transit", at="2026-03-02T08:00:00Z")
+    with pytest.raises(DomainError):
+        manifests.transition_manifest(store, ACTOR, "MAN1", "delivered", at="2026-03-02T12:00:00Z")
+    done = manifests.transition_manifest(
+        store, ACTOR, "MAN1", "delivered", at="2026-03-02T12:00:00Z", received_wet_tonnes=38.0
+    )
+    assert done["variance_wet_tonnes"] == -2.0
+    assert done["variance_pct"] == -5.0
+    summary = manifests.manifest_summary(store, "NORTH")
+    assert summary["manifests"] == 1
+    assert summary["open_manifests"] == 0
+    assert summary["delivered_variance_pct"] == -5.0
