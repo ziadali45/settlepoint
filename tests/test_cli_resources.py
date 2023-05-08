@@ -130,3 +130,49 @@ def test_consent_cli(cli: CliRunner, cli_ok: Callable[..., object]) -> None:
     assert code == 1
     payload = cli_ok("consent", "status", "TE1", "suspended")
     assert payload["status"] == "suspended"  # type: ignore[index]
+
+
+def test_manifest_cli(cli: CliRunner, cli_ok: Callable[..., object]) -> None:
+    cli_ok(
+        "sludge",
+        "add",
+        "SB1",
+        "--plant",
+        "NORTH",
+        "--produced-on",
+        "2026-03-01",
+        "--wet-tonnes",
+        "40",
+        "--dry-solids-pct",
+        "25",
+    )
+    payload = cli_ok(
+        "manifest",
+        "add",
+        "MAN1",
+        "--batch",
+        "SB1",
+        "--carrier",
+        "Haul Co",
+        "--destination",
+        "Landfill",
+    )
+    assert payload["status"] == "prepared"  # type: ignore[index]
+    cli_ok("manifest", "transition", "MAN1", "in_transit", "--at", "2026-03-02T08:00:00Z")
+    code, payload = cli(
+        "manifest",
+        "transition",
+        "MAN1",
+        "delivered",
+        "--at",
+        "2026-03-02T12:00:00Z",
+        "--received-wet-tonnes",
+        "37",
+    )
+    assert code == 1  # -7.5% variance exceeds the 5% threshold
+    assert payload["variance_pct"] == -7.5  # type: ignore[index]
+    payload = cli_ok("manifest", "list", "--batch", "SB1")
+    assert payload[0]["code"] == "MAN1"  # type: ignore[index]
+    code, payload = cli("manifest", "summary", "--plant", "NORTH")
+    assert code == 1
+    assert payload["delivered_variance_pct"] == -7.5  # type: ignore[index]
