@@ -14,6 +14,7 @@ from settlepoint import (
     chemicals,
     compliance,
     energy,
+    manifests,
     network,
     network_assets,
     network_events,
@@ -244,3 +245,16 @@ def test_renewal_certification_export_import_round_trip(tmp_path: Path) -> None:
         assert result["imported"]["permit_renewals"] == 1
         assert result["imported"]["operator_certifications"] == 1
         assert renewals.get_renewal(target, "REN1")["status"] == "draft"
+
+
+def test_manifest_export_import_round_trip(tmp_path: Path) -> None:
+    with Store(tmp_path / "a.db") as source:
+        plants.create_plant(source, ACTOR, "NORTH", "North Works", 42000.0)
+        sludge.create_sludge_batch(source, ACTOR, "SB1", "NORTH", "2026-03-01", 40.0, 25.0)
+        manifests.create_manifest(source, ACTOR, "MAN1", "SB1", "Haul Co", "Landfill")
+        bundle = transfer.export_bundle(source)
+    with Store(tmp_path / "b.db") as target:
+        result = transfer.import_bundle(target, ACTOR, bundle)
+        assert result["partial"] is False
+        assert result["imported"]["sludge_manifests"] == 1
+        assert manifests.get_manifest(target, "MAN1")["carrier"] == "Haul Co"

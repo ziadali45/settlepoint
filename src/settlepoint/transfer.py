@@ -238,6 +238,22 @@ _TABLES: tuple[tuple[str, tuple[str, ...]], ...] = (
         ("code", "operator_code", "kind", "issuer", "issued_on", "expires_on", "created_at"),
     ),
     (
+        "sludge_manifests",
+        (
+            "code",
+            "batch_code",
+            "carrier",
+            "vehicle",
+            "destination",
+            "status",
+            "departed_at",
+            "arrived_at",
+            "received_wet_tonnes",
+            "note",
+            "created_at",
+        ),
+    ),
+    (
         "invoices",
         (
             "code",
