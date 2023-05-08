@@ -17,7 +17,7 @@ from typing import Any
 from settlepoint.errors import DomainError, actor_required, internal, not_found
 from settlepoint.specs import format_datetime, now_utc, require_code
 
-SCHEMA_VERSION = 7
+SCHEMA_VERSION = 8
 
 _SAVEPOINT_NAME = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
 
@@ -432,6 +432,26 @@ _MIGRATIONS: tuple[tuple[int, str], ...] = (
         CREATE INDEX idx_certs_expiry ON operator_certifications(expires_on);
         """,
     ),
+    (
+        8,
+        """
+        CREATE TABLE sludge_manifests (
+            code TEXT PRIMARY KEY,
+            batch_code TEXT NOT NULL REFERENCES sludge_batches(code),
+            carrier TEXT NOT NULL,
+            vehicle TEXT NOT NULL DEFAULT '',
+            destination TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'prepared',
+            departed_at TEXT,
+            arrived_at TEXT,
+            received_wet_tonnes REAL
+                CHECK (received_wet_tonnes IS NULL OR received_wet_tonnes >= 0),
+            note TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX idx_manifests_batch ON sludge_manifests(batch_code, status);
+        """,
+    ),
 )
 
 
@@ -579,6 +599,7 @@ class Store:
             "sampling_schedules",
             "permit_renewals",
             "operator_certifications",
+            "sludge_manifests",
         }
     )
 
