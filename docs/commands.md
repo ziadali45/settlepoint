@@ -65,7 +65,9 @@ Chemicals and stock: `chemical add`, `chemical list`, `stock receive`,
 `stock movements`.
 
 Sludge: `sludge add`, `sludge list`, `sludge show`, `sludge transition`,
-`sludge summary`.
+`sludge summary`. Transfer manifests: `manifest add`, `manifest list`,
+`manifest show`, `manifest transition`, `manifest summary` (exit 1
+when delivered weight varies from dispatched by more than 5%).
 
 Energy: `energy meter-add`, `energy meter-list`, `energy record`,
 `energy readings`, `energy summary`.
