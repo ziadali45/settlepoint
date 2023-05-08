@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import argparse
 
-from settlepoint import energy, sludge, specs, trade
+from settlepoint import energy, manifests, sludge, specs, trade
 from settlepoint.cli_support import Handler, Result, negative_if, ok
 from settlepoint.store import Store
 
@@ -54,6 +54,47 @@ def sludge_transition(store: Store, args: argparse.Namespace) -> Result:
 
 def sludge_summary(store: Store, args: argparse.Namespace) -> Result:
     return ok(sludge.sludge_summary(store, args.plant, since=args.since, until=args.until))
+
+
+def manifest_add(store: Store, args: argparse.Namespace) -> Result:
+    return ok(
+        manifests.create_manifest(
+            store, args.actor, args.code, args.batch, args.carrier, args.destination, args.vehicle
+        )
+    )
+
+
+def manifest_list(store: Store, args: argparse.Namespace) -> Result:
+    return ok(manifests.list_manifests(store, args.batch, args.status))
+
+
+def manifest_show(store: Store, args: argparse.Namespace) -> Result:
+    result = manifests.get_manifest(store, args.code)
+    variance = result["variance_pct"]
+    return negative_if(result, variance is not None and abs(float(variance)) > 5.0)
+
+
+def manifest_transition(store: Store, args: argparse.Namespace) -> Result:
+    result = manifests.transition_manifest(
+        store,
+        args.actor,
+        args.code,
+        args.status,
+        at=args.at,
+        received_wet_tonnes=args.received_wet_tonnes,
+        note=args.note,
+    )
+    variance = result["variance_pct"]
+    return negative_if(
+        result,
+        result["status"] == "rejected" or (variance is not None and abs(float(variance)) > 5.0),
+    )
+
+
+def manifest_summary(store: Store, args: argparse.Namespace) -> Result:
+    result = manifests.manifest_summary(store, args.plant)
+    variance = result["delivered_variance_pct"]
+    return negative_if(result, variance is not None and abs(float(variance)) > 5.0)
 
 
 def energy_meter_add(store: Store, args: argparse.Namespace) -> Result:
@@ -155,6 +196,11 @@ RESOURCE_HANDLERS: dict[str, Handler] = {
     "sludge_show": sludge_show,
     "sludge_transition": sludge_transition,
     "sludge_summary": sludge_summary,
+    "manifest_add": manifest_add,
+    "manifest_list": manifest_list,
+    "manifest_show": manifest_show,
+    "manifest_transition": manifest_transition,
+    "manifest_summary": manifest_summary,
     "energy_meter_add": energy_meter_add,
     "energy_meter_list": energy_meter_list,
     "energy_record": energy_record,
