@@ -12,7 +12,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
 from settlepoint import specs
-from settlepoint.errors import duplicate, invalid
+from settlepoint.errors import conflict, duplicate, invalid
 from settlepoint.plants import get_plant
 from settlepoint.store import Store, require_actor
 
@@ -104,7 +104,8 @@ def record_reading(
         )
         if existing is not None:
             raise duplicate("energy reading", f"{meter['code']}/{day.isoformat()}")
-        cost = reading_cost_cents(amount, int(meter["tariff_millicents_per_unit"]))
+        tariff = effective_tariff(store, meter, day.isoformat())
+        cost = reading_cost_cents(amount, tariff)
         store.execute(
             "INSERT INTO energy_readings (meter_code, reading_date, consumption, cost_cents)"
             " VALUES (?, ?, ?, ?)",
@@ -124,6 +125,7 @@ def record_reading(
         "unit": meter["unit"],
         "reading_date": day.isoformat(),
         "consumption": amount,
+        "tariff_millicents_per_unit": tariff,
         "cost_cents": cost,
     }
 
@@ -186,3 +188,89 @@ def energy_summary(store: Store, plant_code: str, since: str, until: str) -> dic
         "recorded_flow_days": recorded_days,
         "partial": recorded_days < expected_days,
     }
+
+
+def create_tariff_period(
+    store: Store,
+    actor: str | None,
+    code: str,
+    meter_code: str,
+    starts_on: str,
+    tariff_millicents_per_unit: int,
+    ends_on: str | None = None,
+) -> dict[str, Any]:
+    """A dated tariff overriding the meter's base tariff.
+
+    Periods for one meter must not overlap: a reading date must price
+    at exactly one tariff, never an ambiguous pair.
+    """
+    actor = require_actor(actor)
+    code = specs.require_code(code)
+    starts = specs.parse_date(starts_on, "starts_on")
+    ends = specs.parse_date(ends_on, "ends_on") if ends_on else None
+    if ends is not None and ends < starts:
+        raise invalid("ends_on", "must not precede starts_on")
+    if isinstance(tariff_millicents_per_unit, bool) or not isinstance(
+        tariff_millicents_per_unit, int
+    ):
+        raise invalid("tariff", "must be a whole number of milli-cents")
+    if tariff_millicents_per_unit < 0:
+        raise invalid("tariff", "must not be negative")
+    with store.transaction():
+        meter = get_meter(store, meter_code)
+        overlap = store.query_one(
+            "SELECT code FROM energy_tariff_periods WHERE meter_code = ?"
+            " AND starts_on <= COALESCE(?, '9999-12-31')"
+            " AND COALESCE(ends_on, '9999-12-31') >= ?",
+            (meter["code"], ends.isoformat() if ends else None, starts.isoformat()),
+        )
+        if overlap is not None:
+            raise conflict(f"tariff period overlaps {overlap['code']}")
+        if store.exists("energy_tariff_periods", code):
+            raise duplicate("tariff period", code)
+        store.execute(
+            "INSERT INTO energy_tariff_periods (code, meter_code, starts_on, ends_on,"
+            " tariff_millicents_per_unit, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+            (
+                code,
+                meter["code"],
+                starts.isoformat(),
+                ends.isoformat() if ends else None,
+                tariff_millicents_per_unit,
+                specs.format_datetime(specs.now_utc()),
+            ),
+        )
+        store.audit(actor, "tariff_period", "energy_meter", str(meter["code"]), code)
+    return get_tariff_period(store, code)
+
+
+def get_tariff_period(store: Store, code: str) -> dict[str, Any]:
+    period = store.fetch_code("energy_tariff_periods", "tariff period", code)
+    period["tariff_usd_per_unit"] = round(int(period["tariff_millicents_per_unit"]) / 100_000, 5)
+    return period
+
+
+def list_tariff_periods(store: Store, meter_code: str) -> list[dict[str, Any]]:
+    meter = get_meter(store, meter_code)
+    rows = store.query_all(
+        "SELECT * FROM energy_tariff_periods WHERE meter_code = ? ORDER BY starts_on, code",
+        (meter["code"],),
+    )
+    for row in rows:
+        row["tariff_usd_per_unit"] = round(int(row["tariff_millicents_per_unit"]) / 100_000, 5)
+    return rows
+
+
+def effective_tariff(store: Store, meter: dict[str, Any], on_date: str) -> int:
+    """Milli-cents per unit pricing a reading on one date."""
+    day = specs.parse_date(on_date, "on_date")
+    row = store.query_one(
+        "SELECT tariff_millicents_per_unit FROM energy_tariff_periods"
+        " WHERE meter_code = ? AND starts_on <= ?"
+        "   AND (ends_on IS NULL OR ends_on >= ?)"
+        " ORDER BY starts_on DESC LIMIT 1",
+        (meter["code"], day.isoformat(), day.isoformat()),
+    )
+    if row is not None:
+        return int(row["tariff_millicents_per_unit"])
+    return int(meter["tariff_millicents_per_unit"])
