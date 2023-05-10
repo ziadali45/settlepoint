@@ -128,6 +128,28 @@ def energy_summary(store: Store, args: argparse.Namespace) -> Result:
     return negative_if(result, bool(result["partial"]))
 
 
+def energy_tariff_add(store: Store, args: argparse.Namespace) -> Result:
+    return ok(
+        energy.create_tariff_period(
+            store,
+            args.actor,
+            args.code,
+            args.meter,
+            args.starts_on,
+            specs.parse_tariff_millicents(args.tariff, "tariff"),
+            ends_on=args.ends_on,
+        )
+    )
+
+
+def energy_tariffs(store: Store, args: argparse.Namespace) -> Result:
+    return ok(energy.list_tariff_periods(store, args.meter))
+
+
+def energy_balance(store: Store, args: argparse.Namespace) -> Result:
+    return ok(energy.net_energy_balance(store, args.plant, args.since, args.until))
+
+
 def consent_add(store: Store, args: argparse.Namespace) -> Result:
     return ok(
         trade.create_consent(
@@ -206,6 +228,9 @@ RESOURCE_HANDLERS: dict[str, Handler] = {
     "energy_record": energy_record,
     "energy_readings": energy_readings,
     "energy_summary": energy_summary,
+    "energy_tariff_add": energy_tariff_add,
+    "energy_tariffs": energy_tariffs,
+    "energy_balance": energy_balance,
     "consent_add": consent_add,
     "consent_list": consent_list,
     "consent_show": consent_show,
