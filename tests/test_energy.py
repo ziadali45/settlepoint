@@ -135,3 +135,15 @@ def test_tariff_period_prices_readings_in_its_window(
     with pytest.raises(DomainError) as exc:
         energy.create_tariff_period(store, ACTOR, "TP2", "ELEC1", "2026-04-15", 21000)
     assert exc.value.code == "conflict"
+
+
+def test_net_energy_balance(store: Store, meter: dict[str, object]) -> None:
+    energy.create_meter(store, ACTOR, "SOL1", "NORTH", "Roof solar", "solar", 0)
+    energy.record_reading(store, ACTOR, "ELEC1", "2026-03-01", 10000.0)
+    energy.record_reading(store, ACTOR, "SOL1", "2026-03-01", 2500.0)
+    balance = energy.net_energy_balance(store, "NORTH", "2026-03-01", "2026-03-31")
+    assert balance["import_kwh"] == 10000.0
+    assert balance["solar_generation_kwh"] == 2500.0
+    assert balance["net_import_kwh"] == 7500.0
+    assert balance["self_sufficiency_pct"] == 20.0
+    assert balance["exporter"] is False
