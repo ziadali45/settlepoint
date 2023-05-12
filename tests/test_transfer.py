@@ -258,3 +258,18 @@ def test_manifest_export_import_round_trip(tmp_path: Path) -> None:
         assert result["partial"] is False
         assert result["imported"]["sludge_manifests"] == 1
         assert manifests.get_manifest(target, "MAN1")["carrier"] == "Haul Co"
+
+
+def test_tariff_period_export_import_round_trip(tmp_path: Path) -> None:
+    with Store(tmp_path / "a.db") as source:
+        plants.create_plant(source, ACTOR, "NORTH", "North Works", 42000.0)
+        energy.create_meter(source, ACTOR, "ELEC1", "NORTH", "Main", "electricity", 12500)
+        energy.create_tariff_period(
+            source, ACTOR, "TP1", "ELEC1", "2026-04-01", 20000, "2026-04-30"
+        )
+        bundle = transfer.export_bundle(source)
+    with Store(tmp_path / "b.db") as target:
+        result = transfer.import_bundle(target, ACTOR, bundle)
+        assert result["partial"] is False
+        assert result["imported"]["energy_tariff_periods"] == 1
+        assert energy.list_tariff_periods(target, "ELEC1")[0]["code"] == "TP1"

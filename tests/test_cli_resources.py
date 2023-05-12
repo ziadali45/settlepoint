@@ -176,3 +176,40 @@ def test_manifest_cli(cli: CliRunner, cli_ok: Callable[..., object]) -> None:
     code, payload = cli("manifest", "summary", "--plant", "NORTH")
     assert code == 1
     assert payload["delivered_variance_pct"] == -7.5  # type: ignore[index]
+
+
+def test_energy_tariff_and_balance_cli(cli: CliRunner, cli_ok: Callable[..., object]) -> None:
+    cli_ok(
+        "energy",
+        "meter-add",
+        "ELEC1",
+        "--plant",
+        "NORTH",
+        "Main incomer",
+        "--kind",
+        "electricity",
+        "--tariff",
+        "0.125",
+    )
+    cli_ok(
+        "energy",
+        "tariff-add",
+        "TP1",
+        "--meter",
+        "ELEC1",
+        "--starts-on",
+        "2026-04-01",
+        "--ends-on",
+        "2026-04-30",
+        "--tariff",
+        "0.20",
+    )
+    payload = cli_ok("energy", "tariffs", "--meter", "ELEC1")
+    assert payload[0]["tariff_usd_per_unit"] == 0.2  # type: ignore[index]
+    payload = cli_ok("energy", "record", "--meter", "ELEC1", "2026-04-15", "1000")
+    assert payload["cost_cents"] == 20000  # type: ignore[index]
+    payload = cli_ok(
+        "energy", "balance", "--plant", "NORTH", "--since", "2026-04-01", "--until", "2026-04-30"
+    )
+    assert payload["import_kwh"] == 1000.0  # type: ignore[index]
+    assert payload["self_sufficiency_pct"] == 0.0  # type: ignore[index]
