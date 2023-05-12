@@ -174,6 +174,10 @@ _TABLES: tuple[tuple[str, tuple[str, ...]], ...] = (
         ("code", "plant_code", "name", "kind", "unit", "tariff_millicents_per_unit", "created_at"),
     ),
     ("energy_readings", ("meter_code", "reading_date", "consumption", "cost_cents")),
+    (
+        "energy_tariff_periods",
+        ("code", "meter_code", "starts_on", "ends_on", "tariff_millicents_per_unit", "created_at"),
+    ),
     ("customers", ("code", "name", "created_at")),
     (
         "trade_consents",

@@ -70,7 +70,9 @@ Sludge: `sludge add`, `sludge list`, `sludge show`, `sludge transition`,
 when delivered weight varies from dispatched by more than 5%).
 
 Energy: `energy meter-add`, `energy meter-list`, `energy record`,
-`energy readings`, `energy summary`.
+`energy readings`, `energy summary`, `energy tariff-add` (dated tariff
+period overriding the meter base tariff), `energy tariffs`,
+`energy balance` (grid import versus on-site generation).
 
 Trade effluent: `consent add`, `consent list`, `consent show`,
 `consent status`, `consent limit-add`, `consent limits`,

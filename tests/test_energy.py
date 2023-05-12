@@ -118,3 +118,32 @@ def test_energy_summary_partial_flow_flagged(store: Store, meter: dict[str, obje
     assert summary["kwh_per_m3"] is None
     with pytest.raises(DomainError):
         energy.energy_summary(store, "NORTH", "2026-03-31", "2026-03-01")
+
+
+def test_tariff_period_prices_readings_in_its_window(
+    store: Store, meter: dict[str, object]
+) -> None:
+    # Base tariff is $0.125/kWh; April is priced at $0.20/kWh.
+    energy.create_tariff_period(store, ACTOR, "TP1", "ELEC1", "2026-04-01", 20000, "2026-04-30")
+    march = energy.record_reading(store, ACTOR, "ELEC1", "2026-03-01", 1000.0)
+    assert march["cost_cents"] == 12500
+    april = energy.record_reading(store, ACTOR, "ELEC1", "2026-04-15", 1000.0)
+    assert april["tariff_millicents_per_unit"] == 20000
+    assert april["cost_cents"] == 20000
+    periods = energy.list_tariff_periods(store, "ELEC1")
+    assert periods[0]["tariff_usd_per_unit"] == 0.2
+    with pytest.raises(DomainError) as exc:
+        energy.create_tariff_period(store, ACTOR, "TP2", "ELEC1", "2026-04-15", 21000)
+    assert exc.value.code == "conflict"
+
+
+def test_net_energy_balance(store: Store, meter: dict[str, object]) -> None:
+    energy.create_meter(store, ACTOR, "SOL1", "NORTH", "Roof solar", "solar", 0)
+    energy.record_reading(store, ACTOR, "ELEC1", "2026-03-01", 10000.0)
+    energy.record_reading(store, ACTOR, "SOL1", "2026-03-01", 2500.0)
+    balance = energy.net_energy_balance(store, "NORTH", "2026-03-01", "2026-03-31")
+    assert balance["import_kwh"] == 10000.0
+    assert balance["solar_generation_kwh"] == 2500.0
+    assert balance["net_import_kwh"] == 7500.0
+    assert balance["self_sufficiency_pct"] == 20.0
+    assert balance["exporter"] is False
