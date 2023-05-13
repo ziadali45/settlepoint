@@ -1,0 +1,150 @@
+"""Actor roles and write permissions.
+
+The actor name is attribution, not authentication (see SECURITY.md):
+anyone with shell access can pass any ``--actor``. Roles therefore
+guard against accidents and casual misuse inside a trusted team, not
+against a hostile local user. Until the first role is assigned the
+database is in open bootstrap mode; assigning the first admin turns
+enforcement on, and from then on unassigned actors can do nothing.
+"""
+
+from __future__ import annotations
+
+from settlepoint.errors import DomainError
+from settlepoint.store import Store
+
+ROLE_RANK = {"viewer": 0, "operator": 1, "supervisor": 2, "admin": 3}
+
+# Every CLI handler is classified exactly once; a test pins the
+# partition so a new command cannot silently default to writable.
+READ_HANDLERS = frozenset(
+    {
+        "asset_depreciation",
+        "asset_forecast",
+        "asset_list",
+        "asset_service_due",
+        "asset_show",
+        "audit_list",
+        "catchment_list",
+        "catchment_show",
+        "certification_expiring",
+        "certification_list",
+        "certification_qualified",
+        "chemical_list",
+        "compliance_check",
+        "consent_compliance",
+        "consent_discharges",
+        "consent_limits",
+        "consent_list",
+        "consent_show",
+        "customer_list",
+        "energy_balance",
+        "energy_meter_list",
+        "energy_readings",
+        "energy_summary",
+        "energy_tariffs",
+        "flow_list",
+        "flow_summary",
+        "flow_wet_days",
+        "health",
+        "incident_list",
+        "inspection_condition",
+        "inspection_due",
+        "inspection_list",
+        "invoice_list",
+        "invoice_show",
+        "manhole_list",
+        "manhole_show",
+        "manifest_list",
+        "manifest_show",
+        "manifest_summary",
+        "operator_list",
+        "overflow_list",
+        "overflow_summary",
+        "permit_expiring",
+        "permit_limits",
+        "permit_list",
+        "permit_renewals",
+        "pipe_list",
+        "pipe_show",
+        "plant_capacity",
+        "plant_list",
+        "plant_show",
+        "removal",
+        "report_digest",
+        "report_network",
+        "report_overflow_rainfall",
+        "report_plant",
+        "report_rainfall",
+        "report_revenue",
+        "result_list",
+        "role_list",
+        "sample_custody_chain",
+        "sample_list",
+        "schedule_due",
+        "schedule_list",
+        "shift_coverage",
+        "shift_list",
+        "sludge_list",
+        "sludge_show",
+        "sludge_summary",
+        "stock_list",
+        "stock_movements",
+        "stock_reorder",
+        "unit_list",
+        "version",
+        "work_order_list",
+        "work_order_overdue",
+    }
+)
+SUPERVISOR_HANDLERS = frozenset(
+    {
+        "backup",
+        "consent_status",
+        "export",
+        "import",
+        "invoice_transition",
+        "permit_renewal_transition",
+        "permit_status",
+        "plant_status",
+    }
+)
+ADMIN_HANDLERS = frozenset({"restore", "role_remove", "role_set"})
+
+
+def required_role(handler: str) -> str:
+    if handler in READ_HANDLERS:
+        return "viewer"
+    if handler in SUPERVISOR_HANDLERS:
+        return "supervisor"
+    if handler in ADMIN_HANDLERS:
+        return "admin"
+    return "operator"
+
+
+def role_of(store: Store, actor: str | None) -> str | None:
+    if not actor or not actor.strip():
+        return None
+    row = store.query_one("SELECT role FROM actor_roles WHERE actor = ?", (actor.strip(),))
+    return str(row["role"]) if row else None
+
+
+def enforcement_on(store: Store) -> bool:
+    row = store.query_one_required("SELECT COUNT(*) AS n FROM actor_roles")
+    return int(row["n"]) > 0
+
+
+def authorize(store: Store, handler: str, actor: str | None) -> None:
+    """Raise a typed permission error when the actor may not run handler."""
+    if not enforcement_on(store):
+        return
+    role = role_of(store, actor)
+    needed = required_role(handler)
+    if role is None:
+        raise DomainError(
+            "permission_denied", f"actor {actor!r} has no assigned role; {needed} required"
+        )
+    if ROLE_RANK[role] < ROLE_RANK[needed]:
+        raise DomainError(
+            "permission_denied", f"actor {actor!r} is {role}; {needed} required for {handler}"
+        )
