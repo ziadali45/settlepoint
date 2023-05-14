@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import pytest
+
 from settlepoint import permissions
 from settlepoint.cli import HANDLERS
+from settlepoint.errors import DomainError
 from settlepoint.store import Store
 
 
@@ -29,3 +32,34 @@ def test_open_bootstrap_mode_allows_everything(store: Store) -> None:
     assert permissions.enforcement_on(store) is False
     permissions.authorize(store, "plant_add", "anyone")
     permissions.authorize(store, "restore", None)
+
+
+def test_role_assignment_and_enforcement(store: Store) -> None:
+    with pytest.raises(DomainError):
+        permissions.set_role(store, "alice", "alice", "operator")
+    permissions.set_role(store, "alice", "alice", "admin")
+    permissions.set_role(store, "alice", "bob", "viewer")
+    permissions.set_role(store, "alice", "carol", "operator")
+    assert permissions.enforcement_on(store) is True
+    permissions.authorize(store, "plant_list", "bob")
+    with pytest.raises(DomainError) as exc:
+        permissions.authorize(store, "plant_add", "bob")
+    assert exc.value.code == "permission_denied"
+    permissions.authorize(store, "plant_add", "carol")
+    with pytest.raises(DomainError):
+        permissions.authorize(store, "invoice_transition", "carol")
+    with pytest.raises(DomainError):
+        permissions.authorize(store, "plant_list", "mallory")
+    with pytest.raises(DomainError):
+        permissions.set_role(store, "carol", "mallory", "admin")
+    assert [row["actor"] for row in permissions.list_roles(store)] == ["alice", "bob", "carol"]
+
+
+def test_last_admin_cannot_be_removed(store: Store) -> None:
+    permissions.set_role(store, "alice", "alice", "admin")
+    with pytest.raises(DomainError) as exc:
+        permissions.remove_role(store, "alice", "alice")
+    assert exc.value.code == "conflict"
+    permissions.set_role(store, "alice", "bob", "admin")
+    removed = permissions.remove_role(store, "alice", "bob")
+    assert removed["removed_role"] == "admin"
