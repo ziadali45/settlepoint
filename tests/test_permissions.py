@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
 from settlepoint import permissions
-from settlepoint.cli import HANDLERS
+from settlepoint.cli import HANDLERS, main
 from settlepoint.errors import DomainError
 from settlepoint.store import Store
 
@@ -63,3 +65,31 @@ def test_last_admin_cannot_be_removed(store: Store) -> None:
     permissions.set_role(store, "alice", "bob", "admin")
     removed = permissions.remove_role(store, "alice", "bob")
     assert removed["removed_role"] == "admin"
+
+
+def test_cli_enforces_roles(tmp_path: Path) -> None:
+    db = str(tmp_path / "cli.db")
+    assert main(["--db", db, "--actor", "alice", "init"]) == 0
+    assert main(["--db", db, "--actor", "alice", "role", "set", "alice", "admin"]) == 0
+    assert main(["--db", db, "--actor", "alice", "role", "set", "bob", "viewer"]) == 0
+    # Viewer may read but not write; unassigned actors may do nothing.
+    assert main(["--db", db, "--actor", "bob", "plant", "list"]) == 0
+    assert (
+        main(
+            [
+                "--db",
+                db,
+                "--actor",
+                "bob",
+                "plant",
+                "add",
+                "NORTH",
+                "North",
+                "--design-flow-m3d",
+                "1",
+            ]
+        )
+        == 2
+    )
+    assert main(["--db", db, "--actor", "mallory", "plant", "list"]) == 2
+    assert main(["--db", db, "--actor", "alice", "role", "list"]) == 0

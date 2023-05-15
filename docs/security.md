@@ -16,6 +16,18 @@ claim to be. Run it under an operating-system account whose access you
 control, and treat the audit trail as an operational record rather than
 proof of identity.
 
+## Roles and permissions
+
+Assigning the first role (`role set <actor> admin`) turns enforcement
+on. From then on every command checks the actor's role: `viewer` may
+read, `operator` may record operational data, `supervisor` may also
+change permit/consent/plant status, transition invoices, and
+export/import/backup, and `admin` may also restore and manage roles.
+Unassigned actors are refused. Because the actor name is not
+authenticated, roles guard against accidents and casual misuse inside
+a trusted team; they do not stop a hostile local user, who could pass
+an admin's name. The last admin cannot be removed.
+
 ## Input handling
 
 - All SQL values are bound parameters. Table identifiers come only from a
