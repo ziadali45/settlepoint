@@ -112,6 +112,7 @@ CONSENT_STATUSES = ("active", "suspended", "expired", "revoked")
 CUSTODY_CONDITIONS = ("sealed", "intact", "damaged", "leaking", "temperature_breach")
 RENEWAL_STATUSES = ("draft", "submitted", "approved", "rejected", "withdrawn")
 MANIFEST_STATUSES = ("prepared", "in_transit", "delivered", "rejected", "cancelled")
+ACTOR_ROLES = ("viewer", "operator", "supervisor", "admin")
 CERTIFICATION_KINDS = (
     "plant_operation",
     "confined_space",

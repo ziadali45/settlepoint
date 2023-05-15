@@ -20,6 +20,7 @@ from settlepoint import (
     network_events,
     network_overflows,
     people,
+    permissions,
     plants,
     renewals,
     sampling,
@@ -273,3 +274,15 @@ def test_tariff_period_export_import_round_trip(tmp_path: Path) -> None:
         assert result["partial"] is False
         assert result["imported"]["energy_tariff_periods"] == 1
         assert energy.list_tariff_periods(target, "ELEC1")[0]["code"] == "TP1"
+
+
+def test_actor_roles_export_import_round_trip(tmp_path: Path) -> None:
+    with Store(tmp_path / "a.db") as source:
+        permissions.set_role(source, ACTOR, ACTOR, "admin")
+        permissions.set_role(source, ACTOR, "bob", "viewer")
+        bundle = transfer.export_bundle(source)
+    with Store(tmp_path / "b.db") as target:
+        result = transfer.import_bundle(target, ACTOR, bundle)
+        assert result["partial"] is False
+        assert result["imported"]["actor_roles"] == 2
+        assert permissions.role_of(target, "bob") == "viewer"

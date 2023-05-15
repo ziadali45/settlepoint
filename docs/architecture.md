@@ -12,7 +12,7 @@ and `requirements-build.lock`.
    exact USD cents, milli-cent energy tariffs, parameter units. Typed
    errors carry stable codes. Nothing here touches the database.
 2. **Store** (`store.py`) — schema, append-only migrations (currently
-   version 9), transactions (`BEGIN IMMEDIATE`; nested calls join the
+   version 10), transactions (`BEGIN IMMEDIATE`; nested calls join the
    outer transaction), savepoints, the audit trail, and closed
    allowlists for code-keyed tables and readable pragmas. Values are
    always bound parameters; identifiers only come from those allowlists.
@@ -39,6 +39,7 @@ and `requirements-build.lock`.
    - Sludge batches, disposal routes and dry-tonnes accounting
      (`sludge`), sludge transfer manifests (`manifests`); energy
      meters, daily readings and kWh/m3 intensity (`energy`).
+   - Actor roles and write permissions (`permissions`).
    - Cross-entity reports and the operations digest (`reports`),
      JSON export/import and backup/restore (`transfer`), database
      health (`health`).

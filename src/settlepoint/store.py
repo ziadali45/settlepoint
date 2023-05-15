@@ -17,7 +17,7 @@ from typing import Any
 from settlepoint.errors import DomainError, actor_required, internal, not_found
 from settlepoint.specs import format_datetime, now_utc, require_code
 
-SCHEMA_VERSION = 9
+SCHEMA_VERSION = 10
 
 _SAVEPOINT_NAME = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
 
@@ -466,6 +466,17 @@ _MIGRATIONS: tuple[tuple[int, str], ...] = (
             CHECK (ends_on IS NULL OR ends_on >= starts_on)
         );
         CREATE INDEX idx_tariffs_meter ON energy_tariff_periods(meter_code, starts_on);
+        """,
+    ),
+    (
+        10,
+        """
+        CREATE TABLE actor_roles (
+            actor TEXT PRIMARY KEY,
+            role TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
         """,
     ),
 )
