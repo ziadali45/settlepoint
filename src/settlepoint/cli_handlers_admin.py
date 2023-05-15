@@ -15,6 +15,7 @@ from settlepoint import (
     hydrology,
     maintenance,
     people,
+    permissions,
     reports,
     specs,
     transfer,
@@ -255,6 +256,18 @@ def report_overflow_rainfall(store: Store, args: argparse.Namespace) -> Result:
     return negative_if(result, bool(dry or unknown))
 
 
+def role_set(store: Store, args: argparse.Namespace) -> Result:
+    return ok(permissions.set_role(store, args.actor, args.target_actor, args.role))
+
+
+def role_list(store: Store, args: argparse.Namespace) -> Result:
+    return ok(permissions.list_roles(store))
+
+
+def role_remove(store: Store, args: argparse.Namespace) -> Result:
+    return ok(permissions.remove_role(store, args.actor, args.target_actor))
+
+
 def audit_list(store: Store, args: argparse.Namespace) -> Result:
     return ok(
         reports.list_audit(store, args.entity, args.entity_code, args.filter_actor, args.limit)
@@ -317,6 +330,9 @@ ADMIN_HANDLERS: dict[str, Handler] = {
     "report_network": report_network,
     "report_rainfall": report_rainfall,
     "report_overflow_rainfall": report_overflow_rainfall,
+    "role_set": role_set,
+    "role_list": role_list,
+    "role_remove": role_remove,
     "audit_list": audit_list,
     "export": export,
     "import": import_bundle,

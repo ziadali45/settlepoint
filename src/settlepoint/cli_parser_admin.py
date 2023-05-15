@@ -165,6 +165,14 @@ def register_admin(sub: Any, leaf: Leaf, group: Group) -> None:
     cmd.add_argument("--until", required=True)
     cmd.add_argument("--wet-threshold-mm", type=float, default=1.0)
 
+    g = group("role", "actor roles and permissions")
+    cmd = leaf(g, "set", "role_set", "assign an actor role")
+    cmd.add_argument("target_actor")
+    cmd.add_argument("role", choices=specs.ACTOR_ROLES)
+    leaf(g, "list", "role_list", "list actor roles")
+    cmd = leaf(g, "remove", "role_remove", "remove an actor role")
+    cmd.add_argument("target_actor")
+
     cmd = leaf(sub, "audit", "audit_list", "audit trail")
     cmd.add_argument("--entity")
     cmd.add_argument("--entity-code")

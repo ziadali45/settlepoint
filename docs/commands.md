@@ -28,7 +28,9 @@ carry a stable code (`invalid_input`, `not_found`, `duplicate`,
 ## Commands
 
 Setup and data movement: `init`, `version`, `health`, `export`, `import`, `backup`,
-`restore`, `audit`.
+`restore`, `audit`. Roles: `role set`, `role list`, `role remove`
+(assigning the first admin turns permission enforcement on; see
+`docs/security.md`).
 
 Plants and process units: `plant add`, `plant list`, `plant show`,
 `plant status`, `plant capacity`, `unit add`, `unit list`, `unit status`.
