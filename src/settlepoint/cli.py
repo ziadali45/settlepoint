@@ -18,8 +18,9 @@ import sqlite3
 import sys
 import time
 from collections.abc import Sequence
+from pathlib import Path
 
-from settlepoint import transfer
+from settlepoint import permissions, transfer
 from settlepoint.cli_handlers_admin import ADMIN_HANDLERS
 from settlepoint.cli_handlers_network import NETWORK_HANDLERS
 from settlepoint.cli_handlers_ops import OPERATIONS_HANDLERS
@@ -66,10 +67,16 @@ def main(argv: Sequence[str] | None = None) -> int:
     logger.info("command started", extra={"handler": str(args.handler)})
     try:
         if args.handler == "restore":
-            # Close nothing: restore replaces the --db file, so do not open it.
+            # Restore replaces the --db file. When a database already
+            # exists there, check the actor's role in it first, then
+            # close it before replacing the file.
+            if Path(db_path).exists():
+                with Store(db_path) as store:
+                    permissions.authorize(store, "restore", args.actor)
             payload, code = ok(transfer.restore_database(args.path, db_path))
         else:
             with Store(db_path) as store:
+                permissions.authorize(store, str(args.handler), args.actor)
                 payload, code = handler(store, args)
     except DomainError as exc:
         logger.warning(
