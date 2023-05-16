@@ -1,0 +1,40 @@
+"""CSV exports: headers, filters, file permissions, bad datasets."""
+
+from __future__ import annotations
+
+import stat
+from pathlib import Path
+
+import pytest
+
+from settlepoint import billing, compliance, csv_export
+from settlepoint.errors import DomainError
+from settlepoint.store import Store
+from tests.conftest import ACTOR
+
+
+def test_flow_csv_export(store: Store, plant: dict[str, object], tmp_path: Path) -> None:
+    billing.record_flow(store, ACTOR, "NORTH", "2026-03-01", 40000.0, 5.0)
+    billing.record_flow(store, ACTOR, "NORTH", "2026-03-02", 38000.0, 0.0)
+    target = tmp_path / "flow.csv"
+    result = csv_export.export_csv(store, "flow", target, plant_code="NORTH", since="2026-03-02")
+    assert result["rows"] == 1
+    lines = target.read_text(encoding="utf-8").splitlines()
+    assert lines[0] == "plant_code,reading_date,flow_m3,rainfall_mm"
+    assert lines[1] == "NORTH,2026-03-02,38000.0,0.0"
+    assert stat.S_IMODE(target.stat().st_mode) == 0o600
+
+
+def test_lab_results_csv_and_bad_dataset(
+    store: Store, plant: dict[str, object], tmp_path: Path
+) -> None:
+    compliance.create_sample(store, ACTOR, "S1", "NORTH", "effluent", "2026-03-01T08:00:00Z", "sam")
+    compliance.add_result(store, ACTOR, "S1", "bod5", 12.0, "mg/L")
+    target = tmp_path / "lab.csv"
+    result = csv_export.export_csv(store, "lab_results", target)
+    assert result["rows"] == 1
+    assert "S1,effluent" in target.read_text(encoding="utf-8")
+    with pytest.raises(DomainError) as exc:
+        csv_export.export_csv(store, "users; DROP TABLE plants", tmp_path / "x.csv")
+    assert exc.value.code == "invalid_input"
+    assert set(csv_export.DATASETS) == {"energy", "flow", "lab_results", "overflows", "sludge"}
