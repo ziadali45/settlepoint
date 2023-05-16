@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import specs
+from settlepoint import csv_export, specs
 from settlepoint.cli_parser_ops import Group, Leaf, code_arg, plant_arg, status_arg, status_filter
 
 
@@ -181,6 +181,12 @@ def register_admin(sub: Any, leaf: Leaf, group: Group) -> None:
 
     cmd = leaf(sub, "export", "export", "export JSON bundle")
     cmd.add_argument("path")
+    cmd = leaf(sub, "export-csv", "export_csv", "export a dataset as CSV")
+    cmd.add_argument("dataset", choices=csv_export.DATASETS)
+    cmd.add_argument("path")
+    plant_arg(cmd)
+    cmd.add_argument("--since")
+    cmd.add_argument("--until")
     cmd = leaf(sub, "import", "import", "import JSON bundle")
     cmd.add_argument("path")
     cmd = leaf(sub, "backup", "backup", "back up the database")
