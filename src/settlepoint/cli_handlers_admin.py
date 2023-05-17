@@ -12,6 +12,7 @@ import argparse
 from settlepoint import (
     billing,
     certifications,
+    csv_export,
     hydrology,
     maintenance,
     people,
@@ -278,6 +279,19 @@ def export(store: Store, args: argparse.Namespace) -> Result:
     return ok(transfer.write_export(store, args.path))
 
 
+def export_csv(store: Store, args: argparse.Namespace) -> Result:
+    return ok(
+        csv_export.export_csv(
+            store,
+            args.dataset,
+            args.path,
+            plant_code=args.plant,
+            since=args.since,
+            until=args.until,
+        )
+    )
+
+
 def import_bundle(store: Store, args: argparse.Namespace) -> Result:
     result = transfer.read_import(store, args.actor, args.path)
     return negative_if(result, bool(result["partial"]))
@@ -335,6 +349,7 @@ ADMIN_HANDLERS: dict[str, Handler] = {
     "role_remove": role_remove,
     "audit_list": audit_list,
     "export": export,
+    "export_csv": export_csv,
     "import": import_bundle,
     "backup": backup,
     "restore": restore,

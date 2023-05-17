@@ -105,6 +105,7 @@ SUPERVISOR_HANDLERS = frozenset(
         "backup",
         "consent_status",
         "export",
+        "export_csv",
         "import",
         "invoice_transition",
         "permit_renewal_transition",

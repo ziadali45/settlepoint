@@ -198,3 +198,11 @@ def test_certification_cli(cli: CliRunner, cli_ok: Callable[..., object]) -> Non
     code, payload = cli("certification", "expiring", "--within-days", "90", "--as-of", "2027-05-01")
     assert code == 1
     assert payload[0]["days_left"] == 31  # type: ignore[index]
+
+
+def test_export_csv_cli(cli: CliRunner, cli_ok: Callable[..., object], tmp_path: Path) -> None:
+    cli_ok("flow", "record", "--plant", "NORTH", "2026-03-01", "40000", "--rainfall-mm", "5")
+    target = tmp_path / "flow.csv"
+    payload = cli_ok("export-csv", "flow", str(target), "--plant", "NORTH")
+    assert payload["rows"] == 1  # type: ignore[index]
+    assert "NORTH,2026-03-01,40000.0,5.0" in target.read_text(encoding="utf-8")
