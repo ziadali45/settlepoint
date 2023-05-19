@@ -274,6 +274,17 @@ _TABLES: tuple[tuple[str, tuple[str, ...]], ...] = (
         ("invoice_code", "line_no", "description", "quantity", "unit_price_cents", "amount_cents"),
     ),
     ("actor_roles", ("actor", "role", "created_at", "updated_at")),
+    (
+        "dosing_targets",
+        (
+            "plant_code",
+            "chemical_code",
+            "target_mg_per_l",
+            "tolerance_pct",
+            "created_at",
+            "updated_at",
+        ),
+    ),
 )
 
 EXPORT_FORMAT = "settlepoint-export"
