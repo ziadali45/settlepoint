@@ -207,6 +207,15 @@ def format_datetime(value: datetime) -> str:
     return value.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
 
 
+def require_date_range(since: str, until: str) -> tuple[str, str]:
+    """Validate a required since/until pair; return ISO dates."""
+    since_day = parse_date(since, "since")
+    until_day = parse_date(until, "until")
+    if until_day < since_day:
+        raise invalid("until", "must not precede since")
+    return since_day.isoformat(), until_day.isoformat()
+
+
 def optional_date_range(
     since: str | None, until: str | None
 ) -> tuple[str | None, str | None, str | None, str | None]:

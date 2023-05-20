@@ -17,7 +17,7 @@ from typing import Any
 from settlepoint.errors import DomainError, actor_required, internal, not_found
 from settlepoint.specs import format_datetime, now_utc, require_code
 
-SCHEMA_VERSION = 10
+SCHEMA_VERSION = 11
 
 _SAVEPOINT_NAME = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
 
@@ -476,6 +476,20 @@ _MIGRATIONS: tuple[tuple[int, str], ...] = (
             role TEXT NOT NULL,
             created_at TEXT NOT NULL,
             updated_at TEXT NOT NULL
+        );
+        """,
+    ),
+    (
+        11,
+        """
+        CREATE TABLE dosing_targets (
+            plant_code TEXT NOT NULL REFERENCES plants(code),
+            chemical_code TEXT NOT NULL REFERENCES chemicals(code),
+            target_mg_per_l REAL NOT NULL CHECK (target_mg_per_l > 0),
+            tolerance_pct REAL NOT NULL CHECK (tolerance_pct >= 0),
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            PRIMARY KEY (plant_code, chemical_code)
         );
         """,
     ),
