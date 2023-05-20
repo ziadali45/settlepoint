@@ -15,6 +15,7 @@ from settlepoint import (
     assets,
     chemicals,
     compliance,
+    dosing,
     health,
     plants,
     renewals,
@@ -359,6 +360,19 @@ def stock_movements(store: Store, args: argparse.Namespace) -> Result:
     return ok(chemicals.list_movements(store, args.plant, args.limit))
 
 
+def dosing_target(store: Store, args: argparse.Namespace) -> Result:
+    return ok(
+        dosing.set_dosing_target(
+            store, args.actor, args.plant, args.chemical, args.target_mg_per_l, args.tolerance_pct
+        )
+    )
+
+
+def dosing_check(store: Store, args: argparse.Namespace) -> Result:
+    result = dosing.dosing_check(store, args.plant, args.chemical, args.since, args.until)
+    return negative_if(result, bool(result["breach_days"] or result["unassessed_days"]))
+
+
 OPERATIONS_HANDLERS: dict[str, Handler] = {
     "init": init,
     "version": version,
@@ -411,4 +425,6 @@ OPERATIONS_HANDLERS: dict[str, Handler] = {
     "stock_list": stock_list,
     "stock_reorder": stock_reorder,
     "stock_movements": stock_movements,
+    "dosing_target": dosing_target,
+    "dosing_check": dosing_check,
 }

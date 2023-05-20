@@ -41,6 +41,7 @@ READ_HANDLERS = frozenset(
         "consent_list",
         "consent_show",
         "customer_list",
+        "dosing_check",
         "energy_balance",
         "energy_meter_list",
         "energy_readings",

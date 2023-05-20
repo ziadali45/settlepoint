@@ -13,6 +13,7 @@ from settlepoint import (
     certifications,
     chemicals,
     compliance,
+    dosing,
     energy,
     manifests,
     network,
@@ -286,3 +287,16 @@ def test_actor_roles_export_import_round_trip(tmp_path: Path) -> None:
         assert result["partial"] is False
         assert result["imported"]["actor_roles"] == 2
         assert permissions.role_of(target, "bob") == "viewer"
+
+
+def test_dosing_targets_export_import_round_trip(tmp_path: Path) -> None:
+    with Store(tmp_path / "a.db") as source:
+        plants.create_plant(source, ACTOR, "NORTH", "North Works", 42000.0)
+        chemicals.create_chemical(source, ACTOR, "FECL3", "Ferric chloride", "kg")
+        dosing.set_dosing_target(source, ACTOR, "NORTH", "FECL3", 10.0)
+        bundle = transfer.export_bundle(source)
+    with Store(tmp_path / "b.db") as target:
+        result = transfer.import_bundle(target, ACTOR, bundle)
+        assert result["partial"] is False
+        assert result["imported"]["dosing_targets"] == 1
+        assert dosing.get_dosing_target(target, "NORTH", "FECL3")["target_mg_per_l"] == 10.0

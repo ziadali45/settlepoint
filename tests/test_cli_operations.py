@@ -265,3 +265,34 @@ def test_permit_renewal_cli(cli: CliRunner, cli_ok: Callable[..., object]) -> No
     cli_ok("permit", "renewal-transition", "REN1", "submitted", "--on-date", "2027-06-01")
     payload = cli_ok("permit", "renewal-transition", "REN1", "approved", "--on-date", "2027-09-01")
     assert payload["permit_expires_on"] == "2030-12-31"  # type: ignore[index]
+
+
+def test_dosing_cli(cli: CliRunner, cli_ok: Callable[..., object]) -> None:
+    from settlepoint import specs
+
+    cli_ok("chemical", "add", "FECL3", "Ferric chloride", "--unit", "kg")
+    payload = cli_ok(
+        "stock",
+        "dosing-target",
+        "--plant",
+        "NORTH",
+        "--chemical",
+        "FECL3",
+        "--target-mg-per-l",
+        "10",
+    )
+    assert payload["target_mg_per_l"] == 10.0  # type: ignore[index]
+    today = specs.now_utc().date().isoformat()
+    payload = cli_ok(
+        "stock",
+        "dosing-check",
+        "--plant",
+        "NORTH",
+        "--chemical",
+        "FECL3",
+        "--since",
+        today,
+        "--until",
+        today,
+    )
+    assert payload["breach_days"] == 0  # type: ignore[index]
