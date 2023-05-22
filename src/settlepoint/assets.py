@@ -76,14 +76,14 @@ def list_assets(
     status: str | None = None,
     criticality: str | None = None,
 ) -> list[dict[str, Any]]:
-    status = specs.optional_choice(status, specs.ASSET_STATUSES, "status")
-    criticality = specs.optional_choice(criticality, specs.CRITICALITIES, "criticality")
-    plant = specs.optional_code(plant_code, "plant")
-    return store.query_all(
-        "SELECT * FROM assets WHERE (? IS NULL OR plant_code = ?)"
-        " AND (? IS NULL OR status = ?) AND (? IS NULL OR criticality = ?)"
-        " ORDER BY plant_code, code",
-        (plant, plant, status, status, criticality, criticality),
+    return store.list_rows(
+        "assets",
+        "plant_code, code",
+        {
+            "plant_code": specs.optional_code(plant_code, "plant"),
+            "status": specs.optional_choice(status, specs.ASSET_STATUSES, "status"),
+            "criticality": specs.optional_choice(criticality, specs.CRITICALITIES, "criticality"),
+        },
     )
 
 

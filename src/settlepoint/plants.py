@@ -44,9 +44,8 @@ def get_plant(store: Store, code: str) -> dict[str, Any]:
 
 
 def list_plants(store: Store, status: str | None = None) -> list[dict[str, Any]]:
-    status = specs.optional_choice(status, specs.PLANT_STATUSES, "status")
-    return store.query_all(
-        "SELECT * FROM plants WHERE (? IS NULL OR status = ?) ORDER BY code", (status, status)
+    return store.list_rows(
+        "plants", "code", {"status": specs.optional_choice(status, specs.PLANT_STATUSES, "status")}
     )
 
 
@@ -98,13 +97,13 @@ def get_unit(store: Store, code: str) -> dict[str, Any]:
 def list_units(
     store: Store, plant_code: str | None = None, status: str | None = None
 ) -> list[dict[str, Any]]:
-    status = specs.optional_choice(status, specs.UNIT_STATUSES, "status")
-    plant = specs.optional_code(plant_code, "plant")
-    return store.query_all(
-        "SELECT * FROM process_units"
-        " WHERE (? IS NULL OR plant_code = ?) AND (? IS NULL OR status = ?)"
-        " ORDER BY plant_code, code",
-        (plant, plant, status, status),
+    return store.list_rows(
+        "process_units",
+        "plant_code, code",
+        {
+            "plant_code": specs.optional_code(plant_code, "plant"),
+            "status": specs.optional_choice(status, specs.UNIT_STATUSES, "status"),
+        },
     )
 
 
