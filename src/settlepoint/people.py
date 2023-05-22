@@ -38,10 +38,7 @@ def get_operator(store: Store, code: str) -> dict[str, Any]:
 
 
 def list_operators(store: Store, active_only: bool = False) -> list[dict[str, Any]]:
-    return store.query_all(
-        "SELECT * FROM operators WHERE (? = 0 OR active = 1) ORDER BY code",
-        (1 if active_only else 0,),
-    )
+    return store.list_rows("operators", "code", {"active": 1 if active_only else None})
 
 
 def set_operator_active(store: Store, actor: str | None, code: str, active: bool) -> dict[str, Any]:

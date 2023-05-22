@@ -68,12 +68,13 @@ def get_schedule(store: Store, code: str) -> dict[str, Any]:
 def list_schedules(
     store: Store, plant_code: str | None = None, active_only: bool = False
 ) -> list[dict[str, Any]]:
-    plant = specs.optional_code(plant_code, "plant")
-    return store.query_all(
-        "SELECT * FROM sampling_schedules"
-        " WHERE (? IS NULL OR plant_code = ?) AND (? = 0 OR active = 1)"
-        " ORDER BY next_due_on, code",
-        (plant, plant, 1 if active_only else 0),
+    return store.list_rows(
+        "sampling_schedules",
+        "next_due_on, code",
+        {
+            "plant_code": specs.optional_code(plant_code, "plant"),
+            "active": 1 if active_only else None,
+        },
     )
 
 
