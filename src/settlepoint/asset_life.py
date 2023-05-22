@@ -70,7 +70,7 @@ def _end_of_life(installed: date, life_years: float) -> date:
 
 def asset_depreciation(store: Store, code: str, as_of: str | None = None) -> dict[str, Any]:
     asset = get_asset(store, code)
-    day = specs.parse_date(as_of, "as_of") if as_of else specs.now_utc().date()
+    day = specs.as_of_day(as_of)
     result: dict[str, Any] = {
         "asset_code": asset["code"],
         "plant_code": asset["plant_code"],
@@ -129,7 +129,7 @@ def replacement_forecast(
     if horizon_years < 1 or horizon_years > 50:
         raise invalid("horizon_years", "must be between 1 and 50")
     plant = get_plant(store, plant_code) if plant_code else None
-    day = specs.parse_date(as_of, "as_of") if as_of else specs.now_utc().date()
+    day = specs.as_of_day(as_of)
     rows = store.query_all(
         "SELECT code, plant_code, status, installed_on, useful_life_years,"
         " replacement_cost_cents, purchase_cost_cents, residual_value_cents"

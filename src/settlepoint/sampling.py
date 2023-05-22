@@ -79,7 +79,7 @@ def list_schedules(
 
 def schedules_due(store: Store, as_of: str | None = None) -> list[dict[str, Any]]:
     """Active schedules whose next sample is due, most overdue first."""
-    day = specs.parse_date(as_of, "as_of") if as_of else specs.now_utc().date()
+    day = specs.as_of_day(as_of)
     return store.query_all(
         "SELECT *, CAST(julianday(?) - julianday(next_due_on) AS INTEGER) AS days_overdue"
         " FROM sampling_schedules WHERE active = 1 AND next_due_on <= ?"

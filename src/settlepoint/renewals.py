@@ -114,9 +114,8 @@ def permits_expiring(
     store: Store, within_days: int = 180, as_of: str | None = None
 ) -> list[dict[str, Any]]:
     """Active permits expiring soon, with any open renewal attached."""
-    if within_days < 0 or within_days > 3650:
-        raise invalid("within_days", "must be between 0 and 3650")
-    day = specs.parse_date(as_of, "as_of") if as_of else specs.now_utc().date()
+    within_days = specs.require_within_days(within_days)
+    day = specs.as_of_day(as_of)
     return store.query_all(
         "SELECT p.*, CAST(julianday(p.expires_on) - julianday(?) AS INTEGER) AS days_left,"
         " (SELECT r.code FROM permit_renewals r WHERE r.permit_code = p.code"
