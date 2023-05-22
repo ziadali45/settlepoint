@@ -77,15 +77,15 @@ def list_work_orders(
     status: str | None = None,
     priority: str | None = None,
 ) -> list[dict[str, Any]]:
-    status = specs.optional_choice(status, specs.WORK_ORDER_STATUSES, "status")
-    priority = specs.optional_choice(priority, specs.WORK_ORDER_PRIORITIES, "priority")
-    plant = specs.optional_code(plant_code, "plant")
-    return store.query_all(
-        "SELECT * FROM work_orders WHERE (? IS NULL OR plant_code = ?)"
-        " AND (? IS NULL OR status = ?) AND (? IS NULL OR priority = ?)"
-        " ORDER BY CASE priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1"
-        "   WHEN 'normal' THEN 2 ELSE 3 END, due_on IS NULL, due_on, code",
-        (plant, plant, status, status, priority, priority),
+    return store.list_rows(
+        "work_orders",
+        "CASE priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1"
+        " WHEN 'normal' THEN 2 ELSE 3 END, due_on IS NULL, due_on, code",
+        {
+            "plant_code": specs.optional_code(plant_code, "plant"),
+            "status": specs.optional_choice(status, specs.WORK_ORDER_STATUSES, "status"),
+            "priority": specs.optional_choice(priority, specs.WORK_ORDER_PRIORITIES, "priority"),
+        },
     )
 
 
@@ -197,14 +197,13 @@ def get_incident(store: Store, code: str) -> dict[str, Any]:
 def list_incidents(
     store: Store, plant_code: str | None = None, status: str | None = None
 ) -> list[dict[str, Any]]:
-    status = specs.optional_choice(status, specs.INCIDENT_STATUSES, "status")
-    plant = specs.optional_code(plant_code, "plant")
-    return store.query_all(
-        "SELECT * FROM incidents WHERE (? IS NULL OR plant_code = ?)"
-        " AND (? IS NULL OR status = ?)"
-        " ORDER BY CASE severity WHEN 'critical' THEN 0 WHEN 'major' THEN 1 ELSE 2 END,"
-        " opened_at, code",
-        (plant, plant, status, status),
+    return store.list_rows(
+        "incidents",
+        "CASE severity WHEN 'critical' THEN 0 WHEN 'major' THEN 1 ELSE 2 END, opened_at, code",
+        {
+            "plant_code": specs.optional_code(plant_code, "plant"),
+            "status": specs.optional_choice(status, specs.INCIDENT_STATUSES, "status"),
+        },
     )
 
 
