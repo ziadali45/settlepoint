@@ -104,6 +104,21 @@ def _move(
     return stock_level(store, plant_code, chemical_code)
 
 
+def _quantity_move(
+    store: Store,
+    actor: str | None,
+    plant_code: str,
+    chemical_code: str,
+    quantity: float,
+    reason: str,
+    note: str,
+) -> dict[str, Any]:
+    actor = require_actor(actor)
+    quantity = specs.require_positive(quantity, "quantity")
+    delta = quantity if reason == "delivery" else -quantity
+    return _move(store, actor, plant_code, chemical_code, delta, reason, note.strip())
+
+
 def receive_stock(
     store: Store,
     actor: str | None,
@@ -112,9 +127,7 @@ def receive_stock(
     quantity: float,
     note: str = "",
 ) -> dict[str, Any]:
-    actor = require_actor(actor)
-    quantity = specs.require_positive(quantity, "quantity")
-    return _move(store, actor, plant_code, chemical_code, quantity, "delivery", note.strip())
+    return _quantity_move(store, actor, plant_code, chemical_code, quantity, "delivery", note)
 
 
 def dose_chemical(
@@ -125,9 +138,7 @@ def dose_chemical(
     quantity: float,
     note: str = "",
 ) -> dict[str, Any]:
-    actor = require_actor(actor)
-    quantity = specs.require_positive(quantity, "quantity")
-    return _move(store, actor, plant_code, chemical_code, -quantity, "dosing", note.strip())
+    return _quantity_move(store, actor, plant_code, chemical_code, quantity, "dosing", note)
 
 
 def adjust_stock(
