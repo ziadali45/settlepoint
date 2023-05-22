@@ -20,6 +20,10 @@ from settlepoint.specs import format_datetime, now_utc, require_code
 SCHEMA_VERSION = 11
 
 _SAVEPOINT_NAME = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
+_COLUMN_NAME = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
+# Ordering fragments are internal literals; allow column lists and the
+# CASE severity ranking, nothing else.
+_ORDER_BY = re.compile(r"^[A-Za-z0-9_ ,.'()=<>]+$")
 
 _MIGRATIONS: tuple[tuple[int, str], ...] = (
     (
@@ -663,6 +667,29 @@ class Store:
         if row is None:
             raise not_found(entity, code)
         return row
+
+    def list_rows(
+        self, table: str, order_by: str, filters: dict[str, Any] | None = None
+    ) -> list[dict[str, Any]]:
+        """All rows of a code table, optionally filtered by equality.
+
+        Table and column identifiers come only from closed allowlists /
+        strict patterns; filter values are bound, and a ``None`` filter
+        value means "no constraint" (the optional-filter shape every
+        list command shares).
+        """
+        table = self._check_table(table)
+        if not _ORDER_BY.match(order_by):
+            raise DomainError("schema_error", f"invalid ordering {order_by!r}")
+        clauses: list[str] = []
+        params: list[Any] = []
+        for column, value in (filters or {}).items():
+            if not _COLUMN_NAME.match(column):
+                raise DomainError("schema_error", f"invalid column {column!r}")
+            clauses.append(f"(? IS NULL OR {column} = ?)")
+            params.extend((value, value))
+        where = f" WHERE {' AND '.join(clauses)}" if clauses else ""
+        return self.query_all(f"SELECT * FROM {table}{where} ORDER BY {order_by}", params)
 
     def audit(
         self, actor: str, action: str, entity: str, entity_code: str, detail: str = ""

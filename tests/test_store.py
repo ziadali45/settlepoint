@@ -8,8 +8,10 @@ from pathlib import Path
 
 import pytest
 
+from settlepoint import plants
 from settlepoint.errors import DomainError
 from settlepoint.store import Store, require_actor
+from tests.conftest import ACTOR
 
 
 def test_new_database_is_private_and_intact(tmp_path: Path) -> None:
@@ -126,3 +128,17 @@ def test_second_writer_is_blocked_by_write_lock(tmp_path: Path) -> None:
         with second.transaction():
             rows = second.query_all("SELECT code FROM customers")
             assert [row["code"] for row in rows] == ["ACME"]
+
+
+def test_list_rows_optional_filters(store: Store) -> None:
+    plants.create_plant(store, ACTOR, "NORTH", "North Works", 42000.0)
+    plants.create_plant(store, ACTOR, "SOUTH", "South Works", 30000.0)
+    assert len(store.list_rows("plants", "code")) == 2
+    rows = store.list_rows("plants", "code", {"code": "NORTH", "status": None})
+    assert [row["code"] for row in rows] == ["NORTH"]
+    with pytest.raises(DomainError):
+        store.list_rows("plants; DROP TABLE plants", "code")
+    with pytest.raises(DomainError):
+        store.list_rows("plants", "code", {"code = ? OR 1=1 --": "x"})
+    with pytest.raises(DomainError):
+        store.list_rows("plants", "code; DROP TABLE plants")
