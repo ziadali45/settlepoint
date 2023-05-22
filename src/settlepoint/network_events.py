@@ -97,7 +97,7 @@ def list_inspections(
 
 def inspections_due(store: Store, as_of: str | None = None) -> list[dict[str, Any]]:
     """In-service pipes whose latest inspection is due, or never done."""
-    day = specs.parse_date(as_of, "as_of") if as_of else specs.now_utc().date()
+    day = specs.as_of_day(as_of)
     return store.query_all(
         "SELECT p.code AS pipe_code, p.catchment_code, p.material, p.diameter_mm,"
         " i.code AS inspection_code, i.inspected_on, i.condition_grade, i.next_due_on"

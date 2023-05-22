@@ -122,7 +122,7 @@ def record_service(
 
 def service_due(store: Store, as_of: str | None = None) -> list[dict[str, Any]]:
     """Non-retired assets whose service date has arrived, most overdue first."""
-    day = specs.parse_date(as_of, "as_of") if as_of else specs.now_utc().date()
+    day = specs.as_of_day(as_of)
     return store.query_all(
         "SELECT *, CAST(julianday(?) - julianday(next_service_on) AS INTEGER)"
         "   AS days_overdue"

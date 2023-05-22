@@ -126,7 +126,7 @@ def transition_work_order(
 
 
 def overdue_work_orders(store: Store, as_of: str | None = None) -> list[dict[str, Any]]:
-    day = specs.parse_date(as_of, "as_of") if as_of else specs.now_utc().date()
+    day = specs.as_of_day(as_of)
     return store.query_all(
         "SELECT *, CAST(julianday(?) - julianday(due_on) AS INTEGER) AS days_overdue"
         " FROM work_orders WHERE status IN ('open', 'in_progress', 'on_hold')"
