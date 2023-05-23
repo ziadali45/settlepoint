@@ -218,6 +218,12 @@ def require_within_days(within_days: int) -> int:
     return within_days
 
 
+def expiring_params(within_days: int, as_of: str | None) -> tuple[str, str, int]:
+    """SQL parameters for ``days_left`` + ``expires_on <= date(?, '+N days')``."""
+    day = as_of_day(as_of).isoformat()
+    return day, day, require_within_days(within_days)
+
+
 def require_date_range(since: str, until: str) -> tuple[str, str]:
     """Validate a required since/until pair; return ISO dates."""
     since_day = parse_date(since, "since")
