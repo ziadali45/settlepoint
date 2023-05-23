@@ -53,12 +53,13 @@ def get_permit(store: Store, code: str) -> dict[str, Any]:
 def list_permits(
     store: Store, plant_code: str | None = None, status: str | None = None
 ) -> list[dict[str, Any]]:
-    status = specs.optional_choice(status, specs.PERMIT_STATUSES, "status")
-    plant = specs.optional_code(plant_code, "plant")
-    return store.query_all(
-        "SELECT * FROM permits WHERE (? IS NULL OR plant_code = ?)"
-        " AND (? IS NULL OR status = ?) ORDER BY expires_on, code",
-        (plant, plant, status, status),
+    return store.list_rows(
+        "permits",
+        "expires_on, code",
+        {
+            "plant_code": specs.optional_code(plant_code, "plant"),
+            "status": specs.optional_choice(status, specs.PERMIT_STATUSES, "status"),
+        },
     )
 
 

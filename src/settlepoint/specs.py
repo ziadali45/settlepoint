@@ -207,6 +207,23 @@ def format_datetime(value: datetime) -> str:
     return value.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
 
 
+def as_of_day(as_of: str | None) -> date:
+    """The reference day for due/expiring queries: given, else today (UTC)."""
+    return parse_date(as_of, "as_of") if as_of else now_utc().date()
+
+
+def require_within_days(within_days: int) -> int:
+    if within_days < 0 or within_days > 3650:
+        raise invalid("within_days", "must be between 0 and 3650")
+    return within_days
+
+
+def expiring_params(within_days: int, as_of: str | None) -> tuple[str, str, int]:
+    """SQL parameters for ``days_left`` + ``expires_on <= date(?, '+N days')``."""
+    day = as_of_day(as_of).isoformat()
+    return day, day, require_within_days(within_days)
+
+
 def require_date_range(since: str, until: str) -> tuple[str, str]:
     """Validate a required since/until pair; return ISO dates."""
     since_day = parse_date(since, "since")
