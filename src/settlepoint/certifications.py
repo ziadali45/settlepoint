@@ -82,15 +82,13 @@ def certifications_expiring(
     Already-expired rows are included with negative days_left: a lapsed
     certification is the urgent case, not one to filter away.
     """
-    within_days = specs.require_within_days(within_days)
-    day = specs.as_of_day(as_of)
     return store.query_all(
         "SELECT c.*, o.name AS operator_name, o.active AS operator_active,"
         " CAST(julianday(c.expires_on) - julianday(?) AS INTEGER) AS days_left"
         " FROM operator_certifications c JOIN operators o ON o.code = c.operator_code"
         " WHERE c.expires_on <= date(?, '+' || ? || ' days')"
         " ORDER BY c.expires_on, c.code",
-        (day.isoformat(), day.isoformat(), within_days),
+        specs.expiring_params(within_days, as_of),
     )
 
 
