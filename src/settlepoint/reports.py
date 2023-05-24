@@ -7,6 +7,7 @@ from typing import Any
 from settlepoint import specs
 from settlepoint.assets import asset_health, service_due
 from settlepoint.billing import revenue_summary
+from settlepoint.certifications import certifications_expiring
 from settlepoint.chemicals import reorder_alerts
 from settlepoint.compliance import compliance_check
 from settlepoint.errors import invalid
@@ -14,6 +15,8 @@ from settlepoint.maintenance import maintenance_backlog, overdue_work_orders
 from settlepoint.network_events import condition_summary, inspections_due
 from settlepoint.network_overflows import overflow_summary
 from settlepoint.plants import get_plant, plant_capacity
+from settlepoint.renewals import permits_expiring
+from settlepoint.sampling import schedules_due
 from settlepoint.store import Store
 
 
@@ -61,9 +64,13 @@ def operations_digest(store: Store, as_of: str | None = None) -> dict[str, Any]:
         "SELECT * FROM incidents WHERE status != 'closed' AND severity = 'critical'"
         " ORDER BY opened_at, code"
     )
-    expiring = store.query_all(
-        "SELECT * FROM permits WHERE status = 'active'"
-        " AND expires_on <= date('now', '+90 days') ORDER BY expires_on, code"
+    expiring = permits_expiring(store, 90, as_of)
+    expiring_no_renewal = [row for row in expiring if not row["open_renewal"]]
+    expiring_certs = certifications_expiring(store, 90, as_of)
+    due_schedules = schedules_due(store, as_of)
+    open_manifests = store.query_all(
+        "SELECT * FROM sludge_manifests WHERE status IN ('prepared', 'in_transit')"
+        " ORDER BY created_at, code"
     )
     open_overflows = store.query_all(
         "SELECT * FROM overflow_events WHERE status != 'closed' ORDER BY started_at, code"
@@ -78,6 +85,10 @@ def operations_digest(store: Store, as_of: str | None = None) -> dict[str, Any]:
         "reorder_alerts": alerts,
         "open_critical_incidents": critical,
         "permits_expiring_within_90_days": expiring,
+        "permits_expiring_without_renewal": expiring_no_renewal,
+        "certifications_expiring_within_90_days": expiring_certs,
+        "sampling_schedules_due": due_schedules,
+        "open_sludge_manifests": open_manifests,
         "open_overflows": open_overflows,
         "blocked_manholes": blocked_manholes,
         "inspections_due": due_inspections,
@@ -86,7 +97,10 @@ def operations_digest(store: Store, as_of: str | None = None) -> dict[str, Any]:
             + len(due_assets)
             + len(alerts)
             + len(critical)
-            + len(expiring)
+            + len(expiring_no_renewal)
+            + len(expiring_certs)
+            + len(due_schedules)
+            + len(open_manifests)
             + len(open_overflows)
             + len(blocked_manholes)
             + len(due_inspections)

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from settlepoint import (
+    certifications,
     chemicals,
     compliance,
     maintenance,
@@ -10,7 +11,9 @@ from settlepoint import (
     network_assets,
     network_events,
     network_overflows,
+    people,
     reports,
+    sampling,
 )
 from settlepoint.store import Store
 from tests.conftest import ACTOR
@@ -82,3 +85,17 @@ def test_audit_trail_filters(store: Store, plant: dict[str, object]) -> None:
     assert rows[0]["entity_code"] == "WO1"
     assert reports.list_audit(store, actor="nobody") == []
     assert len(reports.list_audit(store, entity_code="NORTH")) == 1
+
+
+def test_digest_surfaces_new_attention_items(store: Store, plant: dict[str, object]) -> None:
+    compliance.create_permit(store, ACTOR, "PER1", "NORTH", "Discharge", "2026-01-01", "2026-03-01")
+    people.create_operator(store, ACTOR, "OP1", "Olive Operator", "operator")
+    certifications.create_certification(
+        store, ACTOR, "CERT1", "OP1", "confined_space", "2025-01-01", "2026-02-01", "City"
+    )
+    sampling.create_schedule(store, ACTOR, "SCH1", "NORTH", "effluent", "bod5", 7, "2026-01-01")
+    digest = reports.operations_digest(store, as_of="2026-01-15")
+    assert [row["code"] for row in digest["permits_expiring_without_renewal"]] == ["PER1"]
+    assert [row["code"] for row in digest["certifications_expiring_within_90_days"]] == ["CERT1"]
+    assert [row["code"] for row in digest["sampling_schedules_due"]] == ["SCH1"]
+    assert digest["attention_count"] >= 3
