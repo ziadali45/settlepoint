@@ -2,6 +2,36 @@
 
 ## Unreleased
 
+## 0.3.0
+
+- Rainfall/infiltration analysis: dry/wet flow split, infiltration
+  uplift, rainfall-flow correlation, wet-weather days, and overflow
+  events classified by event-day rainfall.
+- Trade-effluent consents with strength limits, daily discharge
+  recording (over-limit flow recorded and flagged), sampled results
+  and compliance reporting.
+- Sampling schedules with due/overdue tracking and sample
+  chain-of-custody hand-offs with condition flags.
+- Asset financials: straight-line depreciation, remaining life and a
+  replacement-cost forecast by year.
+- Permit renewal workflow (approval extends the permit) and operator
+  certifications with expiry and qualified-operator queries.
+- Sludge transfer manifests with carrier, dispatch/receipt weights
+  and variance reporting.
+- Dated energy tariff periods overriding meter base tariffs, and a
+  net energy balance with self-sufficiency.
+- Flow-proportional dosing targets and daily dosing-vs-flow checks.
+- Actor roles and permission enforcement on every command (viewer,
+  operator, supervisor, admin), with an honest trust model in
+  `docs/security.md`.
+- CSV dataset exports (flow, lab results, sludge, energy, overflows)
+  written with `0600` permissions.
+- Operations digest now surfaces permits expiring without a renewal,
+  expiring certifications, sampling schedules due and open sludge
+  manifests.
+- Internal errors are typed (`internal_error`) instead of bare
+  asserts; savepoint identifiers are validated; dead code removed;
+  shared filtered-list, as-of and expiring-window query shapes.
 - Duplication gate: the filtered metric and repeated-block count now
   ignore formatter fragments of a single logical line (punctuation, a
   lone string literal, a lone name) instead of counting layout as
