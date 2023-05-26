@@ -8,6 +8,12 @@ operator shifts, flow readings, customer billing, sewer catchments,
 manholes, pipe segments, inspections, overflow (CSO) events, sludge
 batches and disposal, and energy metering with kWh/m3 intensity — in
 a single local SQLite database, with an audit trail for every change.
+It also covers rainfall/infiltration analysis, trade-effluent
+consents, sampling schedules and chain-of-custody, asset depreciation
+and replacement forecasting, permit renewals, operator
+certifications, sludge transfer manifests, dated energy tariffs,
+flow-proportional dosing checks, actor roles with permission
+enforcement, and CSV dataset exports.
 
 ## Quick start
 
