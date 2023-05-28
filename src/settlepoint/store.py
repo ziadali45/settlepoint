@@ -1,4 +1,7 @@
-"""SQLite persistence: schema, migrations, transactions, audit trail.
+"""SQLite persistence: transactions, audit trail, migration runner.
+
+The migration definitions themselves live in ``schema``; this module
+applies them and owns every other database interaction.
 
 One transaction boundary per multi-row write. ``Store.transaction`` issues
 ``BEGIN IMMEDIATE`` so check-then-write rules re-read inside the write lock;
@@ -15,81 +18,16 @@ from pathlib import Path
 from typing import Any
 
 from settlepoint.errors import DomainError, actor_required, internal, not_found
-from settlepoint.schema import MIGRATIONS as _SCHEMA_MIGRATIONS
+from settlepoint.schema import MIGRATIONS, SCHEMA_VERSION
 from settlepoint.specs import format_datetime, now_utc, require_code
 
-SCHEMA_VERSION = 11
+__all__ = ["SCHEMA_VERSION", "Store", "require_actor"]
 
 _SAVEPOINT_NAME = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
 _COLUMN_NAME = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
 # Ordering fragments are internal literals; allow column lists and the
 # CASE severity ranking, nothing else.
 _ORDER_BY = re.compile(r"^[A-Za-z0-9_ ,.'()=<>]+$")
-
-_MIGRATIONS: tuple[tuple[int, str], ...] = (
-    *_SCHEMA_MIGRATIONS,
-    (
-        8,
-        """
-        CREATE TABLE sludge_manifests (
-            code TEXT PRIMARY KEY,
-            batch_code TEXT NOT NULL REFERENCES sludge_batches(code),
-            carrier TEXT NOT NULL,
-            vehicle TEXT NOT NULL DEFAULT '',
-            destination TEXT NOT NULL,
-            status TEXT NOT NULL DEFAULT 'prepared',
-            departed_at TEXT,
-            arrived_at TEXT,
-            received_wet_tonnes REAL
-                CHECK (received_wet_tonnes IS NULL OR received_wet_tonnes >= 0),
-            note TEXT NOT NULL DEFAULT '',
-            created_at TEXT NOT NULL
-        );
-        CREATE INDEX idx_manifests_batch ON sludge_manifests(batch_code, status);
-        """,
-    ),
-    (
-        9,
-        """
-        CREATE TABLE energy_tariff_periods (
-            code TEXT PRIMARY KEY,
-            meter_code TEXT NOT NULL REFERENCES energy_meters(code),
-            starts_on TEXT NOT NULL,
-            ends_on TEXT,
-            tariff_millicents_per_unit INTEGER NOT NULL
-                CHECK (tariff_millicents_per_unit >= 0),
-            created_at TEXT NOT NULL,
-            CHECK (ends_on IS NULL OR ends_on >= starts_on)
-        );
-        CREATE INDEX idx_tariffs_meter ON energy_tariff_periods(meter_code, starts_on);
-        """,
-    ),
-    (
-        10,
-        """
-        CREATE TABLE actor_roles (
-            actor TEXT PRIMARY KEY,
-            role TEXT NOT NULL,
-            created_at TEXT NOT NULL,
-            updated_at TEXT NOT NULL
-        );
-        """,
-    ),
-    (
-        11,
-        """
-        CREATE TABLE dosing_targets (
-            plant_code TEXT NOT NULL REFERENCES plants(code),
-            chemical_code TEXT NOT NULL REFERENCES chemicals(code),
-            target_mg_per_l REAL NOT NULL CHECK (target_mg_per_l > 0),
-            tolerance_pct REAL NOT NULL CHECK (tolerance_pct >= 0),
-            created_at TEXT NOT NULL,
-            updated_at TEXT NOT NULL,
-            PRIMARY KEY (plant_code, chemical_code)
-        );
-        """,
-    ),
-)
 
 
 def require_actor(actor: str | None) -> str:
@@ -121,15 +59,17 @@ class Store:
         self._conn.execute("CREATE TABLE IF NOT EXISTS schema_version (version INTEGER NOT NULL)")
         row = self._conn.execute("SELECT version FROM schema_version").fetchone()
         current = int(row[0]) if row else 0
-        versions = [version for version, _ in _MIGRATIONS]
+        versions = [version for version, _ in MIGRATIONS]
         if versions != list(range(1, len(versions) + 1)):
             raise DomainError("schema_error", "migrations are not contiguous")
+        if not versions or versions[-1] != SCHEMA_VERSION:
+            raise DomainError("schema_error", "SCHEMA_VERSION does not match the migrations")
         if current > SCHEMA_VERSION:
             raise DomainError(
                 "schema_error",
                 f"database schema {current} is newer than supported {SCHEMA_VERSION}",
             )
-        for version, sql in _MIGRATIONS:
+        for version, sql in MIGRATIONS:
             if version <= current:
                 continue
             # executescript implicitly commits any open transaction first, so

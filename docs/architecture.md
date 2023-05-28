@@ -11,8 +11,9 @@ and `requirements-build.lock`.
    and parsers that turn raw input into checked values: codes, dates,
    exact USD cents, milli-cent energy tariffs, parameter units. Typed
    errors carry stable codes. Nothing here touches the database.
-2. **Store** (`store.py`) — schema, append-only migrations (currently
-   version 11), transactions (`BEGIN IMMEDIATE`; nested calls join the
+2. **Store** (`store.py`, `schema.py`) — append-only migrations in
+   `schema` (currently version 11), applied by `store`; transactions
+   (`BEGIN IMMEDIATE`; nested calls join the
    outer transaction), savepoints, the audit trail, and closed
    allowlists for code-keyed tables and readable pragmas. Values are
    always bound parameters; identifiers only come from those allowlists.

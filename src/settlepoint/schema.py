@@ -418,4 +418,69 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
         CREATE INDEX idx_certs_expiry ON operator_certifications(expires_on);
         """,
     ),
+    (
+        8,
+        """
+        CREATE TABLE sludge_manifests (
+            code TEXT PRIMARY KEY,
+            batch_code TEXT NOT NULL REFERENCES sludge_batches(code),
+            carrier TEXT NOT NULL,
+            vehicle TEXT NOT NULL DEFAULT '',
+            destination TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'prepared',
+            departed_at TEXT,
+            arrived_at TEXT,
+            received_wet_tonnes REAL
+                CHECK (received_wet_tonnes IS NULL OR received_wet_tonnes >= 0),
+            note TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX idx_manifests_batch ON sludge_manifests(batch_code, status);
+        """,
+    ),
+    (
+        9,
+        """
+        CREATE TABLE energy_tariff_periods (
+            code TEXT PRIMARY KEY,
+            meter_code TEXT NOT NULL REFERENCES energy_meters(code),
+            starts_on TEXT NOT NULL,
+            ends_on TEXT,
+            tariff_millicents_per_unit INTEGER NOT NULL
+                CHECK (tariff_millicents_per_unit >= 0),
+            created_at TEXT NOT NULL,
+            CHECK (ends_on IS NULL OR ends_on >= starts_on)
+        );
+        CREATE INDEX idx_tariffs_meter ON energy_tariff_periods(meter_code, starts_on);
+        """,
+    ),
+    (
+        10,
+        """
+        CREATE TABLE actor_roles (
+            actor TEXT PRIMARY KEY,
+            role TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+        """,
+    ),
+    (
+        11,
+        """
+        CREATE TABLE dosing_targets (
+            plant_code TEXT NOT NULL REFERENCES plants(code),
+            chemical_code TEXT NOT NULL REFERENCES chemicals(code),
+            target_mg_per_l REAL NOT NULL CHECK (target_mg_per_l > 0),
+            tolerance_pct REAL NOT NULL CHECK (tolerance_pct >= 0),
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            PRIMARY KEY (plant_code, chemical_code)
+        );
+        """,
+    ),
 )
+
+# The version a fully migrated database reports; bump with each new
+# migration appended above.
+SCHEMA_VERSION = 11
