@@ -169,6 +169,21 @@ def optional_code(value: str | None, field: str) -> str | None:
     return require_code(value, field) if value else None
 
 
+def code_status_filters(
+    column: str, code_value: str | None, field: str, status: str | None, statuses: tuple[str, ...]
+) -> dict[str, str | None]:
+    """The code-plus-status optional-filter pair most list queries share.
+
+    Keys are column names for ``Store.list_rows``; ``None`` values mean
+    "no constraint" there, so callers pass raw CLI/domain input through
+    validation exactly once, here.
+    """
+    return {
+        column: optional_code(code_value, field),
+        "status": optional_choice(status, statuses, "status"),
+    }
+
+
 def require_positive(value: float, field: str) -> float:
     if value != value or value in (float("inf"), float("-inf")):
         raise invalid(field, "must be a finite number")
