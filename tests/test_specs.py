@@ -95,3 +95,17 @@ def test_optional_choice_and_code() -> None:
     assert specs.optional_code(None, "plant") is None
     assert specs.optional_code("", "plant") is None
     assert specs.optional_code("north", "plant") == "NORTH"
+
+
+def test_code_status_filters_validate_both_halves() -> None:
+    filters = specs.code_status_filters(
+        "plant_code", "north", "plant", "active", specs.PLANT_STATUSES
+    )
+    assert filters == {"plant_code": "NORTH", "status": "active"}
+    assert specs.code_status_filters(
+        "customer_code", None, "customer", None, specs.INVOICE_STATUSES
+    ) == {"customer_code": None, "status": None}
+    with pytest.raises(DomainError):
+        specs.code_status_filters("plant_code", "bad code!", "plant", None, specs.PLANT_STATUSES)
+    with pytest.raises(DomainError):
+        specs.code_status_filters("plant_code", None, "plant", "bogus", specs.PLANT_STATUSES)

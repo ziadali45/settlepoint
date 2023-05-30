@@ -97,14 +97,10 @@ def get_unit(store: Store, code: str) -> dict[str, Any]:
 def list_units(
     store: Store, plant_code: str | None = None, status: str | None = None
 ) -> list[dict[str, Any]]:
-    return store.list_rows(
-        "process_units",
-        "plant_code, code",
-        {
-            "plant_code": specs.optional_code(plant_code, "plant"),
-            "status": specs.optional_choice(status, specs.UNIT_STATUSES, "status"),
-        },
+    filters = specs.code_status_filters(
+        "plant_code", plant_code, "plant", status, specs.UNIT_STATUSES
     )
+    return store.list_rows("process_units", "plant_code, code", filters)
 
 
 def set_unit_status(store: Store, actor: str | None, code: str, status: str) -> dict[str, Any]:
