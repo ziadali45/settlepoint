@@ -178,6 +178,7 @@ class Store:
             "operator_certifications",
             "sludge_manifests",
             "energy_tariff_periods",
+            "storm_events",
         }
     )
 

@@ -122,6 +122,7 @@ CERTIFICATION_KINDS = (
     "first_aid",
     "other",
 )
+STORM_STATUSES = ("forecast", "active", "ended", "reviewed")
 ENERGY_KINDS = ("electricity", "natural_gas", "diesel", "biogas", "solar")
 # The unit each energy kind is metered in; anything else is refused
 # rather than silently converted.
