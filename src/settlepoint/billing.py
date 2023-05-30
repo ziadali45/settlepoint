@@ -197,14 +197,10 @@ def get_invoice(store: Store, code: str) -> dict[str, Any]:
 def list_invoices(
     store: Store, customer_code: str | None = None, status: str | None = None
 ) -> list[dict[str, Any]]:
-    return store.list_rows(
-        "invoices",
-        "period_start, code",
-        {
-            "customer_code": specs.optional_code(customer_code, "customer"),
-            "status": specs.optional_choice(status, specs.INVOICE_STATUSES, "status"),
-        },
+    filters = specs.code_status_filters(
+        "customer_code", customer_code, "customer", status, specs.INVOICE_STATUSES
     )
+    return store.list_rows("invoices", "period_start, code", filters)
 
 
 def transition_invoice(store: Store, actor: str | None, code: str, status: str) -> dict[str, Any]:

@@ -77,16 +77,15 @@ def list_work_orders(
     status: str | None = None,
     priority: str | None = None,
 ) -> list[dict[str, Any]]:
-    return store.list_rows(
-        "work_orders",
-        "CASE priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1"
-        " WHEN 'normal' THEN 2 ELSE 3 END, due_on IS NULL, due_on, code",
-        {
-            "plant_code": specs.optional_code(plant_code, "plant"),
-            "status": specs.optional_choice(status, specs.WORK_ORDER_STATUSES, "status"),
-            "priority": specs.optional_choice(priority, specs.WORK_ORDER_PRIORITIES, "priority"),
-        },
+    filters: dict[str, str | None] = specs.code_status_filters(
+        "plant_code", plant_code, "plant", status, specs.WORK_ORDER_STATUSES
     )
+    filters["priority"] = specs.optional_choice(priority, specs.WORK_ORDER_PRIORITIES, "priority")
+    order = (
+        "CASE priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1"
+        " WHEN 'normal' THEN 2 ELSE 3 END, due_on IS NULL, due_on, code"
+    )
+    return store.list_rows("work_orders", order, filters)
 
 
 def transition_work_order(
@@ -197,14 +196,11 @@ def get_incident(store: Store, code: str) -> dict[str, Any]:
 def list_incidents(
     store: Store, plant_code: str | None = None, status: str | None = None
 ) -> list[dict[str, Any]]:
-    return store.list_rows(
-        "incidents",
-        "CASE severity WHEN 'critical' THEN 0 WHEN 'major' THEN 1 ELSE 2 END, opened_at, code",
-        {
-            "plant_code": specs.optional_code(plant_code, "plant"),
-            "status": specs.optional_choice(status, specs.INCIDENT_STATUSES, "status"),
-        },
+    filters = specs.code_status_filters(
+        "plant_code", plant_code, "plant", status, specs.INCIDENT_STATUSES
     )
+    order = "CASE severity WHEN 'critical' THEN 0 WHEN 'major' THEN 1 ELSE 2 END, opened_at, code"
+    return store.list_rows("incidents", order, filters)
 
 
 def transition_incident(

@@ -76,15 +76,11 @@ def list_assets(
     status: str | None = None,
     criticality: str | None = None,
 ) -> list[dict[str, Any]]:
-    return store.list_rows(
-        "assets",
-        "plant_code, code",
-        {
-            "plant_code": specs.optional_code(plant_code, "plant"),
-            "status": specs.optional_choice(status, specs.ASSET_STATUSES, "status"),
-            "criticality": specs.optional_choice(criticality, specs.CRITICALITIES, "criticality"),
-        },
+    filters: dict[str, str | None] = specs.code_status_filters(
+        "plant_code", plant_code, "plant", status, specs.ASSET_STATUSES
     )
+    filters["criticality"] = specs.optional_choice(criticality, specs.CRITICALITIES, "criticality")
+    return store.list_rows("assets", "plant_code, code", filters)
 
 
 def set_asset_status(store: Store, actor: str | None, code: str, status: str) -> dict[str, Any]:
