@@ -40,7 +40,8 @@ and `requirements-build.lock`.
    - Sludge batches, disposal routes and dry-tonnes accounting
      (`sludge`), sludge transfer manifests (`manifests`); energy
      meters, daily readings and kWh/m3 intensity (`energy`).
-   - Flow-proportional dosing control checks (`dosing`).
+   - Flow-proportional dosing control checks (`dosing`); storm-event
+     recording and post-event overflow/flow reporting (`storm`).
    - Actor roles and write permissions (`permissions`).
    - Cross-entity reports and the operations digest (`reports`),
      JSON export/import and backup/restore (`transfer`), CSV dataset
