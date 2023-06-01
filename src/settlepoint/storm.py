@@ -166,3 +166,117 @@ def transition_storm(
         )
         store.audit(actor, "status", "storm_event", str(storm["code"]), f"{current}->{status}")
     return get_storm(store, code)
+
+
+def storm_report(store: Store, code: str) -> dict[str, Any]:
+    """Join one storm window to spills and plant flow over the same hours.
+
+    Overflows count only when they started inside the window and belong
+    to a catchment draining to the storm's plant; flow readings are
+    daily, so every reading day the window touches is included and the
+    overlap is reported rather than pretending to hourly precision.
+    """
+    storm = get_storm(store, code)
+    plant = get_plant(store, str(storm["plant_code"]))
+    window_end = storm["ended_at"] or specs.format_datetime(specs.now_utc())
+    spills = store.query_one_required(
+        "SELECT COUNT(*) AS events,"
+        " COALESCE(SUM(o.estimated_volume_m3), 0) AS volume_m3,"
+        " SUM(CASE WHEN o.status != 'closed' THEN 1 ELSE 0 END) AS still_open,"
+        " COUNT(DISTINCT o.catchment_code) AS catchments_hit"
+        " FROM overflow_events o JOIN catchments c ON c.code = o.catchment_code"
+        " WHERE c.plant_code = ? AND o.started_at >= ? AND o.started_at <= ?",
+        (plant["code"], storm["started_at"], window_end),
+    )
+    by_catchment = store.query_all(
+        "SELECT o.catchment_code, COUNT(*) AS events,"
+        " COALESCE(SUM(o.estimated_volume_m3), 0) AS volume_m3"
+        " FROM overflow_events o JOIN catchments c ON c.code = o.catchment_code"
+        " WHERE c.plant_code = ? AND o.started_at >= ? AND o.started_at <= ?"
+        " GROUP BY o.catchment_code ORDER BY volume_m3 DESC, o.catchment_code",
+        (plant["code"], storm["started_at"], window_end),
+    )
+    first_day = str(storm["started_at"])[:10]
+    last_day = str(window_end)[:10]
+    flow = store.query_one_required(
+        "SELECT COUNT(*) AS days, COALESCE(SUM(flow_m3), 0) AS total_flow_m3,"
+        " COALESCE(MAX(flow_m3), 0) AS peak_day_flow_m3,"
+        " COALESCE(SUM(rainfall_mm), 0) AS gauge_rainfall_mm"
+        " FROM flow_readings WHERE plant_code = ? AND reading_date BETWEEN ? AND ?",
+        (plant["code"], first_day, last_day),
+    )
+    design = float(plant["design_flow_m3d"])
+    peak_recorded = storm["peak_flow_m3d"]
+    peak_for_utilisation = (
+        float(peak_recorded) if peak_recorded is not None else float(flow["peak_day_flow_m3"])
+    )
+    return {
+        "storm": storm,
+        "plant_code": plant["code"],
+        "window": {"started_at": storm["started_at"], "ended_at": storm["ended_at"]},
+        "overflow_events": int(spills["events"]),
+        "overflow_volume_m3": round(float(spills["volume_m3"]), 3),
+        "overflows_still_open": int(spills["still_open"] or 0),
+        "catchments_hit": int(spills["catchments_hit"]),
+        "overflows_by_catchment": by_catchment,
+        "flow_days_recorded": int(flow["days"]),
+        "total_flow_m3": round(float(flow["total_flow_m3"]), 3),
+        "peak_day_flow_m3": float(flow["peak_day_flow_m3"]),
+        "gauge_rainfall_mm": round(float(flow["gauge_rainfall_mm"]), 3),
+        "rainfall_discrepancy_mm": round(
+            float(storm["rainfall_mm"]) - float(flow["gauge_rainfall_mm"]), 3
+        ),
+        "peak_utilisation_pct": round(100.0 * peak_for_utilisation / design, 2),
+        "exceeded_design_flow": peak_for_utilisation > design,
+        "spill_free": int(spills["events"]) == 0,
+    }
+
+
+def storm_season_summary(store: Store, plant_code: str, since: str, until: str) -> dict[str, Any]:
+    """Season totals plus how much spilling happened inside storm windows."""
+    plant = get_plant(store, plant_code)
+    since_iso, until_iso = specs.require_date_range(since, until)
+    totals = store.query_one_required(
+        "SELECT COUNT(*) AS storms, COALESCE(SUM(rainfall_mm), 0) AS rainfall_mm,"
+        " COALESCE(MAX(rainfall_mm), 0) AS wettest_mm,"
+        " COALESCE(MAX(peak_flow_m3d), 0) AS highest_peak_m3d,"
+        " SUM(CASE WHEN status IN ('forecast', 'active') THEN 1 ELSE 0 END) AS unfinished"
+        " FROM storm_events WHERE plant_code = ?"
+        " AND date(started_at) BETWEEN ? AND ?",
+        (plant["code"], since_iso, until_iso),
+    )
+    spill_split = store.query_one_required(
+        "SELECT COUNT(*) AS events,"
+        " COALESCE(SUM(o.estimated_volume_m3), 0) AS volume_m3,"
+        " SUM(CASE WHEN EXISTS (SELECT 1 FROM storm_events s"
+        "   WHERE s.plant_code = ? AND o.started_at >= s.started_at"
+        "     AND (s.ended_at IS NULL OR o.started_at <= s.ended_at))"
+        "  THEN 1 ELSE 0 END) AS during_storms,"
+        " COALESCE(SUM(CASE WHEN EXISTS (SELECT 1 FROM storm_events s"
+        "   WHERE s.plant_code = ? AND o.started_at >= s.started_at"
+        "     AND (s.ended_at IS NULL OR o.started_at <= s.ended_at))"
+        "  THEN o.estimated_volume_m3 END), 0) AS volume_during_storms_m3"
+        " FROM overflow_events o JOIN catchments c ON c.code = o.catchment_code"
+        " WHERE c.plant_code = ? AND date(o.started_at) BETWEEN ? AND ?",
+        (plant["code"], plant["code"], plant["code"], since_iso, until_iso),
+    )
+    events = int(spill_split["events"])
+    during = int(spill_split["during_storms"] or 0)
+    return {
+        "plant_code": plant["code"],
+        "since": since_iso,
+        "until": until_iso,
+        "storms": int(totals["storms"]),
+        "total_rainfall_mm": round(float(totals["rainfall_mm"]), 3),
+        "wettest_storm_mm": float(totals["wettest_mm"]),
+        "highest_peak_flow_m3d": float(totals["highest_peak_m3d"]),
+        "unfinished_storms": int(totals["unfinished"] or 0),
+        "overflow_events": events,
+        "overflow_volume_m3": round(float(spill_split["volume_m3"]), 3),
+        "overflows_during_storms": during,
+        "overflows_outside_storms": events - during,
+        "volume_during_storms_m3": round(float(spill_split["volume_during_storms_m3"]), 3),
+        "dry_weather_spill_share_pct": round(100.0 * (events - during) / events, 2)
+        if events
+        else 0.0,
+    }
