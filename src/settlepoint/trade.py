@@ -96,8 +96,9 @@ def set_consent_status(store: Store, actor: str | None, code: str, status: str) 
     with store.transaction():
         consent = get_consent(store, code)
         current = str(consent["status"])
-        if status != current and status not in _CONSENT_TRANSITIONS[current]:
-            raise invalid_transition("trade consent", current, status)
+        specs.require_transition(
+            "trade consent", _CONSENT_TRANSITIONS, current, status, allow_same=True
+        )
         store.execute("UPDATE trade_consents SET status = ? WHERE code = ?", (status, code))
         store.audit(actor, "status", "trade_consent", str(consent["code"]), f"{current}->{status}")
     return get_consent(store, code)

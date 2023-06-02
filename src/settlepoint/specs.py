@@ -11,7 +11,7 @@ import re
 from datetime import date, datetime, timezone
 from decimal import Decimal, InvalidOperation
 
-from settlepoint.errors import invalid
+from settlepoint.errors import invalid, invalid_transition
 
 PLANT_STATUSES = ("active", "offline", "decommissioned")
 UNIT_KINDS = (
@@ -183,6 +183,25 @@ def code_status_filters(
         column: optional_code(code_value, field),
         "status": optional_choice(status, statuses, "status"),
     }
+
+
+def require_transition(
+    entity: str,
+    transitions: dict[str, tuple[str, ...]],
+    current: str,
+    target: str,
+    *,
+    allow_same: bool = False,
+) -> None:
+    """Refuse a lifecycle move the entity's transition table forbids.
+
+    ``allow_same`` covers status setters where re-asserting the current
+    status is a harmless no-op rather than a transition.
+    """
+    if allow_same and target == current:
+        return
+    if target not in transitions.get(current, ()):
+        raise invalid_transition(entity, current, target)
 
 
 def require_positive(value: float, field: str) -> float:

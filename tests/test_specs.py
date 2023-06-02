@@ -97,6 +97,19 @@ def test_optional_choice_and_code() -> None:
     assert specs.optional_code("north", "plant") == "NORTH"
 
 
+def test_require_transition_tables_and_allow_same() -> None:
+    table = {"open": ("closed",), "closed": ()}
+    specs.require_transition("thing", table, "open", "closed")
+    specs.require_transition("thing", table, "open", "open", allow_same=True)
+    with pytest.raises(DomainError) as excinfo:
+        specs.require_transition("thing", table, "open", "open")
+    assert excinfo.value.code == "invalid_transition"
+    with pytest.raises(DomainError):
+        specs.require_transition("thing", table, "closed", "open")
+    with pytest.raises(DomainError):
+        specs.require_transition("thing", table, "unknown_state", "open")
+
+
 def test_code_status_filters_validate_both_halves() -> None:
     filters = specs.code_status_filters(
         "plant_code", "north", "plant", "active", specs.PLANT_STATUSES

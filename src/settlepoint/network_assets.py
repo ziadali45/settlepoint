@@ -11,7 +11,7 @@ from __future__ import annotations
 from typing import Any
 
 from settlepoint import specs
-from settlepoint.errors import conflict, duplicate, invalid, invalid_transition, not_found
+from settlepoint.errors import conflict, duplicate, invalid, not_found
 from settlepoint.network import get_catchment
 from settlepoint.store import Store, require_actor
 
@@ -112,8 +112,7 @@ def set_manhole_status(store: Store, actor: str | None, code: str, status: str) 
     with store.transaction():
         manhole = get_manhole(store, code)
         current = str(manhole["status"])
-        if status != current and status not in _MANHOLE_TRANSITIONS[current]:
-            raise invalid_transition("manhole", current, status)
+        specs.require_transition("manhole", _MANHOLE_TRANSITIONS, current, status, allow_same=True)
         store.execute("UPDATE manholes SET status = ? WHERE code = ?", (status, manhole["code"]))
         store.audit(actor, "status", "manhole", str(manhole["code"]), f"{current}->{status}")
     return get_manhole(store, code)
@@ -246,8 +245,9 @@ def set_pipe_status(store: Store, actor: str | None, code: str, status: str) -> 
     with store.transaction():
         pipe = get_pipe(store, code)
         current = str(pipe["status"])
-        if status != current and status not in _PIPE_TRANSITIONS[current]:
-            raise invalid_transition("pipe segment", current, status)
+        specs.require_transition(
+            "pipe segment", _PIPE_TRANSITIONS, current, status, allow_same=True
+        )
         store.execute("UPDATE pipe_segments SET status = ? WHERE code = ?", (status, pipe["code"]))
         store.audit(actor, "status", "pipe_segment", str(pipe["code"]), f"{current}->{status}")
     return get_pipe(store, code)

@@ -89,8 +89,7 @@ def set_asset_status(store: Store, actor: str | None, code: str, status: str) ->
     with store.transaction():
         asset = get_asset(store, code)
         current = str(asset["status"])
-        if status != current and status not in _TRANSITIONS[current]:
-            raise invalid_transition("asset", current, status)
+        specs.require_transition("asset", _TRANSITIONS, current, status, allow_same=True)
         store.execute("UPDATE assets SET status = ? WHERE code = ?", (status, asset["code"]))
         store.audit(actor, "status", "asset", str(asset["code"]), f"{current}->{status}")
     return get_asset(store, code)

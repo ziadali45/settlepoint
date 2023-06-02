@@ -11,7 +11,7 @@ from __future__ import annotations
 from typing import Any
 
 from settlepoint import specs
-from settlepoint.errors import conflict, duplicate, invalid, invalid_transition, not_found
+from settlepoint.errors import conflict, duplicate, invalid, not_found
 from settlepoint.plants import get_plant
 from settlepoint.store import Store, require_actor
 
@@ -97,8 +97,9 @@ def set_catchment_status(store: Store, actor: str | None, code: str, status: str
     with store.transaction():
         catchment = get_catchment(store, code)
         current = str(catchment["status"])
-        if status != current and status not in _CATCHMENT_TRANSITIONS[current]:
-            raise invalid_transition("catchment", current, status)
+        specs.require_transition(
+            "catchment", _CATCHMENT_TRANSITIONS, current, status, allow_same=True
+        )
         if status == "decommissioned" and int(catchment["manholes"]) > 0:
             open_row = store.query_one(
                 "SELECT COUNT(*) AS n FROM overflow_events"
