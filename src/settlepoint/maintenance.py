@@ -6,7 +6,7 @@ from typing import Any
 
 from settlepoint import specs
 from settlepoint.assets import get_asset
-from settlepoint.errors import duplicate, invalid, invalid_transition
+from settlepoint.errors import duplicate, invalid
 from settlepoint.plants import get_plant
 from settlepoint.store import Store, require_actor
 
@@ -104,8 +104,7 @@ def transition_work_order(
     with store.transaction():
         order = get_work_order(store, code)
         current = str(order["status"])
-        if status not in _WORK_ORDER_TRANSITIONS[current]:
-            raise invalid_transition("work order", current, status)
+        specs.require_transition("work order", _WORK_ORDER_TRANSITIONS, current, status)
         completed_at = specs.format_datetime(specs.now_utc()) if status == "completed" else None
         store.execute(
             "UPDATE work_orders SET status = ?,"
@@ -213,8 +212,7 @@ def transition_incident(
     with store.transaction():
         incident = get_incident(store, code)
         current = str(incident["status"])
-        if status not in _INCIDENT_TRANSITIONS[current]:
-            raise invalid_transition("incident", current, status)
+        specs.require_transition("incident", _INCIDENT_TRANSITIONS, current, status)
         closed_at = specs.format_datetime(specs.now_utc()) if status == "closed" else None
         store.execute(
             "UPDATE incidents SET status = ?,"

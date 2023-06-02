@@ -6,7 +6,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
 from settlepoint import specs
-from settlepoint.errors import duplicate, invalid, invalid_transition
+from settlepoint.errors import duplicate, invalid
 from settlepoint.plants import get_plant
 from settlepoint.store import Store, require_actor
 
@@ -209,8 +209,7 @@ def transition_invoice(store: Store, actor: str | None, code: str, status: str) 
     with store.transaction():
         invoice = get_invoice(store, code)
         current = str(invoice["status"])
-        if status not in _INVOICE_TRANSITIONS[current]:
-            raise invalid_transition("invoice", current, status)
+        specs.require_transition("invoice", _INVOICE_TRANSITIONS, current, status)
         store.execute("UPDATE invoices SET status = ? WHERE code = ?", (status, invoice["code"]))
         store.audit(actor, "status", "invoice", str(invoice["code"]), f"{current}->{status}")
     return get_invoice(store, code)

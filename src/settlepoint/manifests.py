@@ -131,8 +131,7 @@ def transition_manifest(
     with store.transaction():
         manifest = get_manifest(store, code)
         current = str(manifest["status"])
-        if status not in _MANIFEST_TRANSITIONS[current]:
-            raise invalid_transition("sludge manifest", current, status)
+        specs.require_transition("sludge manifest", _MANIFEST_TRANSITIONS, current, status)
         departed = manifest["departed_at"]
         arrived = manifest["arrived_at"]
         if status == "in_transit":
