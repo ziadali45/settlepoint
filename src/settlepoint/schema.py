@@ -479,8 +479,27 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
         );
         """,
     ),
+    (
+        12,
+        """
+        CREATE TABLE storm_events (
+            code TEXT PRIMARY KEY,
+            plant_code TEXT NOT NULL REFERENCES plants(code),
+            name TEXT NOT NULL,
+            started_at TEXT NOT NULL,
+            ended_at TEXT,
+            rainfall_mm REAL NOT NULL DEFAULT 0 CHECK (rainfall_mm >= 0),
+            peak_flow_m3d REAL CHECK (peak_flow_m3d IS NULL OR peak_flow_m3d >= 0),
+            status TEXT NOT NULL DEFAULT 'forecast',
+            created_at TEXT NOT NULL,
+            CHECK (ended_at IS NULL OR ended_at > started_at)
+        );
+        CREATE INDEX idx_storms_plant ON storm_events(plant_code, started_at);
+        CREATE INDEX idx_storms_status ON storm_events(status);
+        """,
+    ),
 )
 
 # The version a fully migrated database reports; bump with each new
 # migration appended above.
-SCHEMA_VERSION = 11
+SCHEMA_VERSION = 12

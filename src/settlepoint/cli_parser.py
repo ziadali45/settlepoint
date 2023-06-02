@@ -11,6 +11,7 @@ import argparse
 from typing import Any
 
 from settlepoint.cli_parser_admin import register_admin
+from settlepoint.cli_parser_analytics import register_analytics
 from settlepoint.cli_parser_network import register_network
 from settlepoint.cli_parser_ops import register_operations
 from settlepoint.cli_parser_resources import register_resources
@@ -50,6 +51,7 @@ def build_parser() -> argparse.ArgumentParser:
     register_network(sub, leaf, group)
     register_resources(sub, leaf, group)
     register_admin(sub, leaf, group)
+    register_analytics(sub, leaf, group)
     return parser
 
 
