@@ -22,6 +22,7 @@ from pathlib import Path
 
 from settlepoint import permissions, transfer
 from settlepoint.cli_handlers_admin import ADMIN_HANDLERS
+from settlepoint.cli_handlers_analytics import ANALYTICS_HANDLERS
 from settlepoint.cli_handlers_network import NETWORK_HANDLERS
 from settlepoint.cli_handlers_ops import OPERATIONS_HANDLERS
 from settlepoint.cli_handlers_resources import RESOURCE_HANDLERS
@@ -39,6 +40,7 @@ HANDLERS: dict[str, Handler] = {
     **NETWORK_HANDLERS,
     **RESOURCE_HANDLERS,
     **ADMIN_HANDLERS,
+    **ANALYTICS_HANDLERS,
 }
 DEFAULT_DB = "settlepoint.db"
 

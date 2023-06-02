@@ -99,6 +99,11 @@ Flow and billing: `flow record`, `flow list`, `flow summary`,
 `flow wet-days`, `customer add`, `customer list`, `invoice create`,
 `invoice list`, `invoice show`, `invoice transition`.
 
+Storm events: `storm add`, `storm list`, `storm show`,
+`storm transition` (ending requires `--ended-at`), `storm report`
+(spills and flow inside the storm window; exit 1 when it spilled or
+exceeded design flow), `storm season` (exit 1 on dry-weather spills).
+
 Reports: `report plant`, `report digest`, `report revenue`,
 `report network`, `report rainfall` (dry/wet flow split, infiltration
 uplift, rainfall-flow correlation; exit 1 when partial or over design

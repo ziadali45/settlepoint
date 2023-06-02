@@ -48,9 +48,11 @@ and `requirements-build.lock`.
      exports (`csv_export`), database health (`health`).
    Aggregations are set-based SQL, not whole-table loads.
 4. **CLI** — argument definitions (`cli_parser`, `cli_parser_ops`,
-   `cli_parser_network`, `cli_parser_resources`, `cli_parser_admin`),
+   `cli_parser_network`, `cli_parser_resources`, `cli_parser_admin`,
+   `cli_parser_analytics`),
    thin handlers (`cli_handlers_ops`, `cli_handlers_network`,
-   `cli_handlers_resources`, `cli_handlers_admin`, shared types in
+   `cli_handlers_resources`, `cli_handlers_admin`,
+   `cli_handlers_analytics`, shared types in
    `cli_support`) that unpack arguments, call one domain function and
    decide the exit code, text rendering (`cli_render`), and the entry
    point (`cli`) that resolves
