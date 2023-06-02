@@ -1,0 +1,42 @@
+"""Argument definitions for analytical commands.
+
+Storm reporting, process control, hydraulics, forecasting and metrics
+read across the operational tables; they register here so the
+operations parser stays about recording things.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from settlepoint import specs
+from settlepoint.cli_parser_ops import Group, Leaf, code_arg, plant_arg, status_arg, status_filter
+
+
+def register_analytics(sub: Any, leaf: Leaf, group: Group) -> None:
+    g = group("storm", "storm events and wet-weather reporting")
+    cmd = leaf(g, "add", "storm_add", "record a storm event")
+    code_arg(cmd)
+    plant_arg(cmd, required=True)
+    cmd.add_argument("name")
+    cmd.add_argument("--started-at", required=True)
+    cmd.add_argument("--ended-at")
+    cmd.add_argument("--rainfall-mm", type=float, default=0.0)
+    cmd.add_argument("--peak-flow-m3d", type=float)
+    cmd = leaf(g, "list", "storm_list", "list storm events")
+    plant_arg(cmd)
+    status_filter(cmd, specs.STORM_STATUSES)
+    cmd = leaf(g, "show", "storm_show", "show a storm event")
+    code_arg(cmd)
+    cmd = leaf(g, "transition", "storm_transition", "move a storm event")
+    code_arg(cmd)
+    status_arg(cmd, specs.STORM_STATUSES)
+    cmd.add_argument("--ended-at")
+    cmd.add_argument("--rainfall-mm", type=float)
+    cmd.add_argument("--peak-flow-m3d", type=float)
+    cmd = leaf(g, "report", "storm_report", "spills and flow during a storm")
+    code_arg(cmd)
+    cmd = leaf(g, "season", "storm_season", "season storm and spill totals")
+    plant_arg(cmd, required=True)
+    cmd.add_argument("--since", required=True)
+    cmd.add_argument("--until", required=True)

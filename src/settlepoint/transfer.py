@@ -285,6 +285,20 @@ _TABLES: tuple[tuple[str, tuple[str, ...]], ...] = (
             "updated_at",
         ),
     ),
+    (
+        "storm_events",
+        (
+            "code",
+            "plant_code",
+            "name",
+            "started_at",
+            "ended_at",
+            "rainfall_mm",
+            "peak_flow_m3d",
+            "status",
+            "created_at",
+        ),
+    ),
 )
 
 EXPORT_FORMAT = "settlepoint-export"
