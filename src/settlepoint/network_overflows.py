@@ -10,7 +10,7 @@ from __future__ import annotations
 from typing import Any
 
 from settlepoint import specs
-from settlepoint.errors import conflict, duplicate, invalid, invalid_transition
+from settlepoint.errors import conflict, duplicate, invalid
 from settlepoint.network import get_catchment
 from settlepoint.network_assets import get_manhole
 from settlepoint.store import Store, require_actor
@@ -127,8 +127,7 @@ def transition_overflow(
     with store.transaction():
         event = get_overflow(store, code)
         current = str(event["status"])
-        if status not in _OVERFLOW_TRANSITIONS[current]:
-            raise invalid_transition("overflow event", current, status)
+        specs.require_transition("overflow event", _OVERFLOW_TRANSITIONS, current, status)
         ended = event["ended_at"]
         if status == "closed":
             if ended_at is None and ended is None:

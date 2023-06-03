@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from settlepoint import specs
-from settlepoint.errors import duplicate, invalid_transition
+from settlepoint.errors import duplicate
 from settlepoint.store import Store, require_actor
 
 _PLANT_TRANSITIONS: dict[str, tuple[str, ...]] = {
@@ -55,8 +55,7 @@ def set_plant_status(store: Store, actor: str | None, code: str, status: str) ->
     with store.transaction():
         plant = get_plant(store, code)
         current = str(plant["status"])
-        if status != current and status not in _PLANT_TRANSITIONS[current]:
-            raise invalid_transition("plant", current, status)
+        specs.require_transition("plant", _PLANT_TRANSITIONS, current, status, allow_same=True)
         store.execute("UPDATE plants SET status = ? WHERE code = ?", (status, plant["code"]))
         store.audit(actor, "status", "plant", str(plant["code"]), f"{current}->{status}")
     return get_plant(store, code)
@@ -109,8 +108,9 @@ def set_unit_status(store: Store, actor: str | None, code: str, status: str) -> 
     with store.transaction():
         unit = get_unit(store, code)
         current = str(unit["status"])
-        if status != current and status not in _UNIT_TRANSITIONS[current]:
-            raise invalid_transition("process unit", current, status)
+        specs.require_transition(
+            "process unit", _UNIT_TRANSITIONS, current, status, allow_same=True
+        )
         store.execute("UPDATE process_units SET status = ? WHERE code = ?", (status, unit["code"]))
         store.audit(actor, "status", "process_unit", str(unit["code"]), f"{current}->{status}")
     return get_unit(store, code)

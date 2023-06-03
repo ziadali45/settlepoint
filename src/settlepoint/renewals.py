@@ -12,7 +12,7 @@ from typing import Any
 
 from settlepoint import specs
 from settlepoint.compliance import get_permit
-from settlepoint.errors import conflict, duplicate, invalid, invalid_transition
+from settlepoint.errors import conflict, duplicate, invalid
 from settlepoint.store import Store, require_actor
 
 _RENEWAL_TRANSITIONS: dict[str, tuple[str, ...]] = {
@@ -89,8 +89,7 @@ def transition_renewal(
     with store.transaction():
         renewal = get_renewal(store, code)
         current = str(renewal["status"])
-        if status not in _RENEWAL_TRANSITIONS[current]:
-            raise invalid_transition("permit renewal", current, status)
+        specs.require_transition("permit renewal", _RENEWAL_TRANSITIONS, current, status)
         submitted = day.isoformat() if status == "submitted" else renewal["submitted_on"]
         decision = day.isoformat() if status in ("approved", "rejected") else renewal["decision_on"]
         store.execute(
