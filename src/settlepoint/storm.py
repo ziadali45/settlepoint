@@ -13,7 +13,7 @@ from __future__ import annotations
 from typing import Any
 
 from settlepoint import specs
-from settlepoint.errors import duplicate, invalid, invalid_transition
+from settlepoint.errors import duplicate, invalid
 from settlepoint.plants import get_plant
 from settlepoint.store import Store, require_actor
 
@@ -147,8 +147,7 @@ def transition_storm(
     with store.transaction():
         storm = get_storm(store, code)
         current = str(storm["status"])
-        if status not in _STORM_TRANSITIONS[current]:
-            raise invalid_transition("storm event", current, status)
+        specs.require_transition("storm event", _STORM_TRANSITIONS, current, status)
         ended = storm["ended_at"]
         if ended_at is not None:
             ended_dt = specs.parse_datetime(ended_at, "ended_at")

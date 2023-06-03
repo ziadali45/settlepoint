@@ -12,7 +12,7 @@ from __future__ import annotations
 from typing import Any
 
 from settlepoint import specs
-from settlepoint.errors import duplicate, invalid, invalid_transition, not_found
+from settlepoint.errors import duplicate, invalid, not_found
 from settlepoint.plants import get_plant, get_unit
 from settlepoint.store import Store, require_actor
 
@@ -120,8 +120,7 @@ def transition_sludge_batch(
     with store.transaction():
         batch = get_sludge_batch(store, code)
         current = str(batch["status"])
-        if status not in _SLUDGE_TRANSITIONS[current]:
-            raise invalid_transition("sludge batch", current, status)
+        specs.require_transition("sludge batch", _SLUDGE_TRANSITIONS, current, status)
         if status == "disposed":
             if route is None:
                 raise invalid("disposal_route", "disposing a batch requires its route")
