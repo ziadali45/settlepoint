@@ -498,8 +498,48 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
         CREATE INDEX idx_storms_status ON storm_events(status);
         """,
     ),
+    (
+        13,
+        """
+        CREATE TABLE consent_tariffs (
+            consent_code TEXT PRIMARY KEY REFERENCES trade_consents(code),
+            fixed_cents INTEGER NOT NULL DEFAULT 0 CHECK (fixed_cents >= 0),
+            reception_cents_per_m3 INTEGER NOT NULL DEFAULT 0
+                CHECK (reception_cents_per_m3 >= 0),
+            volume_cents_per_m3 INTEGER NOT NULL DEFAULT 0
+                CHECK (volume_cents_per_m3 >= 0),
+            bod_cents_per_kg INTEGER NOT NULL DEFAULT 0 CHECK (bod_cents_per_kg >= 0),
+            ss_cents_per_kg INTEGER NOT NULL DEFAULT 0 CHECK (ss_cents_per_kg >= 0),
+            reference_bod_mg_l REAL NOT NULL DEFAULT 300 CHECK (reference_bod_mg_l > 0),
+            reference_ss_mg_l REAL NOT NULL DEFAULT 400 CHECK (reference_ss_mg_l > 0),
+            exceedance_surcharge_pct REAL NOT NULL DEFAULT 0
+                CHECK (exceedance_surcharge_pct >= 0),
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+        CREATE TABLE consent_charges (
+            code TEXT PRIMARY KEY,
+            consent_code TEXT NOT NULL REFERENCES trade_consents(code),
+            period_start TEXT NOT NULL,
+            period_end TEXT NOT NULL,
+            volume_m3 REAL NOT NULL CHECK (volume_m3 >= 0),
+            bod_kg REAL NOT NULL CHECK (bod_kg >= 0),
+            ss_kg REAL NOT NULL CHECK (ss_kg >= 0),
+            fixed_cents INTEGER NOT NULL CHECK (fixed_cents >= 0),
+            variable_cents INTEGER NOT NULL CHECK (variable_cents >= 0),
+            surcharge_cents INTEGER NOT NULL DEFAULT 0 CHECK (surcharge_cents >= 0),
+            total_cents INTEGER NOT NULL CHECK (total_cents >= 0),
+            status TEXT NOT NULL DEFAULT 'draft',
+            invoice_code TEXT REFERENCES invoices(code),
+            created_at TEXT NOT NULL,
+            UNIQUE (consent_code, period_start, period_end),
+            CHECK (period_end >= period_start)
+        );
+        CREATE INDEX idx_charges_consent ON consent_charges(consent_code, period_start);
+        """,
+    ),
 )
 
 # The version a fully migrated database reports; bump with each new
 # migration appended above.
-SCHEMA_VERSION = 12
+SCHEMA_VERSION = 13

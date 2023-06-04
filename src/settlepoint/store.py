@@ -179,6 +179,7 @@ class Store:
             "sludge_manifests",
             "energy_tariff_periods",
             "storm_events",
+            "consent_charges",
         }
     )
 
