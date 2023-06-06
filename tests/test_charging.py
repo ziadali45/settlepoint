@@ -103,3 +103,51 @@ def test_estimate_assumes_reference_strength_when_unsampled(
     assert empty["discharge_days"] == 0
     assert empty["total_cents"] == 10000
     assert empty["partial"] is True
+
+
+def test_create_charge_refuses_duplicate_period(store: Store, consent: dict[str, object]) -> None:
+    _tariff(store)
+    _discharges(store)
+    charge = charging.create_charge(store, ACTOR, "CH1", "TE1", "2026-03-01", "2026-03-31")
+    assert charge["status"] == "draft"
+    assert charge["total_cents"] == 181250
+    assert charge["estimate"]["exceedance_days"] == 1
+    with pytest.raises(DomainError) as excinfo:
+        charging.create_charge(store, ACTOR, "CH2", "TE1", "2026-03-01", "2026-03-31")
+    assert excinfo.value.code == "duplicate"
+    listed = charging.list_charges(store, "TE1", "draft")
+    assert [row["code"] for row in listed] == ["CH1"]
+    assert listed[0]["total"] == "1812.50"
+
+
+def test_invoice_charge_creates_matching_invoice(store: Store, consent: dict[str, object]) -> None:
+    _tariff(store)
+    _discharges(store)
+    charging.create_charge(store, ACTOR, "CH1", "TE1", "2026-03-01", "2026-03-31")
+    invoiced = charging.invoice_charge(store, ACTOR, "CH1", "INV-TE1")
+    assert invoiced["status"] == "invoiced"
+    assert invoiced["invoice_code"] == "INV-TE1"
+    invoice = invoiced["invoice"]
+    assert invoice["customer_code"] == "ACME"
+    assert invoice["total_cents"] == 181250
+    assert [line["amount_cents"] for line in invoice["lines"]] == [10000, 137000, 34250]
+    with pytest.raises(DomainError) as excinfo:
+        charging.invoice_charge(store, ACTOR, "CH1", "INV-AGAIN")
+    assert excinfo.value.code == "invalid_transition"
+    with pytest.raises(DomainError):
+        charging.void_charge(store, ACTOR, "CH1")
+    summary = charging.charge_summary(store, "ACME")
+    assert summary["invoiced_cents"] == 181250
+    assert summary["draft_cents"] == 0
+
+
+def test_void_draft_charge_and_summary(store: Store, consent: dict[str, object]) -> None:
+    _tariff(store)
+    trade.record_discharge(store, ACTOR, "TE1", "2026-04-01", 100.0)
+    charging.create_charge(store, ACTOR, "CH9", "TE1", "2026-04-01", "2026-04-30")
+    voided = charging.void_charge(store, ACTOR, "CH9")
+    assert voided["status"] == "void"
+    summary = charging.charge_summary(store)
+    assert summary["customer_code"] is None
+    assert summary["void_cents"] == voided["total_cents"]
+    assert charging.list_charges(store, status="void")[0]["code"] == "CH9"
