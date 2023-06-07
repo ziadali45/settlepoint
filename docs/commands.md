@@ -84,6 +84,12 @@ Trade effluent: `consent add`, `consent list`, `consent show`,
 `consent discharge` (exit 1 when over the consented daily flow),
 `consent discharges`, `consent result-add`, `consent compliance`
 (exit 1 on flow/strength violations or unassessed results).
+Charging: `consent tariff-set` (fixed/volume/BOD/SS elements in USD,
+reference strengths, exceedance surcharge), `consent tariff`,
+`consent charge-estimate` (exit 1 when strength was assumed or flow
+exceeded), `consent charge-create`, `consent charges`,
+`consent charge-invoice`, `consent charge-void`,
+`consent charge-summary`.
 
 Maintenance and incidents: `work-order add`, `work-order list`,
 `work-order transition`, `work-order overdue`, `incident add`,
