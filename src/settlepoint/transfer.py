@@ -299,6 +299,41 @@ _TABLES: tuple[tuple[str, tuple[str, ...]], ...] = (
             "created_at",
         ),
     ),
+    (
+        "consent_tariffs",
+        (
+            "consent_code",
+            "fixed_cents",
+            "reception_cents_per_m3",
+            "volume_cents_per_m3",
+            "bod_cents_per_kg",
+            "ss_cents_per_kg",
+            "reference_bod_mg_l",
+            "reference_ss_mg_l",
+            "exceedance_surcharge_pct",
+            "created_at",
+            "updated_at",
+        ),
+    ),
+    (
+        "consent_charges",
+        (
+            "code",
+            "consent_code",
+            "period_start",
+            "period_end",
+            "volume_m3",
+            "bod_kg",
+            "ss_kg",
+            "fixed_cents",
+            "variable_cents",
+            "surcharge_cents",
+            "total_cents",
+            "status",
+            "invoice_code",
+            "created_at",
+        ),
+    ),
 )
 
 EXPORT_FORMAT = "settlepoint-export"

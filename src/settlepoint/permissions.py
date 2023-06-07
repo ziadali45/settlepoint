@@ -35,7 +35,11 @@ READ_HANDLERS = frozenset(
         "certification_qualified",
         "chemical_list",
         "compliance_check",
+        "consent_charge_estimate",
+        "consent_charge_summary",
+        "consent_charges",
         "consent_compliance",
+        "consent_tariff",
         "consent_discharges",
         "consent_limits",
         "consent_list",
@@ -108,7 +112,10 @@ READ_HANDLERS = frozenset(
 SUPERVISOR_HANDLERS = frozenset(
     {
         "backup",
+        "consent_charge_invoice",
+        "consent_charge_void",
         "consent_status",
+        "consent_tariff_set",
         "export",
         "export_csv",
         "import",

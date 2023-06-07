@@ -123,6 +123,7 @@ CERTIFICATION_KINDS = (
     "other",
 )
 STORM_STATUSES = ("forecast", "active", "ended", "reviewed")
+CHARGE_STATUSES = ("draft", "invoiced", "void")
 ENERGY_KINDS = ("electricity", "natural_gas", "diesel", "biogas", "solar")
 # The unit each energy kind is metered in; anything else is refused
 # rather than silently converted.
