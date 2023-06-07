@@ -213,3 +213,66 @@ def test_energy_tariff_and_balance_cli(cli: CliRunner, cli_ok: Callable[..., obj
     )
     assert payload["import_kwh"] == 1000.0  # type: ignore[index]
     assert payload["self_sufficiency_pct"] == 0.0  # type: ignore[index]
+
+
+def test_consent_charging_cli(cli: CliRunner, cli_ok: Callable[..., object]) -> None:
+    cli_ok("customer", "add", "ACME", "Acme Foods")
+    cli_ok(
+        "consent",
+        "add",
+        "TE1",
+        "--customer",
+        "ACME",
+        "--plant",
+        "NORTH",
+        "--issued-on",
+        "2026-01-01",
+        "--expires-on",
+        "2026-12-31",
+        "--max-daily-flow-m3",
+        "500",
+    )
+    cli_ok(
+        "consent",
+        "tariff-set",
+        "TE1",
+        "--fixed",
+        "100.00",
+        "--reception-per-m3",
+        "0.20",
+        "--volume-per-m3",
+        "0.30",
+        "--bod-per-kg",
+        "1.50",
+        "--ss-per-kg",
+        "1.00",
+        "--exceedance-surcharge-pct",
+        "25",
+    )
+    cli_ok("consent", "discharge", "TE1", "2026-03-01", "400")
+    code, payload = cli(
+        "consent", "charge-estimate", "TE1", "--since", "2026-03-01", "--until", "2026-03-31"
+    )
+    assert code == 1  # unsampled strength is assumed, so partial
+    assert isinstance(payload, dict)
+    assert payload["bod_assumed"] is True
+    code, payload = cli(
+        "consent",
+        "charge-create",
+        "CH1",
+        "--consent",
+        "TE1",
+        "--since",
+        "2026-03-01",
+        "--until",
+        "2026-03-31",
+    )
+    assert code == 1
+    payload = cli_ok("consent", "charge-invoice", "CH1", "--invoice", "INV1")
+    assert payload["status"] == "invoiced"  # type: ignore[index]
+    payload = cli_ok("consent", "charge-summary", "--customer", "ACME")
+    assert payload["invoiced_cents"] > 0  # type: ignore[index]
+    payload = cli_ok("consent", "tariff", "TE1")
+    assert payload["fixed_cents"] == 10000  # type: ignore[index]
+    payload = cli_ok("consent", "charges", "--consent", "TE1")
+    assert payload[0]["code"] == "CH1"  # type: ignore[index]

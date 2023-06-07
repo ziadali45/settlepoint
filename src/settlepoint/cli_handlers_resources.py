@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import argparse
 
-from settlepoint import energy, manifests, sludge, specs, trade
+from settlepoint import charging, energy, manifests, sludge, specs, trade
 from settlepoint.cli_support import Handler, Result, negative_if, ok
 from settlepoint.store import Store
 
@@ -212,6 +212,56 @@ def consent_compliance(store: Store, args: argparse.Namespace) -> Result:
     return negative_if(result, not result["compliant"])
 
 
+def consent_tariff_set(store: Store, args: argparse.Namespace) -> Result:
+    return ok(
+        charging.set_tariff(
+            store,
+            args.actor,
+            args.consent,
+            fixed_cents=specs.parse_money_cents(args.fixed, "fixed"),
+            reception_cents_per_m3=specs.parse_money_cents(args.reception_per_m3, "reception"),
+            volume_cents_per_m3=specs.parse_money_cents(args.volume_per_m3, "volume"),
+            bod_cents_per_kg=specs.parse_money_cents(args.bod_per_kg, "bod_per_kg"),
+            ss_cents_per_kg=specs.parse_money_cents(args.ss_per_kg, "ss_per_kg"),
+            reference_bod_mg_l=args.reference_bod_mg_l,
+            reference_ss_mg_l=args.reference_ss_mg_l,
+            exceedance_surcharge_pct=args.exceedance_surcharge_pct,
+        )
+    )
+
+
+def consent_tariff(store: Store, args: argparse.Namespace) -> Result:
+    return ok(charging.get_tariff(store, args.consent))
+
+
+def consent_charge_estimate(store: Store, args: argparse.Namespace) -> Result:
+    result = charging.estimate_charge(store, args.consent, args.since, args.until)
+    return negative_if(result, bool(result["partial"] or result["exceedance_days"]))
+
+
+def consent_charge_create(store: Store, args: argparse.Namespace) -> Result:
+    result = charging.create_charge(
+        store, args.actor, args.code, args.consent, args.since, args.until
+    )
+    return negative_if(result, bool(result["estimate"]["partial"]))
+
+
+def consent_charges(store: Store, args: argparse.Namespace) -> Result:
+    return ok(charging.list_charges(store, args.consent, args.status))
+
+
+def consent_charge_invoice(store: Store, args: argparse.Namespace) -> Result:
+    return ok(charging.invoice_charge(store, args.actor, args.code, args.invoice))
+
+
+def consent_charge_void(store: Store, args: argparse.Namespace) -> Result:
+    return ok(charging.void_charge(store, args.actor, args.code))
+
+
+def consent_charge_summary(store: Store, args: argparse.Namespace) -> Result:
+    return ok(charging.charge_summary(store, args.customer))
+
+
 RESOURCE_HANDLERS: dict[str, Handler] = {
     "sludge_add": sludge_add,
     "sludge_list": sludge_list,
@@ -241,4 +291,12 @@ RESOURCE_HANDLERS: dict[str, Handler] = {
     "consent_discharges": consent_discharges,
     "consent_result_add": consent_result_add,
     "consent_compliance": consent_compliance,
+    "consent_tariff_set": consent_tariff_set,
+    "consent_tariff": consent_tariff,
+    "consent_charge_estimate": consent_charge_estimate,
+    "consent_charge_create": consent_charge_create,
+    "consent_charges": consent_charges,
+    "consent_charge_invoice": consent_charge_invoice,
+    "consent_charge_void": consent_charge_void,
+    "consent_charge_summary": consent_charge_summary,
 }
