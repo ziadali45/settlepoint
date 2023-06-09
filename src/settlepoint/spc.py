@@ -16,9 +16,9 @@ import math
 from typing import Any
 
 from settlepoint import specs
-from settlepoint.errors import invalid
+from settlepoint.errors import invalid, not_found
 from settlepoint.plants import get_plant
-from settlepoint.store import Store
+from settlepoint.store import Store, require_actor
 
 MIN_BASELINE_SAMPLES = 8
 
@@ -179,4 +179,166 @@ def control_chart(
         "violation_count": len(violations),
         "in_control": not violations,
         "partial": len(values) < MIN_BASELINE_SAMPLES,
+    }
+
+
+def set_baseline(
+    store: Store,
+    actor: str | None,
+    plant_code: str,
+    point: str,
+    parameter: str,
+    window_start: str,
+    window_end: str,
+) -> dict[str, Any]:
+    """Freeze a reference window's mean/spread as the control baseline.
+
+    At least ``MIN_BASELINE_SAMPLES`` results are required: a baseline
+    from a handful of samples has limits so wide it can never alarm.
+    """
+    actor = require_actor(actor)
+    start_iso, end_iso = specs.require_date_range(window_start, window_end)
+    plant, point, parameter, rows = _series(store, plant_code, point, parameter, start_iso, end_iso)
+    values = [float(row["value"]) for row in rows]
+    if len(values) < MIN_BASELINE_SAMPLES:
+        raise invalid(
+            "window", f"baseline needs at least {MIN_BASELINE_SAMPLES} samples, found {len(values)}"
+        )
+    centre = mean(values)
+    spread = sample_stddev(values)
+    with store.transaction():
+        now = specs.format_datetime(specs.now_utc())
+        store.execute(
+            "INSERT INTO spc_baselines (plant_code, point, parameter, mean_value,"
+            " stddev_value, sample_count, window_start, window_end, set_by,"
+            " created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+            " ON CONFLICT (plant_code, point, parameter) DO UPDATE SET"
+            " mean_value = excluded.mean_value, stddev_value = excluded.stddev_value,"
+            " sample_count = excluded.sample_count, window_start = excluded.window_start,"
+            " window_end = excluded.window_end, set_by = excluded.set_by,"
+            " updated_at = excluded.updated_at",
+            (
+                plant["code"],
+                point,
+                parameter,
+                centre,
+                spread,
+                len(values),
+                start_iso,
+                end_iso,
+                actor,
+                now,
+                now,
+            ),
+        )
+        store.audit(
+            actor,
+            "spc_baseline",
+            "plant",
+            str(plant["code"]),
+            f"{point}/{parameter} mean={centre:.4g} sd={spread:.4g} n={len(values)}",
+        )
+    return get_baseline(store, str(plant["code"]), point, parameter)
+
+
+def get_baseline(store: Store, plant_code: str, point: str, parameter: str) -> dict[str, Any]:
+    plant = get_plant(store, plant_code)
+    point = specs.require_choice(point, specs.SAMPLE_POINTS, "point")
+    parameter = specs.require_choice(parameter, specs.PARAMETERS, "parameter")
+    row = store.query_one(
+        "SELECT * FROM spc_baselines WHERE plant_code = ? AND point = ? AND parameter = ?",
+        (plant["code"], point, parameter),
+    )
+    if row is None:
+        raise not_found("SPC baseline", f"{plant['code']}/{point}/{parameter}")
+    row["upper_control_limit"] = round(float(row["mean_value"]) + 3 * float(row["stddev_value"]), 6)
+    row["lower_control_limit"] = round(float(row["mean_value"]) - 3 * float(row["stddev_value"]), 6)
+    return row
+
+
+def list_baselines(store: Store, plant_code: str | None = None) -> list[dict[str, Any]]:
+    plant = specs.optional_code(plant_code, "plant")
+    return store.query_all(
+        "SELECT * FROM spc_baselines WHERE (? IS NULL OR plant_code = ?)"
+        " ORDER BY plant_code, point, parameter",
+        (plant, plant),
+    )
+
+
+def chart_against_baseline(
+    store: Store,
+    plant_code: str,
+    point: str,
+    parameter: str,
+    since: str | None = None,
+    until: str | None = None,
+) -> dict[str, Any]:
+    """Chart a later window against the frozen baseline limits."""
+    baseline = get_baseline(store, plant_code, point, parameter)
+    chart = control_chart(
+        store,
+        plant_code,
+        point,
+        parameter,
+        since,
+        until,
+        centre=float(baseline["mean_value"]),
+        spread=float(baseline["stddev_value"]),
+    )
+    chart["baseline"] = baseline
+    if chart["samples"]:
+        shift = float(chart["mean"]) - float(baseline["mean_value"])
+        chart["mean_shift"] = round(shift, 6)
+        chart["mean_shift_sigma"] = (
+            round(shift / float(baseline["stddev_value"]), 3)
+            if float(baseline["stddev_value"])
+            else None
+        )
+    return chart
+
+
+def capability(
+    store: Store,
+    plant_code: str,
+    point: str,
+    parameter: str,
+    upper_limit: float,
+    since: str | None = None,
+    until: str | None = None,
+) -> dict[str, Any]:
+    """Process capability against an upper specification (permit) limit.
+
+    Cpu above 1.33 is the usual "capable" bar; the expected breach
+    rate assumes approximate normality and is labelled as such.
+    """
+    limit = specs.require_non_negative(upper_limit, "upper_limit")
+    plant, point, parameter, rows = _series(store, plant_code, point, parameter, since, until)
+    values = [float(row["value"]) for row in rows]
+    if len(values) < 2:
+        raise invalid("window", "capability needs at least two samples")
+    centre = mean(values)
+    spread = sample_stddev(values)
+    above = sum(1 for value in values if value > limit)
+    if spread > 0:
+        cpu = (limit - centre) / (3 * spread)
+        expected_ppm = round((1.0 - normal_cdf((limit - centre) / spread)) * 1_000_000, 1)
+    else:
+        cpu = None
+        expected_ppm = 0.0 if centre <= limit else 1_000_000.0
+    return {
+        "plant_code": plant["code"],
+        "point": point,
+        "parameter": parameter,
+        "upper_limit": limit,
+        "samples": len(values),
+        "mean": round(centre, 6),
+        "stddev": round(spread, 6),
+        "cpu": round(cpu, 4) if cpu is not None else None,
+        "capable": cpu is not None and cpu >= 1.33,
+        "observed_above_limit": above,
+        "observed_above_pct": round(100.0 * above / len(values), 2),
+        "expected_breach_ppm_normal": expected_ppm,
+        "p95": round(percentile(values, 95), 6),
+        "headroom": round(limit - centre, 6),
+        "headroom_sigma": round((limit - centre) / spread, 3) if spread else None,
     }
