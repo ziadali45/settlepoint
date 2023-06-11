@@ -43,3 +43,73 @@ def test_storm_cli_round_trip(cli: Callable[..., tuple[int, object]]) -> None:
     assert [row["code"] for row in payload] == ["ST1"]
     code, _ = cli("storm", "show", "MISSING")
     assert code == 2
+
+
+def test_spc_cli_round_trip(cli: Callable[..., tuple[int, object]]) -> None:
+    for day, value in enumerate([10, 11, 9, 10, 11, 9, 10, 11, 9, 10], start=1):
+        code, _ = cli(
+            "sample",
+            "add",
+            f"S{day}",
+            "--plant",
+            "NORTH",
+            "--point",
+            "effluent",
+            "--sampled-at",
+            f"2026-03-{day:02d}T08:00:00Z",
+            "--sampler",
+            "sam",
+        )
+        assert code == 0
+        code, _ = cli("sample", "result-add", f"S{day}", "bod5", str(value), "mg/L")
+        assert code == 0
+    code, payload = cli(
+        "spc",
+        "baseline-set",
+        "--plant",
+        "NORTH",
+        "--point",
+        "effluent",
+        "--parameter",
+        "bod5",
+        "--since",
+        "2026-03-01",
+        "--until",
+        "2026-03-10",
+    )
+    assert code == 0
+    assert isinstance(payload, dict)
+    assert payload["sample_count"] == 10
+    code, payload = cli(
+        "spc",
+        "chart",
+        "--plant",
+        "NORTH",
+        "--point",
+        "effluent",
+        "--parameter",
+        "bod5",
+        "--against-baseline",
+    )
+    assert code == 0
+    assert isinstance(payload, dict)
+    assert payload["in_control"] is True
+    code, payload = cli(
+        "spc",
+        "capability",
+        "--plant",
+        "NORTH",
+        "--point",
+        "effluent",
+        "--parameter",
+        "bod5",
+        "--upper-limit",
+        "25",
+    )
+    assert code == 0
+    assert isinstance(payload, dict)
+    assert payload["capable"] is True
+    code, payload = cli("spc", "baselines", "--plant", "NORTH")
+    assert code == 0
+    assert isinstance(payload, list)
+    assert len(payload) == 1
