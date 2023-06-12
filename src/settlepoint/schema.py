@@ -538,8 +538,28 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
         CREATE INDEX idx_charges_consent ON consent_charges(consent_code, period_start);
         """,
     ),
+    (
+        14,
+        """
+        CREATE TABLE spc_baselines (
+            plant_code TEXT NOT NULL REFERENCES plants(code),
+            point TEXT NOT NULL,
+            parameter TEXT NOT NULL,
+            mean_value REAL NOT NULL,
+            stddev_value REAL NOT NULL CHECK (stddev_value >= 0),
+            sample_count INTEGER NOT NULL CHECK (sample_count > 0),
+            window_start TEXT NOT NULL,
+            window_end TEXT NOT NULL,
+            set_by TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            PRIMARY KEY (plant_code, point, parameter),
+            CHECK (window_end >= window_start)
+        );
+        """,
+    ),
 )
 
 # The version a fully migrated database reports; bump with each new
 # migration appended above.
-SCHEMA_VERSION = 13
+SCHEMA_VERSION = 14

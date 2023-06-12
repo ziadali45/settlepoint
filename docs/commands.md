@@ -105,6 +105,11 @@ Flow and billing: `flow record`, `flow list`, `flow summary`,
 `flow wet-days`, `customer add`, `customer list`, `invoice create`,
 `invoice list`, `invoice show`, `invoice transition`.
 
+Process control: `spc chart` (Shewhart rules; `--against-baseline`
+judges against the frozen baseline; exit 1 out of control),
+`spc baseline-set`, `spc baselines`, `spc capability` (exit 1 when
+Cpu is below 1.33).
+
 Storm events: `storm add`, `storm list`, `storm show`,
 `storm transition` (ending requires `--ended-at`), `storm report`
 (spills and flow inside the storm window; exit 1 when it spilled or
