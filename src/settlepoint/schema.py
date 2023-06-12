@@ -558,8 +558,40 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
         );
         """,
     ),
+    (
+        15,
+        """
+        ALTER TABLE work_orders ADD COLUMN estimate_cents INTEGER NOT NULL DEFAULT 0
+            CHECK (estimate_cents >= 0);
+        CREATE TABLE work_order_labour (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            work_order_code TEXT NOT NULL REFERENCES work_orders(code),
+            operator_code TEXT REFERENCES operators(code),
+            worked_on TEXT NOT NULL,
+            hours REAL NOT NULL CHECK (hours > 0),
+            rate_cents_per_hour INTEGER NOT NULL CHECK (rate_cents_per_hour >= 0),
+            cost_cents INTEGER NOT NULL CHECK (cost_cents >= 0),
+            note TEXT NOT NULL DEFAULT '',
+            actor TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX idx_wo_labour_order ON work_order_labour(work_order_code);
+        CREATE TABLE work_order_parts (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            work_order_code TEXT NOT NULL REFERENCES work_orders(code),
+            description TEXT NOT NULL,
+            quantity REAL NOT NULL CHECK (quantity > 0),
+            unit_cost_cents INTEGER NOT NULL CHECK (unit_cost_cents >= 0),
+            cost_cents INTEGER NOT NULL CHECK (cost_cents >= 0),
+            supplier TEXT NOT NULL DEFAULT '',
+            actor TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX idx_wo_parts_order ON work_order_parts(work_order_code);
+        """,
+    ),
 )
 
 # The version a fully migrated database reports; bump with each new
 # migration appended above.
-SCHEMA_VERSION = 14
+SCHEMA_VERSION = 15
