@@ -14,9 +14,11 @@ from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
 from settlepoint import specs
+from settlepoint.assets import get_asset
 from settlepoint.errors import invalid
 from settlepoint.maintenance import get_work_order
 from settlepoint.people import get_operator
+from settlepoint.plants import get_plant
 from settlepoint.store import Store, require_actor
 
 MAX_SHIFT_HOURS = 24.0
@@ -190,4 +192,89 @@ def work_order_cost(store: Store, work_order_code: str) -> dict[str, Any]:
         "recorded_cost_cents": recorded,
         "reconciled": recorded == 0 or recorded == total,
         "unexplained_cents": recorded - total if recorded else 0,
+    }
+
+
+def plant_cost_summary(
+    store: Store, plant_code: str, since: str | None = None, until: str | None = None
+) -> dict[str, Any]:
+    """Maintenance spend for one plant, split labour/parts and status.
+
+    Orders are selected by creation date in the window; entry totals
+    come from grouped subqueries, never per-order lookups.
+    """
+    plant = get_plant(store, plant_code)
+    range_params = specs.optional_date_range(since, until)
+    rows = store.query_all(
+        "SELECT w.status, w.priority, COUNT(*) AS orders,"
+        " COALESCE(SUM(w.estimate_cents), 0) AS estimate_cents,"
+        " COALESCE(SUM(l.labour_cents), 0) AS labour_cents,"
+        " COALESCE(SUM(p.parts_cents), 0) AS parts_cents,"
+        " COALESCE(SUM(l.hours), 0) AS labour_hours"
+        " FROM work_orders w"
+        " LEFT JOIN (SELECT work_order_code, SUM(cost_cents) AS labour_cents,"
+        "   SUM(hours) AS hours FROM work_order_labour GROUP BY work_order_code) l"
+        "   ON l.work_order_code = w.code"
+        " LEFT JOIN (SELECT work_order_code, SUM(cost_cents) AS parts_cents"
+        "   FROM work_order_parts GROUP BY work_order_code) p"
+        "   ON p.work_order_code = w.code"
+        " WHERE w.plant_code = ?"
+        " AND (? IS NULL OR date(w.created_at) >= ?)"
+        " AND (? IS NULL OR date(w.created_at) <= ?)"
+        " GROUP BY w.status, w.priority ORDER BY w.status, w.priority",
+        (plant["code"], *range_params),
+    )
+    labour_total = sum(int(row["labour_cents"]) for row in rows)
+    parts_total = sum(int(row["parts_cents"]) for row in rows)
+    estimate_total = sum(int(row["estimate_cents"]) for row in rows)
+    completed = [row for row in rows if row["status"] == "completed"]
+    completed_total = sum(int(row["labour_cents"]) + int(row["parts_cents"]) for row in completed)
+    return {
+        "plant_code": plant["code"],
+        "orders": sum(int(row["orders"]) for row in rows),
+        "labour_cents": labour_total,
+        "parts_cents": parts_total,
+        "total_cents": labour_total + parts_total,
+        "total": specs.format_money(labour_total + parts_total),
+        "labour_hours": round(sum(float(row["labour_hours"]) for row in rows), 3),
+        "estimate_cents": estimate_total,
+        "variance_cents": labour_total + parts_total - estimate_total,
+        "completed_cents": completed_total,
+        "labour_share_pct": round(100.0 * labour_total / (labour_total + parts_total), 2)
+        if labour_total + parts_total
+        else 0.0,
+        "by_status_priority": rows,
+    }
+
+
+def asset_cost_history(store: Store, asset_code: str) -> dict[str, Any]:
+    """Lifetime maintenance cost for one asset, order by order."""
+    asset = get_asset(store, asset_code)
+    rows = store.query_all(
+        "SELECT w.code, w.title, w.status, w.created_at, w.completed_at,"
+        " w.estimate_cents,"
+        " COALESCE(l.labour_cents, 0) AS labour_cents,"
+        " COALESCE(p.parts_cents, 0) AS parts_cents,"
+        " COALESCE(l.labour_cents, 0) + COALESCE(p.parts_cents, 0) AS total_cents"
+        " FROM work_orders w"
+        " LEFT JOIN (SELECT work_order_code, SUM(cost_cents) AS labour_cents"
+        "   FROM work_order_labour GROUP BY work_order_code) l"
+        "   ON l.work_order_code = w.code"
+        " LEFT JOIN (SELECT work_order_code, SUM(cost_cents) AS parts_cents"
+        "   FROM work_order_parts GROUP BY work_order_code) p"
+        "   ON p.work_order_code = w.code"
+        " WHERE w.asset_code = ? ORDER BY w.created_at, w.code",
+        (asset["code"],),
+    )
+    lifetime = sum(int(row["total_cents"]) for row in rows)
+    purchase = int(asset.get("purchase_cost_cents") or 0)
+    return {
+        "asset_code": asset["code"],
+        "plant_code": asset["plant_code"],
+        "work_orders": len(rows),
+        "lifetime_cost_cents": lifetime,
+        "lifetime_cost": specs.format_money(lifetime),
+        "purchase_cost_cents": purchase,
+        "maintenance_to_purchase_pct": round(100.0 * lifetime / purchase, 2) if purchase else None,
+        "orders": rows,
     }
