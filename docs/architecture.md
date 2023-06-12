@@ -25,7 +25,8 @@ and `requirements-build.lock`.
      chain-of-custody (`sampling`).
    - Chemical catalogue, stock ledger, dosing and reorder alerts
      (`chemicals`).
-   - Work orders and incidents (`maintenance`), operators and shift
+   - Work orders and incidents (`maintenance`), labour/parts costing
+     and estimate variance (`costing`), operators and shift
      rostering with overlap and rest rules (`people`).
    - Flow readings, customers and exact-cent invoices (`billing`);
      rainfall/infiltration response and wet-weather analysis over the
