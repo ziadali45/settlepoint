@@ -334,6 +334,22 @@ _TABLES: tuple[tuple[str, tuple[str, ...]], ...] = (
             "created_at",
         ),
     ),
+    (
+        "spc_baselines",
+        (
+            "plant_code",
+            "point",
+            "parameter",
+            "mean_value",
+            "stddev_value",
+            "sample_count",
+            "window_start",
+            "window_end",
+            "set_by",
+            "created_at",
+            "updated_at",
+        ),
+    ),
 )
 
 EXPORT_FORMAT = "settlepoint-export"

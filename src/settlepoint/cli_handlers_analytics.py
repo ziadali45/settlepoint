@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import argparse
 
-from settlepoint import storm
+from settlepoint import spc, storm
 from settlepoint.cli_support import Handler, Result, negative_if, ok
 from settlepoint.store import Store
 
@@ -62,6 +62,37 @@ def storm_season(store: Store, args: argparse.Namespace) -> Result:
     return negative_if(result, result["overflows_outside_storms"] > 0)
 
 
+def spc_chart(store: Store, args: argparse.Namespace) -> Result:
+    if args.against_baseline:
+        result = spc.chart_against_baseline(
+            store, args.plant, args.point, args.parameter, args.since, args.until
+        )
+    else:
+        result = spc.control_chart(
+            store, args.plant, args.point, args.parameter, args.since, args.until
+        )
+    return negative_if(result, not result["in_control"])
+
+
+def spc_baseline_set(store: Store, args: argparse.Namespace) -> Result:
+    return ok(
+        spc.set_baseline(
+            store, args.actor, args.plant, args.point, args.parameter, args.since, args.until
+        )
+    )
+
+
+def spc_baselines(store: Store, args: argparse.Namespace) -> Result:
+    return ok(spc.list_baselines(store, args.plant))
+
+
+def spc_capability(store: Store, args: argparse.Namespace) -> Result:
+    result = spc.capability(
+        store, args.plant, args.point, args.parameter, args.upper_limit, args.since, args.until
+    )
+    return negative_if(result, not result["capable"])
+
+
 ANALYTICS_HANDLERS: dict[str, Handler] = {
     "storm_add": storm_add,
     "storm_list": storm_list,
@@ -69,4 +100,8 @@ ANALYTICS_HANDLERS: dict[str, Handler] = {
     "storm_transition": storm_transition,
     "storm_report": storm_report,
     "storm_season": storm_season,
+    "spc_chart": spc_chart,
+    "spc_baseline_set": spc_baseline_set,
+    "spc_baselines": spc_baselines,
+    "spc_capability": spc_capability,
 }
