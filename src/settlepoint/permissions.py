@@ -108,6 +108,9 @@ READ_HANDLERS = frozenset(
         "storm_show",
         "unit_list",
         "version",
+        "asset_cost_history",
+        "work_order_cost",
+        "work_order_cost_summary",
         "work_order_list",
         "work_order_overdue",
     }

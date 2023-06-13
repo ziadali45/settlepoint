@@ -93,7 +93,10 @@ exceeded), `consent charge-create`, `consent charges`,
 
 Maintenance and incidents: `work-order add`, `work-order list`,
 `work-order transition`, `work-order overdue`, `incident add`,
-`incident list`, `incident transition`.
+`incident list`, `incident transition`. Costing: `work-order estimate`,
+`work-order labour-add`, `work-order part-add`, `work-order cost`
+(exit 1 over estimate or unreconciled), `work-order cost-summary`,
+`work-order asset-cost`.
 
 People: `operator add`, `operator list`, `operator activate`,
 `operator deactivate`, `shift add`, `shift list`, `shift coverage`.
