@@ -12,7 +12,7 @@ and `requirements-build.lock`.
    exact USD cents, milli-cent energy tariffs, parameter units. Typed
    errors carry stable codes. Nothing here touches the database.
 2. **Store** (`store.py`, `schema.py`) — append-only migrations in
-   `schema` (currently version 14), applied by `store`; transactions
+   `schema` (currently version 15), applied by `store`; transactions
    (`BEGIN IMMEDIATE`; nested calls join the
    outer transaction), savepoints, the audit trail, and closed
    allowlists for code-keyed tables and readable pragmas. Values are
@@ -25,7 +25,8 @@ and `requirements-build.lock`.
      chain-of-custody (`sampling`).
    - Chemical catalogue, stock ledger, dosing and reorder alerts
      (`chemicals`).
-   - Work orders and incidents (`maintenance`), operators and shift
+   - Work orders and incidents (`maintenance`), labour/parts costing
+     and estimate variance (`costing`), operators and shift
      rostering with overlap and rest rules (`people`).
    - Flow readings, customers and exact-cent invoices (`billing`);
      rainfall/infiltration response and wet-weather analysis over the

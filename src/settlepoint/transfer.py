@@ -69,6 +69,7 @@ _TABLES: tuple[tuple[str, tuple[str, ...]], ...] = (
             "cost_cents",
             "created_at",
             "completed_at",
+            "estimate_cents",
         ),
     ),
     (
@@ -348,6 +349,35 @@ _TABLES: tuple[tuple[str, tuple[str, ...]], ...] = (
             "set_by",
             "created_at",
             "updated_at",
+        ),
+    ),
+    (
+        "work_order_labour",
+        (
+            "id",
+            "work_order_code",
+            "operator_code",
+            "worked_on",
+            "hours",
+            "rate_cents_per_hour",
+            "cost_cents",
+            "note",
+            "actor",
+            "created_at",
+        ),
+    ),
+    (
+        "work_order_parts",
+        (
+            "id",
+            "work_order_code",
+            "description",
+            "quantity",
+            "unit_cost_cents",
+            "cost_cents",
+            "supplier",
+            "actor",
+            "created_at",
         ),
     ),
 )

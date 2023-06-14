@@ -49,13 +49,20 @@ def test_upgrade_from_v1_preserves_existing_rows(tmp_path: Path) -> None:
         " '2026-01-01T00:00:00Z')"
     )
     # A real v1 database has the full v1 schema; later migrations alter
-    # existing tables (v6 adds asset financial columns).
+    # existing tables (v6 asset financials, v15 work-order estimates).
     conn.execute(
         "CREATE TABLE assets (code TEXT PRIMARY KEY, plant_code TEXT NOT NULL,"
         " unit_code TEXT, name TEXT NOT NULL, kind TEXT NOT NULL,"
         " criticality TEXT NOT NULL DEFAULT 'medium',"
         " status TEXT NOT NULL DEFAULT 'operational', installed_on TEXT,"
         " next_service_on TEXT, created_at TEXT NOT NULL)"
+    )
+    conn.execute(
+        "CREATE TABLE work_orders (code TEXT PRIMARY KEY, plant_code TEXT NOT NULL,"
+        " asset_code TEXT, title TEXT NOT NULL, priority TEXT NOT NULL DEFAULT 'normal',"
+        " status TEXT NOT NULL DEFAULT 'open', due_on TEXT,"
+        " assignee TEXT NOT NULL DEFAULT '', cost_cents INTEGER NOT NULL DEFAULT 0,"
+        " created_at TEXT NOT NULL, completed_at TEXT)"
     )
     conn.commit()
     conn.close()
