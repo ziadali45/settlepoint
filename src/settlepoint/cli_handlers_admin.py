@@ -12,6 +12,7 @@ import argparse
 from settlepoint import (
     billing,
     certifications,
+    costing,
     csv_export,
     hydrology,
     maintenance,
@@ -58,6 +59,56 @@ def work_order_transition(store: Store, args: argparse.Namespace) -> Result:
 def work_order_overdue(store: Store, args: argparse.Namespace) -> Result:
     rows = maintenance.overdue_work_orders(store, args.as_of)
     return negative_if(rows, bool(rows))
+
+
+def work_order_estimate(store: Store, args: argparse.Namespace) -> Result:
+    amount = specs.parse_money_cents(args.amount, "amount")
+    return ok(costing.set_estimate(store, args.actor, args.code, amount))
+
+
+def work_order_labour_add(store: Store, args: argparse.Namespace) -> Result:
+    rate = specs.parse_money_cents(args.rate, "rate")
+    return ok(
+        costing.add_labour(
+            store,
+            args.actor,
+            args.code,
+            args.worked_on,
+            args.hours,
+            rate,
+            operator_code=args.operator,
+            note=args.note,
+        )
+    )
+
+
+def work_order_part_add(store: Store, args: argparse.Namespace) -> Result:
+    unit_cost = specs.parse_money_cents(args.unit_cost, "unit_cost")
+    return ok(
+        costing.add_part(
+            store,
+            args.actor,
+            args.code,
+            args.description,
+            args.quantity,
+            unit_cost,
+            supplier=args.supplier,
+        )
+    )
+
+
+def work_order_cost(store: Store, args: argparse.Namespace) -> Result:
+    result = costing.work_order_cost(store, args.code)
+    return negative_if(result, result["over_estimate"] or not result["reconciled"])
+
+
+def work_order_cost_summary(store: Store, args: argparse.Namespace) -> Result:
+    result = costing.plant_cost_summary(store, args.plant, args.since, args.until)
+    return negative_if(result, result["variance_cents"] > 0 and result["estimate_cents"] > 0)
+
+
+def asset_cost_history(store: Store, args: argparse.Namespace) -> Result:
+    return ok(costing.asset_cost_history(store, args.code))
 
 
 def incident_add(store: Store, args: argparse.Namespace) -> Result:
@@ -314,6 +365,12 @@ ADMIN_HANDLERS: dict[str, Handler] = {
     "work_order_list": work_order_list,
     "work_order_transition": work_order_transition,
     "work_order_overdue": work_order_overdue,
+    "work_order_estimate": work_order_estimate,
+    "work_order_labour_add": work_order_labour_add,
+    "work_order_part_add": work_order_part_add,
+    "work_order_cost": work_order_cost,
+    "work_order_cost_summary": work_order_cost_summary,
+    "asset_cost_history": asset_cost_history,
     "incident_add": incident_add,
     "incident_list": incident_list,
     "incident_transition": incident_transition,

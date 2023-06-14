@@ -206,3 +206,32 @@ def test_export_csv_cli(cli: CliRunner, cli_ok: Callable[..., object], tmp_path:
     payload = cli_ok("export-csv", "flow", str(target), "--plant", "NORTH")
     assert payload["rows"] == 1  # type: ignore[index]
     assert "NORTH,2026-03-01,40000.0,5.0" in target.read_text(encoding="utf-8")
+
+
+def test_work_order_costing_cli(cli: CliRunner, cli_ok: Callable[..., object]) -> None:
+    cli_ok("asset", "add", "PUMP1", "--plant", "NORTH", "Feed pump", "--kind", "pump")
+    cli_ok("work-order", "add", "WO1", "--plant", "NORTH", "Replace seals", "--asset", "PUMP1")
+    cli_ok("work-order", "estimate", "WO1", "--amount", "150.00")
+    payload = cli_ok(
+        "work-order",
+        "labour-add",
+        "WO1",
+        "--worked-on",
+        "2026-03-01",
+        "--hours",
+        "2.5",
+        "--rate",
+        "45.00",
+    )
+    assert payload["cost_cents"] == 11250  # type: ignore[index]
+    cli_ok("work-order", "part-add", "WO1", "Seal kit", "--quantity", "3", "--unit-cost", "19.99")
+    code, payload = cli("work-order", "cost", "WO1")
+    assert code == 1  # 172.47 against a 150.00 estimate
+    assert isinstance(payload, dict)
+    assert payload["total_cents"] == 17247
+    payload = cli_ok("work-order", "asset-cost", "PUMP1")
+    assert payload["lifetime_cost_cents"] == 17247  # type: ignore[index]
+    code, payload = cli("work-order", "cost-summary", "--plant", "NORTH")
+    assert code == 1
+    assert isinstance(payload, dict)
+    assert payload["labour_cents"] == 11250
