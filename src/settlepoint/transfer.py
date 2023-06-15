@@ -268,6 +268,8 @@ _TABLES: tuple[tuple[str, tuple[str, ...]], ...] = (
             "status",
             "total_cents",
             "created_at",
+            "due_on",
+            "paid_cents",
         ),
     ),
     (
@@ -376,6 +378,19 @@ _TABLES: tuple[tuple[str, tuple[str, ...]], ...] = (
             "unit_cost_cents",
             "cost_cents",
             "supplier",
+            "actor",
+            "created_at",
+        ),
+    ),
+    (
+        "invoice_payments",
+        (
+            "code",
+            "invoice_code",
+            "paid_on",
+            "amount_cents",
+            "method",
+            "reference",
             "actor",
             "created_at",
         ),
