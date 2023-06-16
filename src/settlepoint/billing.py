@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
@@ -12,7 +13,8 @@ from settlepoint.store import Store, require_actor
 
 _INVOICE_TRANSITIONS: dict[str, tuple[str, ...]] = {
     "draft": ("issued", "void"),
-    "issued": ("paid", "void"),
+    "issued": ("part_paid", "paid", "void"),
+    "part_paid": ("paid", "void"),
     "paid": (),
     "void": (),
 }
@@ -120,8 +122,8 @@ def get_customer(store: Store, code: str) -> dict[str, Any]:
 def list_customers(store: Store) -> list[dict[str, Any]]:
     return store.query_all(
         "SELECT c.*, COUNT(i.code) AS invoices,"
-        " COALESCE(SUM(CASE WHEN i.status = 'issued' THEN i.total_cents END), 0)"
-        "   AS outstanding_cents"
+        " COALESCE(SUM(CASE WHEN i.status IN ('issued', 'part_paid')"
+        "   THEN i.total_cents - i.paid_cents END), 0) AS outstanding_cents"
         " FROM customers c LEFT JOIN invoices i ON i.customer_code = c.code"
         " GROUP BY c.code ORDER BY c.code"
     )
@@ -142,6 +144,8 @@ def create_invoice(
     period_start: str,
     period_end: str,
     lines: list[tuple[str, float, int]],
+    *,
+    due_on: str | None = None,
 ) -> dict[str, Any]:
     actor = require_actor(actor)
     code = specs.require_code(code)
@@ -149,6 +153,9 @@ def create_invoice(
     end = specs.parse_date(period_end, "period_end")
     if end < start:
         raise invalid("period_end", "must not precede period_start")
+    due = specs.parse_date(due_on, "due_on") if due_on else None
+    if due is not None and due < end:
+        raise invalid("due_on", "must not precede period_end")
     if not lines:
         raise invalid("lines", "an invoice needs at least one line")
     checked: list[tuple[str, float, int, int]] = []
@@ -165,7 +172,8 @@ def create_invoice(
             raise duplicate("invoice", code)
         store.execute(
             "INSERT INTO invoices (code, customer_code, period_start, period_end,"
-            " status, total_cents, created_at) VALUES (?, ?, ?, ?, 'draft', ?, ?)",
+            " status, total_cents, created_at, due_on)"
+            " VALUES (?, ?, ?, ?, 'draft', ?, ?, ?)",
             (
                 code,
                 customer["code"],
@@ -173,6 +181,7 @@ def create_invoice(
                 end.isoformat(),
                 total,
                 specs.format_datetime(specs.now_utc()),
+                due.isoformat() if due else None,
             ),
         )
         for index, (description, quantity, unit_price, amount) in enumerate(checked, 1):
@@ -191,6 +200,8 @@ def get_invoice(store: Store, code: str) -> dict[str, Any]:
         "SELECT * FROM invoice_lines WHERE invoice_code = ? ORDER BY line_no", (row["code"],)
     )
     row["total"] = specs.format_money(int(row["total_cents"]))
+    row["balance_cents"] = int(row["total_cents"]) - int(row["paid_cents"])
+    row["balance"] = specs.format_money(int(row["balance_cents"]))
     return row
 
 
@@ -210,19 +221,30 @@ def transition_invoice(store: Store, actor: str | None, code: str, status: str) 
         invoice = get_invoice(store, code)
         current = str(invoice["status"])
         specs.require_transition("invoice", _INVOICE_TRANSITIONS, current, status)
-        store.execute("UPDATE invoices SET status = ? WHERE code = ?", (status, invoice["code"]))
+        due = invoice["due_on"]
+        if status == "issued" and not due:
+            # Standard terms: payment due 30 days after the period ends.
+            period_end = specs.parse_date(str(invoice["period_end"]), "period_end")
+            due = (period_end + timedelta(days=30)).isoformat()
+        paid = int(invoice["total_cents"]) if status == "paid" else int(invoice["paid_cents"])
+        store.execute(
+            "UPDATE invoices SET status = ?, due_on = ?, paid_cents = ? WHERE code = ?",
+            (status, due, paid, invoice["code"]),
+        )
         store.audit(actor, "status", "invoice", str(invoice["code"]), f"{current}->{status}")
     return get_invoice(store, code)
 
 
 def revenue_summary(store: Store) -> dict[str, Any]:
     rows = store.query_all(
-        "SELECT status, COUNT(*) AS invoices, COALESCE(SUM(total_cents), 0) AS total_cents"
+        "SELECT status, COUNT(*) AS invoices, COALESCE(SUM(total_cents), 0) AS total_cents,"
+        " COALESCE(SUM(paid_cents), 0) AS paid_cents"
         " FROM invoices GROUP BY status ORDER BY status"
     )
-    by_status = {str(r["status"]): r for r in rows}
-    return {
-        "by_status": rows,
-        "outstanding_cents": int(by_status.get("issued", {}).get("total_cents", 0)),
-        "collected_cents": int(by_status.get("paid", {}).get("total_cents", 0)),
-    }
+    outstanding = sum(
+        int(row["total_cents"]) - int(row["paid_cents"])
+        for row in rows
+        if row["status"] in ("issued", "part_paid")
+    )
+    collected = sum(int(row["paid_cents"]) for row in rows)
+    return {"by_status": rows, "outstanding_cents": outstanding, "collected_cents": collected}
