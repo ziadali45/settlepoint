@@ -28,7 +28,8 @@ and `requirements-build.lock`.
    - Work orders and incidents (`maintenance`), labour/parts costing
      and estimate variance (`costing`), operators and shift
      rostering with overlap and rest rules (`people`).
-   - Flow readings, customers and exact-cent invoices (`billing`);
+   - Flow readings, customers and exact-cent invoices (`billing`),
+     invoice payments, statements and aging (`payments`);
      rainfall/infiltration response and wet-weather analysis over the
      same readings (`hydrology`).
    - Sewer network: catchments (`network`), manholes and pipe segments
