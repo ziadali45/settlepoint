@@ -128,3 +128,104 @@ def customer_statement(store: Store, customer_code: str) -> dict[str, Any]:
         "outstanding_cents": sum(int(row["balance_cents"]) for row in open_rows),
         "open_invoices": len(open_rows),
     }
+
+
+def _bucket_for(days_overdue: int) -> str:
+    if days_overdue <= 0:
+        return "current"
+    if days_overdue <= 30:
+        return "1_30"
+    if days_overdue <= 60:
+        return "31_60"
+    if days_overdue <= 90:
+        return "61_90"
+    return "over_90"
+
+
+def aging_report(store: Store, as_of: str | None = None) -> dict[str, Any]:
+    """Outstanding balances bucketed by days past due, worst first."""
+    day = specs.as_of_day(as_of)
+    rows = store.query_all(
+        "SELECT i.code, i.customer_code, i.due_on, i.status,"
+        " i.total_cents - i.paid_cents AS balance_cents,"
+        " CAST(julianday(?) - julianday(COALESCE(i.due_on, i.period_end)) AS INTEGER)"
+        "   AS days_overdue"
+        " FROM invoices i WHERE i.status IN ('issued', 'part_paid')"
+        " ORDER BY days_overdue DESC, i.code",
+        (day.isoformat(),),
+    )
+    buckets: dict[str, dict[str, int]] = {
+        name: {"invoices": 0, "balance_cents": 0} for name in AGING_BUCKETS
+    }
+    for row in rows:
+        row["bucket"] = _bucket_for(int(row["days_overdue"]))
+        buckets[str(row["bucket"])]["invoices"] += 1
+        buckets[str(row["bucket"])]["balance_cents"] += int(row["balance_cents"])
+    overdue = [row for row in rows if int(row["days_overdue"]) > 0]
+    return {
+        "as_of": day.isoformat(),
+        "buckets": buckets,
+        "invoices": rows,
+        "outstanding_cents": sum(int(row["balance_cents"]) for row in rows),
+        "overdue_cents": sum(int(row["balance_cents"]) for row in overdue),
+        "overdue_invoices": len(overdue),
+        "oldest_days_overdue": max((int(row["days_overdue"]) for row in rows), default=0),
+    }
+
+
+def collection_follow_up(store: Store, as_of: str | None = None) -> list[dict[str, Any]]:
+    """Customers to chase, ranked by overdue balance, with a suggested step."""
+    report = aging_report(store, as_of)
+    by_customer: dict[str, dict[str, Any]] = {}
+    for row in report["invoices"]:
+        if int(row["days_overdue"]) <= 0:
+            continue
+        entry = by_customer.setdefault(
+            str(row["customer_code"]),
+            {
+                "customer_code": row["customer_code"],
+                "overdue_cents": 0,
+                "overdue_invoices": 0,
+                "oldest_days_overdue": 0,
+                "invoice_codes": [],
+            },
+        )
+        entry["overdue_cents"] += int(row["balance_cents"])
+        entry["overdue_invoices"] += 1
+        entry["oldest_days_overdue"] = max(
+            int(entry["oldest_days_overdue"]), int(row["days_overdue"])
+        )
+        entry["invoice_codes"].append(row["code"])
+    follow_up = sorted(by_customer.values(), key=lambda entry: -int(entry["overdue_cents"]))
+    for entry in follow_up:
+        oldest = int(entry["oldest_days_overdue"])
+        if oldest > 90:
+            entry["suggested_action"] = "escalate: consider suspending consents"
+        elif oldest > 60:
+            entry["suggested_action"] = "formal demand letter"
+        elif oldest > 30:
+            entry["suggested_action"] = "second reminder with statement"
+        else:
+            entry["suggested_action"] = "friendly reminder"
+        entry["overdue"] = specs.format_money(int(entry["overdue_cents"]))
+    return follow_up
+
+
+def payment_summary(
+    store: Store, since: str | None = None, until: str | None = None
+) -> dict[str, Any]:
+    """Cash collected in a window, split by method."""
+    rows = store.query_all(
+        "SELECT method, COUNT(*) AS payments, SUM(amount_cents) AS amount_cents"
+        " FROM invoice_payments"
+        " WHERE (? IS NULL OR paid_on >= ?) AND (? IS NULL OR paid_on <= ?)"
+        " GROUP BY method ORDER BY method",
+        specs.optional_date_range(since, until),
+    )
+    total = sum(int(row["amount_cents"]) for row in rows)
+    return {
+        "by_method": rows,
+        "payments": sum(int(row["payments"]) for row in rows),
+        "collected_cents": total,
+        "collected": specs.format_money(total),
+    }
