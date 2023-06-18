@@ -105,8 +105,13 @@ Certifications: `certification add`, `certification list`,
 `certification qualified` (exit 1 when nobody is qualified).
 
 Flow and billing: `flow record`, `flow list`, `flow summary`,
-`flow wet-days`, `customer add`, `customer list`, `invoice create`,
-`invoice list`, `invoice show`, `invoice transition`.
+`flow wet-days`, `customer add`, `customer list`, `invoice create`
+(optional `--due-on`; issuing defaults to period end + 30 days),
+`invoice list`, `invoice show`, `invoice transition`,
+`invoice pay` (part-payments move the invoice to `part_paid`),
+`invoice payments`, `invoice statement` (exit 1 with money
+outstanding), `invoice aging` (exit 1 when anything is overdue),
+`invoice follow-up`.
 
 Process control: `spc chart` (Shewhart rules; `--against-baseline`
 judges against the frozen baseline; exit 1 out of control),
