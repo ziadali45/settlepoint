@@ -235,3 +235,48 @@ def test_work_order_costing_cli(cli: CliRunner, cli_ok: Callable[..., object]) -
     assert code == 1
     assert isinstance(payload, dict)
     assert payload["labour_cents"] == 11250
+
+
+def test_invoice_payments_cli(cli: CliRunner, cli_ok: Callable[..., object]) -> None:
+    cli_ok("customer", "add", "ACME", "Acme Foods")
+    cli_ok(
+        "invoice",
+        "create",
+        "INV1",
+        "--customer",
+        "ACME",
+        "--period-start",
+        "2026-03-01",
+        "--period-end",
+        "2026-03-31",
+        "--line",
+        "Usage|10|10.00",
+    )
+    payload = cli_ok("invoice", "transition", "INV1", "issued")
+    assert payload["due_on"] == "2026-04-30"  # type: ignore[index]
+    payload = cli_ok(
+        "invoice",
+        "pay",
+        "PAY1",
+        "--invoice",
+        "INV1",
+        "--paid-on",
+        "2026-04-10",
+        "--amount",
+        "40.00",
+    )
+    assert payload["invoice_status"] == "part_paid"  # type: ignore[index]
+    code, payload = cli("invoice", "statement", "--customer", "ACME")
+    assert code == 1
+    assert isinstance(payload, dict)
+    assert payload["outstanding_cents"] == 6000
+    code, payload = cli("invoice", "aging", "--as-of", "2026-06-15")
+    assert code == 1
+    assert isinstance(payload, dict)
+    assert payload["overdue_cents"] == 6000
+    code, payload = cli("invoice", "follow-up", "--as-of", "2026-06-15")
+    assert code == 1
+    assert isinstance(payload, list)
+    assert payload[0]["customer_code"] == "ACME"
+    payload = cli_ok("invoice", "payments", "--invoice", "INV1")
+    assert payload[0]["code"] == "PAY1"  # type: ignore[index]
