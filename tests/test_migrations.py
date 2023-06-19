@@ -64,6 +64,12 @@ def test_upgrade_from_v1_preserves_existing_rows(tmp_path: Path) -> None:
         " assignee TEXT NOT NULL DEFAULT '', cost_cents INTEGER NOT NULL DEFAULT 0,"
         " created_at TEXT NOT NULL, completed_at TEXT)"
     )
+    conn.execute(
+        "CREATE TABLE invoices (code TEXT PRIMARY KEY, customer_code TEXT NOT NULL,"
+        " period_start TEXT NOT NULL, period_end TEXT NOT NULL,"
+        " status TEXT NOT NULL DEFAULT 'draft',"
+        " total_cents INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL)"
+    )
     conn.commit()
     conn.close()
 

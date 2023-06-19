@@ -590,8 +590,27 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
         CREATE INDEX idx_wo_parts_order ON work_order_parts(work_order_code);
         """,
     ),
+    (
+        16,
+        """
+        ALTER TABLE invoices ADD COLUMN due_on TEXT;
+        ALTER TABLE invoices ADD COLUMN paid_cents INTEGER NOT NULL DEFAULT 0
+            CHECK (paid_cents >= 0);
+        CREATE TABLE invoice_payments (
+            code TEXT PRIMARY KEY,
+            invoice_code TEXT NOT NULL REFERENCES invoices(code),
+            paid_on TEXT NOT NULL,
+            amount_cents INTEGER NOT NULL CHECK (amount_cents > 0),
+            method TEXT NOT NULL DEFAULT 'bank_transfer',
+            reference TEXT NOT NULL DEFAULT '',
+            actor TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX idx_payments_invoice ON invoice_payments(invoice_code, paid_on);
+        """,
+    ),
 )
 
 # The version a fully migrated database reports; bump with each new
 # migration appended above.
-SCHEMA_VERSION = 15
+SCHEMA_VERSION = 16

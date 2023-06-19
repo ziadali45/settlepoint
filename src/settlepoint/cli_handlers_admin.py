@@ -16,6 +16,7 @@ from settlepoint import (
     csv_export,
     hydrology,
     maintenance,
+    payments,
     people,
     permissions,
     reports,
@@ -252,7 +253,14 @@ def invoice_create(store: Store, args: argparse.Namespace) -> Result:
     lines = [parse_invoice_line(raw) for raw in args.line]
     return ok(
         billing.create_invoice(
-            store, args.actor, args.code, args.customer, args.period_start, args.period_end, lines
+            store,
+            args.actor,
+            args.code,
+            args.customer,
+            args.period_start,
+            args.period_end,
+            lines,
+            due_on=args.due_on,
         )
     )
 
@@ -267,6 +275,41 @@ def invoice_show(store: Store, args: argparse.Namespace) -> Result:
 
 def invoice_transition(store: Store, args: argparse.Namespace) -> Result:
     return ok(billing.transition_invoice(store, args.actor, args.code, args.status))
+
+
+def invoice_pay(store: Store, args: argparse.Namespace) -> Result:
+    amount = specs.parse_money_cents(args.amount, "amount")
+    return ok(
+        payments.record_payment(
+            store,
+            args.actor,
+            args.code,
+            args.invoice,
+            args.paid_on,
+            amount,
+            method=args.method,
+            reference=args.reference,
+        )
+    )
+
+
+def invoice_payments(store: Store, args: argparse.Namespace) -> Result:
+    return ok(payments.list_payments(store, args.invoice, args.customer))
+
+
+def customer_statement(store: Store, args: argparse.Namespace) -> Result:
+    result = payments.customer_statement(store, args.customer)
+    return negative_if(result, result["outstanding_cents"] > 0)
+
+
+def invoice_aging(store: Store, args: argparse.Namespace) -> Result:
+    result = payments.aging_report(store, args.as_of)
+    return negative_if(result, result["overdue_cents"] > 0)
+
+
+def collection_follow_up(store: Store, args: argparse.Namespace) -> Result:
+    rows = payments.collection_follow_up(store, args.as_of)
+    return negative_if(rows, bool(rows))
 
 
 def report_plant(store: Store, args: argparse.Namespace) -> Result:
@@ -395,6 +438,11 @@ ADMIN_HANDLERS: dict[str, Handler] = {
     "invoice_list": invoice_list,
     "invoice_show": invoice_show,
     "invoice_transition": invoice_transition,
+    "invoice_pay": invoice_pay,
+    "invoice_payments": invoice_payments,
+    "customer_statement": customer_statement,
+    "invoice_aging": invoice_aging,
+    "collection_follow_up": collection_follow_up,
     "report_plant": report_plant,
     "report_digest": report_digest,
     "report_revenue": report_revenue,
