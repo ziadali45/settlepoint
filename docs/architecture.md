@@ -32,7 +32,8 @@ and `requirements-build.lock`.
      invoice payments, statements and aging (`payments`);
      rainfall/infiltration response and wet-weather analysis over the
      same readings (`hydrology`).
-   - Sewer network: catchments (`network`), manholes and pipe segments
+   - Sewer network: catchments (`network`), hydraulic capacity
+     modelling (`hydraulics`), manholes and pipe segments
      with level/gradient checks (`network_assets`), pipe inspections
      and condition grades (`network_events`), overflow/CSO events
      (`network_overflows`).
