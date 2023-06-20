@@ -19,6 +19,7 @@ from settlepoint import specs
 from settlepoint.errors import invalid
 from settlepoint.network import get_catchment
 from settlepoint.network_assets import get_pipe, list_pipes
+from settlepoint.plants import get_plant, plant_capacity
 from settlepoint.store import Store
 
 # Manning roughness coefficients by pipe material (typical textbook
@@ -123,4 +124,82 @@ def catchment_capacity(store: Store, catchment_code: str) -> dict[str, Any]:
         "flat_pipes": sum(1 for pipe in pipes if pipe["flat"]),
         "below_self_cleansing": sum(1 for pipe in pipes if not pipe["self_cleansing"]),
         "partial": population == 0 or not pipes,
+    }
+
+
+def plant_headroom(
+    store: Store,
+    plant_code: str,
+    *,
+    growth_pct_per_year: float = 0.0,
+    horizon_years: int = 10,
+    peak_factor: float = 1.0,
+) -> dict[str, Any]:
+    """Years of headroom before average flow reaches effective capacity.
+
+    Effective capacity is the smaller of design flow and in-service
+    unit bottleneck. Current load is the mean of recorded flow days;
+    with no readings the catchment population estimate is used and the
+    result is flagged partial.
+    """
+    plant = get_plant(store, plant_code)
+    growth = specs.require_non_negative(growth_pct_per_year, "growth_pct_per_year")
+    if growth > 50:
+        raise invalid("growth_pct_per_year", "must not exceed 50")
+    if horizon_years < 1 or horizon_years > 50:
+        raise invalid("horizon_years", "must be between 1 and 50")
+    peak = specs.require_positive(peak_factor, "peak_factor")
+    capacity = plant_capacity(store, str(plant["code"]))
+    design = float(plant["design_flow_m3d"])
+    bottleneck = float(capacity.get("bottleneck_m3d") or design)
+    effective = min(design, bottleneck) if bottleneck else design
+    flow = store.query_one_required(
+        "SELECT COUNT(*) AS days, COALESCE(AVG(flow_m3), 0) AS mean_flow,"
+        " COALESCE(MAX(flow_m3), 0) AS peak_flow FROM flow_readings"
+        " WHERE plant_code = ?",
+        (plant["code"],),
+    )
+    recorded_days = int(flow["days"])
+    if recorded_days:
+        current = float(flow["mean_flow"])
+        basis = "recorded_flow"
+    else:
+        population = store.query_one_required(
+            "SELECT COALESCE(SUM(population_equivalent), 0) AS pe FROM catchments"
+            " WHERE plant_code = ? AND status = 'active'",
+            (plant["code"],),
+        )
+        current = int(population["pe"]) * PER_CAPITA_FLOW_L_D / 1000.0
+        basis = "population_estimate"
+    scenarios = []
+    years_to_capacity: int | None = None
+    for year in range(horizon_years + 1):
+        projected = current * (1.0 + growth / 100.0) ** year * peak
+        utilisation = 100.0 * projected / effective if effective else 0.0
+        if years_to_capacity is None and projected >= effective:
+            years_to_capacity = year
+        scenarios.append(
+            {
+                "year_offset": year,
+                "projected_flow_m3d": round(projected, 2),
+                "utilisation_pct": round(utilisation, 2),
+                "headroom_m3d": round(effective - projected, 2),
+            }
+        )
+    return {
+        "plant_code": plant["code"],
+        "design_flow_m3d": design,
+        "bottleneck_m3d": bottleneck,
+        "effective_capacity_m3d": effective,
+        "current_flow_m3d": round(current, 2),
+        "basis": basis,
+        "recorded_flow_days": recorded_days,
+        "peak_recorded_flow_m3d": float(flow["peak_flow"]),
+        "growth_pct_per_year": growth,
+        "peak_factor": peak,
+        "horizon_years": horizon_years,
+        "years_to_capacity": years_to_capacity,
+        "already_over_capacity": current * peak >= effective,
+        "scenarios": scenarios,
+        "partial": basis != "recorded_flow",
     }
