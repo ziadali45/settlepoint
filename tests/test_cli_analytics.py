@@ -113,3 +113,65 @@ def test_spc_cli_round_trip(cli: Callable[..., tuple[int, object]]) -> None:
     assert code == 0
     assert isinstance(payload, list)
     assert len(payload) == 1
+
+
+def test_hydraulics_cli(cli: Callable[..., tuple[int, object]]) -> None:
+    code, _ = cli(
+        "catchment",
+        "add",
+        "NE",
+        "--plant",
+        "NORTH",
+        "North East",
+        "--area-ha",
+        "125.5",
+        "--population-equivalent",
+        "42000",
+    )
+    assert code == 0
+    for code_name, depth, cover, invert in (
+        ("MH1", "3.2", "52.4", "49.2"),
+        ("MH2", "3.4", "51.8", "48.4"),
+    ):
+        code, _ = cli(
+            "manhole",
+            "add",
+            code_name,
+            "--catchment",
+            "NE",
+            "--depth-m",
+            depth,
+            "--cover-level-m",
+            cover,
+            "--invert-level-m",
+            invert,
+        )
+        assert code == 0
+    code, _ = cli(
+        "pipe",
+        "add",
+        "P1",
+        "--upstream",
+        "MH1",
+        "--downstream",
+        "MH2",
+        "--diameter-mm",
+        "300",
+        "--length-m",
+        "80",
+        "--material",
+        "clay",
+    )
+    assert code == 0
+    code, payload = cli("hydraulics", "pipe", "P1")
+    assert code == 0
+    assert isinstance(payload, dict)
+    assert payload["gradient_pct"] == 1.0
+    code, payload = cli("hydraulics", "catchment", "NE")
+    assert code == 1
+    assert isinstance(payload, dict)
+    assert payload["surcharged_at_peak_dwf"] is True
+    code, payload = cli("hydraulics", "headroom", "--plant", "NORTH")
+    assert code == 0
+    assert isinstance(payload, dict)
+    assert payload["basis"] == "population_estimate"
