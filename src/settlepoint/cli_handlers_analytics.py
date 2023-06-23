@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import argparse
 
-from settlepoint import spc, storm
+from settlepoint import hydraulics, spc, storm
 from settlepoint.cli_support import Handler, Result, negative_if, ok
 from settlepoint.store import Store
 
@@ -93,6 +93,29 @@ def spc_capability(store: Store, args: argparse.Namespace) -> Result:
     return negative_if(result, not result["capable"])
 
 
+def hydraulics_pipe(store: Store, args: argparse.Namespace) -> Result:
+    result = hydraulics.pipe_capacity(store, args.code)
+    return negative_if(result, result["flat"] or not result["self_cleansing"])
+
+
+def hydraulics_catchment(store: Store, args: argparse.Namespace) -> Result:
+    result = hydraulics.catchment_capacity(store, args.code)
+    return negative_if(result, result["surcharged_at_peak_dwf"] or result["partial"])
+
+
+def hydraulics_headroom(store: Store, args: argparse.Namespace) -> Result:
+    result = hydraulics.plant_headroom(
+        store,
+        args.plant,
+        growth_pct_per_year=args.growth_pct_per_year,
+        horizon_years=args.horizon_years,
+        peak_factor=args.peak_factor,
+    )
+    return negative_if(
+        result, result["already_over_capacity"] or result["years_to_capacity"] is not None
+    )
+
+
 ANALYTICS_HANDLERS: dict[str, Handler] = {
     "storm_add": storm_add,
     "storm_list": storm_list,
@@ -104,4 +127,7 @@ ANALYTICS_HANDLERS: dict[str, Handler] = {
     "spc_baseline_set": spc_baseline_set,
     "spc_baselines": spc_baselines,
     "spc_capability": spc_capability,
+    "hydraulics_pipe": hydraulics_pipe,
+    "hydraulics_catchment": hydraulics_catchment,
+    "hydraulics_headroom": hydraulics_headroom,
 }

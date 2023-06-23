@@ -113,6 +113,11 @@ Flow and billing: `flow record`, `flow list`, `flow summary`,
 outstanding), `invoice aging` (exit 1 when anything is overdue),
 `invoice follow-up`.
 
+Hydraulics: `hydraulics pipe` (Manning full-bore capacity; exit 1
+when flat or below self-cleansing velocity), `hydraulics catchment`
+(bottleneck versus peak dry-weather flow), `hydraulics headroom`
+(growth scenarios against effective plant capacity).
+
 Process control: `spc chart` (Shewhart rules; `--against-baseline`
 judges against the frozen baseline; exit 1 out of control),
 `spc baseline-set`, `spc baselines`, `spc capability` (exit 1 when
