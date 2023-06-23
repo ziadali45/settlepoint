@@ -24,7 +24,8 @@ and `requirements-build.lock`.
      removal efficiency (`compliance`); sampling schedules and sample
      chain-of-custody (`sampling`).
    - Chemical catalogue, stock ledger, dosing and reorder alerts
-     (`chemicals`).
+     (`chemicals`), stock forecasting from the dosing ledger
+     (`forecast`).
    - Work orders and incidents (`maintenance`), labour/parts costing
      and estimate variance (`costing`), operators and shift
      rostering with overlap and rest rules (`people`).
