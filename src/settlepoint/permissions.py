@@ -106,6 +106,8 @@ READ_HANDLERS = frozenset(
         "sludge_list",
         "sludge_show",
         "sludge_summary",
+        "stock_forecast",
+        "stock_forecast_all",
         "stock_list",
         "stock_movements",
         "stock_reorder",

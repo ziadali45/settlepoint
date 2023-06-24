@@ -67,7 +67,10 @@ the sample was taken late), `schedule deactivate`, `schedule activate`.
 Chemicals and stock: `chemical add`, `chemical list`, `stock receive`,
 `stock dose`, `stock adjust`, `stock list`, `stock reorder`,
 `stock movements`, `stock dosing-target` (flow-proportional target in
-mg/L), `stock dosing-check` (exit 1 on breach or unassessed days).
+mg/L), `stock dosing-check` (exit 1 on breach or unassessed days),
+`stock forecast` (days of cover and order quantity from the dosing
+ledger; exit 1 when reorder is due or unforecastable),
+`stock forecast-all`.
 
 Sludge: `sludge add`, `sludge list`, `sludge show`, `sludge transition`,
 `sludge summary`. Transfer manifests: `manifest add`, `manifest list`,
