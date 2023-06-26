@@ -26,7 +26,8 @@ and `requirements-build.lock`.
    - Chemical catalogue, stock ledger, dosing and reorder alerts
      (`chemicals`), stock forecasting from the dosing ledger
      (`forecast`).
-   - Work orders and incidents (`maintenance`), labour/parts costing
+   - Work orders and incidents (`maintenance`), alarm lifecycle and
+     escalation (`alarms`), labour/parts costing
      and estimate variance (`costing`), operators and shift
      rostering with overlap and rest rules (`people`).
    - Flow readings, customers and exact-cent invoices (`billing`),
