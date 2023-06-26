@@ -609,8 +609,30 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
         CREATE INDEX idx_payments_invoice ON invoice_payments(invoice_code, paid_on);
         """,
     ),
+    (
+        17,
+        """
+        CREATE TABLE alarms (
+            code TEXT PRIMARY KEY,
+            plant_code TEXT NOT NULL REFERENCES plants(code),
+            asset_code TEXT REFERENCES assets(code),
+            severity TEXT NOT NULL DEFAULT 'medium',
+            source TEXT NOT NULL,
+            message TEXT NOT NULL DEFAULT '',
+            status TEXT NOT NULL DEFAULT 'active',
+            raised_at TEXT NOT NULL,
+            acknowledged_at TEXT,
+            acknowledged_by TEXT NOT NULL DEFAULT '',
+            cleared_at TEXT,
+            cleared_by TEXT NOT NULL DEFAULT '',
+            shelved_until TEXT,
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX idx_alarms_plant_status ON alarms(plant_code, status, raised_at);
+        """,
+    ),
 )
 
 # The version a fully migrated database reports; bump with each new
 # migration appended above.
-SCHEMA_VERSION = 16
+SCHEMA_VERSION = 17
