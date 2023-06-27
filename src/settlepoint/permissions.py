@@ -24,6 +24,8 @@ READ_HANDLERS = frozenset(
     {
         "asset_depreciation",
         "asset_forecast",
+        "alarm_list",
+        "alarm_summary",
         "asset_list",
         "asset_service_due",
         "asset_show",
