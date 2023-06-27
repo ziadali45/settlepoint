@@ -11,6 +11,7 @@ import argparse
 
 from settlepoint import (
     __version__,
+    alarms,
     asset_life,
     assets,
     chemicals,
@@ -394,6 +395,43 @@ def stock_forecast_all(store: Store, args: argparse.Namespace) -> Result:
     return negative_if(result, bool(result["urgent"] or result["unforecastable"]))
 
 
+def alarm_raise(store: Store, args: argparse.Namespace) -> Result:
+    result = alarms.raise_alarm(
+        store,
+        args.actor,
+        args.code,
+        args.plant,
+        args.source,
+        severity=args.severity,
+        message=args.message,
+        asset_code=args.asset,
+        raised_at=args.raised_at,
+    )
+    return negative_if(result, result["severity"] in ("high", "critical"))
+
+
+def alarm_list(store: Store, args: argparse.Namespace) -> Result:
+    rows = alarms.list_alarms(store, args.plant, args.status, args.severity)
+    return negative_if(rows, any(row["status"] == "active" for row in rows))
+
+
+def alarm_acknowledge(store: Store, args: argparse.Namespace) -> Result:
+    return ok(alarms.acknowledge_alarm(store, args.actor, args.code, args.at))
+
+
+def alarm_shelve(store: Store, args: argparse.Namespace) -> Result:
+    return ok(alarms.shelve_alarm(store, args.actor, args.code, args.hours, args.at))
+
+
+def alarm_clear(store: Store, args: argparse.Namespace) -> Result:
+    return ok(alarms.clear_alarm(store, args.actor, args.code, args.at))
+
+
+def alarm_summary(store: Store, args: argparse.Namespace) -> Result:
+    result = alarms.alarm_summary(store, args.plant, args.as_of)
+    return negative_if(result, bool(result["escalated"]))
+
+
 OPERATIONS_HANDLERS: dict[str, Handler] = {
     "init": init,
     "version": version,
@@ -450,4 +488,10 @@ OPERATIONS_HANDLERS: dict[str, Handler] = {
     "dosing_check": dosing_check,
     "stock_forecast": stock_forecast,
     "stock_forecast_all": stock_forecast_all,
+    "alarm_raise": alarm_raise,
+    "alarm_list": alarm_list,
+    "alarm_acknowledge": alarm_acknowledge,
+    "alarm_shelve": alarm_shelve,
+    "alarm_clear": alarm_clear,
+    "alarm_summary": alarm_summary,
 }
