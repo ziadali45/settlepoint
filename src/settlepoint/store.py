@@ -180,6 +180,7 @@ class Store:
             "energy_tariff_periods",
             "storm_events",
             "consent_charges",
+            "alarms",
             "invoice_payments",
         }
     )

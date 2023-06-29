@@ -72,6 +72,11 @@ mg/L), `stock dosing-check` (exit 1 on breach or unassessed days),
 ledger; exit 1 when reorder is due or unforecastable),
 `stock forecast-all`.
 
+Alarms: `alarm raise` (exit 1 for high/critical), `alarm list`
+(exit 1 while any alarm is active), `alarm acknowledge`,
+`alarm shelve`, `alarm clear`, `alarm summary` (exit 1 when an
+unacknowledged alarm has passed its escalation age).
+
 Sludge: `sludge add`, `sludge list`, `sludge show`, `sludge transition`,
 `sludge summary`. Transfer manifests: `manifest add`, `manifest list`,
 `manifest show`, `manifest transition`, `manifest summary` (exit 1
