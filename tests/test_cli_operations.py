@@ -296,3 +296,34 @@ def test_dosing_cli(cli: CliRunner, cli_ok: Callable[..., object]) -> None:
         today,
     )
     assert payload["breach_days"] == 0  # type: ignore[index]
+
+
+def test_alarm_cli(cli: CliRunner, cli_ok: Callable[..., object]) -> None:
+    code, payload = cli(
+        "alarm",
+        "raise",
+        "AL1",
+        "--plant",
+        "NORTH",
+        "--source",
+        "blower-2 trip",
+        "--severity",
+        "critical",
+        "--raised-at",
+        "2026-03-01T08:00:00+00:00",
+    )
+    assert code == 1
+    assert isinstance(payload, dict)
+    assert payload["status"] == "active"
+    code, payload = cli(
+        "alarm", "summary", "--plant", "NORTH", "--as-of", "2026-03-01T09:00:00+00:00"
+    )
+    assert code == 1
+    assert isinstance(payload, dict)
+    assert len(payload["escalated"]) == 1
+    payload = cli_ok("alarm", "acknowledge", "AL1", "--at", "2026-03-01T08:10:00+00:00")
+    assert payload["status"] == "acknowledged"  # type: ignore[index]
+    payload = cli_ok("alarm", "clear", "AL1", "--at", "2026-03-01T10:00:00+00:00")
+    assert payload["status"] == "cleared"  # type: ignore[index]
+    payload = cli_ok("alarm", "list", "--plant", "NORTH")
+    assert payload[0]["code"] == "AL1"  # type: ignore[index]
