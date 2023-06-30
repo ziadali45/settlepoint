@@ -39,6 +39,8 @@ def register_operations(sub: Any, leaf: Leaf, group: Group) -> None:
     leaf(sub, "init", "init", "create or verify the database")
     leaf(sub, "version", "version", "print the version")
     leaf(sub, "health", "health", "database health and status")
+    cmd = leaf(sub, "metrics", "metrics", "operational metrics for monitoring")
+    cmd.add_argument("--format", choices=("json", "prometheus"), default="json")
 
     g = group("plant", "treatment plants")
     cmd = leaf(g, "add", "plant_add", "add a plant")
