@@ -32,14 +32,15 @@ def _paired_series(
     store: Store, plant_code: str, point: str, parameter: str, since: str | None, until: str | None
 ) -> list[dict[str, Any]]:
     rows = store.query_all(
-        "SELECT s.sampled_on, r.value AS concentration, f.flow_m3"
+        "SELECT date(s.sampled_at) AS sampled_on, r.value AS concentration, f.flow_m3"
         " FROM samples s"
         " JOIN lab_results r ON r.sample_code = s.code"
         " LEFT JOIN flow_readings f"
-        "   ON f.plant_code = s.plant_code AND f.reading_date = s.sampled_on"
+        "   ON f.plant_code = s.plant_code AND f.reading_date = date(s.sampled_at)"
         " WHERE s.plant_code = ? AND s.point = ? AND r.parameter = ?"
-        " AND (? IS NULL OR s.sampled_on >= ?) AND (? IS NULL OR s.sampled_on <= ?)"
-        " ORDER BY s.sampled_on, s.code",
+        " AND (? IS NULL OR date(s.sampled_at) >= ?)"
+        " AND (? IS NULL OR date(s.sampled_at) <= ?)"
+        " ORDER BY sampled_on, s.code",
         (plant_code, point, parameter, *specs.optional_date_range(since, until)),
     )
     series = []
