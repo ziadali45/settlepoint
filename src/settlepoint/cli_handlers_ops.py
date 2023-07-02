@@ -19,6 +19,7 @@ from settlepoint import (
     dosing,
     forecast,
     health,
+    metrics,
     plants,
     renewals,
     sampling,
@@ -41,6 +42,13 @@ def version(store: Store, args: argparse.Namespace) -> Result:
 def health_check(store: Store, args: argparse.Namespace) -> Result:
     report = health.health_report(store)
     return negative_if(report, report["status"] != "ok")
+
+
+def metrics_report(store: Store, args: argparse.Namespace) -> Result:
+    collected = metrics.collect_metrics(store)
+    if args.format == "prometheus":
+        return ok({"format": "prometheus", "text": metrics.render_prometheus(collected)})
+    return ok({"format": "json", "metrics": collected})
 
 
 def plant_add(store: Store, args: argparse.Namespace) -> Result:
@@ -436,6 +444,7 @@ OPERATIONS_HANDLERS: dict[str, Handler] = {
     "init": init,
     "version": version,
     "health": health_check,
+    "metrics": metrics_report,
     "plant_add": plant_add,
     "plant_list": plant_list,
     "plant_show": plant_show,
