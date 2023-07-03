@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import argparse
 
-from settlepoint import hydraulics, spc, storm
+from settlepoint import hydraulics, loads, spc, storm
 from settlepoint.cli_support import Handler, Result, negative_if, ok
 from settlepoint.store import Store
 
@@ -116,6 +116,11 @@ def hydraulics_headroom(store: Store, args: argparse.Namespace) -> Result:
     )
 
 
+def loads_report(store: Store, args: argparse.Namespace) -> Result:
+    result = loads.load_report(store, args.plant, args.parameter, args.since, args.until)
+    return negative_if(result, result["partial"])
+
+
 ANALYTICS_HANDLERS: dict[str, Handler] = {
     "storm_add": storm_add,
     "storm_list": storm_list,
@@ -130,4 +135,5 @@ ANALYTICS_HANDLERS: dict[str, Handler] = {
     "hydraulics_pipe": hydraulics_pipe,
     "hydraulics_catchment": hydraulics_catchment,
     "hydraulics_headroom": hydraulics_headroom,
+    "loads_report": loads_report,
 }

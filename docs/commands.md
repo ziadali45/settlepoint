@@ -128,6 +128,10 @@ when flat or below self-cleansing velocity), `hydraulics catchment`
 (bottleneck versus peak dry-weather flow), `hydraulics headroom`
 (growth scenarios against effective plant capacity).
 
+Loads: `loads report` (influent/effluent mass balance in kg/day,
+removal by mass, population equivalent for BOD; exit 1 when either
+side has no flow-paired samples).
+
 Process control: `spc chart` (Shewhart rules; `--against-baseline`
 judges against the frozen baseline; exit 1 out of control),
 `spc baseline-set`, `spc baselines`, `spc capability` (exit 1 when
