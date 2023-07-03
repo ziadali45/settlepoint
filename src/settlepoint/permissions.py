@@ -60,6 +60,7 @@ READ_HANDLERS = frozenset(
         "hydraulics_catchment",
         "hydraulics_headroom",
         "hydraulics_pipe",
+        "loads_report",
         "metrics",
         "incident_list",
         "inspection_condition",
