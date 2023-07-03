@@ -75,3 +75,10 @@ def register_analytics(sub: Any, leaf: Leaf, group: Group) -> None:
     cmd.add_argument("--growth-pct-per-year", type=float, default=0.0)
     cmd.add_argument("--horizon-years", type=int, default=10)
     cmd.add_argument("--peak-factor", type=float, default=1.0)
+
+    g = group("loads", "pollutant load accounting")
+    cmd = leaf(g, "report", "loads_report", "influent/effluent mass balance")
+    plant_arg(cmd, required=True)
+    cmd.add_argument("--parameter", required=True, choices=specs.PARAMETERS)
+    cmd.add_argument("--since")
+    cmd.add_argument("--until")
