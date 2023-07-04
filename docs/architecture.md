@@ -19,7 +19,8 @@ and `requirements-build.lock`.
    always bound parameters; identifiers only come from those allowlists.
 3. **Domain** — the rules, one module per area:
    - Plants and process units (`plants`), equipment assets (`assets`),
-     asset depreciation and replacement forecasting (`asset_life`).
+     asset depreciation and replacement forecasting (`asset_life`),
+     condition grading and remaining life (`condition`).
    - Discharge permits, samples, lab results, compliance evaluation and
      removal efficiency (`compliance`); sampling schedules and sample
      chain-of-custody (`sampling`), pollutant load mass balance
