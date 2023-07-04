@@ -631,8 +631,24 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
         CREATE INDEX idx_alarms_plant_status ON alarms(plant_code, status, raised_at);
         """,
     ),
+    (
+        18,
+        """
+        CREATE TABLE condition_assessments (
+            code TEXT PRIMARY KEY,
+            asset_code TEXT NOT NULL REFERENCES assets(code),
+            assessed_on TEXT NOT NULL,
+            grade INTEGER NOT NULL CHECK (grade BETWEEN 1 AND 5),
+            inspector TEXT NOT NULL DEFAULT '',
+            notes TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX idx_condition_asset
+            ON condition_assessments(asset_code, assessed_on);
+        """,
+    ),
 )
 
 # The version a fully migrated database reports; bump with each new
 # migration appended above.
-SCHEMA_VERSION = 17
+SCHEMA_VERSION = 18
