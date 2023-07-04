@@ -181,6 +181,7 @@ class Store:
             "storm_events",
             "consent_charges",
             "alarms",
+            "condition_assessments",
             "invoice_payments",
         }
     )
