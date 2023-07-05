@@ -137,3 +137,31 @@ def remaining_life(store: Store, asset_code: str, as_of: str | None = None) -> d
         "already_past_threshold": bool(history and int(history[-1]["grade"]) >= INTERVENTION_GRADE),
         "partial": False,
     }
+
+
+def condition_overview(store: Store, plant_code: str | None = None) -> dict[str, Any]:
+    """Latest grade per asset, worst first, with intervention list."""
+    plant = specs.optional_code(plant_code, "plant")
+    rows = store.query_all(
+        "SELECT a.code AS asset_code, a.plant_code, a.name,"
+        " (SELECT grade FROM condition_assessments c WHERE c.asset_code = a.code"
+        "  ORDER BY c.assessed_on DESC, c.code DESC LIMIT 1) AS latest_grade,"
+        " (SELECT MAX(assessed_on) FROM condition_assessments c"
+        "  WHERE c.asset_code = a.code) AS last_assessed_on"
+        " FROM assets a WHERE (? IS NULL OR a.plant_code = ?)"
+        " ORDER BY latest_grade DESC, a.code",
+        (plant, plant),
+    )
+    assessed = [row for row in rows if row["latest_grade"] is not None]
+    return {
+        "plant_code": plant,
+        "assets": len(rows),
+        "assessed": len(assessed),
+        "unassessed": len(rows) - len(assessed),
+        "poor_or_failed": [row["asset_code"] for row in assessed if int(row["latest_grade"]) >= 4],
+        "by_grade": {
+            str(grade): sum(1 for row in assessed if int(row["latest_grade"]) == grade)
+            for grade in GRADE_LABELS
+        },
+        "rows": rows,
+    }
