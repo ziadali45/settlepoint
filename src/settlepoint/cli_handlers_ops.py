@@ -16,6 +16,7 @@ from settlepoint import (
     assets,
     chemicals,
     compliance,
+    condition,
     dosing,
     forecast,
     health,
@@ -151,6 +152,31 @@ def asset_forecast(store: Store, args: argparse.Namespace) -> Result:
         store, args.plant, horizon_years=args.horizon_years, as_of=args.as_of
     )
     return negative_if(result, result["overdue_count"] > 0)
+
+
+def asset_assess(store: Store, args: argparse.Namespace) -> Result:
+    result = condition.record_assessment(
+        store,
+        args.actor,
+        args.code,
+        args.asset,
+        args.assessed_on,
+        args.grade,
+        inspector=args.inspector,
+        notes=args.notes,
+    )
+    return negative_if(result, int(result["grade"]) >= 4)
+
+
+def asset_condition(store: Store, args: argparse.Namespace) -> Result:
+    result = condition.remaining_life(store, args.code, args.as_of)
+    result["history"] = condition.list_assessments(store, args.code)
+    return negative_if(result, result["partial"] or bool(result.get("already_past_threshold")))
+
+
+def condition_overview(store: Store, args: argparse.Namespace) -> Result:
+    result = condition.condition_overview(store, args.plant)
+    return negative_if(result, bool(result["poor_or_failed"]))
 
 
 def permit_add(store: Store, args: argparse.Namespace) -> Result:
@@ -462,6 +488,9 @@ OPERATIONS_HANDLERS: dict[str, Handler] = {
     "asset_financials": asset_financials,
     "asset_depreciation": asset_depreciation,
     "asset_forecast": asset_forecast,
+    "asset_assess": asset_assess,
+    "asset_condition": asset_condition,
+    "condition_overview": condition_overview,
     "permit_add": permit_add,
     "permit_list": permit_list,
     "permit_status": permit_status,
