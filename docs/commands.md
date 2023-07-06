@@ -51,7 +51,9 @@ Assets: `asset add`, `asset list`, `asset show`, `asset status`,
 cost, useful life, residual and replacement cost in USD),
 `asset depreciation` (book value and remaining life; exit 1 past end
 of life), `asset forecast` (replacement cost by year; exit 1 when
-replacements are already overdue).
+replacements are already overdue), `asset assess` (condition grade
+1-5; exit 1 at grade 4+), `asset condition` (grade trend and
+remaining life to intervention), `asset condition-overview`.
 
 Permits and laboratory: `permit add`, `permit list`, `permit status`,
 `permit limit-add`, `permit limits`, `permit renewal-add`,

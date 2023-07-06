@@ -12,14 +12,15 @@ and `requirements-build.lock`.
    exact USD cents, milli-cent energy tariffs, parameter units. Typed
    errors carry stable codes. Nothing here touches the database.
 2. **Store** (`store.py`, `schema.py`) — append-only migrations in
-   `schema` (currently version 17), applied by `store`; transactions
+   `schema` (currently version 18), applied by `store`; transactions
    (`BEGIN IMMEDIATE`; nested calls join the
    outer transaction), savepoints, the audit trail, and closed
    allowlists for code-keyed tables and readable pragmas. Values are
    always bound parameters; identifiers only come from those allowlists.
 3. **Domain** — the rules, one module per area:
    - Plants and process units (`plants`), equipment assets (`assets`),
-     asset depreciation and replacement forecasting (`asset_life`).
+     asset depreciation and replacement forecasting (`asset_life`),
+     condition grading and remaining life (`condition`).
    - Discharge permits, samples, lab results, compliance evaluation and
      removal efficiency (`compliance`); sampling schedules and sample
      chain-of-custody (`sampling`), pollutant load mass balance
