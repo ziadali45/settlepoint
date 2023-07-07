@@ -31,7 +31,8 @@ and `requirements-build.lock`.
    - Work orders and incidents (`maintenance`), alarm lifecycle and
      escalation (`alarms`), labour/parts costing
      and estimate variance (`costing`), operators and shift
-     rostering with overlap and rest rules (`people`).
+     rostering with overlap and rest rules (`people`), shift
+     handover with operational snapshot (`handover`).
    - Flow readings, customers and exact-cent invoices (`billing`),
      invoice payments, statements and aging (`payments`);
      rainfall/infiltration response and wet-weather analysis over the
