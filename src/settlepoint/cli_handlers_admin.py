@@ -14,6 +14,7 @@ from settlepoint import (
     certifications,
     costing,
     csv_export,
+    handover,
     hydrology,
     maintenance,
     payments,
@@ -312,6 +313,36 @@ def collection_follow_up(store: Store, args: argparse.Namespace) -> Result:
     return negative_if(rows, bool(rows))
 
 
+def handover_create(store: Store, args: argparse.Namespace) -> Result:
+    result = handover.create_handover(
+        store,
+        args.actor,
+        args.code,
+        args.plant,
+        args.shift_on,
+        args.outgoing,
+        shift_name=args.shift_name,
+        incoming=args.incoming,
+        summary=args.summary,
+        open_issues=args.open_issues,
+    )
+    return negative_if(result, result["snapshot"]["active_alarms"] > 0)
+
+
+def handover_list(store: Store, args: argparse.Namespace) -> Result:
+    rows = handover.list_handovers(store, args.plant, args.status)
+    return negative_if(rows, any(row["status"] == "open" for row in rows))
+
+
+def handover_acknowledge(store: Store, args: argparse.Namespace) -> Result:
+    return ok(handover.acknowledge_handover(store, args.actor, args.code, args.incoming))
+
+
+def handover_digest(store: Store, args: argparse.Namespace) -> Result:
+    result = handover.handover_digest(store, args.plant)
+    return negative_if(result, result["unacknowledged"] > 0)
+
+
 def report_plant(store: Store, args: argparse.Namespace) -> Result:
     return ok(reports.plant_report(store, args.plant))
 
@@ -443,6 +474,10 @@ ADMIN_HANDLERS: dict[str, Handler] = {
     "customer_statement": customer_statement,
     "invoice_aging": invoice_aging,
     "collection_follow_up": collection_follow_up,
+    "handover_create": handover_create,
+    "handover_list": handover_list,
+    "handover_acknowledge": handover_acknowledge,
+    "handover_digest": handover_digest,
     "report_plant": report_plant,
     "report_digest": report_digest,
     "report_revenue": report_revenue,
