@@ -647,8 +647,27 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
             ON condition_assessments(asset_code, assessed_on);
         """,
     ),
+    (
+        19,
+        """
+        CREATE TABLE shift_handovers (
+            code TEXT PRIMARY KEY,
+            plant_code TEXT NOT NULL REFERENCES plants(code),
+            shift_on TEXT NOT NULL,
+            shift_name TEXT NOT NULL DEFAULT 'day',
+            outgoing TEXT NOT NULL,
+            incoming TEXT NOT NULL DEFAULT '',
+            summary TEXT NOT NULL DEFAULT '',
+            open_issues TEXT NOT NULL DEFAULT '',
+            status TEXT NOT NULL DEFAULT 'open',
+            acknowledged_at TEXT,
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX idx_handovers_plant ON shift_handovers(plant_code, shift_on);
+        """,
+    ),
 )
 
 # The version a fully migrated database reports; bump with each new
 # migration appended above.
-SCHEMA_VERSION = 18
+SCHEMA_VERSION = 19
