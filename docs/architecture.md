@@ -24,7 +24,8 @@ and `requirements-build.lock`.
    - Discharge permits, samples, lab results, compliance evaluation and
      removal efficiency (`compliance`); sampling schedules and sample
      chain-of-custody (`sampling`), pollutant load mass balance
-     (`loads`).
+     (`loads`), percentile/rolling compliance statistics
+     (`compliance_stats`).
    - Chemical catalogue, stock ledger, dosing and reorder alerts
      (`chemicals`), stock forecasting from the dosing ledger
      (`forecast`).
