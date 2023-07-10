@@ -58,6 +58,8 @@ READ_HANDLERS = frozenset(
         "flow_list",
         "flow_summary",
         "flow_wet_days",
+        "handover_digest",
+        "handover_list",
         "health",
         "hydraulics_catchment",
         "hydraulics_headroom",

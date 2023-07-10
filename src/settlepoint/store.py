@@ -182,6 +182,7 @@ class Store:
             "consent_charges",
             "alarms",
             "condition_assessments",
+            "shift_handovers",
             "invoice_payments",
         }
     )
