@@ -16,6 +16,7 @@ from settlepoint import (
     assets,
     chemicals,
     compliance,
+    compliance_stats,
     condition,
     dosing,
     forecast,
@@ -241,6 +242,24 @@ def permit_renewal_transition(store: Store, args: argparse.Namespace) -> Result:
 def permit_expiring(store: Store, args: argparse.Namespace) -> Result:
     rows = renewals.permits_expiring(store, args.within_days, as_of=args.as_of)
     return negative_if(rows, any(row["open_renewal"] is None for row in rows))
+
+
+def permit_statistics(store: Store, args: argparse.Namespace) -> Result:
+    result = compliance_stats.compliance_statistics(
+        store,
+        args.code,
+        args.parameter,
+        percentile_standard=args.percentile,
+        rolling_window=args.rolling_window,
+        since=args.since,
+        until=args.until,
+    )
+    return negative_if(
+        result,
+        result["partial"]
+        or result["percentile_compliant"] is False
+        or result["rolling_breaches"] > 0,
+    )
 
 
 def sample_add(store: Store, args: argparse.Namespace) -> Result:
@@ -500,6 +519,7 @@ OPERATIONS_HANDLERS: dict[str, Handler] = {
     "permit_renewals": permit_renewals,
     "permit_renewal_transition": permit_renewal_transition,
     "permit_expiring": permit_expiring,
+    "permit_statistics": permit_statistics,
     "sample_add": sample_add,
     "sample_list": sample_list,
     "result_add": result_add,

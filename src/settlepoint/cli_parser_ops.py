@@ -157,6 +157,13 @@ def register_operations(sub: Any, leaf: Leaf, group: Group) -> None:
     cmd = leaf(g, "expiring", "permit_expiring", "permits expiring soon")
     cmd.add_argument("--within-days", type=int, default=180)
     cmd.add_argument("--as-of")
+    cmd = leaf(g, "statistics", "permit_statistics", "percentile/rolling compliance")
+    code_arg(cmd)
+    cmd.add_argument("--parameter", required=True, choices=specs.PARAMETERS)
+    cmd.add_argument("--percentile", type=float, default=95.0)
+    cmd.add_argument("--rolling-window", type=int, default=7)
+    cmd.add_argument("--since")
+    cmd.add_argument("--until")
 
     g = group("sample", "samples and lab results")
     cmd = leaf(g, "add", "sample_add", "record a sample")
