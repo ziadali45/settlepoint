@@ -666,8 +666,32 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
         CREATE INDEX idx_handovers_plant ON shift_handovers(plant_code, shift_on);
         """,
     ),
+    (
+        20,
+        """
+        CREATE TABLE purchase_orders (
+            code TEXT PRIMARY KEY,
+            plant_code TEXT NOT NULL REFERENCES plants(code),
+            supplier TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'draft',
+            ordered_on TEXT,
+            expected_on TEXT,
+            received_on TEXT,
+            created_at TEXT NOT NULL
+        );
+        CREATE TABLE purchase_order_lines (
+            order_code TEXT NOT NULL REFERENCES purchase_orders(code),
+            line_no INTEGER NOT NULL,
+            chemical_code TEXT NOT NULL REFERENCES chemicals(code),
+            quantity REAL NOT NULL CHECK (quantity > 0),
+            unit_cost_cents INTEGER NOT NULL CHECK (unit_cost_cents >= 0),
+            received_quantity REAL NOT NULL DEFAULT 0,
+            PRIMARY KEY (order_code, line_no)
+        );
+        """,
+    ),
 )
 
 # The version a fully migrated database reports; bump with each new
 # migration appended above.
-SCHEMA_VERSION = 19
+SCHEMA_VERSION = 20
