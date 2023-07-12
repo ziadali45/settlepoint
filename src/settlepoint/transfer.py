@@ -442,6 +442,30 @@ _TABLES: tuple[tuple[str, tuple[str, ...]], ...] = (
             "created_at",
         ),
     ),
+    (
+        "purchase_orders",
+        (
+            "code",
+            "plant_code",
+            "supplier",
+            "status",
+            "ordered_on",
+            "expected_on",
+            "received_on",
+            "created_at",
+        ),
+    ),
+    (
+        "purchase_order_lines",
+        (
+            "order_code",
+            "line_no",
+            "chemical_code",
+            "quantity",
+            "unit_cost_cents",
+            "received_quantity",
+        ),
+    ),
 )
 
 EXPORT_FORMAT = "settlepoint-export"
