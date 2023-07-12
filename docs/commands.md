@@ -59,7 +59,8 @@ Permits and laboratory: `permit add`, `permit list`, `permit status`,
 `permit limit-add`, `permit limits`, `permit renewal-add`,
 `permit renewals`, `permit renewal-transition` (approval extends the
 permit expiry), `permit expiring` (exit 1 when a permit has no open
-renewal), `sample add`, `sample list`,
+renewal), `permit statistics` (percentile and rolling-mean
+compliance; exit 1 on breach), `sample add`, `sample list`,
 `sample result-add`, `sample results`, `sample custody` (record a
 chain-of-custody hand-off; exit 1 on a damaged/leaking condition),
 `sample custody-chain`, `compliance`, `removal`.

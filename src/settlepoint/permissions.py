@@ -87,6 +87,7 @@ READ_HANDLERS = frozenset(
         "permit_expiring",
         "permit_limits",
         "permit_list",
+        "permit_statistics",
         "permit_renewals",
         "pipe_list",
         "pipe_show",
