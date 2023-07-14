@@ -135,3 +135,75 @@ def transition_order(
         )
         store.audit(actor, "status", "purchase_order", str(order["code"]), f"{current}->{status}")
     return get_order(store, code)
+
+
+def receive_line(
+    store: Store,
+    actor: str | None,
+    code: str,
+    line_no: int,
+    quantity: float,
+    on_date: str | None = None,
+) -> dict[str, Any]:
+    """Receive part or all of one line into the stock ledger."""
+    actor = require_actor(actor)
+    quantity = specs.require_positive(quantity, "quantity")
+    day = specs.as_of_day(on_date)
+    with store.transaction():
+        order = get_order(store, code)
+        if order["status"] not in ("ordered", "part_received"):
+            raise invalid("status", f"cannot receive against a {order['status']} order")
+        line = next((row for row in order["lines"] if int(row["line_no"]) == line_no), None)
+        if line is None:
+            raise invalid("line_no", f"order has no line {line_no}")
+        outstanding = float(line["outstanding_quantity"])
+        if quantity > outstanding:
+            raise invalid("quantity", f"exceeds outstanding {outstanding} on line {line_no}")
+        chemicals.receive_stock(
+            store,
+            actor,
+            str(order["plant_code"]),
+            str(line["chemical_code"]),
+            quantity,
+            note=f"PO {order['code']} line {line_no}",
+        )
+        store.execute(
+            "UPDATE purchase_order_lines SET received_quantity = received_quantity + ?"
+            " WHERE order_code = ? AND line_no = ?",
+            (quantity, order["code"], line_no),
+        )
+        refreshed = get_order(store, code)
+        fully = all(float(row["outstanding_quantity"]) <= 0 for row in refreshed["lines"])
+        new_status = "received" if fully else "part_received"
+        store.execute(
+            "UPDATE purchase_orders SET status = ?, received_on = ? WHERE code = ?",
+            (new_status, day.isoformat() if fully else order["received_on"], order["code"]),
+        )
+        store.audit(
+            actor,
+            "receive",
+            "purchase_order",
+            str(order["code"]),
+            f"line={line_no} quantity={quantity} status={new_status}",
+        )
+    return get_order(store, code)
+
+
+def late_orders(store: Store, as_of: str | None = None) -> list[dict[str, Any]]:
+    """Ordered/part-received orders past their expected date."""
+    day = specs.as_of_day(as_of)
+    rows = store.query_all(
+        "SELECT *, CAST(julianday(?) - julianday(expected_on) AS INTEGER) AS days_late"
+        " FROM purchase_orders"
+        " WHERE status IN ('ordered', 'part_received')"
+        " AND expected_on IS NOT NULL AND expected_on < ?"
+        " ORDER BY days_late DESC, code",
+        (day.isoformat(), day.isoformat()),
+    )
+    for row in rows:
+        order = get_order(store, str(row["code"]))
+        row["total_cents"] = order["total_cents"]
+        row["outstanding_lines"] = sum(
+            1 for line in order["lines"] if float(line["outstanding_quantity"]) > 0
+        )
+    return rows
