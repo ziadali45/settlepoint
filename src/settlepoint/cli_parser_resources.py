@@ -168,3 +168,32 @@ def register_resources(sub: Any, leaf: Leaf, group: Group) -> None:
     code_arg(cmd)
     cmd = leaf(g, "charge-summary", "consent_charge_summary", "charge totals by status")
     cmd.add_argument("--customer")
+
+    g = group("purchase-order", "chemical purchase orders")
+    cmd = leaf(g, "create", "po_create", "create a purchase order")
+    code_arg(cmd)
+    plant_arg(cmd, required=True)
+    cmd.add_argument("--supplier", required=True)
+    cmd.add_argument(
+        "--line",
+        action="append",
+        required=True,
+        help="'CHEMICAL|quantity|unit-cost-usd', repeatable",
+    )
+    cmd.add_argument("--expected-on")
+    cmd = leaf(g, "list", "po_list", "list purchase orders")
+    plant_arg(cmd)
+    status_filter(cmd, specs.PURCHASE_ORDER_STATUSES)
+    cmd = leaf(g, "show", "po_show", "show a purchase order")
+    code_arg(cmd)
+    cmd = leaf(g, "transition", "po_transition", "move a purchase order")
+    code_arg(cmd)
+    status_arg(cmd, specs.PURCHASE_ORDER_STATUSES)
+    cmd.add_argument("--on-date")
+    cmd = leaf(g, "receive", "po_receive", "receive a line into stock")
+    code_arg(cmd)
+    cmd.add_argument("--line", type=int, required=True)
+    cmd.add_argument("--quantity", type=float, required=True)
+    cmd.add_argument("--on-date")
+    cmd = leaf(g, "late", "po_late", "orders past expected date")
+    cmd.add_argument("--as-of")
