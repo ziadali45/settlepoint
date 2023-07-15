@@ -8,8 +8,9 @@ from __future__ import annotations
 
 import argparse
 
-from settlepoint import charging, energy, manifests, sludge, specs, trade
+from settlepoint import charging, energy, manifests, purchasing, sludge, specs, trade
 from settlepoint.cli_support import Handler, Result, negative_if, ok
+from settlepoint.errors import invalid
 from settlepoint.store import Store
 
 
@@ -262,6 +263,58 @@ def consent_charge_summary(store: Store, args: argparse.Namespace) -> Result:
     return ok(charging.charge_summary(store, args.customer))
 
 
+def _parse_po_line(raw: str) -> tuple[str, float, int]:
+    parts = raw.split("|")
+    if len(parts) != 3:
+        raise invalid("line", "expected 'CHEMICAL|quantity|unit-cost-usd'")
+    chemical, quantity, cost = parts
+    try:
+        parsed_quantity = float(quantity)
+    except ValueError:
+        raise invalid("line", "quantity must be a number") from None
+    return chemical.strip(), parsed_quantity, specs.parse_money_cents(cost, "line")
+
+
+def po_create(store: Store, args: argparse.Namespace) -> Result:
+    lines = [_parse_po_line(raw) for raw in args.line]
+    return ok(
+        purchasing.create_order(
+            store,
+            args.actor,
+            args.code,
+            args.plant,
+            args.supplier,
+            lines,
+            expected_on=args.expected_on,
+        )
+    )
+
+
+def po_list(store: Store, args: argparse.Namespace) -> Result:
+    return ok(purchasing.list_orders(store, args.plant, args.status))
+
+
+def po_show(store: Store, args: argparse.Namespace) -> Result:
+    return ok(purchasing.get_order(store, args.code))
+
+
+def po_transition(store: Store, args: argparse.Namespace) -> Result:
+    return ok(purchasing.transition_order(store, args.actor, args.code, args.status, args.on_date))
+
+
+def po_receive(store: Store, args: argparse.Namespace) -> Result:
+    return ok(
+        purchasing.receive_line(
+            store, args.actor, args.code, args.line, args.quantity, args.on_date
+        )
+    )
+
+
+def po_late(store: Store, args: argparse.Namespace) -> Result:
+    rows = purchasing.late_orders(store, args.as_of)
+    return negative_if(rows, bool(rows))
+
+
 RESOURCE_HANDLERS: dict[str, Handler] = {
     "sludge_add": sludge_add,
     "sludge_list": sludge_list,
@@ -299,4 +352,10 @@ RESOURCE_HANDLERS: dict[str, Handler] = {
     "consent_charge_invoice": consent_charge_invoice,
     "consent_charge_void": consent_charge_void,
     "consent_charge_summary": consent_charge_summary,
+    "po_create": po_create,
+    "po_list": po_list,
+    "po_show": po_show,
+    "po_transition": po_transition,
+    "po_receive": po_receive,
+    "po_late": po_late,
 }

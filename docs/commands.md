@@ -104,6 +104,12 @@ exceeded), `consent charge-create`, `consent charges`,
 `consent charge-invoice`, `consent charge-void`,
 `consent charge-summary`.
 
+Purchasing: `purchase-order create` (lines as
+`CHEMICAL|quantity|unit-cost-usd`), `purchase-order list`,
+`purchase-order show`, `purchase-order transition`,
+`purchase-order receive` (goods receipt into stock),
+`purchase-order late` (exit 1 when orders are overdue).
+
 Maintenance and incidents: `work-order add`, `work-order list`,
 `work-order transition`, `work-order overdue`, `incident add`,
 `incident list`, `incident transition`. Costing: `work-order estimate`,
