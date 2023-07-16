@@ -22,6 +22,9 @@ from settlepoint.store import Store
 
 DEFAULT_MAX_SPILLS = 10
 DEFAULT_MAX_DURATION_HOURS = 100.0
+# Causes that indicate a spill without storm rainfall: the clearest
+# sign of blockage, failure or chronic under-capacity.
+DRY_WEATHER_CAUSES = ("blockage", "pump_failure", "power_failure", "structural_failure")
 
 
 def _duration_hours(row: dict[str, Any], as_of: Any) -> float:
@@ -64,7 +67,7 @@ def spill_report(
                 "estimated_volume_m3": row["estimated_volume_m3"],
                 "cause": row["cause"],
                 "status": row["status"],
-                "dry_weather": str(row["cause"]).lower() in ("dry_weather", "dry weather"),
+                "dry_weather": str(row["cause"]) in DRY_WEATHER_CAUSES,
             }
         )
     total_hours = sum(float(spill["duration_hours"]) for spill in spills)
