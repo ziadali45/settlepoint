@@ -43,7 +43,8 @@ and `requirements-build.lock`.
      modelling (`hydraulics`), manholes and pipe segments
      with level/gradient checks (`network_assets`), pipe inspections
      and condition grades (`network_events`), overflow/CSO events
-     (`network_overflows`).
+     (`network_overflows`), spill frequency/duration compliance
+     (`spill_compliance`).
    - Trade-effluent consents, strength limits and discharge compliance
      (`trade`), strength-based consent charging (`charging`); permit
      renewal workflow (`renewals`), operator
