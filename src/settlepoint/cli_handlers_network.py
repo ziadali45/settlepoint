@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import argparse
 
-from settlepoint import network, network_assets, network_events, network_overflows
+from settlepoint import network, network_assets, network_events, network_overflows, spill_compliance
 from settlepoint.cli_support import Handler, Result, negative_if, ok
 from settlepoint.store import Store
 
@@ -171,6 +171,23 @@ def overflow_summary(store: Store, args: argparse.Namespace) -> Result:
     return negative_if(result, result["open_events"] > 0)
 
 
+def overflow_compliance(store: Store, args: argparse.Namespace) -> Result:
+    result = spill_compliance.spill_report(
+        store,
+        args.catchment,
+        args.since,
+        args.until,
+        max_spills=args.max_spills,
+        max_duration_hours=args.max_duration_hours,
+    )
+    return negative_if(result, result["assessment"] != "green")
+
+
+def overflow_network_compliance(store: Store, args: argparse.Namespace) -> Result:
+    result = spill_compliance.network_spill_summary(store, args.since, args.until)
+    return negative_if(result, result["red"] > 0 or result["amber"] > 0)
+
+
 NETWORK_HANDLERS: dict[str, Handler] = {
     "catchment_add": catchment_add,
     "catchment_list": catchment_list,
@@ -192,4 +209,6 @@ NETWORK_HANDLERS: dict[str, Handler] = {
     "overflow_list": overflow_list,
     "overflow_transition": overflow_transition,
     "overflow_summary": overflow_summary,
+    "overflow_compliance": overflow_compliance,
+    "overflow_network_compliance": overflow_network_compliance,
 }
