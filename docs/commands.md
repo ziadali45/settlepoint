@@ -44,7 +44,9 @@ Sewer network: `catchment add`, `catchment list`, `catchment show`,
 `manhole status`, `pipe add`, `pipe list`, `pipe show`, `pipe status`,
 `inspection add`, `inspection list`, `inspection due`,
 `inspection condition`, `overflow add`, `overflow list`,
-`overflow transition`, `overflow summary`.
+`overflow transition`, `overflow summary`, `overflow compliance`
+(spill frequency/duration assessment; exit 1 unless green),
+`overflow network-compliance`.
 
 Assets: `asset add`, `asset list`, `asset show`, `asset status`,
 `asset service`, `asset service-due`, `asset financials` (purchase
