@@ -59,7 +59,8 @@ and `requirements-build.lock`.
    - Cross-entity reports and the operations digest (`reports`),
      JSON export/import and backup/restore (`transfer`), CSV dataset
      exports (`csv_export`), database health (`health`),
-     Prometheus-format operational metrics (`metrics`).
+     Prometheus-format operational metrics (`metrics`),
+     data-quality audit worklist (`data_quality`).
    Aggregations are set-based SQL, not whole-table loads.
 4. **CLI** — argument definitions (`cli_parser`, `cli_parser_ops`,
    `cli_parser_network`, `cli_parser_resources`, `cli_parser_admin`,
