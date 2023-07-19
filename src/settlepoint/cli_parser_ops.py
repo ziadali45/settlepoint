@@ -41,6 +41,9 @@ def register_operations(sub: Any, leaf: Leaf, group: Group) -> None:
     leaf(sub, "health", "health", "database health and status")
     cmd = leaf(sub, "metrics", "metrics", "operational metrics for monitoring")
     cmd.add_argument("--format", choices=("json", "prometheus"), default="json")
+    cmd = leaf(sub, "data-quality", "data_quality", "data-quality audit worklist")
+    cmd.add_argument("--as-of")
+    cmd.add_argument("--stale-days", type=int, default=30)
 
     g = group("plant", "treatment plants")
     cmd = leaf(g, "add", "plant_add", "add a plant")
