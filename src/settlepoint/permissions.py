@@ -72,6 +72,7 @@ READ_HANDLERS = frozenset(
         "inspection_list",
         "collection_follow_up",
         "customer_statement",
+        "data_quality",
         "invoice_aging",
         "invoice_list",
         "invoice_payments",
