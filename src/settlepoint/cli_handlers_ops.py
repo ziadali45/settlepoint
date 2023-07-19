@@ -18,6 +18,7 @@ from settlepoint import (
     compliance,
     compliance_stats,
     condition,
+    data_quality,
     dosing,
     forecast,
     health,
@@ -51,6 +52,11 @@ def metrics_report(store: Store, args: argparse.Namespace) -> Result:
     if args.format == "prometheus":
         return ok({"format": "prometheus", "text": metrics.render_prometheus(collected)})
     return ok({"format": "json", "metrics": collected})
+
+
+def data_quality_report(store: Store, args: argparse.Namespace) -> Result:
+    result = data_quality.data_quality_report(store, args.as_of, args.stale_days)
+    return negative_if(result, result["total_issues"] > 0)
 
 
 def plant_add(store: Store, args: argparse.Namespace) -> Result:
@@ -490,6 +496,7 @@ OPERATIONS_HANDLERS: dict[str, Handler] = {
     "version": version,
     "health": health_check,
     "metrics": metrics_report,
+    "data_quality": data_quality_report,
     "plant_add": plant_add,
     "plant_list": plant_list,
     "plant_show": plant_show,
