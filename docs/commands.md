@@ -29,7 +29,7 @@ carry a stable code (`invalid_input`, `not_found`, `duplicate`,
 
 Setup and data movement: `init`, `version`, `health`, `metrics`
 (operational gauges; `--format prometheus` for text exposition),
-`export`,
+`data-quality` (audit worklist; exit 1 with issues), `export`,
 `export-csv` (datasets: flow, lab_results, sludge, energy, overflows;
 optional `--plant`/`--since`/`--until` filters), `import`, `backup`,
 `restore`, `audit`. Roles: `role set`, `role list`, `role remove`
