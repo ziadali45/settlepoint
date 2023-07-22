@@ -10,6 +10,7 @@ from __future__ import annotations
 import argparse
 
 from settlepoint import (
+    actions,
     billing,
     certifications,
     costing,
@@ -343,6 +344,39 @@ def handover_digest(store: Store, args: argparse.Namespace) -> Result:
     return negative_if(result, result["unacknowledged"] > 0)
 
 
+def action_create(store: Store, args: argparse.Namespace) -> Result:
+    return ok(
+        actions.create_action(
+            store,
+            args.actor,
+            args.code,
+            args.plant,
+            args.title,
+            owner=args.owner,
+            due_on=args.due_on,
+            incident_code=args.incident,
+        )
+    )
+
+
+def action_list(store: Store, args: argparse.Namespace) -> Result:
+    rows = actions.list_actions(store, args.plant, args.status, args.owner)
+    return negative_if(rows, any(row["status"] in ("open", "in_progress") for row in rows))
+
+
+def action_transition(store: Store, args: argparse.Namespace) -> Result:
+    return ok(
+        actions.transition_action(
+            store, args.actor, args.code, args.status, evidence=args.evidence, on_date=args.on_date
+        )
+    )
+
+
+def action_summary(store: Store, args: argparse.Namespace) -> Result:
+    result = actions.action_summary(store, args.plant, args.as_of)
+    return negative_if(result, result["overdue"] > 0)
+
+
 def report_plant(store: Store, args: argparse.Namespace) -> Result:
     return ok(reports.plant_report(store, args.plant))
 
@@ -478,6 +512,10 @@ ADMIN_HANDLERS: dict[str, Handler] = {
     "handover_list": handover_list,
     "handover_acknowledge": handover_acknowledge,
     "handover_digest": handover_digest,
+    "action_create": action_create,
+    "action_list": action_list,
+    "action_transition": action_transition,
+    "action_summary": action_summary,
     "report_plant": report_plant,
     "report_digest": report_digest,
     "report_revenue": report_revenue,
