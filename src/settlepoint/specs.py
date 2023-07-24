@@ -90,6 +90,14 @@ SHIFT_NAMES = ("day", "swing", "night")
 HANDOVER_STATUSES = ("open", "acknowledged")
 PURCHASE_ORDER_STATUSES = ("draft", "ordered", "part_received", "received", "cancelled")
 ACTION_STATUSES = ("open", "in_progress", "done", "cancelled")
+BUDGET_CATEGORIES = (
+    "chemicals",
+    "energy",
+    "maintenance",
+    "labour",
+    "sludge_disposal",
+    "other",
+)
 MOVEMENT_REASONS = ("delivery", "dosing", "adjustment", "wastage", "return")
 CATCHMENT_STATUSES = ("active", "offline", "decommissioned")
 MANHOLE_STATUSES = ("operational", "blocked", "damaged", "sealed")

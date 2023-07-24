@@ -708,8 +708,33 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
         CREATE INDEX idx_actions_plant ON corrective_actions(plant_code, status);
         """,
     ),
+    (
+        22,
+        """
+        CREATE TABLE budgets (
+            code TEXT PRIMARY KEY,
+            plant_code TEXT NOT NULL REFERENCES plants(code),
+            category TEXT NOT NULL,
+            period TEXT NOT NULL,
+            amount_cents INTEGER NOT NULL CHECK (amount_cents >= 0),
+            created_at TEXT NOT NULL,
+            UNIQUE (plant_code, category, period)
+        );
+        CREATE TABLE budget_actuals (
+            code TEXT PRIMARY KEY,
+            plant_code TEXT NOT NULL REFERENCES plants(code),
+            category TEXT NOT NULL,
+            spent_on TEXT NOT NULL,
+            amount_cents INTEGER NOT NULL,
+            description TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX idx_actuals_plant
+            ON budget_actuals(plant_code, category, spent_on);
+        """,
+    ),
 )
 
 # The version a fully migrated database reports; bump with each new
 # migration appended above.
-SCHEMA_VERSION = 21
+SCHEMA_VERSION = 22
