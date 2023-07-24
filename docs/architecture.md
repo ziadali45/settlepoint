@@ -37,7 +37,8 @@ and `requirements-build.lock`.
      rostering with overlap and rest rules (`people`), shift
      handover with operational snapshot (`handover`).
    - Flow readings, customers and exact-cent invoices (`billing`),
-     invoice payments, statements and aging (`payments`);
+     invoice payments, statements and aging (`payments`),
+     operating budgets and variance (`budgets`);
      rainfall/infiltration response and wet-weather analysis over the
      same readings (`hydrology`).
    - Sewer network: catchments (`network`), hydraulic capacity
