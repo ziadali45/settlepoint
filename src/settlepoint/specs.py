@@ -90,14 +90,7 @@ SHIFT_NAMES = ("day", "swing", "night")
 HANDOVER_STATUSES = ("open", "acknowledged")
 PURCHASE_ORDER_STATUSES = ("draft", "ordered", "part_received", "received", "cancelled")
 ACTION_STATUSES = ("open", "in_progress", "done", "cancelled")
-BUDGET_CATEGORIES = (
-    "chemicals",
-    "energy",
-    "maintenance",
-    "labour",
-    "sludge_disposal",
-    "other",
-)
+BUDGET_CATEGORIES = ("chemicals", "energy", "maintenance", "labour", "sludge_disposal", "other")
 MOVEMENT_REASONS = ("delivery", "dosing", "adjustment", "wastage", "return")
 CATCHMENT_STATUSES = ("active", "offline", "decommissioned")
 MANHOLE_STATUSES = ("operational", "blocked", "damaged", "sealed")
@@ -314,7 +307,7 @@ def now_utc() -> datetime:
     return datetime.now(timezone.utc)
 
 
-def parse_money_cents(value: str, field: str) -> int:
+def parse_money_cents(value: str, field: str, *, allow_negative: bool = False) -> int:
     """Parse a USD amount into exact integer cents; fractional cents fail."""
     try:
         amount = Decimal(value.strip())
@@ -323,7 +316,7 @@ def parse_money_cents(value: str, field: str) -> int:
     cents = amount * 100
     if cents != cents.to_integral_value():
         raise invalid(field, "fractional cents are not accepted")
-    if cents < 0:
+    if cents < 0 and not allow_negative:
         raise invalid(field, "must not be negative")
     return int(cents)
 

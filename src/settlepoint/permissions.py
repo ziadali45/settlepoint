@@ -29,6 +29,7 @@ READ_HANDLERS = frozenset(
         "alarm_list",
         "alarm_summary",
         "asset_condition",
+        "budget_variance",
         "asset_list",
         "condition_overview",
         "asset_service_due",
