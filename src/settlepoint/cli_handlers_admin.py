@@ -12,6 +12,7 @@ import argparse
 from settlepoint import (
     actions,
     billing,
+    budgets,
     certifications,
     costing,
     csv_export,
@@ -377,6 +378,38 @@ def action_summary(store: Store, args: argparse.Namespace) -> Result:
     return negative_if(result, result["overdue"] > 0)
 
 
+def budget_set(store: Store, args: argparse.Namespace) -> Result:
+    amount = specs.parse_money_cents(args.amount, "amount")
+    return ok(
+        budgets.set_budget(
+            store, args.actor, args.code, args.plant, args.category, args.period, amount
+        )
+    )
+
+
+def budget_actual(store: Store, args: argparse.Namespace) -> Result:
+    amount = specs.parse_money_cents(args.amount, "amount", allow_negative=True)
+    return ok(
+        budgets.record_actual(
+            store,
+            args.actor,
+            args.code,
+            args.plant,
+            args.category,
+            args.spent_on,
+            amount,
+            args.description,
+        )
+    )
+
+
+def budget_variance(store: Store, args: argparse.Namespace) -> Result:
+    result = budgets.variance_report(store, args.plant, args.period)
+    return negative_if(
+        result, bool(result["overspent_categories"] or result["unbudgeted_categories"])
+    )
+
+
 def report_plant(store: Store, args: argparse.Namespace) -> Result:
     return ok(reports.plant_report(store, args.plant))
 
@@ -516,6 +549,9 @@ ADMIN_HANDLERS: dict[str, Handler] = {
     "action_list": action_list,
     "action_transition": action_transition,
     "action_summary": action_summary,
+    "budget_set": budget_set,
+    "budget_actual": budget_actual,
+    "budget_variance": budget_variance,
     "report_plant": report_plant,
     "report_digest": report_digest,
     "report_revenue": report_revenue,

@@ -181,6 +181,8 @@ class Store:
             "storm_events",
             "consent_charges",
             "alarms",
+            "budget_actuals",
+            "budgets",
             "condition_assessments",
             "corrective_actions",
             "purchase_orders",
