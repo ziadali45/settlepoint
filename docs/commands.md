@@ -143,6 +143,10 @@ Corrective actions: `action create`, `action list`,
 `action transition` (completion requires `--evidence`),
 `action summary` (exit 1 with overdue actions).
 
+Budgets: `budget set`, `budget actual` (negative amounts are
+credits), `budget variance` (exit 1 on overspend or unbudgeted
+spend).
+
 Hydraulics: `hydraulics pipe` (Manning full-bore capacity; exit 1
 when flat or below self-cleansing velocity), `hydraulics catchment`
 (bottleneck versus peak dry-weather flow), `hydraulics headroom`
