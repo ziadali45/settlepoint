@@ -175,3 +175,10 @@ def test_hydraulics_cli(cli: Callable[..., tuple[int, object]]) -> None:
     assert code == 0
     assert isinstance(payload, dict)
     assert payload["basis"] == "population_estimate"
+
+
+def test_loads_report_cli(cli: Callable[..., tuple[int, object]]) -> None:
+    code, payload = cli("loads", "report", "--plant", "NORTH", "--parameter", "bod5")
+    assert code == 1
+    assert isinstance(payload, dict)
+    assert payload["partial"] is True
