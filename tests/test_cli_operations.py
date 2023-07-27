@@ -416,3 +416,37 @@ def test_asset_condition_cli(cli: CliRunner, cli_ok: Callable[..., object]) -> N
     assert payload["latest_grade"] == 3  # type: ignore[index]
     payload = cli_ok("asset", "condition-overview", "--plant", "NORTH")
     assert payload["assessed"] == 1  # type: ignore[index]
+
+
+def test_permit_statistics_cli(cli: CliRunner, cli_ok: Callable[..., object]) -> None:
+    cli_ok(
+        "permit",
+        "add",
+        "PERMIT1",
+        "--plant",
+        "NORTH",
+        "--authority",
+        "EA",
+        "--issued-on",
+        "2026-01-01",
+        "--expires-on",
+        "2030-12-31",
+    )
+    cli_ok("permit", "limit-add", "PERMIT1", "bod5", "25", "mg/L")
+    cli_ok(
+        "sample",
+        "add",
+        "S1",
+        "--plant",
+        "NORTH",
+        "--point",
+        "effluent",
+        "--sampled-at",
+        "2026-03-01T09:00:00+00:00",
+        "--sampler",
+        "alice",
+    )
+    cli_ok("sample", "result-add", "S1", "bod5", "10", "mg/L")
+    payload = cli_ok("permit", "statistics", "PERMIT1", "--parameter", "bod5")
+    assert payload["samples"] == 1  # type: ignore[index]
+    assert payload["percentile_compliant"] is True  # type: ignore[index]
