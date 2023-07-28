@@ -29,6 +29,15 @@ def test_audit_finds_gaps(store: Store, plant: dict[str, object]) -> None:
     assert float(report["score_pct"]) < 100.0
 
 
+def test_audit_stale_window_parameter(store: Store, plant: dict[str, object]) -> None:
+    billing.record_flow(store, ACTOR, "NORTH", "2026-03-01", 20000.0)
+    fresh = data_quality.data_quality_report(store, as_of="2026-03-15", stale_days=30)
+    assert _check(fresh, "plants_without_recent_flow")["passing"] is True
+    strict = data_quality.data_quality_report(store, as_of="2026-03-15", stale_days=7)
+    assert _check(strict, "plants_without_recent_flow")["codes"] == ["NORTH"]
+    assert strict["stale_days"] == 7
+
+
 def test_audit_clean_after_fixes(store: Store, plant: dict[str, object]) -> None:
     billing.record_flow(store, ACTOR, "NORTH", "2026-03-14", 20000.0)
     report = data_quality.data_quality_report(store, as_of="2026-03-15")
