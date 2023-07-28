@@ -83,3 +83,39 @@ def test_statement_and_aging_buckets(store: Store, invoice: dict[str, object]) -
     assert follow_up[0]["suggested_action"] == "second reminder with statement"
     assert follow_up[0]["invoice_codes"] == ["INV1"]
     assert payments.collection_follow_up(store, "2026-04-01") == []
+
+
+def test_aging_buckets_boundaries(store: Store, invoice: dict[str, object]) -> None:
+    # Due 2026-04-30; walk each bucket boundary.
+    cases = [
+        ("2026-05-30", "1_30"),
+        ("2026-05-31", "31_60"),
+        ("2026-06-29", "31_60"),
+        ("2026-06-30", "61_90"),
+        ("2026-07-29", "61_90"),
+        ("2026-07-30", "over_90"),
+    ]
+    for as_of, bucket in cases:
+        report = payments.aging_report(store, as_of)
+        assert report["buckets"][bucket]["invoices"] == 1, as_of
+    follow_up = payments.collection_follow_up(store, "2026-08-15")
+    assert follow_up[0]["suggested_action"] == "escalate: consider suspending consents"
+    follow_up = payments.collection_follow_up(store, "2026-07-15")
+    assert follow_up[0]["suggested_action"] == "formal demand letter"
+    follow_up = payments.collection_follow_up(store, "2026-05-15")
+    assert follow_up[0]["suggested_action"] == "friendly reminder"
+
+
+def test_payment_summary_window_and_methods(store: Store, invoice: dict[str, object]) -> None:
+    payments.record_payment(store, ACTOR, "PAY1", "INV1", "2026-04-10", 3000, method="cheque")
+    payments.record_payment(store, ACTOR, "PAY2", "INV1", "2026-05-10", 2000, method="cheque")
+    april = payments.payment_summary(store, "2026-04-01", "2026-04-30")
+    assert april["collected_cents"] == 3000
+    assert april["by_method"][0]["method"] == "cheque"
+    everything = payments.payment_summary(store)
+    assert everything["collected_cents"] == 5000
+    assert everything["collected"] == "50.00"
+    by_customer = payments.list_payments(store, customer_code="ACME")
+    assert [row["code"] for row in by_customer] == ["PAY1", "PAY2"]
+    single = payments.get_payment(store, "PAY1")
+    assert single["amount"] == "30.00"

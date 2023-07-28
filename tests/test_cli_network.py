@@ -199,3 +199,17 @@ def test_report_network_cli(cli_ok: Callable[..., object]) -> None:
     payload = cli_ok("report", "network")
     assert payload["counts"]["catchments"] == 1  # type: ignore[index]
     assert payload["counts"]["manholes"] == 2  # type: ignore[index]
+
+
+def test_overflow_compliance_cli(
+    cli: Callable[..., tuple[int, object]], cli_ok: Callable[..., object]
+) -> None:
+    _seed_network(cli_ok)
+    code, payload = cli("overflow", "compliance", "--catchment", "NE")
+    assert code == 0
+    assert isinstance(payload, dict)
+    assert payload["assessment"] == "green"
+    code, payload = cli("overflow", "network-compliance")
+    assert code == 0
+    assert isinstance(payload, dict)
+    assert payload["catchments"] == 1

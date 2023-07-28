@@ -280,3 +280,84 @@ def test_invoice_payments_cli(cli: CliRunner, cli_ok: Callable[..., object]) -> 
     assert payload[0]["customer_code"] == "ACME"
     payload = cli_ok("invoice", "payments", "--invoice", "INV1")
     assert payload[0]["code"] == "PAY1"  # type: ignore[index]
+
+
+def test_handover_action_budget_cli(cli: CliRunner, cli_ok: Callable[..., object]) -> None:
+    payload = cli_ok(
+        "handover",
+        "create",
+        "HO1",
+        "--plant",
+        "NORTH",
+        "--shift-on",
+        "2026-03-01",
+        "--outgoing",
+        "alice",
+        "--summary",
+        "Quiet night",
+    )
+    assert payload["status"] == "open"  # type: ignore[index]
+    code, payload = cli("handover", "digest", "--plant", "NORTH")
+    assert code == 1
+    assert isinstance(payload, dict)
+    assert payload["unacknowledged"] == 1
+    payload = cli_ok("handover", "acknowledge", "HO1", "--incoming", "bob")
+    assert payload["status"] == "acknowledged"  # type: ignore[index]
+    payload = cli_ok("handover", "list", "--plant", "NORTH")
+    assert payload[0]["code"] == "HO1"  # type: ignore[index]
+
+    payload = cli_ok(
+        "action",
+        "create",
+        "CA1",
+        "--plant",
+        "NORTH",
+        "--title",
+        "Fit monitor",
+        "--owner",
+        "alice",
+        "--due-on",
+        "2026-03-10",
+    )
+    assert payload["status"] == "open"  # type: ignore[index]
+    code, payload = cli("action", "summary", "--plant", "NORTH", "--as-of", "2026-03-15")
+    assert code == 1
+    assert isinstance(payload, dict)
+    assert payload["overdue"] == 1
+    payload = cli_ok(
+        "action", "transition", "CA1", "done", "--evidence", "Fitted", "--on-date", "2026-03-16"
+    )
+    assert payload["status"] == "done"  # type: ignore[index]
+    payload = cli_ok("action", "list", "--plant", "NORTH", "--status", "done")
+    assert payload[0]["code"] == "CA1"  # type: ignore[index]
+
+    cli_ok(
+        "budget",
+        "set",
+        "B1",
+        "--plant",
+        "NORTH",
+        "--category",
+        "chemicals",
+        "--period",
+        "2026-03",
+        "--amount",
+        "1000.00",
+    )
+    cli_ok(
+        "budget",
+        "actual",
+        "A1",
+        "--plant",
+        "NORTH",
+        "--category",
+        "chemicals",
+        "--spent-on",
+        "2026-03-05",
+        "--amount",
+        "1200.00",
+    )
+    code, payload = cli("budget", "variance", "--plant", "NORTH", "--period", "2026-03")
+    assert code == 1
+    assert isinstance(payload, dict)
+    assert payload["overspent_categories"] == ["chemicals"]
