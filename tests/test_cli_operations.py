@@ -327,3 +327,126 @@ def test_alarm_cli(cli: CliRunner, cli_ok: Callable[..., object]) -> None:
     assert payload["status"] == "cleared"  # type: ignore[index]
     payload = cli_ok("alarm", "list", "--plant", "NORTH")
     assert payload[0]["code"] == "AL1"  # type: ignore[index]
+
+
+def test_metrics_and_data_quality_cli(cli: CliRunner, cli_ok: Callable[..., object]) -> None:
+    payload = cli_ok("metrics")
+    assert payload["format"] == "json"  # type: ignore[index]
+    payload = cli_ok("metrics", "--format", "prometheus")
+    assert "settlepoint_up 1" in payload["text"]  # type: ignore[index]
+    code, payload = cli("data-quality", "--as-of", "2026-03-15")
+    assert code == 1
+    assert isinstance(payload, dict)
+    assert payload["total_issues"] >= 1
+
+
+def test_purchase_order_and_forecast_cli(cli: CliRunner, cli_ok: Callable[..., object]) -> None:
+    cli_ok("chemical", "add", "FERRIC", "Ferric chloride", "--unit", "kg")
+    payload = cli_ok(
+        "purchase-order",
+        "create",
+        "PO1",
+        "--plant",
+        "NORTH",
+        "--supplier",
+        "ChemSupply",
+        "--line",
+        "FERRIC|1000|2.50",
+        "--expected-on",
+        "2026-03-10",
+    )
+    assert payload["total_cents"] == 250000  # type: ignore[index]
+    cli_ok("purchase-order", "transition", "PO1", "ordered", "--on-date", "2026-03-01")
+    code, payload = cli("purchase-order", "late", "--as-of", "2026-03-15")
+    assert code == 1
+    assert isinstance(payload, list)
+    assert payload[0]["days_late"] == 5
+    payload = cli_ok(
+        "purchase-order",
+        "receive",
+        "PO1",
+        "--line",
+        "1",
+        "--quantity",
+        "1000",
+        "--on-date",
+        "2026-03-16",
+    )
+    assert payload["status"] == "received"  # type: ignore[index]
+    payload = cli_ok("purchase-order", "show", "PO1")
+    assert payload["lines"][0]["received_quantity"] == 1000.0  # type: ignore[index]
+    payload = cli_ok("purchase-order", "list", "--plant", "NORTH")
+    assert payload[0]["code"] == "PO1"  # type: ignore[index]
+    code, payload = cli("stock", "forecast", "--plant", "NORTH", "--chemical", "FERRIC")
+    assert code == 1
+    assert isinstance(payload, dict)
+    assert payload["forecastable"] is False
+    code, payload = cli("stock", "forecast-all", "--plant", "NORTH")
+    assert code == 1
+    assert isinstance(payload, dict)
+    assert payload["unforecastable"] == ["FERRIC"]
+
+
+def test_asset_condition_cli(cli: CliRunner, cli_ok: Callable[..., object]) -> None:
+    cli_ok("asset", "add", "BLOWER1", "--plant", "NORTH", "Blower 1", "--kind", "blower")
+    payload = cli_ok(
+        "asset",
+        "assess",
+        "CA1",
+        "--asset",
+        "BLOWER1",
+        "--assessed-on",
+        "2024-01-01",
+        "--grade",
+        "2",
+    )
+    assert payload["grade_label"] == "good"  # type: ignore[index]
+    cli_ok(
+        "asset",
+        "assess",
+        "CA2",
+        "--asset",
+        "BLOWER1",
+        "--assessed-on",
+        "2026-01-01",
+        "--grade",
+        "3",
+    )
+    payload = cli_ok("asset", "condition", "BLOWER1", "--as-of", "2026-01-01")
+    assert payload["latest_grade"] == 3  # type: ignore[index]
+    payload = cli_ok("asset", "condition-overview", "--plant", "NORTH")
+    assert payload["assessed"] == 1  # type: ignore[index]
+
+
+def test_permit_statistics_cli(cli: CliRunner, cli_ok: Callable[..., object]) -> None:
+    cli_ok(
+        "permit",
+        "add",
+        "PERMIT1",
+        "--plant",
+        "NORTH",
+        "--authority",
+        "EA",
+        "--issued-on",
+        "2026-01-01",
+        "--expires-on",
+        "2030-12-31",
+    )
+    cli_ok("permit", "limit-add", "PERMIT1", "bod5", "25", "mg/L")
+    cli_ok(
+        "sample",
+        "add",
+        "S1",
+        "--plant",
+        "NORTH",
+        "--point",
+        "effluent",
+        "--sampled-at",
+        "2026-03-01T09:00:00+00:00",
+        "--sampler",
+        "alice",
+    )
+    cli_ok("sample", "result-add", "S1", "bod5", "10", "mg/L")
+    payload = cli_ok("permit", "statistics", "PERMIT1", "--parameter", "bod5")
+    assert payload["samples"] == 1  # type: ignore[index]
+    assert payload["percentile_compliant"] is True  # type: ignore[index]
