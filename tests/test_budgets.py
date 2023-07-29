@@ -44,3 +44,12 @@ def test_budget_validation(store: Store, plant: dict[str, object]) -> None:
     empty = budgets.variance_report(store, "NORTH", "2026-04")
     assert empty["partial"] is True
     assert empty["categories"] == []
+
+
+def test_actuals_do_not_leak_across_months(store: Store, plant: dict[str, object]) -> None:
+    budgets.set_budget(store, ACTOR, "B1", "NORTH", "energy", "2026-03", 10000)
+    budgets.record_actual(store, ACTOR, "A1", "NORTH", "energy", "2026-02-28", 9000)
+    budgets.record_actual(store, ACTOR, "A2", "NORTH", "energy", "2026-04-01", 8000)
+    report = budgets.variance_report(store, "NORTH", "2026-03")
+    assert report["total_spent_cents"] == 0
+    assert report["categories"][0]["spent_pct"] == 0.0
