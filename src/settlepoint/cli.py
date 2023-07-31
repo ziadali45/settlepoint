@@ -75,6 +75,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             if Path(db_path).exists():
                 with Store(db_path) as store:
                     permissions.authorize(store, "restore", args.actor)
+            else:
+                permissions.authorize_restore_source(args.path, args.actor)
             payload, code = ok(transfer.restore_database(args.path, db_path))
         else:
             with Store(db_path) as store:
