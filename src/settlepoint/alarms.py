@@ -77,6 +77,17 @@ def get_alarm(store: Store, code: str) -> dict[str, Any]:
     return row
 
 
+# The only UPDATE fragments _transition may interpolate; values are
+# always bound parameters.
+_ALLOWED_ASSIGNMENTS = frozenset(
+    {
+        "status = 'acknowledged', acknowledged_at = ?, acknowledged_by = ?, shelved_until = NULL",
+        "status = 'shelved', shelved_until = ?",
+        "status = 'cleared', cleared_at = ?, cleared_by = ?, shelved_until = NULL",
+    }
+)
+
+
 def _transition(
     store: Store,
     actor: str,
@@ -88,6 +99,8 @@ def _transition(
     detail: str = "",
 ) -> dict[str, Any]:
     """Apply one lifecycle transition with its guard and audit row."""
+    if assignments not in _ALLOWED_ASSIGNMENTS:
+        raise invalid("assignments", "unknown alarm transition")
     with store.transaction():
         alarm = get_alarm(store, code)
         if alarm["status"] not in allowed:
