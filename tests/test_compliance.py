@@ -113,3 +113,15 @@ def test_sample_list_counts_results(store: Store, plant: dict[str, object]) -> N
     assert rows[0]["result_count"] == 1
     with pytest.raises(DomainError):
         compliance.list_samples(store, limit=0)
+
+
+def test_overlapping_permits_count_result_once(store: Store, plant: dict[str, object]) -> None:
+    _permit_with_limit(store)
+    compliance.create_permit(store, ACTOR, "PER2", "NORTH", "Agency", "2026-01-01", "2030-12-31")
+    compliance.add_permit_limit(store, ACTOR, "PER2", "bod5", 10.0, "mg/L")
+    _effluent(store, "S1", "2026-03-01T08:00:00Z", 12.0)
+    result = compliance.compliance_check(store, "NORTH")
+    # Most stringent limit (10) governs; the result is assessed once.
+    assert result["assessed"] == 1
+    assert result["violation_count"] == 1
+    assert result["violations"][0]["permit_code"] == "PER2"
