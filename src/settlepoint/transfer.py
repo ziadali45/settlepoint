@@ -416,15 +416,7 @@ _TABLES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ),
     (
         "condition_assessments",
-        (
-            "code",
-            "asset_code",
-            "assessed_on",
-            "grade",
-            "inspector",
-            "notes",
-            "created_at",
-        ),
+        ("code", "asset_code", "assessed_on", "grade", "inspector", "notes", "created_at"),
     ),
     (
         "shift_handovers",
@@ -481,28 +473,10 @@ _TABLES: tuple[tuple[str, tuple[str, ...]], ...] = (
             "created_at",
         ),
     ),
-    (
-        "budgets",
-        (
-            "code",
-            "plant_code",
-            "category",
-            "period",
-            "amount_cents",
-            "created_at",
-        ),
-    ),
+    ("budgets", ("code", "plant_code", "category", "period", "amount_cents", "created_at")),
     (
         "budget_actuals",
-        (
-            "code",
-            "plant_code",
-            "category",
-            "spent_on",
-            "amount_cents",
-            "description",
-            "created_at",
-        ),
+        ("code", "plant_code", "category", "spent_on", "amount_cents", "description", "created_at"),
     ),
 )
 
@@ -612,12 +586,7 @@ def backup_database(store: Store, destination: str | Path) -> dict[str, Any]:
     target = Path(destination)
     if target.resolve() == store.path.resolve():
         raise invalid("destination", "must differ from the live database")
-    # sqlite3 backup API gives a consistent copy even under WAL.
-    dest = sqlite3.connect(target)
-    try:
-        store._conn.backup(dest)
-    finally:
-        dest.close()
+    store.backup_to(target)
     target.chmod(0o600)
     check = sqlite3.connect(f"file:{target}?mode=ro", uri=True)
     try:

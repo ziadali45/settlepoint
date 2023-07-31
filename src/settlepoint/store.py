@@ -242,6 +242,14 @@ class Store:
             (format_datetime(now_utc()), actor, action, entity, entity_code, detail),
         )
 
+    def backup_to(self, destination: str | Path) -> None:
+        """Consistent online backup to another SQLite file (WAL-safe)."""
+        dest = sqlite3.connect(destination)
+        try:
+            self._conn.backup(dest)
+        finally:
+            dest.close()
+
     def integrity_check(self) -> str:
         row = self._conn.execute("PRAGMA integrity_check").fetchone()
         return str(row[0]) if row else "unknown"
