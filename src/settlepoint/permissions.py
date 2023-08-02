@@ -10,6 +10,8 @@ enforcement on, and from then on unassigned actors can do nothing.
 
 from __future__ import annotations
 
+import sqlite3
+from pathlib import Path
 from typing import Any
 
 from settlepoint import specs
@@ -196,6 +198,39 @@ def authorize(store: Store, handler: str, actor: str | None) -> None:
     if ROLE_RANK[role] < ROLE_RANK[needed]:
         raise DomainError(
             "permission_denied", f"actor {actor!r} is {role}; {needed} required for {handler}"
+        )
+
+
+def authorize_restore_source(source: str | Path, actor: str | None) -> None:
+    """Check the actor's role inside a backup being restored to a new path.
+
+    Read-only: the backup file is never migrated or modified. A backup
+    with no assigned roles is in bootstrap mode, like a fresh database.
+    """
+    path = Path(source)
+    if not path.is_file():
+        return  # restore_database reports the missing file
+    conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+    try:
+        tables = {
+            str(row[0])
+            for row in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")
+        }
+        if "actor_roles" not in tables:
+            return
+        rows = conn.execute("SELECT actor, role FROM actor_roles").fetchall()
+    except sqlite3.Error:
+        return  # restore_database validates integrity and reports it
+    finally:
+        conn.close()
+    if not rows:
+        return
+    roles = {str(name): str(role) for name, role in rows}
+    role = roles.get(actor or "")
+    needed = required_role("restore")
+    if role is None or ROLE_RANK.get(role, -1) < ROLE_RANK[needed]:
+        raise DomainError(
+            "permission_denied", f"actor {actor!r} may not restore this backup; {needed} required"
         )
 
 

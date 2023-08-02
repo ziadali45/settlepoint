@@ -32,6 +32,9 @@ Every command accepts `--db PATH` (default `$SETTLEPOINT_DB` or
 `--actor NAME` so the audit trail always names who made a change.
 See `.env.example` for environment configuration.
 
+Run the test suite with `python -m pytest` (see CONTRIBUTING.md for
+the full check list: ruff, mypy strict, duplication gate, pip-audit).
+
 ## Docker
 
 ```bash
