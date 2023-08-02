@@ -248,10 +248,24 @@ def compliance_check(
         " ORDER BY s.sampled_at, r.parameter",
         (plant["code"], *specs.optional_datetime_range(since, until)),
     )
+    # Overlapping active permits can match one result several times;
+    # the most stringent (lowest) limit governs, counted once.
+    strictest: dict[tuple[str, str], dict[str, Any]] = {}
+    for row in rows:
+        key = (str(row["sample_code"]), str(row["parameter"]))
+        current = strictest.get(key)
+        if current is None or (
+            row["limit_value"] is not None
+            and (
+                current["limit_value"] is None
+                or float(row["limit_value"]) < float(current["limit_value"])
+            )
+        ):
+            strictest[key] = row
     violations: list[dict[str, Any]] = []
     unassessed: list[dict[str, Any]] = []
     assessed = 0
-    for row in rows:
+    for row in strictest.values():
         if row["limit_value"] is None:
             unassessed.append(row)
             continue
