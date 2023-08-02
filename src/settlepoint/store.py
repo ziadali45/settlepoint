@@ -242,6 +242,15 @@ class Store:
             (format_datetime(now_utc()), actor, action, entity, entity_code, detail),
         )
 
+    def table_columns(self, table: str) -> tuple[str, ...]:
+        """Column names in definition order for an existing table."""
+        if not re.fullmatch(r"[a-z][a-z0-9_]*", table):
+            raise DomainError("schema_error", f"unknown table {table!r}")
+        rows = self._conn.execute(f"PRAGMA table_info({table})").fetchall()
+        if not rows:
+            raise DomainError("schema_error", f"unknown table {table!r}")
+        return tuple(str(row[1]) for row in rows)
+
     def backup_to(self, destination: str | Path) -> None:
         """Consistent online backup to another SQLite file (WAL-safe)."""
         dest = sqlite3.connect(destination)
