@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import specs
+from settlepoint import actions, alarms, data_quality, handover, payments, purchasing, specs
 from settlepoint.assets import asset_health, service_due
 from settlepoint.billing import revenue_summary
 from settlepoint.certifications import certifications_expiring
@@ -79,7 +79,19 @@ def operations_digest(store: Store, as_of: str | None = None) -> dict[str, Any]:
         "SELECT * FROM manholes WHERE status = 'blocked' ORDER BY catchment_code, code"
     )
     due_inspections = inspections_due(store, as_of)
-    return {
+    moment = f"{specs.as_of_day(as_of).isoformat()}T23:59:59+00:00"
+    escalated_alarms = alarms.alarm_summary(store, as_of=moment)["escalated"]
+    action_state = actions.action_summary(store, as_of=as_of)
+    overdue_actions = [
+        action
+        for action in actions.list_actions(store)
+        if action["code"] in set(action_state["overdue_codes"])
+    ]
+    unacknowledged = handover.handover_digest(store)["open_handovers"]
+    late_orders = purchasing.late_orders(store, as_of)
+    overdue_invoices = payments.collection_follow_up(store, as_of)
+    quality = data_quality.data_quality_report(store, as_of=as_of)
+    sections: dict[str, list[Any]] = {
         "overdue_work_orders": overdue,
         "service_due_assets": due_assets,
         "reorder_alerts": alerts,
@@ -92,19 +104,17 @@ def operations_digest(store: Store, as_of: str | None = None) -> dict[str, Any]:
         "open_overflows": open_overflows,
         "blocked_manholes": blocked_manholes,
         "inspections_due": due_inspections,
-        "attention_count": (
-            len(overdue)
-            + len(due_assets)
-            + len(alerts)
-            + len(critical)
-            + len(expiring_no_renewal)
-            + len(expiring_certs)
-            + len(due_schedules)
-            + len(open_manifests)
-            + len(open_overflows)
-            + len(blocked_manholes)
-            + len(due_inspections)
-        ),
+        "escalated_alarms": escalated_alarms,
+        "overdue_corrective_actions": overdue_actions,
+        "unacknowledged_handovers": unacknowledged,
+        "late_purchase_orders": late_orders,
+        "customers_with_overdue_invoices": overdue_invoices,
+    }
+    return {
+        **sections,
+        "attention_count": sum(len(rows) for rows in sections.values()),
+        "data_quality_score_pct": quality["score_pct"],
+        "data_quality_issues": quality["total_issues"],
         "revenue": revenue_summary(store),
     }
 
