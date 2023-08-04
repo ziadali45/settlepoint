@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 from settlepoint import (
+    actions,
+    alarms,
     certifications,
     chemicals,
     compliance,
@@ -99,3 +101,24 @@ def test_digest_surfaces_new_attention_items(store: Store, plant: dict[str, obje
     assert [row["code"] for row in digest["certifications_expiring_within_90_days"]] == ["CERT1"]
     assert [row["code"] for row in digest["sampling_schedules_due"]] == ["SCH1"]
     assert digest["attention_count"] >= 3
+
+
+def test_digest_new_sections(store: Store, plant: dict[str, object]) -> None:
+    alarms.raise_alarm(
+        store,
+        ACTOR,
+        "AL1",
+        "NORTH",
+        "blower trip",
+        severity="critical",
+        raised_at="2026-01-10T08:00:00+00:00",
+    )
+    actions.create_action(store, ACTOR, "CA1", "NORTH", "Fit monitor", due_on="2026-01-12")
+    digest = reports.operations_digest(store, as_of="2026-01-15")
+    assert [row["code"] for row in digest["escalated_alarms"]] == ["AL1"]
+    assert [row["code"] for row in digest["overdue_corrective_actions"]] == ["CA1"]
+    assert digest["unacknowledged_handovers"] == []
+    assert digest["late_purchase_orders"] == []
+    assert digest["customers_with_overdue_invoices"] == []
+    assert digest["data_quality_issues"] >= 1
+    assert digest["attention_count"] >= 2
