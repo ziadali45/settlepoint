@@ -56,7 +56,8 @@ and `requirements-build.lock`.
      meters, daily readings and kWh/m3 intensity (`energy`).
    - Flow-proportional dosing control checks (`dosing`); storm-event
      recording and post-event overflow/flow reporting (`storm`);
-     statistical process control charts and baselines (`spc`).
+     statistical process control charts and baselines (`spc`),
+     sensor telemetry thresholds (`telemetry`).
    - Actor roles and write permissions (`permissions`).
    - Cross-entity reports and the operations digest (`reports`),
      JSON export/import and backup/restore (`transfer`), CSV dataset
