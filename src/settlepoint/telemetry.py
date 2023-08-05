@@ -35,11 +35,7 @@ def create_sensor(
     name = specs.require_text(name, "name")
     parameter = specs.require_text(parameter, "parameter")
     unit = specs.require_text(unit, "unit")
-    if (
-        low_threshold is not None
-        and high_threshold is not None
-        and low_threshold >= high_threshold
-    ):
+    if low_threshold is not None and high_threshold is not None and low_threshold >= high_threshold:
         raise invalid("low_threshold", "must be below high_threshold")
     with store.transaction():
         plant = plants.get_plant(store, plant_code)
@@ -161,4 +157,39 @@ def sensor_evaluation(
         "first_breach_at": breaches[0]["recorded_at"] if breaches else None,
         "last_reading_at": rows[-1]["recorded_at"] if rows else None,
         "partial": not rows,
+    }
+
+
+def telemetry_summary(
+    store: Store, plant_code: str | None = None, as_of: str | None = None, stale_hours: float = 24.0
+) -> dict[str, Any]:
+    """Breaching and stale sensors across a plant (or everywhere)."""
+    plant = specs.optional_code(plant_code, "plant")
+    moment = specs.parse_datetime(as_of, "as_of") if as_of else specs.now_utc()
+    sensors = list_sensors(store, plant, status="active")
+    evaluations = []
+    stale = []
+    breaching = []
+    for sensor in sensors:
+        evaluation = sensor_evaluation(store, str(sensor["code"]))
+        evaluations.append(evaluation)
+        last = evaluation["last_reading_at"]
+        if last is None:
+            stale.append(sensor["code"])
+        else:
+            age_hours = (
+                moment - specs.parse_datetime(str(last), "recorded_at")
+            ).total_seconds() / 3600.0
+            if age_hours > stale_hours:
+                stale.append(sensor["code"])
+        if evaluation["breaches"]:
+            breaching.append(sensor["code"])
+    return {
+        "plant_code": plant,
+        "as_of": specs.format_datetime(moment),
+        "stale_hours": stale_hours,
+        "sensors": len(sensors),
+        "evaluations": evaluations,
+        "breaching_sensors": breaching,
+        "stale_sensors": stale,
     }
