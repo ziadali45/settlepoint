@@ -152,6 +152,10 @@ when flat or below self-cleansing velocity), `hydraulics catchment`
 (bottleneck versus peak dry-weather flow), `hydraulics headroom`
 (growth scenarios against effective plant capacity).
 
+Telemetry: `sensor add`, `sensor list`, `sensor record` (exit 1 on
+threshold breach), `sensor evaluate`, `sensor summary` (exit 1 with
+breaching or stale sensors).
+
 Loads: `loads report` (influent/effluent mass balance in kg/day,
 removal by mass, population equivalent for BOD; exit 1 when either
 side has no flow-paired samples).
