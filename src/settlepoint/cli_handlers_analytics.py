@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import argparse
 
-from settlepoint import hydraulics, loads, spc, storm
+from settlepoint import hydraulics, loads, spc, storm, telemetry
 from settlepoint.cli_support import Handler, Result, negative_if, ok
 from settlepoint.store import Store
 
@@ -116,6 +116,43 @@ def hydraulics_headroom(store: Store, args: argparse.Namespace) -> Result:
     )
 
 
+def sensor_add(store: Store, args: argparse.Namespace) -> Result:
+    return ok(
+        telemetry.create_sensor(
+            store,
+            args.actor,
+            args.code,
+            args.plant,
+            args.name,
+            args.parameter,
+            args.unit,
+            low_threshold=args.low_threshold,
+            high_threshold=args.high_threshold,
+        )
+    )
+
+
+def sensor_list(store: Store, args: argparse.Namespace) -> Result:
+    return ok(telemetry.list_sensors(store, args.plant, args.status))
+
+
+def sensor_record(store: Store, args: argparse.Namespace) -> Result:
+    result = telemetry.record_reading(
+        store, args.actor, args.code, args.recorded_at, args.value, args.quality
+    )
+    return negative_if(result, result["breach"] is not None)
+
+
+def sensor_evaluate(store: Store, args: argparse.Namespace) -> Result:
+    result = telemetry.sensor_evaluation(store, args.code, args.since, args.until)
+    return negative_if(result, result["breaches"] > 0 or result["partial"])
+
+
+def telemetry_summary(store: Store, args: argparse.Namespace) -> Result:
+    result = telemetry.telemetry_summary(store, args.plant, args.as_of, args.stale_hours)
+    return negative_if(result, bool(result["breaching_sensors"] or result["stale_sensors"]))
+
+
 def loads_report(store: Store, args: argparse.Namespace) -> Result:
     result = loads.load_report(store, args.plant, args.parameter, args.since, args.until)
     return negative_if(result, result["partial"])
@@ -136,4 +173,9 @@ ANALYTICS_HANDLERS: dict[str, Handler] = {
     "hydraulics_catchment": hydraulics_catchment,
     "hydraulics_headroom": hydraulics_headroom,
     "loads_report": loads_report,
+    "sensor_add": sensor_add,
+    "sensor_list": sensor_list,
+    "sensor_record": sensor_record,
+    "sensor_evaluate": sensor_evaluate,
+    "telemetry_summary": telemetry_summary,
 }
