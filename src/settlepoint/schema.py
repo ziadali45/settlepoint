@@ -733,8 +733,32 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
             ON budget_actuals(plant_code, category, spent_on);
         """,
     ),
+    (
+        23,
+        """
+        CREATE TABLE sensors (
+            code TEXT PRIMARY KEY,
+            plant_code TEXT NOT NULL REFERENCES plants(code),
+            name TEXT NOT NULL,
+            parameter TEXT NOT NULL,
+            unit TEXT NOT NULL,
+            low_threshold REAL,
+            high_threshold REAL,
+            status TEXT NOT NULL DEFAULT 'active',
+            created_at TEXT NOT NULL
+        );
+        CREATE TABLE sensor_readings (
+            sensor_code TEXT NOT NULL REFERENCES sensors(code),
+            recorded_at TEXT NOT NULL,
+            value REAL NOT NULL,
+            quality TEXT NOT NULL DEFAULT 'good',
+            PRIMARY KEY (sensor_code, recorded_at)
+        );
+        CREATE INDEX idx_readings_sensor ON sensor_readings(sensor_code, recorded_at);
+        """,
+    ),
 )
 
 # The version a fully migrated database reports; bump with each new
 # migration appended above.
-SCHEMA_VERSION = 22
+SCHEMA_VERSION = 23
