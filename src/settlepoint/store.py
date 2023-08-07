@@ -186,6 +186,7 @@ class Store:
             "condition_assessments",
             "corrective_actions",
             "purchase_orders",
+            "sensors",
             "shift_handovers",
             "invoice_payments",
         }
