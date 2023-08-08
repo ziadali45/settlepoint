@@ -2,6 +2,30 @@
 
 ## Unreleased
 
+## 0.4.0
+
+- Storm-event reporting with spill/flow impact and season totals;
+  trade-effluent consent charging (Mogden-style) invoiced through
+  customer billing; statistical process control charts, baselines
+  and capability; work-order labour/parts costing.
+- Invoice payments with part-payment status, due dates, statements,
+  aging buckets and collection follow-up.
+- Hydraulic capacity modelling (Manning full-bore, catchment
+  bottleneck, plant headroom scenarios), chemical stock forecasting
+  from the dosing ledger, and chemical purchase orders with goods
+  receipt into stock.
+- Alarm lifecycle with escalation and response-time summary;
+  Prometheus-format operational metrics; pollutant load mass
+  balance; asset condition grading with remaining-life projection;
+  shift handover with operational snapshot; permit percentile and
+  rolling-mean compliance statistics.
+- Overflow spill frequency/duration compliance, data-quality audit
+  worklist, corrective actions from incidents, operating budgets
+  with variance, and sensor telemetry threshold evaluation.
+- Export columns are derived from the live schema; overlapping
+  permits no longer double-count compliance results; restore
+  authorizes against the backup's roles when the target is new.
+
 ## 0.3.0
 
 - Rainfall/infiltration analysis: dry/wet flow split, infiltration
