@@ -10,13 +10,12 @@ from __future__ import annotations
 from typing import Any
 
 from settlepoint import specs
-from settlepoint.cli_parser_ops import Group, Leaf, code_arg, plant_arg, status_arg, status_filter
+from settlepoint.cli_parser_ops import Group, Leaf, code_leaf, plant_arg, status_arg, status_filter
 
 
 def register_analytics(sub: Any, leaf: Leaf, group: Group) -> None:
     g = group("storm", "storm events and wet-weather reporting")
-    cmd = leaf(g, "add", "storm_add", "record a storm event")
-    code_arg(cmd)
+    cmd = code_leaf(leaf, g, "add", "storm_add", "record a storm event")
     plant_arg(cmd, required=True)
     cmd.add_argument("name")
     cmd.add_argument("--started-at", required=True)
@@ -26,16 +25,13 @@ def register_analytics(sub: Any, leaf: Leaf, group: Group) -> None:
     cmd = leaf(g, "list", "storm_list", "list storm events")
     plant_arg(cmd)
     status_filter(cmd, specs.STORM_STATUSES)
-    cmd = leaf(g, "show", "storm_show", "show a storm event")
-    code_arg(cmd)
-    cmd = leaf(g, "transition", "storm_transition", "move a storm event")
-    code_arg(cmd)
+    code_leaf(leaf, g, "show", "storm_show", "show a storm event")
+    cmd = code_leaf(leaf, g, "transition", "storm_transition", "move a storm event")
     status_arg(cmd, specs.STORM_STATUSES)
     cmd.add_argument("--ended-at")
     cmd.add_argument("--rainfall-mm", type=float)
     cmd.add_argument("--peak-flow-m3d", type=float)
-    cmd = leaf(g, "report", "storm_report", "spills and flow during a storm")
-    code_arg(cmd)
+    code_leaf(leaf, g, "report", "storm_report", "spills and flow during a storm")
     cmd = leaf(g, "season", "storm_season", "season storm and spill totals")
     plant_arg(cmd, required=True)
     cmd.add_argument("--since", required=True)
@@ -66,10 +62,8 @@ def register_analytics(sub: Any, leaf: Leaf, group: Group) -> None:
     cmd.add_argument("--until")
 
     g = group("hydraulics", "hydraulic capacity modelling")
-    cmd = leaf(g, "pipe", "hydraulics_pipe", "full-bore capacity of one pipe")
-    code_arg(cmd)
-    cmd = leaf(g, "catchment", "hydraulics_catchment", "catchment bottleneck capacity")
-    code_arg(cmd)
+    code_leaf(leaf, g, "pipe", "hydraulics_pipe", "full-bore capacity of one pipe")
+    code_leaf(leaf, g, "catchment", "hydraulics_catchment", "catchment bottleneck capacity")
     cmd = leaf(g, "headroom", "hydraulics_headroom", "plant capacity headroom scenarios")
     plant_arg(cmd, required=True)
     cmd.add_argument("--growth-pct-per-year", type=float, default=0.0)
@@ -77,8 +71,7 @@ def register_analytics(sub: Any, leaf: Leaf, group: Group) -> None:
     cmd.add_argument("--peak-factor", type=float, default=1.0)
 
     g = group("sensor", "sensor telemetry")
-    cmd = leaf(g, "add", "sensor_add", "add a sensor")
-    code_arg(cmd)
+    cmd = code_leaf(leaf, g, "add", "sensor_add", "add a sensor")
     plant_arg(cmd, required=True)
     cmd.add_argument("name")
     cmd.add_argument("--parameter", required=True)
@@ -88,13 +81,11 @@ def register_analytics(sub: Any, leaf: Leaf, group: Group) -> None:
     cmd = leaf(g, "list", "sensor_list", "list sensors")
     plant_arg(cmd)
     status_filter(cmd, specs.SENSOR_STATUSES)
-    cmd = leaf(g, "record", "sensor_record", "record a reading")
-    code_arg(cmd)
+    cmd = code_leaf(leaf, g, "record", "sensor_record", "record a reading")
     cmd.add_argument("--recorded-at", required=True)
     cmd.add_argument("--value", type=float, required=True)
     cmd.add_argument("--quality", default="good", choices=specs.READING_QUALITIES)
-    cmd = leaf(g, "evaluate", "sensor_evaluate", "threshold evaluation")
-    code_arg(cmd)
+    cmd = code_leaf(leaf, g, "evaluate", "sensor_evaluate", "threshold evaluation")
     cmd.add_argument("--since")
     cmd.add_argument("--until")
     cmd = leaf(g, "summary", "telemetry_summary", "breaching and stale sensors")

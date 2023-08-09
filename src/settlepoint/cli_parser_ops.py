@@ -22,6 +22,15 @@ def code_arg(cmd: argparse.ArgumentParser) -> None:
     cmd.add_argument("code")
 
 
+def code_leaf(
+    leaf: Leaf, parent: Any, name: str, handler: str, help_text: str
+) -> argparse.ArgumentParser:
+    """A leaf command whose first argument is the entity code."""
+    cmd = leaf(parent, name, handler, help_text)
+    code_arg(cmd)
+    return cmd
+
+
 def plant_arg(cmd: argparse.ArgumentParser, *, required: bool = False) -> None:
     cmd.add_argument("--plant", required=required)
 
