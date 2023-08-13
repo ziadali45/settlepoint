@@ -73,15 +73,11 @@ def get_action(store: Store, code: str) -> dict[str, Any]:
 def list_actions(
     store: Store, plant_code: str | None = None, status: str | None = None, owner: str | None = None
 ) -> list[dict[str, Any]]:
-    plant = specs.optional_code(plant_code, "plant")
-    checked = specs.require_choice(status, specs.ACTION_STATUSES, "status") if status else None
-    return store.query_all(
-        "SELECT * FROM corrective_actions"
-        " WHERE (? IS NULL OR plant_code = ?) AND (? IS NULL OR status = ?)"
-        " AND (? IS NULL OR owner = ?)"
-        " ORDER BY due_on IS NULL, due_on, code",
-        (plant, plant, checked, checked, owner, owner),
+    filters = specs.code_status_filters(
+        "plant_code", plant_code, "plant", status, specs.ACTION_STATUSES
     )
+    filters["owner"] = owner.strip() if owner and owner.strip() else None
+    return store.list_rows("corrective_actions", "due_on IS NULL, due_on, code", filters)
 
 
 def transition_action(
