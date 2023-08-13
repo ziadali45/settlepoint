@@ -10,13 +10,12 @@ from __future__ import annotations
 from typing import Any
 
 from settlepoint import specs
-from settlepoint.cli_parser_ops import Group, Leaf, code_arg, plant_arg, status_arg, status_filter
+from settlepoint.cli_parser_ops import Group, Leaf, code_leaf, plant_arg, status_arg, status_filter
 
 
 def register_network(sub: Any, leaf: Leaf, group: Group) -> None:
     g = group("catchment", "sewer catchments")
-    cmd = leaf(g, "add", "catchment_add", "add a catchment")
-    code_arg(cmd)
+    cmd = code_leaf(leaf, g, "add", "catchment_add", "add a catchment")
     plant_arg(cmd, required=True)
     cmd.add_argument("name")
     cmd.add_argument("--area-ha", type=float, required=True)
@@ -24,15 +23,12 @@ def register_network(sub: Any, leaf: Leaf, group: Group) -> None:
     cmd = leaf(g, "list", "catchment_list", "list catchments")
     plant_arg(cmd)
     status_filter(cmd, specs.CATCHMENT_STATUSES)
-    cmd = leaf(g, "show", "catchment_show", "show a catchment")
-    code_arg(cmd)
-    cmd = leaf(g, "status", "catchment_status", "change catchment status")
-    code_arg(cmd)
+    code_leaf(leaf, g, "show", "catchment_show", "show a catchment")
+    cmd = code_leaf(leaf, g, "status", "catchment_status", "change catchment status")
     status_arg(cmd, specs.CATCHMENT_STATUSES)
 
     g = group("manhole", "manholes")
-    cmd = leaf(g, "add", "manhole_add", "add a manhole")
-    code_arg(cmd)
+    cmd = code_leaf(leaf, g, "add", "manhole_add", "add a manhole")
     cmd.add_argument("--catchment", required=True)
     cmd.add_argument("--depth-m", type=float, required=True)
     cmd.add_argument("--cover-level-m", type=float, required=True)
@@ -41,15 +37,12 @@ def register_network(sub: Any, leaf: Leaf, group: Group) -> None:
     cmd = leaf(g, "list", "manhole_list", "list manholes")
     cmd.add_argument("--catchment")
     status_filter(cmd, specs.MANHOLE_STATUSES)
-    cmd = leaf(g, "show", "manhole_show", "show a manhole")
-    code_arg(cmd)
-    cmd = leaf(g, "status", "manhole_status", "change manhole status")
-    code_arg(cmd)
+    code_leaf(leaf, g, "show", "manhole_show", "show a manhole")
+    cmd = code_leaf(leaf, g, "status", "manhole_status", "change manhole status")
     status_arg(cmd, specs.MANHOLE_STATUSES)
 
     g = group("pipe", "pipe segments")
-    cmd = leaf(g, "add", "pipe_add", "add a pipe segment")
-    code_arg(cmd)
+    cmd = code_leaf(leaf, g, "add", "pipe_add", "add a pipe segment")
     cmd.add_argument("--upstream", required=True)
     cmd.add_argument("--downstream", required=True)
     cmd.add_argument("--diameter-mm", type=int, required=True)
@@ -60,15 +53,12 @@ def register_network(sub: Any, leaf: Leaf, group: Group) -> None:
     cmd.add_argument("--catchment")
     status_filter(cmd, specs.PIPE_STATUSES)
     cmd.add_argument("--material", choices=specs.PIPE_MATERIALS)
-    cmd = leaf(g, "show", "pipe_show", "show a pipe segment")
-    code_arg(cmd)
-    cmd = leaf(g, "status", "pipe_status", "change pipe status")
-    code_arg(cmd)
+    code_leaf(leaf, g, "show", "pipe_show", "show a pipe segment")
+    cmd = code_leaf(leaf, g, "status", "pipe_status", "change pipe status")
     status_arg(cmd, specs.PIPE_STATUSES)
 
     g = group("inspection", "pipe inspections")
-    cmd = leaf(g, "add", "inspection_add", "record a pipe inspection")
-    code_arg(cmd)
+    cmd = code_leaf(leaf, g, "add", "inspection_add", "record a pipe inspection")
     cmd.add_argument("--pipe", required=True)
     cmd.add_argument("--inspected-on", required=True)
     cmd.add_argument("--method", required=True, choices=specs.INSPECTION_METHODS)
@@ -85,8 +75,7 @@ def register_network(sub: Any, leaf: Leaf, group: Group) -> None:
     cmd.add_argument("--catchment")
 
     g = group("overflow", "overflow (CSO) events")
-    cmd = leaf(g, "add", "overflow_add", "record an overflow event")
-    code_arg(cmd)
+    cmd = code_leaf(leaf, g, "add", "overflow_add", "record an overflow event")
     cmd.add_argument("--catchment", required=True)
     cmd.add_argument("--started-at", required=True)
     cmd.add_argument("--cause", required=True, choices=specs.OVERFLOW_CAUSES)
@@ -99,8 +88,7 @@ def register_network(sub: Any, leaf: Leaf, group: Group) -> None:
     status_filter(cmd, specs.OVERFLOW_STATUSES)
     cmd.add_argument("--since")
     cmd.add_argument("--until")
-    cmd = leaf(g, "transition", "overflow_transition", "move an overflow event")
-    code_arg(cmd)
+    cmd = code_leaf(leaf, g, "transition", "overflow_transition", "move an overflow event")
     status_arg(cmd, specs.OVERFLOW_STATUSES)
     cmd.add_argument("--ended-at")
     cmd.add_argument("--estimated-volume-m3", type=float)
