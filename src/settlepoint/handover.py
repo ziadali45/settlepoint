@@ -92,14 +92,10 @@ def get_handover(store: Store, code: str) -> dict[str, Any]:
 def list_handovers(
     store: Store, plant_code: str | None = None, status: str | None = None
 ) -> list[dict[str, Any]]:
-    plant = specs.optional_code(plant_code, "plant")
-    checked = specs.require_choice(status, specs.HANDOVER_STATUSES, "status") if status else None
-    return store.query_all(
-        "SELECT * FROM shift_handovers"
-        " WHERE (? IS NULL OR plant_code = ?) AND (? IS NULL OR status = ?)"
-        " ORDER BY shift_on DESC, code",
-        (plant, plant, checked, checked),
+    filters = specs.code_status_filters(
+        "plant_code", plant_code, "plant", status, specs.HANDOVER_STATUSES
     )
+    return store.list_rows("shift_handovers", "shift_on DESC, code", filters)
 
 
 def acknowledge_handover(
