@@ -176,21 +176,11 @@ def list_alarms(
     status: str | None = None,
     severity: str | None = None,
 ) -> list[dict[str, Any]]:
-    plant = specs.optional_code(plant_code, "plant")
-    checked_status = (
-        specs.require_choice(status, specs.ALARM_STATUSES, "status") if status else None
+    filters = specs.code_status_filters(
+        "plant_code", plant_code, "plant", status, specs.ALARM_STATUSES
     )
-    checked_severity = (
-        specs.require_choice(severity, specs.ALARM_SEVERITIES, "severity") if severity else None
-    )
-    return store.query_all(
-        "SELECT * FROM alarms"
-        " WHERE (? IS NULL OR plant_code = ?)"
-        " AND (? IS NULL OR status = ?)"
-        " AND (? IS NULL OR severity = ?)"
-        " ORDER BY raised_at, code",
-        (plant, plant, checked_status, checked_status, checked_severity, checked_severity),
-    )
+    filters["severity"] = specs.optional_choice(severity, specs.ALARM_SEVERITIES, "severity")
+    return store.list_rows("alarms", "raised_at, code", filters)
 
 
 def alarm_summary(
