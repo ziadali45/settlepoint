@@ -189,6 +189,8 @@ class Store:
             "sensors",
             "shift_handovers",
             "invoice_payments",
+            "tankers",
+            "tanker_jobs",
         }
     )
 

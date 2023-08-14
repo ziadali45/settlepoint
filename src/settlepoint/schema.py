@@ -757,8 +757,44 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
         CREATE INDEX idx_readings_sensor ON sensor_readings(sensor_code, recorded_at);
         """,
     ),
+    (
+        24,
+        """
+        CREATE TABLE tankers (
+            code TEXT PRIMARY KEY,
+            name TEXT NOT NULL,
+            capacity_m3 REAL NOT NULL CHECK (capacity_m3 > 0),
+            compartment_count INTEGER NOT NULL DEFAULT 1
+                CHECK (compartment_count BETWEEN 1 AND 8),
+            status TEXT NOT NULL DEFAULT 'available',
+            home_plant_code TEXT REFERENCES plants(code),
+            created_at TEXT NOT NULL
+        );
+        CREATE TABLE tanker_jobs (
+            code TEXT PRIMARY KEY,
+            tanker_code TEXT NOT NULL REFERENCES tankers(code),
+            plant_code TEXT NOT NULL REFERENCES plants(code),
+            kind TEXT NOT NULL,
+            scheduled_on TEXT NOT NULL,
+            window_start TEXT NOT NULL DEFAULT '08:00',
+            window_end TEXT NOT NULL DEFAULT '16:00',
+            volume_m3 REAL NOT NULL CHECK (volume_m3 > 0),
+            actual_volume_m3 REAL CHECK (actual_volume_m3 IS NULL OR actual_volume_m3 >= 0),
+            sludge_batch_code TEXT REFERENCES sludge_batches(code),
+            chemical_code TEXT REFERENCES chemicals(code),
+            destination TEXT NOT NULL DEFAULT '',
+            status TEXT NOT NULL DEFAULT 'planned',
+            completed_on TEXT,
+            note TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL,
+            CHECK (window_end > window_start)
+        );
+        CREATE INDEX idx_tanker_jobs_day ON tanker_jobs(tanker_code, scheduled_on, status);
+        CREATE INDEX idx_tanker_jobs_plant ON tanker_jobs(plant_code, scheduled_on);
+        """,
+    ),
 )
 
 # The version a fully migrated database reports; bump with each new
 # migration appended above.
-SCHEMA_VERSION = 23
+SCHEMA_VERSION = 24
