@@ -127,3 +127,133 @@ def _check_window_free(
             f"window {start}-{end} overlaps job {clash['code']}"
             f" ({clash['window_start']}-{clash['window_end']}) on {scheduled_on}"
         )
+
+
+def schedule_job(
+    store: Store,
+    actor: str | None,
+    code: str,
+    tanker_code: str,
+    plant_code: str,
+    kind: str,
+    scheduled_on: str,
+    volume_m3: float,
+    *,
+    window_start: str = "08:00",
+    window_end: str = "16:00",
+    sludge_batch_code: str | None = None,
+    chemical_code: str | None = None,
+    destination: str = "",
+    note: str = "",
+) -> dict[str, Any]:
+    actor = require_actor(actor)
+    code = specs.require_code(code)
+    kind = specs.require_choice(kind, specs.TANKER_JOB_KINDS, "kind")
+    day = specs.parse_date(scheduled_on, "scheduled_on").isoformat()
+    volume = specs.require_positive(volume_m3, "volume_m3")
+    start = _require_window(window_start, "window_start")
+    end = _require_window(window_end, "window_end")
+    if end <= start:
+        raise invalid("window_end", "must be after window_start")
+    if kind == "sludge_out" and not sludge_batch_code:
+        raise invalid("sludge_batch", "a sludge_out job must name its batch")
+    if kind == "chemical_in" and not chemical_code:
+        raise invalid("chemical", "a chemical_in job must name its chemical")
+    with store.transaction():
+        tanker = get_tanker(store, tanker_code)
+        if tanker["status"] != "available":
+            raise conflict(f"tanker {tanker['code']} is {tanker['status']}, not available")
+        plant = plants.get_plant(store, plant_code)
+        batch = (
+            store.fetch_code("sludge_batches", "sludge batch", sludge_batch_code)["code"]
+            if sludge_batch_code
+            else None
+        )
+        chemical = (
+            store.fetch_code("chemicals", "chemical", chemical_code)["code"]
+            if chemical_code
+            else None
+        )
+        if store.exists("tanker_jobs", code):
+            raise duplicate("tanker job", code)
+        _check_day_capacity(store, tanker, day, volume)
+        _check_window_free(store, str(tanker["code"]), day, start, end)
+        store.execute(
+            "INSERT INTO tanker_jobs (code, tanker_code, plant_code, kind, scheduled_on,"
+            " window_start, window_end, volume_m3, sludge_batch_code, chemical_code,"
+            " destination, status, note, created_at)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'planned', ?, ?)",
+            (
+                code,
+                tanker["code"],
+                plant["code"],
+                kind,
+                day,
+                start,
+                end,
+                volume,
+                batch,
+                chemical,
+                destination.strip(),
+                note.strip(),
+                specs.format_datetime(specs.now_utc()),
+            ),
+        )
+        store.audit(actor, "schedule", "tanker_job", code, f"{kind} {volume:g} m3 on {day}")
+    return get_job(store, code)
+
+
+def get_job(store: Store, code: str) -> dict[str, Any]:
+    return store.fetch_code("tanker_jobs", "tanker job", code)
+
+
+def list_jobs(
+    store: Store,
+    tanker_code: str | None = None,
+    plant_code: str | None = None,
+    status: str | None = None,
+    on_date: str | None = None,
+) -> list[dict[str, Any]]:
+    filters = specs.code_status_filters(
+        "tanker_code", tanker_code, "tanker", status, specs.TANKER_JOB_STATUSES
+    )
+    filters["plant_code"] = specs.optional_code(plant_code, "plant")
+    filters["scheduled_on"] = specs.parse_date(on_date, "on_date").isoformat() if on_date else None
+    return store.list_rows("tanker_jobs", "scheduled_on, window_start, code", filters)
+
+
+def transition_job(
+    store: Store,
+    actor: str | None,
+    code: str,
+    status: str,
+    *,
+    actual_volume_m3: float | None = None,
+    completed_on: str | None = None,
+) -> dict[str, Any]:
+    actor = require_actor(actor)
+    target = specs.require_choice(status, specs.TANKER_JOB_STATUSES, "status")
+    with store.transaction():
+        job = get_job(store, code)
+        specs.require_transition("tanker job", _JOB_TRANSITIONS, str(job["status"]), target)
+        actual = job["actual_volume_m3"]
+        done_on = job["completed_on"]
+        if target == "completed":
+            if actual_volume_m3 is None:
+                raise invalid("actual_volume_m3", "completion must record the volume moved")
+            actual = specs.require_non_negative(actual_volume_m3, "actual_volume_m3")
+            tanker = get_tanker(store, str(job["tanker_code"]))
+            if actual > float(tanker["capacity_m3"]):
+                raise invalid("actual_volume_m3", "exceeds the tanker's capacity")
+            done_on = (
+                specs.parse_date(completed_on, "completed_on").isoformat()
+                if completed_on
+                else str(job["scheduled_on"])
+            )
+        store.execute(
+            "UPDATE tanker_jobs SET status = ?, actual_volume_m3 = ?, completed_on = ?"
+            " WHERE code = ?",
+            (target, actual, done_on, job["code"]),
+        )
+        store.audit(actor, "transition", "tanker_job", str(job["code"]), target)
+    return get_job(store, code)
