@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import argparse
 
-from settlepoint import charging, energy, manifests, purchasing, sludge, specs, trade
+from settlepoint import charging, energy, manifests, purchasing, sludge, specs, tankers, trade
 from settlepoint.cli_support import Handler, Result, negative_if, ok
 from settlepoint.errors import invalid
 from settlepoint.store import Store
@@ -315,6 +315,76 @@ def po_late(store: Store, args: argparse.Namespace) -> Result:
     return negative_if(rows, bool(rows))
 
 
+def tanker_add(store: Store, args: argparse.Namespace) -> Result:
+    return ok(
+        tankers.create_tanker(
+            store,
+            args.actor,
+            args.code,
+            args.name,
+            args.capacity_m3,
+            compartment_count=args.compartments,
+            home_plant_code=args.plant,
+        )
+    )
+
+
+def tanker_list(store: Store, args: argparse.Namespace) -> Result:
+    return ok(tankers.list_tankers(store, args.status))
+
+
+def tanker_status(store: Store, args: argparse.Namespace) -> Result:
+    return ok(tankers.set_tanker_status(store, args.actor, args.code, args.status))
+
+
+def tanker_schedule(store: Store, args: argparse.Namespace) -> Result:
+    return ok(
+        tankers.schedule_job(
+            store,
+            args.actor,
+            args.code,
+            args.tanker,
+            args.plant,
+            args.kind,
+            args.on_date,
+            args.volume_m3,
+            window_start=args.window_start,
+            window_end=args.window_end,
+            sludge_batch_code=args.batch,
+            chemical_code=args.chemical,
+            destination=args.destination,
+            note=args.note,
+        )
+    )
+
+
+def tanker_jobs(store: Store, args: argparse.Namespace) -> Result:
+    return ok(tankers.list_jobs(store, args.tanker, args.plant, args.status, args.on_date))
+
+
+def tanker_transition(store: Store, args: argparse.Namespace) -> Result:
+    return ok(
+        tankers.transition_job(
+            store,
+            args.actor,
+            args.code,
+            args.status,
+            actual_volume_m3=args.actual_volume_m3,
+            completed_on=args.completed_on,
+        )
+    )
+
+
+def tanker_day_plan(store: Store, args: argparse.Namespace) -> Result:
+    result = tankers.day_plan(store, args.on_date)
+    return negative_if(result, result["partial"])
+
+
+def tanker_summary(store: Store, args: argparse.Namespace) -> Result:
+    result = tankers.tanker_summary(store, args.since, args.until, args.as_of)
+    return negative_if(result, result["overdue"] > 0 or result["partial"])
+
+
 RESOURCE_HANDLERS: dict[str, Handler] = {
     "sludge_add": sludge_add,
     "sludge_list": sludge_list,
@@ -358,4 +428,12 @@ RESOURCE_HANDLERS: dict[str, Handler] = {
     "po_transition": po_transition,
     "po_receive": po_receive,
     "po_late": po_late,
+    "tanker_add": tanker_add,
+    "tanker_list": tanker_list,
+    "tanker_status": tanker_status,
+    "tanker_schedule": tanker_schedule,
+    "tanker_jobs": tanker_jobs,
+    "tanker_transition": tanker_transition,
+    "tanker_day_plan": tanker_day_plan,
+    "tanker_summary": tanker_summary,
 }
