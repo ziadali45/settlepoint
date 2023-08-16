@@ -53,7 +53,9 @@ and `requirements-build.lock`.
      certifications (`certifications`).
    - Sludge batches, disposal routes and dry-tonnes accounting
      (`sludge`), sludge transfer manifests (`manifests`); energy
-     meters, daily readings and kWh/m3 intensity (`energy`).
+     meters, daily readings and kWh/m3 intensity (`energy`);
+     tanker scheduling against daily capacity and time windows
+     (`tankers`).
    - Flow-proportional dosing control checks (`dosing`); storm-event
      recording and post-event overflow/flow reporting (`storm`);
      statistical process control charts and baselines (`spc`),
