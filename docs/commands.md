@@ -160,6 +160,13 @@ Loads: `loads report` (influent/effluent mass balance in kg/day,
 removal by mass, population equivalent for BOD; exit 1 when either
 side has no flow-paired samples).
 
+Tankers: `tanker add`, `tanker list`, `tanker status` (refused with
+open jobs), `tanker schedule` (sludge jobs name `--batch`, chemical
+jobs name `--chemical`; a day's bookings may not exceed capacity and
+windows may not overlap), `tanker jobs`, `tanker transition`
+(completion requires `--actual-volume-m3`), `tanker day-plan`,
+`tanker summary` (exit 1 with overdue planned jobs).
+
 Process control: `spc chart` (Shewhart rules; `--against-baseline`
 judges against the frozen baseline; exit 1 out of control),
 `spc baseline-set`, `spc baselines`, `spc capability` (exit 1 when
