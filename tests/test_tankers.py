@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 import pytest
 
 from settlepoint import chemicals, sludge, tankers
 from settlepoint.errors import DomainError
 from settlepoint.store import Store
-from tests.conftest import ACTOR
+from tests.conftest import ACTOR, CliRunner
 
 
 @pytest.fixture()
@@ -146,3 +148,128 @@ def test_schedule_requires_kind_reference(store: Store, fleet: None) -> None:
         tankers.schedule_job(
             store, ACTOR, "J1", "TK1", "NORTH", "washwater", "2026-03-05", 5.0, window_start="8am"
         )
+
+
+def _book(store: Store, code: str, day: str, volume: float) -> None:
+    tankers.schedule_job(
+        store, ACTOR, code, "TK1", "NORTH", "sludge_out", day, volume, sludge_batch_code="SB1"
+    )
+
+
+def test_job_lifecycle_and_completion_volume(store: Store, fleet: None) -> None:
+    _book(store, "J1", "2026-03-05", 20.0)
+    with pytest.raises(DomainError):
+        tankers.transition_job(store, ACTOR, "J1", "completed", actual_volume_m3=19.0)
+    tankers.transition_job(store, ACTOR, "J1", "confirmed")
+    tankers.transition_job(store, ACTOR, "J1", "in_progress")
+    with pytest.raises(DomainError, match="must record"):
+        tankers.transition_job(store, ACTOR, "J1", "completed")
+    with pytest.raises(DomainError, match="capacity"):
+        tankers.transition_job(store, ACTOR, "J1", "completed", actual_volume_m3=31.0)
+    done = tankers.transition_job(
+        store, ACTOR, "J1", "completed", actual_volume_m3=19.5, completed_on="2026-03-06"
+    )
+    assert done["actual_volume_m3"] == 19.5
+    assert done["completed_on"] == "2026-03-06"
+    with pytest.raises(DomainError):
+        tankers.transition_job(store, ACTOR, "J1", "planned")
+
+
+def test_tanker_status_blocked_by_open_jobs(store: Store, fleet: None) -> None:
+    _book(store, "J1", "2026-03-05", 10.0)
+    with pytest.raises(DomainError, match="open jobs"):
+        tankers.set_tanker_status(store, ACTOR, "TK1", "maintenance")
+    tankers.transition_job(store, ACTOR, "J1", "cancelled")
+    assert tankers.set_tanker_status(store, ACTOR, "TK1", "maintenance")["status"] == "maintenance"
+    with pytest.raises(DomainError, match="not available"):
+        _book(store, "J2", "2026-03-07", 5.0)
+    tankers.set_tanker_status(store, ACTOR, "TK1", "available")
+    _book(store, "J2", "2026-03-07", 5.0)
+
+
+def test_day_plan_headroom_and_utilisation(store: Store, fleet: None) -> None:
+    tankers.schedule_job(
+        store,
+        ACTOR,
+        "J1",
+        "TK1",
+        "NORTH",
+        "sludge_out",
+        "2026-03-05",
+        20.0,
+        window_start="06:00",
+        window_end="10:00",
+        sludge_batch_code="SB1",
+    )
+    tankers.schedule_job(
+        store,
+        ACTOR,
+        "J2",
+        "TK2",
+        "NORTH",
+        "washwater",
+        "2026-03-05",
+        6.0,
+        window_start="06:00",
+        window_end="08:00",
+    )
+    plan = tankers.day_plan(store, "2026-03-05")
+    by_code = {t["tanker_code"]: t for t in plan["tankers"]}
+    assert by_code["TK1"]["booked_m3"] == 20.0
+    assert by_code["TK1"]["headroom_m3"] == 10.0
+    assert by_code["TK1"]["utilisation_pct"] == 66.7
+    assert [j["code"] for j in by_code["TK1"]["jobs_detail"]] == ["J1"]
+    assert by_code["TK2"]["utilisation_pct"] == 50.0
+    assert plan["total_booked_m3"] == 26.0
+    assert plan["total_capacity_m3"] == 42.0
+    assert plan["partial"] is False
+    empty = tankers.day_plan(store, "2026-03-09")
+    assert empty["total_booked_m3"] == 0.0
+
+
+def test_summary_overdue_and_completion_rate(store: Store, fleet: None) -> None:
+    _book(store, "J1", "2026-03-01", 10.0)
+    _book(store, "J2", "2026-03-02", 10.0)
+    _book(store, "J3", "2026-03-20", 10.0)
+    tankers.transition_job(store, ACTOR, "J1", "confirmed")
+    tankers.transition_job(store, ACTOR, "J1", "in_progress")
+    tankers.transition_job(store, ACTOR, "J1", "completed", actual_volume_m3=9.0)
+    tankers.transition_job(store, ACTOR, "J3", "cancelled")
+    summary = tankers.tanker_summary(store, as_of="2026-03-10")
+    assert summary["jobs"] == 3
+    assert summary["completed"] == 1
+    assert summary["cancelled"] == 1
+    assert summary["completion_rate_pct"] == 50.0
+    assert summary["overdue"] == 1
+    assert [j["code"] for j in summary["overdue_jobs"]] == ["J2"]
+    kinds = {row["kind"]: row for row in summary["by_kind"]}
+    assert kinds["sludge_out"]["planned_m3"] == 20.0
+    assert kinds["sludge_out"]["moved_m3"] == 9.0
+
+
+def test_tanker_cli_round_trip(cli_ok: Callable[..., object], cli: CliRunner) -> None:
+    cli_ok("tanker", "add", "TK1", "Big tanker", "--capacity-m3", "30", "--plant", "NORTH")
+    cli_ok("chemical", "add", "FECL3", "Ferric chloride", "--unit", "kg")
+    job = cli_ok(
+        "tanker",
+        "schedule",
+        "J1",
+        "--tanker",
+        "TK1",
+        "--plant",
+        "NORTH",
+        "--kind",
+        "chemical_in",
+        "--on-date",
+        "2026-03-05",
+        "--volume-m3",
+        "10",
+        "--chemical",
+        "FECL3",
+    )
+    assert job["status"] == "planned"  # type: ignore[index]
+    plan = cli_ok("tanker", "day-plan", "--on-date", "2026-03-05")
+    assert plan["total_booked_m3"] == 10.0  # type: ignore[index]
+    code, summary = cli("tanker", "summary", "--as-of", "2026-03-10")
+    assert code == 1
+    assert summary["overdue"] == 1  # type: ignore[index]
