@@ -144,3 +144,127 @@ def carbon_report(
         else None,
         "partial": total_flow == 0 or removed_total is None or not by_kind,
     }
+
+
+def monthly_trend(
+    store: Store,
+    plant_code: str,
+    since: str,
+    until: str,
+    *,
+    electricity_factor: float | None = None,
+) -> dict[str, Any]:
+    """Month-by-month emissions and intensity, with change versus prior."""
+    plant = get_plant(store, plant_code)
+    start, end, _days = _period(since, until)
+    if (end.year - start.year) * 12 + end.month - start.month > 60:
+        raise invalid("until", "trend window must not exceed 61 months")
+    factors = _factors(electricity_factor)
+    energy_rows = store.query_all(
+        "SELECT substr(r.reading_date, 1, 7) AS month, m.kind,"
+        " SUM(r.consumption) AS consumption"
+        " FROM energy_readings r JOIN energy_meters m ON m.code = r.meter_code"
+        " WHERE m.plant_code = ? AND r.reading_date BETWEEN ? AND ?"
+        " GROUP BY month, m.kind ORDER BY month, m.kind",
+        (plant["code"], start.isoformat(), end.isoformat()),
+    )
+    flow_rows = store.query_all(
+        "SELECT substr(reading_date, 1, 7) AS month, SUM(flow_m3) AS flow_m3,"
+        " COUNT(*) AS days FROM flow_readings"
+        " WHERE plant_code = ? AND reading_date BETWEEN ? AND ?"
+        " GROUP BY month ORDER BY month",
+        (plant["code"], start.isoformat(), end.isoformat()),
+    )
+    flow_by_month = {str(row["month"]): row for row in flow_rows}
+    months: dict[str, dict[str, Any]] = {}
+    for row in energy_rows:
+        month = str(row["month"])
+        entry = months.setdefault(
+            month, {"month": month, "emissions_kg": 0.0, "electricity_kwh": 0.0}
+        )
+        consumption = float(row["consumption"])
+        entry["emissions_kg"] += consumption * factors[str(row["kind"])]
+        if row["kind"] == "electricity":
+            entry["electricity_kwh"] += consumption
+    for month, flow in flow_by_month.items():
+        entry = months.setdefault(
+            month, {"month": month, "emissions_kg": 0.0, "electricity_kwh": 0.0}
+        )
+        entry["flow_m3"] = float(flow["flow_m3"])
+        entry["flow_days"] = int(flow["days"])
+    series = []
+    previous_intensity: float | None = None
+    for month in sorted(months):
+        entry = months[month]
+        flow_m3 = float(entry.get("flow_m3", 0.0))
+        intensity = entry["emissions_kg"] / flow_m3 if flow_m3 else None
+        change = None
+        if intensity is not None and previous_intensity:
+            change = round(100.0 * (intensity - previous_intensity) / previous_intensity, 2)
+        series.append(
+            {
+                "month": month,
+                "emissions_kg": round(float(entry["emissions_kg"]), 3),
+                "electricity_kwh": round(float(entry["electricity_kwh"]), 3),
+                "flow_m3": round(flow_m3, 3),
+                "flow_days": int(entry.get("flow_days", 0)),
+                "kg_co2e_per_m3": round(intensity, 6) if intensity is not None else None,
+                "intensity_change_pct": change,
+            }
+        )
+        if intensity is not None:
+            previous_intensity = intensity
+    intensities = [s["kg_co2e_per_m3"] for s in series if s["kg_co2e_per_m3"] is not None]
+    return {
+        "plant_code": plant["code"],
+        "since": start.isoformat(),
+        "until": end.isoformat(),
+        "months": series,
+        "best_month": min(series, key=lambda s: s["kg_co2e_per_m3"] or float("inf"))["month"]
+        if intensities
+        else None,
+        "worst_month": max(series, key=lambda s: s["kg_co2e_per_m3"] or float("-inf"))["month"]
+        if intensities
+        else None,
+        "partial": not intensities,
+    }
+
+
+def compare_plants(
+    store: Store, since: str, until: str, *, electricity_factor: float | None = None
+) -> dict[str, Any]:
+    """Intensity league table across every plant with energy or flow data."""
+    start, end, _days = _period(since, until)
+    plants = store.query_all("SELECT code FROM plants ORDER BY code")
+    rows = []
+    for plant in plants:
+        report = carbon_report(
+            store,
+            str(plant["code"]),
+            start.isoformat(),
+            end.isoformat(),
+            electricity_factor=electricity_factor,
+        )
+        rows.append(
+            {
+                "plant_code": report["plant_code"],
+                "total_emissions_kg": report["total_emissions_kg"],
+                "total_flow_m3": report["total_flow_m3"],
+                "kg_co2e_per_m3": report["kg_co2e_per_m3"],
+                "kwh_per_m3": report["kwh_per_m3"],
+                "kg_co2e_per_kg_bod_removed": report["kg_co2e_per_kg_bod_removed"],
+                "partial": report["partial"],
+            }
+        )
+    ranked = sorted(
+        rows,
+        key=lambda r: (r["kg_co2e_per_m3"] is None, r["kg_co2e_per_m3"] or 0.0, r["plant_code"]),
+    )
+    for position, row in enumerate(ranked, start=1):
+        row["rank"] = position if row["kg_co2e_per_m3"] is not None else None
+    return {
+        "since": start.isoformat(),
+        "until": end.isoformat(),
+        "plants": ranked,
+        "partial": any(row["partial"] for row in ranked) or not ranked,
+    }
