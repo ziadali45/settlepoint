@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import argparse
 
-from settlepoint import hydraulics, loads, spc, storm, telemetry
+from settlepoint import carbon, hydraulics, loads, spc, storm, telemetry
 from settlepoint.cli_support import Handler, Result, negative_if, ok
 from settlepoint.store import Store
 
@@ -158,6 +158,27 @@ def loads_report(store: Store, args: argparse.Namespace) -> Result:
     return negative_if(result, result["partial"])
 
 
+def carbon_report(store: Store, args: argparse.Namespace) -> Result:
+    result = carbon.carbon_report(
+        store, args.plant, args.since, args.until, electricity_factor=args.electricity_factor
+    )
+    return negative_if(result, result["partial"])
+
+
+def carbon_trend(store: Store, args: argparse.Namespace) -> Result:
+    result = carbon.monthly_trend(
+        store, args.plant, args.since, args.until, electricity_factor=args.electricity_factor
+    )
+    return negative_if(result, result["partial"])
+
+
+def carbon_compare(store: Store, args: argparse.Namespace) -> Result:
+    result = carbon.compare_plants(
+        store, args.since, args.until, electricity_factor=args.electricity_factor
+    )
+    return negative_if(result, result["partial"])
+
+
 ANALYTICS_HANDLERS: dict[str, Handler] = {
     "storm_add": storm_add,
     "storm_list": storm_list,
@@ -173,6 +194,9 @@ ANALYTICS_HANDLERS: dict[str, Handler] = {
     "hydraulics_catchment": hydraulics_catchment,
     "hydraulics_headroom": hydraulics_headroom,
     "loads_report": loads_report,
+    "carbon_report": carbon_report,
+    "carbon_trend": carbon_trend,
+    "carbon_compare": carbon_compare,
     "sensor_add": sensor_add,
     "sensor_list": sensor_list,
     "sensor_record": sensor_record,
