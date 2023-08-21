@@ -114,3 +114,86 @@ def _forecast_rows(
             )
     rows.sort(key=lambda r: (r["start_in_days"], r["expires_on"], r["code"]))
     return rows
+
+
+def _resolve_lead(
+    store: Store, lead_days: int | None, buffer_days: int
+) -> tuple[int, str, dict[str, Any]]:
+    if buffer_days < 0 or buffer_days > 365:
+        raise invalid("buffer_days", "must be between 0 and 365")
+    history = lead_time_history(store)
+    if lead_days is not None:
+        if lead_days < 0 or lead_days > 1825:
+            raise invalid("lead_days", "must be between 0 and 1825")
+        return lead_days, "caller_supplied", history
+    if history["p90_lead_days"] is not None:
+        return int(history["p90_lead_days"]), "p90_of_decided_renewals", history
+    return DEFAULT_LEAD_DAYS, "default_no_history", history
+
+
+def renewal_forecast(
+    store: Store,
+    as_of: str | None = None,
+    *,
+    lead_days: int | None = None,
+    buffer_days: int = DEFAULT_BUFFER_DAYS,
+    horizon_days: int = 730,
+) -> dict[str, Any]:
+    """Start-by worklist for every active permit and trade consent."""
+    if horizon_days < 0 or horizon_days > 3650:
+        raise invalid("horizon_days", "must be between 0 and 3650")
+    reference = specs.as_of_day(as_of)
+    lead, basis, history = _resolve_lead(store, lead_days, buffer_days)
+    rows = _forecast_rows(store, reference.isoformat(), lead, buffer_days)
+    within = [row for row in rows if row["days_left"] <= horizon_days]
+    by_risk: dict[str, int] = {}
+    for row in within:
+        by_risk[row["risk"]] = by_risk.get(row["risk"], 0) + 1
+    by_quarter: dict[str, int] = {}
+    for row in within:
+        expires = specs.parse_date(str(row["expires_on"]), "expires_on")
+        quarter = f"{expires.year}-Q{(expires.month - 1) // 3 + 1}"
+        by_quarter[quarter] = by_quarter.get(quarter, 0) + 1
+    urgent = [r for r in within if r["risk"] in ("expired", "overdue_to_start")]
+    return {
+        "as_of": reference.isoformat(),
+        "lead_days": lead,
+        "lead_basis": basis,
+        "buffer_days": buffer_days,
+        "horizon_days": horizon_days,
+        "history": history,
+        "entries": within,
+        "by_risk": by_risk,
+        "expiries_by_quarter": dict(sorted(by_quarter.items())),
+        "urgent": len(urgent),
+        "partial": history["partial"],
+    }
+
+
+def renewal_worklist(
+    store: Store,
+    as_of: str | None = None,
+    *,
+    lead_days: int | None = None,
+    buffer_days: int = DEFAULT_BUFFER_DAYS,
+    within_days: int = 90,
+) -> dict[str, Any]:
+    """Only the renewals whose start-by date falls inside the window."""
+    if within_days < 0 or within_days > 3650:
+        raise invalid("within_days", "must be between 0 and 3650")
+    forecast = renewal_forecast(
+        store, as_of, lead_days=lead_days, buffer_days=buffer_days, horizon_days=3650
+    )
+    due = [row for row in forecast["entries"] if row["start_in_days"] <= within_days]
+    not_started = [row for row in due if row["open_renewal"] is None]
+    return {
+        "as_of": forecast["as_of"],
+        "within_days": within_days,
+        "lead_days": forecast["lead_days"],
+        "lead_basis": forecast["lead_basis"],
+        "due": due,
+        "not_started": not_started,
+        "due_count": len(due),
+        "not_started_count": len(not_started),
+        "partial": forecast["partial"],
+    }
