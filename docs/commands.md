@@ -160,6 +160,12 @@ Loads: `loads report` (influent/effluent mass balance in kg/day,
 removal by mass, population equivalent for BOD; exit 1 when either
 side has no flow-paired samples).
 
+Carbon: `carbon report` (kg CO2e per m3 treated and per kg BOD
+removed, factors stated in the output; `--electricity-factor`
+overrides the grid factor; exit 1 when flow or BOD data is missing),
+`carbon trend` (monthly intensity with change versus the prior
+month), `carbon compare` (intensity league table across plants).
+
 Tankers: `tanker add`, `tanker list`, `tanker status` (refused with
 open jobs), `tanker schedule` (sludge jobs name `--batch`, chemical
 jobs name `--chemical`; a day's bookings may not exceed capacity and
