@@ -49,8 +49,9 @@ and `requirements-build.lock`.
      (`spill_compliance`).
    - Trade-effluent consents, strength limits and discharge compliance
      (`trade`), strength-based consent charging (`charging`); permit
-     renewal workflow (`renewals`), operator
-     certifications (`certifications`).
+     renewal workflow (`renewals`), renewal start-by forecasting
+     from measured decision lead times (`renewal_forecast`),
+     operator certifications (`certifications`).
    - Sludge batches, disposal routes and dry-tonnes accounting
      (`sludge`), sludge transfer manifests (`manifests`); energy
      meters, daily readings and kWh/m3 intensity (`energy`);
