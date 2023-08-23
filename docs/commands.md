@@ -61,7 +61,11 @@ Permits and laboratory: `permit add`, `permit list`, `permit status`,
 `permit limit-add`, `permit limits`, `permit renewal-add`,
 `permit renewals`, `permit renewal-transition` (approval extends the
 permit expiry), `permit expiring` (exit 1 when a permit has no open
-renewal), `permit statistics` (percentile and rolling-mean
+renewal), `permit renewal-forecast` (start-by dates for permits and
+trade consents from measured decision lead time; exit 1 when a
+renewal is already overdue to start), `permit renewal-worklist`
+(start-by dates inside `--within-days`; exit 1 when any has not
+started), `permit statistics` (percentile and rolling-mean
 compliance; exit 1 on breach), `sample add`, `sample list`,
 `sample result-add`, `sample results`, `sample custody` (record a
 chain-of-custody hand-off; exit 1 on a damaged/leaking condition),

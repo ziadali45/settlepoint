@@ -24,6 +24,7 @@ from settlepoint import (
     health,
     metrics,
     plants,
+    renewal_forecast,
     renewals,
     sampling,
     specs,
@@ -248,6 +249,28 @@ def permit_renewal_transition(store: Store, args: argparse.Namespace) -> Result:
 def permit_expiring(store: Store, args: argparse.Namespace) -> Result:
     rows = renewals.permits_expiring(store, args.within_days, as_of=args.as_of)
     return negative_if(rows, any(row["open_renewal"] is None for row in rows))
+
+
+def permit_renewal_forecast(store: Store, args: argparse.Namespace) -> Result:
+    result = renewal_forecast.renewal_forecast(
+        store,
+        args.as_of,
+        lead_days=args.lead_days,
+        buffer_days=args.buffer_days,
+        horizon_days=args.horizon_days,
+    )
+    return negative_if(result, result["urgent"] > 0)
+
+
+def permit_renewal_worklist(store: Store, args: argparse.Namespace) -> Result:
+    result = renewal_forecast.renewal_worklist(
+        store,
+        args.as_of,
+        lead_days=args.lead_days,
+        buffer_days=args.buffer_days,
+        within_days=args.within_days,
+    )
+    return negative_if(result, result["not_started_count"] > 0)
 
 
 def permit_statistics(store: Store, args: argparse.Namespace) -> Result:
@@ -526,6 +549,8 @@ OPERATIONS_HANDLERS: dict[str, Handler] = {
     "permit_renewals": permit_renewals,
     "permit_renewal_transition": permit_renewal_transition,
     "permit_expiring": permit_expiring,
+    "permit_renewal_forecast": permit_renewal_forecast,
+    "permit_renewal_worklist": permit_renewal_worklist,
     "permit_statistics": permit_statistics,
     "sample_add": sample_add,
     "sample_list": sample_list,
