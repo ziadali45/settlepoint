@@ -75,10 +75,7 @@ def score_pipe(row: dict[str, Any], as_of_year: int) -> dict[str, Any]:
     grade = row["latest_grade"]
     condition_points = (float(grade) - 1.0) / 4.0 * 45.0 if grade is not None else 0.0
     installed = row["installed_on"]
-    if installed:
-        age_years = max(0, as_of_year - int(str(installed)[:4]))
-    else:
-        age_years = None
+    age_years = max(0, as_of_year - int(str(installed)[:4])) if installed else None
     age_points = min(age_years, 100) / 100.0 * 15.0 if age_years is not None else 0.0
     material_points = MATERIAL_VULNERABILITY.get(str(row["material"]), 0.5) * 15.0
     diameter_points = min(int(row["diameter_mm"]), 1500) / 1500.0 * 10.0
@@ -115,4 +112,78 @@ def score_pipe(row: dict[str, Any], as_of_year: int) -> dict[str, Any]:
         else "low",
         "estimated_cost_cents": cost_cents,
         "assessed": grade is not None,
+    }
+
+
+def rehab_ranking(
+    store: Store,
+    catchment_code: str | None = None,
+    as_of: str | None = None,
+    *,
+    min_score: float = 0.0,
+    limit: int = 100,
+) -> dict[str, Any]:
+    """All in-service pipes ranked by rehabilitation priority."""
+    if min_score < 0 or min_score > 100:
+        raise invalid("min_score", "must be between 0 and 100")
+    if limit < 1 or limit > 1000:
+        raise invalid("limit", "must be between 1 and 1000")
+    reference = specs.as_of_day(as_of)
+    scored = [score_pipe(row, reference.year) for row in _pipe_rows(store, catchment_code)]
+    scored.sort(key=lambda r: (-float(r["score"]), str(r["pipe_code"])))
+    for position, row in enumerate(scored, start=1):
+        row["rank"] = position
+    selected = [row for row in scored if float(row["score"]) >= min_score][:limit]
+    by_band: dict[str, int] = {}
+    for row in scored:
+        by_band[str(row["band"])] = by_band.get(str(row["band"]), 0) + 1
+    unassessed = [row["pipe_code"] for row in scored if not row["assessed"]]
+    return {
+        "as_of": reference.isoformat(),
+        "catchment_code": specs.optional_code(catchment_code, "catchment"),
+        "pipes": selected,
+        "total_pipes": len(scored),
+        "by_band": by_band,
+        "unassessed": unassessed,
+        "total_estimated_cost_cents": sum(int(r["estimated_cost_cents"]) for r in scored),
+        "partial": bool(unassessed) or not scored,
+    }
+
+
+def rehab_programme(
+    store: Store, budget_cents: int, catchment_code: str | None = None, as_of: str | None = None
+) -> dict[str, Any]:
+    """Greedy programme: highest priority first until the budget runs out.
+
+    A pipe that does not fit the remaining budget is deferred, not
+    dropped silently; cheaper lower-ranked pipes may still fit and
+    are taken, with the deferral list naming what was skipped.
+    """
+    if isinstance(budget_cents, bool) or not isinstance(budget_cents, int):
+        raise invalid("budget", "must be a whole number of cents")
+    if budget_cents < 0:
+        raise invalid("budget", "must not be negative")
+    ranking = rehab_ranking(store, catchment_code, as_of, limit=1000)
+    remaining = budget_cents
+    selected: list[dict[str, Any]] = []
+    deferred: list[dict[str, Any]] = []
+    for row in ranking["pipes"]:
+        cost = int(row["estimated_cost_cents"])
+        if cost <= remaining:
+            selected.append(row)
+            remaining -= cost
+        else:
+            deferred.append(row)
+    return {
+        "as_of": ranking["as_of"],
+        "catchment_code": ranking["catchment_code"],
+        "budget_cents": budget_cents,
+        "selected": selected,
+        "deferred": deferred,
+        "selected_count": len(selected),
+        "deferred_count": len(deferred),
+        "spent_cents": budget_cents - remaining,
+        "remaining_cents": remaining,
+        "selected_length_m": round(sum(float(r["length_m"]) for r in selected), 2),
+        "partial": ranking["partial"],
     }
