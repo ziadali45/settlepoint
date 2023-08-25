@@ -42,6 +42,10 @@ Plants and process units: `plant add`, `plant list`, `plant show`,
 Sewer network: `catchment add`, `catchment list`, `catchment show`,
 `catchment status`, `manhole add`, `manhole list`, `manhole show`,
 `manhole status`, `pipe add`, `pipe list`, `pipe show`, `pipe status`,
+`pipe rehab-ranking` (weighted condition/age/material/diameter/
+overflow score with components exposed; exit 1 with critical or
+uninspected pipes), `pipe rehab-programme` (highest priority first
+within `--budget`, deferrals named),
 `inspection add`, `inspection list`, `inspection due`,
 `inspection condition`, `overflow add`, `overflow list`,
 `overflow transition`, `overflow summary`, `overflow compliance`
