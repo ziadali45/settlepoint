@@ -9,7 +9,15 @@ from __future__ import annotations
 
 import argparse
 
-from settlepoint import network, network_assets, network_events, network_overflows, spill_compliance
+from settlepoint import (
+    network,
+    network_assets,
+    network_events,
+    network_overflows,
+    rehab,
+    specs,
+    spill_compliance,
+)
 from settlepoint.cli_support import Handler, Result, negative_if, ok
 from settlepoint.store import Store
 
@@ -93,6 +101,19 @@ def pipe_show(store: Store, args: argparse.Namespace) -> Result:
 
 def pipe_status(store: Store, args: argparse.Namespace) -> Result:
     return ok(network_assets.set_pipe_status(store, args.actor, args.code, args.status))
+
+
+def pipe_rehab_ranking(store: Store, args: argparse.Namespace) -> Result:
+    result = rehab.rehab_ranking(
+        store, args.catchment, args.as_of, min_score=args.min_score, limit=args.limit
+    )
+    return negative_if(result, result["partial"] or result["by_band"].get("critical", 0) > 0)
+
+
+def pipe_rehab_programme(store: Store, args: argparse.Namespace) -> Result:
+    budget = specs.parse_money_cents(args.budget, "budget")
+    result = rehab.rehab_programme(store, budget, args.catchment, args.as_of)
+    return negative_if(result, result["partial"] or result["deferred_count"] > 0)
 
 
 def inspection_add(store: Store, args: argparse.Namespace) -> Result:
@@ -201,6 +222,8 @@ NETWORK_HANDLERS: dict[str, Handler] = {
     "pipe_list": pipe_list,
     "pipe_show": pipe_show,
     "pipe_status": pipe_status,
+    "pipe_rehab_ranking": pipe_rehab_ranking,
+    "pipe_rehab_programme": pipe_rehab_programme,
     "inspection_add": inspection_add,
     "inspection_list": inspection_list,
     "inspection_due": inspection_due,
