@@ -153,7 +153,11 @@ Corrective actions: `action create`, `action list`,
 
 Budgets: `budget set`, `budget actual` (negative amounts are
 credits), `budget variance` (exit 1 on overspend or unbudgeted
-spend).
+spend), `budget derived` (actuals derived from energy, dosing,
+work-order and sludge ledgers), `budget reconcile` (derived versus
+recorded; exit 1 while anything is unrecorded),
+`budget post-derived` (posts the derived figures; re-running posts
+only the difference).
 
 Hydraulics: `hydraulics pipe` (Manning full-bore capacity; exit 1
 when flat or below self-cleansing velocity), `hydraulics catchment`
