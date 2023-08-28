@@ -38,7 +38,8 @@ and `requirements-build.lock`.
      handover with operational snapshot (`handover`).
    - Flow readings, customers and exact-cent invoices (`billing`),
      invoice payments, statements and aging (`payments`),
-     operating budgets and variance (`budgets`);
+     operating budgets and variance (`budgets`), ledger-derived
+     budget actuals with idempotent posting (`budget_feed`);
      rainfall/infiltration response and wet-weather analysis over the
      same readings (`hydrology`).
    - Sewer network: catchments (`network`), hydraulic capacity
