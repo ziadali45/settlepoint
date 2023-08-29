@@ -12,6 +12,7 @@ import argparse
 from settlepoint import (
     actions,
     billing,
+    budget_feed,
     budgets,
     certifications,
     costing,
@@ -410,6 +411,21 @@ def budget_variance(store: Store, args: argparse.Namespace) -> Result:
     )
 
 
+def budget_derived(store: Store, args: argparse.Namespace) -> Result:
+    result = budget_feed.derived_actuals(store, args.plant, args.period)
+    return negative_if(result, result["partial"])
+
+
+def budget_reconcile(store: Store, args: argparse.Namespace) -> Result:
+    result = budget_feed.reconcile_actuals(store, args.plant, args.period)
+    return negative_if(result, result["total_unrecorded_cents"] != 0 or result["partial"])
+
+
+def budget_post_derived(store: Store, args: argparse.Namespace) -> Result:
+    result = budget_feed.post_derived_actuals(store, args.actor, args.plant, args.period)
+    return negative_if(result, result["partial"])
+
+
 def report_plant(store: Store, args: argparse.Namespace) -> Result:
     return ok(reports.plant_report(store, args.plant))
 
@@ -552,6 +568,9 @@ ADMIN_HANDLERS: dict[str, Handler] = {
     "budget_set": budget_set,
     "budget_actual": budget_actual,
     "budget_variance": budget_variance,
+    "budget_derived": budget_derived,
+    "budget_reconcile": budget_reconcile,
+    "budget_post_derived": budget_post_derived,
     "report_plant": report_plant,
     "report_digest": report_digest,
     "report_revenue": report_revenue,
