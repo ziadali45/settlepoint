@@ -10,6 +10,7 @@ from __future__ import annotations
 import argparse
 
 from settlepoint import (
+    growth,
     network,
     network_assets,
     network_events,
@@ -46,6 +47,42 @@ def catchment_show(store: Store, args: argparse.Namespace) -> Result:
 
 def catchment_status(store: Store, args: argparse.Namespace) -> Result:
     return ok(network.set_catchment_status(store, args.actor, args.code, args.status))
+
+
+def catchment_forecast(store: Store, args: argparse.Namespace) -> Result:
+    result = growth.catchment_forecast(
+        store,
+        args.code,
+        growth_pct_per_year=args.growth_pct_per_year,
+        development_pe_per_year=args.development_pe_per_year,
+        horizon_years=args.horizon_years,
+        as_of=args.as_of,
+    )
+    return negative_if(
+        result,
+        result["partial"]
+        or result["bottleneck_reached_year"] is not None
+        or result["design_flow_reached_year"] is not None,
+    )
+
+
+def catchment_scenarios(store: Store, args: argparse.Namespace) -> Result:
+    result = growth.scenario_comparison(
+        store, args.code, horizon_years=args.horizon_years, as_of=args.as_of
+    )
+    return negative_if(result, result["partial"])
+
+
+def plant_growth_forecast(store: Store, args: argparse.Namespace) -> Result:
+    result = growth.plant_growth_forecast(
+        store,
+        args.plant,
+        growth_pct_per_year=args.growth_pct_per_year,
+        development_pe_per_year=args.development_pe_per_year,
+        horizon_years=args.horizon_years,
+        as_of=args.as_of,
+    )
+    return negative_if(result, result["partial"] or result["design_flow_reached_year"] is not None)
 
 
 def manhole_add(store: Store, args: argparse.Namespace) -> Result:
@@ -214,6 +251,9 @@ NETWORK_HANDLERS: dict[str, Handler] = {
     "catchment_list": catchment_list,
     "catchment_show": catchment_show,
     "catchment_status": catchment_status,
+    "catchment_forecast": catchment_forecast,
+    "catchment_scenarios": catchment_scenarios,
+    "plant_growth_forecast": plant_growth_forecast,
     "manhole_add": manhole_add,
     "manhole_list": manhole_list,
     "manhole_show": manhole_show,
