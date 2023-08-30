@@ -108,3 +108,129 @@ def catchment_forecast(
         "design_flow_reached_year": design_year,
         "partial": start_pe == 0 or bottleneck is None,
     }
+
+
+def plant_growth_forecast(
+    store: Store,
+    plant_code: str,
+    *,
+    growth_pct_per_year: float = 1.0,
+    development_pe_per_year: int = 0,
+    horizon_years: int = 20,
+    as_of: str | None = None,
+) -> dict[str, Any]:
+    """All of a plant's catchments grown together against design flow.
+
+    The development allowance is split across catchments in
+    proportion to current population, so the plant total grows by
+    exactly the stated allowance rather than once per catchment.
+    """
+    _validate(growth_pct_per_year, development_pe_per_year, horizon_years)
+    plant = get_plant(store, plant_code)
+    catchments = store.query_all(
+        "SELECT code, population_equivalent FROM catchments"
+        " WHERE plant_code = ? AND status = 'active' ORDER BY code",
+        (plant["code"],),
+    )
+    total_pe = sum(int(row["population_equivalent"]) for row in catchments)
+    start_year = specs.as_of_day(as_of).year
+    design_flow = float(plant["design_flow_m3d"])
+    per_catchment = []
+    for row in catchments:
+        share = int(row["population_equivalent"]) / total_pe if total_pe else 0.0
+        allowance = round(development_pe_per_year * share)
+        per_catchment.append(
+            catchment_forecast(
+                store,
+                str(row["code"]),
+                growth_pct_per_year=growth_pct_per_year,
+                development_pe_per_year=allowance,
+                horizon_years=horizon_years,
+                as_of=as_of,
+            )
+        )
+    series = []
+    design_year: int | None = None
+    for offset in range(horizon_years + 1):
+        population = sum(
+            float(forecast["series"][offset]["population_equivalent"]) for forecast in per_catchment
+        )
+        average_dwf, peak_dwf, bod_kg_d = _flows(population)
+        year = start_year + offset
+        if design_year is None and average_dwf >= design_flow:
+            design_year = year
+        series.append(
+            {
+                "year": year,
+                "population_equivalent": round(population, 1),
+                "average_dwf_m3d": round(average_dwf, 2),
+                "peak_dwf_m3d": round(peak_dwf, 2),
+                "bod_load_kg_d": round(bod_kg_d, 2),
+                "design_flow_utilisation_pct": round(100.0 * average_dwf / design_flow, 2),
+            }
+        )
+    earliest_bottleneck = min(
+        (
+            forecast["bottleneck_reached_year"]
+            for forecast in per_catchment
+            if forecast["bottleneck_reached_year"] is not None
+        ),
+        default=None,
+    )
+    return {
+        "plant_code": plant["code"],
+        "start_year": start_year,
+        "growth_pct_per_year": growth_pct_per_year,
+        "development_pe_per_year": development_pe_per_year,
+        "horizon_years": horizon_years,
+        "plant_design_flow_m3d": design_flow,
+        "catchments": [
+            {
+                "catchment_code": forecast["catchment_code"],
+                "bottleneck_reached_year": forecast["bottleneck_reached_year"],
+                "final_population_equivalent": forecast["series"][-1]["population_equivalent"],
+                "partial": forecast["partial"],
+            }
+            for forecast in per_catchment
+        ],
+        "series": series,
+        "design_flow_reached_year": design_year,
+        "earliest_bottleneck_year": earliest_bottleneck,
+        "partial": not catchments or total_pe == 0,
+    }
+
+
+def scenario_comparison(
+    store: Store, catchment_code: str, *, horizon_years: int = 20, as_of: str | None = None
+) -> dict[str, Any]:
+    """Low, central and high growth scenarios side by side."""
+    scenarios = []
+    for name, growth, development in (("low", 0.0, 0), ("central", 1.0, 0), ("high", 2.5, 500)):
+        forecast = catchment_forecast(
+            store,
+            catchment_code,
+            growth_pct_per_year=growth,
+            development_pe_per_year=development,
+            horizon_years=horizon_years,
+            as_of=as_of,
+        )
+        final = forecast["series"][-1]
+        scenarios.append(
+            {
+                "scenario": name,
+                "growth_pct_per_year": growth,
+                "development_pe_per_year": development,
+                "final_year": final["year"],
+                "final_population_equivalent": final["population_equivalent"],
+                "final_average_dwf_m3d": final["average_dwf_m3d"],
+                "final_bod_load_kg_d": final["bod_load_kg_d"],
+                "bottleneck_reached_year": forecast["bottleneck_reached_year"],
+                "design_flow_reached_year": forecast["design_flow_reached_year"],
+            }
+        )
+    return {
+        "catchment_code": specs.require_code(catchment_code, "catchment"),
+        "horizon_years": horizon_years,
+        "scenarios": scenarios,
+        "partial": any(scenario["bottleneck_reached_year"] is None for scenario in scenarios),
+    }
