@@ -40,7 +40,11 @@ Plants and process units: `plant add`, `plant list`, `plant show`,
 `plant status`, `plant capacity`, `unit add`, `unit list`, `unit status`.
 
 Sewer network: `catchment add`, `catchment list`, `catchment show`,
-`catchment status`, `manhole add`, `manhole list`, `manhole show`,
+`catchment status`, `catchment forecast` (population, DWF and BOD
+load trajectory; exit 1 when a capacity ceiling is reached inside
+the horizon), `catchment scenarios` (low/central/high growth),
+`catchment plant-forecast` (all catchments of a plant against
+design flow), `manhole add`, `manhole list`, `manhole show`,
 `manhole status`, `pipe add`, `pipe list`, `pipe show`, `pipe status`,
 `pipe rehab-ranking` (weighted condition/age/material/diameter/
 overflow score with components exposed; exit 1 with critical or
