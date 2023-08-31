@@ -48,7 +48,8 @@ and `requirements-build.lock`.
      and condition grades (`network_events`), overflow/CSO events
      (`network_overflows`), spill frequency/duration compliance
      (`spill_compliance`), pipe rehabilitation prioritisation
-     scoring and budget programmes (`rehab`).
+     scoring and budget programmes (`rehab`), catchment growth
+     and load forecasting (`growth`).
    - Trade-effluent consents, strength limits and discharge compliance
      (`trade`), strength-based consent charging (`charging`); permit
      renewal workflow (`renewals`), renewal start-by forecasting
