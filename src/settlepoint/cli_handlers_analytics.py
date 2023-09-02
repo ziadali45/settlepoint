@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import argparse
 
-from settlepoint import carbon, hydraulics, loads, spc, storm, telemetry
+from settlepoint import aeration, carbon, hydraulics, loads, spc, storm, telemetry
 from settlepoint.cli_support import Handler, Result, negative_if, ok
 from settlepoint.store import Store
 
@@ -179,6 +179,19 @@ def carbon_compare(store: Store, args: argparse.Namespace) -> Result:
     return negative_if(result, result["partial"])
 
 
+def aeration_check(store: Store, args: argparse.Namespace) -> Result:
+    result = aeration.aeration_check(
+        store,
+        args.plant,
+        args.since,
+        args.until,
+        target_low_mg_l=args.target_low_mg_l,
+        target_high_mg_l=args.target_high_mg_l,
+        aeration_share_pct=args.aeration_share_pct,
+    )
+    return negative_if(result, result["partial"] or bool(result["recommendations"]))
+
+
 ANALYTICS_HANDLERS: dict[str, Handler] = {
     "storm_add": storm_add,
     "storm_list": storm_list,
@@ -197,6 +210,7 @@ ANALYTICS_HANDLERS: dict[str, Handler] = {
     "carbon_report": carbon_report,
     "carbon_trend": carbon_trend,
     "carbon_compare": carbon_compare,
+    "aeration_check": aeration_check,
     "sensor_add": sensor_add,
     "sensor_list": sensor_list,
     "sensor_record": sensor_record,

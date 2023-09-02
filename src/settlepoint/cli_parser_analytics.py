@@ -115,3 +115,12 @@ def register_analytics(sub: Any, leaf: Leaf, group: Group) -> None:
     cmd.add_argument("--since", required=True)
     cmd.add_argument("--until", required=True)
     cmd.add_argument("--electricity-factor", type=float)
+
+    g = group("aeration", "blower and aeration optimisation")
+    cmd = leaf(g, "check", "aeration_check", "DO band compliance and energy waste")
+    plant_arg(cmd, required=True)
+    cmd.add_argument("--since")
+    cmd.add_argument("--until")
+    cmd.add_argument("--target-low-mg-l", type=float, default=1.5)
+    cmd.add_argument("--target-high-mg-l", type=float, default=2.5)
+    cmd.add_argument("--aeration-share-pct", type=float, default=55.0)
