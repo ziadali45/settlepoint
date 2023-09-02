@@ -15,8 +15,9 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import specs
+from settlepoint import loads, specs
 from settlepoint.errors import invalid
+from settlepoint.plants import get_plant
 from settlepoint.store import Store
 
 DEFAULT_TARGET_LOW_MG_L = 1.5
@@ -85,3 +86,100 @@ def _electricity_kwh(store: Store, plant_code: str, since: str | None, until: st
         (plant_code, *specs.optional_date_range(since, until)),
     )
     return float(row["kwh"])
+
+
+def aeration_check(
+    store: Store,
+    plant_code: str,
+    since: str | None = None,
+    until: str | None = None,
+    *,
+    target_low_mg_l: float = DEFAULT_TARGET_LOW_MG_L,
+    target_high_mg_l: float = DEFAULT_TARGET_HIGH_MG_L,
+    aeration_share_pct: float = DEFAULT_AERATION_SHARE_PCT,
+) -> dict[str, Any]:
+    """Over/under-aeration per lane with an estimated energy saving."""
+    _validate_band(target_low_mg_l, target_high_mg_l, aeration_share_pct)
+    plant = get_plant(store, plant_code)
+    lanes = []
+    for sensor in _do_sensors(store, str(plant["code"])):
+        stats = _lane_stats(
+            store, str(sensor["code"]), since, until, target_low_mg_l, target_high_mg_l
+        )
+        mean_do = stats["mean_do_mg_l"]
+        excess = max(0.0, float(mean_do) - target_high_mg_l) if mean_do is not None else None
+        lanes.append(
+            {
+                "sensor_code": sensor["code"],
+                "name": sensor["name"],
+                **stats,
+                "mean_excess_do_mg_l": round(excess, 3) if excess is not None else None,
+                "verdict": "no_data"
+                if mean_do is None
+                else "over_aerated"
+                if float(mean_do) > target_high_mg_l
+                else "under_aerated"
+                if float(mean_do) < target_low_mg_l
+                else "in_band",
+            }
+        )
+    measured = [lane for lane in lanes if lane["mean_do_mg_l"] is not None]
+    weighted_excess = None
+    if measured:
+        total_readings = sum(int(lane["readings"]) for lane in measured)
+        weighted_excess = (
+            sum(float(lane["mean_excess_do_mg_l"]) * int(lane["readings"]) for lane in measured)
+            / total_readings
+        )
+    electricity = _electricity_kwh(store, str(plant["code"]), since, until)
+    aeration_kwh = electricity * aeration_share_pct / 100.0
+    waste_pct = (
+        min(weighted_excess * WASTE_PCT_PER_MG_L, MAX_WASTE_PCT)
+        if weighted_excess is not None
+        else None
+    )
+    saving_kwh = aeration_kwh * waste_pct / 100.0 if waste_pct is not None else None
+    bod = loads.load_report(store, str(plant["code"]), "bod5", since, until)
+    blowers = store.query_all(
+        "SELECT code, name, status, criticality FROM assets"
+        " WHERE plant_code = ? AND kind = 'blower' ORDER BY code",
+        (plant["code"],),
+    )
+    recommendations = []
+    for lane in lanes:
+        if lane["verdict"] == "over_aerated":
+            recommendations.append(
+                f"Trim air to {lane['sensor_code']}: mean DO {lane['mean_do_mg_l']} mg/L"
+                f" is {lane['mean_excess_do_mg_l']} mg/L above target"
+            )
+        elif lane["verdict"] == "under_aerated":
+            recommendations.append(
+                f"Increase air to {lane['sensor_code']}: mean DO {lane['mean_do_mg_l']} mg/L"
+                " risks ammonia breakthrough"
+            )
+        elif lane["verdict"] == "no_data":
+            recommendations.append(f"No DO readings for {lane['sensor_code']} in the window")
+    return {
+        "plant_code": plant["code"],
+        "since": since,
+        "until": until,
+        "target_low_mg_l": target_low_mg_l,
+        "target_high_mg_l": target_high_mg_l,
+        "aeration_share_pct": aeration_share_pct,
+        "waste_pct_per_mg_l": WASTE_PCT_PER_MG_L,
+        "lanes": lanes,
+        "blowers": blowers,
+        "electricity_kwh": round(electricity, 3),
+        "estimated_aeration_kwh": round(aeration_kwh, 3),
+        "weighted_mean_excess_do_mg_l": round(weighted_excess, 3)
+        if weighted_excess is not None
+        else None,
+        "estimated_waste_pct": round(waste_pct, 2) if waste_pct is not None else None,
+        "estimated_saving_kwh": round(saving_kwh, 3) if saving_kwh is not None else None,
+        "bod_removed_kg_d": bod["removed_kg_d"],
+        "aeration_kwh_per_kg_bod": round(aeration_kwh / float(bod["removed_kg_d"]), 4)
+        if bod["removed_kg_d"]
+        else None,
+        "recommendations": recommendations,
+        "partial": not measured or electricity == 0,
+    }
