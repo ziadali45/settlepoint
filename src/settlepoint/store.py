@@ -191,6 +191,7 @@ class Store:
             "invoice_payments",
             "tankers",
             "tanker_jobs",
+            "odour_complaints",
         }
     )
 
