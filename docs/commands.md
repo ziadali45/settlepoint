@@ -176,6 +176,10 @@ Loads: `loads report` (influent/effluent mass balance in kg/day,
 removal by mass, population equivalent for BOD; exit 1 when either
 side has no flow-paired samples).
 
+Aeration: `aeration check` (dissolved-oxygen lanes against a target
+band, estimated energy waste from over-aeration with the model
+stated in the output; exit 1 with recommendations or missing data).
+
 Carbon: `carbon report` (kg CO2e per m3 treated and per kg BOD
 removed, factors stated in the output; `--electricity-factor`
 overrides the grid factor; exit 1 when flow or BOD data is missing),
