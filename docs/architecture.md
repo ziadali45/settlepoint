@@ -31,7 +31,8 @@ and `requirements-build.lock`.
      (`forecast`), chemical purchase orders and goods receipt
      (`purchasing`).
    - Work orders and incidents (`maintenance`), alarm lifecycle and
-     escalation (`alarms`), corrective actions from incidents
+     escalation (`alarms`), odour complaint hotspots (`odour`),
+     corrective actions from incidents
      (`actions`), labour/parts costing
      and estimate variance (`costing`), operators and shift
      rostering with overlap and rest rules (`people`), shift
