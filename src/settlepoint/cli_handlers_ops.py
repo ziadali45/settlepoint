@@ -23,6 +23,7 @@ from settlepoint import (
     forecast,
     health,
     metrics,
+    odour,
     plants,
     renewal_forecast,
     renewals,
@@ -514,6 +515,41 @@ def alarm_summary(store: Store, args: argparse.Namespace) -> Result:
     return negative_if(result, bool(result["escalated"]))
 
 
+def odour_add(store: Store, args: argparse.Namespace) -> Result:
+    return ok(
+        odour.create_complaint(
+            store,
+            args.actor,
+            args.code,
+            args.plant,
+            args.received_at,
+            complainant=args.complainant,
+            location=args.location,
+            source=args.source,
+            intensity=args.intensity,
+            wind_direction=args.wind_direction,
+            description=args.description,
+        )
+    )
+
+
+def odour_list(store: Store, args: argparse.Namespace) -> Result:
+    return ok(odour.list_complaints(store, args.plant, args.status, args.source))
+
+
+def odour_transition(store: Store, args: argparse.Namespace) -> Result:
+    return ok(
+        odour.transition_complaint(
+            store, args.actor, args.code, args.status, at=args.at, resolution=args.resolution
+        )
+    )
+
+
+def odour_summary(store: Store, args: argparse.Namespace) -> Result:
+    result = odour.odour_summary(store, args.plant, args.since, args.until)
+    return negative_if(result, result["open"] > 0 or result["partial"])
+
+
 OPERATIONS_HANDLERS: dict[str, Handler] = {
     "init": init,
     "version": version,
@@ -584,4 +620,8 @@ OPERATIONS_HANDLERS: dict[str, Handler] = {
     "alarm_shelve": alarm_shelve,
     "alarm_clear": alarm_clear,
     "alarm_summary": alarm_summary,
+    "odour_add": odour_add,
+    "odour_list": odour_list,
+    "odour_transition": odour_transition,
+    "odour_summary": odour_summary,
 }
