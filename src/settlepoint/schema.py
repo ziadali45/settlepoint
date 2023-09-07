@@ -793,8 +793,32 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
         CREATE INDEX idx_tanker_jobs_plant ON tanker_jobs(plant_code, scheduled_on);
         """,
     ),
+    (
+        25,
+        """
+        CREATE TABLE odour_complaints (
+            code TEXT PRIMARY KEY,
+            plant_code TEXT NOT NULL REFERENCES plants(code),
+            received_at TEXT NOT NULL,
+            complainant TEXT NOT NULL DEFAULT '',
+            location TEXT NOT NULL DEFAULT '',
+            source TEXT NOT NULL DEFAULT 'unknown',
+            intensity INTEGER NOT NULL DEFAULT 3
+                CHECK (intensity BETWEEN 1 AND 5),
+            wind_direction TEXT NOT NULL DEFAULT '',
+            description TEXT NOT NULL DEFAULT '',
+            status TEXT NOT NULL DEFAULT 'open',
+            investigated_at TEXT,
+            resolved_at TEXT,
+            resolution TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX idx_odour_plant ON odour_complaints(plant_code, received_at);
+        CREATE INDEX idx_odour_status ON odour_complaints(status, source);
+        """,
+    ),
 )
 
 # The version a fully migrated database reports; bump with each new
 # migration appended above.
-SCHEMA_VERSION = 24
+SCHEMA_VERSION = 25
