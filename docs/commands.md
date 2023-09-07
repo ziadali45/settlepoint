@@ -96,6 +96,11 @@ Alarms: `alarm raise` (exit 1 for high/critical), `alarm list`
 `alarm shelve`, `alarm clear`, `alarm summary` (exit 1 when an
 unacknowledged alarm has passed its escalation age).
 
+Odour: `odour add` (intensity 1-5, suspected source, wind
+direction), `odour list`, `odour transition` (resolution requires
+`--resolution`), `odour summary` (hotspots by source and wind,
+repeat complainants, response times; exit 1 with open complaints).
+
 Sludge: `sludge add`, `sludge list`, `sludge show`, `sludge transition`,
 `sludge summary`. Transfer manifests: `manifest add`, `manifest list`,
 `manifest show`, `manifest transition`, `manifest summary` (exit 1

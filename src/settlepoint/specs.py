@@ -95,6 +95,19 @@ READING_QUALITIES = ("good", "suspect", "bad")
 TANKER_STATUSES = ("available", "maintenance", "retired")
 TANKER_JOB_KINDS = ("sludge_out", "chemical_in", "liquor_transfer", "washwater")
 TANKER_JOB_STATUSES = ("planned", "confirmed", "in_progress", "completed", "cancelled")
+ODOUR_SOURCES = (
+    "inlet_works",
+    "primary_clarifier",
+    "aeration_basin",
+    "sludge_handling",
+    "digester",
+    "dewatering",
+    "chemical_delivery",
+    "network",
+    "unknown",
+)
+ODOUR_STATUSES = ("open", "investigating", "resolved", "closed")
+WIND_DIRECTIONS = ("N", "NE", "E", "SE", "S", "SW", "W", "NW", "calm")
 BUDGET_CATEGORIES = ("chemicals", "energy", "maintenance", "labour", "sludge_disposal", "other")
 MOVEMENT_REASONS = ("delivery", "dosing", "adjustment", "wastage", "return")
 CATCHMENT_STATUSES = ("active", "offline", "decommissioned")
