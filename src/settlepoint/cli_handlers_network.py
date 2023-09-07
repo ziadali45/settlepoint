@@ -1,8 +1,5 @@
 """CLI handlers for the sewer network: catchments, manholes, pipes,
-inspections, and overflow events.
-
-Handlers are thin: they unpack arguments, call one domain function, and
-decide the exit code. All rules live in the domain modules.
+inspections, overflow events, rehabilitation and growth forecasts.
 """
 
 from __future__ import annotations

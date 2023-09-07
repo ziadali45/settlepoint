@@ -47,6 +47,24 @@ def _flows(population: float) -> tuple[float, float, float]:
     return average_dwf, peak_dwf, bod_kg_d
 
 
+def _year_entry(
+    year: int, population: float, design_flow: float, bottleneck: float | None = None
+) -> dict[str, Any]:
+    average_dwf, peak_dwf, bod_kg_d = _flows(population)
+    entry: dict[str, Any] = {
+        "year": year,
+        "population_equivalent": round(population, 1),
+        "average_dwf_m3d": round(average_dwf, 2),
+        "peak_dwf_m3d": round(peak_dwf, 2),
+        "bod_load_kg_d": round(bod_kg_d, 2),
+        "design_flow_utilisation_pct": round(100.0 * average_dwf / design_flow, 2),
+    }
+    entry["bottleneck_utilisation_pct"] = (
+        round(100.0 * peak_dwf / bottleneck, 2) if bottleneck else None
+    )
+    return entry
+
+
 def catchment_forecast(
     store: Store,
     catchment_code: str,
@@ -72,24 +90,14 @@ def catchment_forecast(
         population = _project_population(
             start_pe, growth_pct_per_year, development_pe_per_year, offset
         )
-        average_dwf, peak_dwf, bod_kg_d = _flows(population)
+        average_dwf, peak_dwf, _bod_kg_d = _flows(population)
         year = start_year + offset
         if bottleneck_year is None and bottleneck is not None and peak_dwf >= float(bottleneck):
             bottleneck_year = year
         if design_year is None and average_dwf >= design_flow:
             design_year = year
         series.append(
-            {
-                "year": year,
-                "population_equivalent": round(population, 1),
-                "average_dwf_m3d": round(average_dwf, 2),
-                "peak_dwf_m3d": round(peak_dwf, 2),
-                "bod_load_kg_d": round(bod_kg_d, 2),
-                "bottleneck_utilisation_pct": round(100.0 * peak_dwf / float(bottleneck), 2)
-                if bottleneck
-                else None,
-                "design_flow_utilisation_pct": round(100.0 * average_dwf / design_flow, 2),
-            }
+            _year_entry(year, population, design_flow, float(bottleneck) if bottleneck else None)
         )
     return {
         "catchment_code": catchment["code"],
@@ -155,20 +163,11 @@ def plant_growth_forecast(
         population = sum(
             float(forecast["series"][offset]["population_equivalent"]) for forecast in per_catchment
         )
-        average_dwf, peak_dwf, bod_kg_d = _flows(population)
+        average_dwf, _peak_dwf, _bod_kg_d = _flows(population)
         year = start_year + offset
         if design_year is None and average_dwf >= design_flow:
             design_year = year
-        series.append(
-            {
-                "year": year,
-                "population_equivalent": round(population, 1),
-                "average_dwf_m3d": round(average_dwf, 2),
-                "peak_dwf_m3d": round(peak_dwf, 2),
-                "bod_load_kg_d": round(bod_kg_d, 2),
-                "design_flow_utilisation_pct": round(100.0 * average_dwf / design_flow, 2),
-            }
-        )
+        series.append(_year_entry(year, population, design_flow))
     earliest_bottleneck = min(
         (
             forecast["bottleneck_reached_year"]
