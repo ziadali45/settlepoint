@@ -8,11 +8,23 @@ from pathlib import Path
 
 import pytest
 
-from settlepoint import plants
+from settlepoint import compliance, plants
 from settlepoint.cli import main
 from settlepoint.store import Store
 
 ACTOR = "alice"
+
+
+def seed_bod_pair(store: Store, plant_code: str = "NORTH", on_date: str = "2026-03-01") -> None:
+    """Influent 300 mg/L and effluent 20 mg/L BOD5 samples on one day."""
+    compliance.create_sample(
+        store, ACTOR, "IN1", plant_code, "influent", f"{on_date}T08:00:00Z", "sam"
+    )
+    compliance.add_result(store, ACTOR, "IN1", "bod5", 300.0, "mg/L")
+    compliance.create_sample(
+        store, ACTOR, "OUT1", plant_code, "effluent", f"{on_date}T09:00:00Z", "sam"
+    )
+    compliance.add_result(store, ACTOR, "OUT1", "bod5", 20.0, "mg/L")
 
 
 @pytest.fixture()

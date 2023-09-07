@@ -6,10 +6,10 @@ from collections.abc import Callable
 
 import pytest
 
-from settlepoint import aeration, assets, billing, compliance, energy, telemetry
+from settlepoint import aeration, assets, billing, energy, telemetry
 from settlepoint.errors import DomainError
 from settlepoint.store import Store
-from tests.conftest import ACTOR, CliRunner
+from tests.conftest import ACTOR, CliRunner, seed_bod_pair
 
 
 @pytest.fixture()
@@ -27,14 +27,7 @@ def seeded(store: Store, plant: dict[str, object]) -> None:
     energy.record_reading(store, ACTOR, "ELEC1", "2026-03-01", 10000.0)
     assets.create_asset(store, ACTOR, "BL1", "NORTH", "Blower 1", "blower")
     billing.record_flow(store, ACTOR, "NORTH", "2026-03-01", 40000.0)
-    compliance.create_sample(
-        store, ACTOR, "IN1", "NORTH", "influent", "2026-03-01T08:00:00Z", "sam"
-    )
-    compliance.add_result(store, ACTOR, "IN1", "bod5", 300.0, "mg/L")
-    compliance.create_sample(
-        store, ACTOR, "OUT1", "NORTH", "effluent", "2026-03-01T09:00:00Z", "sam"
-    )
-    compliance.add_result(store, ACTOR, "OUT1", "bod5", 20.0, "mg/L")
+    seed_bod_pair(store)
 
 
 def test_aeration_check_verdicts_and_saving(store: Store, seeded: None) -> None:

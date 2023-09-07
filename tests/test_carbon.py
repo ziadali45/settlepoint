@@ -6,10 +6,10 @@ from collections.abc import Callable
 
 import pytest
 
-from settlepoint import billing, carbon, compliance, energy, plants
+from settlepoint import billing, carbon, energy, plants
 from settlepoint.errors import DomainError
 from settlepoint.store import Store
-from tests.conftest import ACTOR
+from tests.conftest import ACTOR, seed_bod_pair
 
 
 @pytest.fixture()
@@ -22,14 +22,7 @@ def seeded(store: Store, plant: dict[str, object]) -> None:
         energy.record_reading(store, ACTOR, "SOL1", day, 1000.0)
         billing.record_flow(store, ACTOR, "NORTH", day, 40000.0)
     energy.record_reading(store, ACTOR, "DSL1", "2026-03-01", 100.0)
-    compliance.create_sample(
-        store, ACTOR, "IN1", "NORTH", "influent", "2026-03-01T08:00:00Z", "sam"
-    )
-    compliance.add_result(store, ACTOR, "IN1", "bod5", 300.0, "mg/L")
-    compliance.create_sample(
-        store, ACTOR, "OUT1", "NORTH", "effluent", "2026-03-01T09:00:00Z", "sam"
-    )
-    compliance.add_result(store, ACTOR, "OUT1", "bod5", 20.0, "mg/L")
+    seed_bod_pair(store)
 
 
 def test_carbon_report_intensities(store: Store, seeded: None) -> None:
