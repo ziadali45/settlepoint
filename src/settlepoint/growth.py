@@ -11,6 +11,7 @@ different assumptions can be compared honestly.
 
 from __future__ import annotations
 
+from dataclasses import dataclass, replace
 from typing import Any
 
 from settlepoint import hydraulics, loads, specs
@@ -20,24 +21,42 @@ from settlepoint.plants import get_plant
 from settlepoint.store import Store
 
 
-def _validate(growth_pct_per_year: float, development_pe_per_year: int, horizon_years: int) -> None:
-    if growth_pct_per_year != growth_pct_per_year or abs(growth_pct_per_year) > 20:
-        raise invalid("growth_pct_per_year", "must be between -20 and 20")
-    if isinstance(development_pe_per_year, bool) or not isinstance(development_pe_per_year, int):
-        raise invalid("development_pe_per_year", "must be a whole number")
-    if development_pe_per_year < 0 or development_pe_per_year > 1_000_000:
-        raise invalid("development_pe_per_year", "must be between 0 and 1000000")
-    if horizon_years < 1 or horizon_years > 50:
-        raise invalid("horizon_years", "must be between 1 and 50")
+@dataclass(frozen=True)
+class GrowthAssumptions:
+    """One growth scenario: compound rate plus development allowance."""
 
+    growth_pct_per_year: float = 1.0
+    development_pe_per_year: int = 0
+    horizon_years: int = 20
 
-def _project_population(
-    start_pe: int, growth_pct_per_year: float, development_pe_per_year: int, years: int
-) -> float:
-    population = float(start_pe)
-    for _ in range(years):
-        population = population * (1.0 + growth_pct_per_year / 100.0) + development_pe_per_year
-    return population
+    def validate(self) -> None:
+        if self.growth_pct_per_year != self.growth_pct_per_year or (
+            abs(self.growth_pct_per_year) > 20
+        ):
+            raise invalid("growth_pct_per_year", "must be between -20 and 20")
+        if isinstance(self.development_pe_per_year, bool) or not isinstance(
+            self.development_pe_per_year, int
+        ):
+            raise invalid("development_pe_per_year", "must be a whole number")
+        if self.development_pe_per_year < 0 or self.development_pe_per_year > 1_000_000:
+            raise invalid("development_pe_per_year", "must be between 0 and 1000000")
+        if self.horizon_years < 1 or self.horizon_years > 50:
+            raise invalid("horizon_years", "must be between 1 and 50")
+
+    def project(self, start_pe: int, years: int) -> float:
+        population = float(start_pe)
+        for _ in range(years):
+            population = (
+                population * (1.0 + self.growth_pct_per_year / 100.0) + self.development_pe_per_year
+            )
+        return population
+
+    def describe(self) -> dict[str, Any]:
+        return {
+            "growth_pct_per_year": self.growth_pct_per_year,
+            "development_pe_per_year": self.development_pe_per_year,
+            "horizon_years": self.horizon_years,
+        }
 
 
 def _flows(population: float) -> tuple[float, float, float]:
@@ -47,17 +66,34 @@ def _flows(population: float) -> tuple[float, float, float]:
     return average_dwf, peak_dwf, bod_kg_d
 
 
+def _year_entry(
+    year: int, population: float, design_flow: float, bottleneck: float | None = None
+) -> dict[str, Any]:
+    average_dwf, peak_dwf, bod_kg_d = _flows(population)
+    entry: dict[str, Any] = {
+        "year": year,
+        "population_equivalent": round(population, 1),
+        "average_dwf_m3d": round(average_dwf, 2),
+        "peak_dwf_m3d": round(peak_dwf, 2),
+        "bod_load_kg_d": round(bod_kg_d, 2),
+        "design_flow_utilisation_pct": round(100.0 * average_dwf / design_flow, 2),
+    }
+    entry["bottleneck_utilisation_pct"] = (
+        round(100.0 * peak_dwf / bottleneck, 2) if bottleneck else None
+    )
+    return entry
+
+
 def catchment_forecast(
     store: Store,
     catchment_code: str,
+    assumptions: GrowthAssumptions | None = None,
     *,
-    growth_pct_per_year: float = 1.0,
-    development_pe_per_year: int = 0,
-    horizon_years: int = 20,
     as_of: str | None = None,
 ) -> dict[str, Any]:
     """Year-by-year PE, DWF and BOD load against capacity ceilings."""
-    _validate(growth_pct_per_year, development_pe_per_year, horizon_years)
+    scenario = assumptions or GrowthAssumptions()
+    scenario.validate()
     catchment = get_catchment(store, catchment_code)
     plant = get_plant(store, str(catchment["plant_code"]))
     capacity = hydraulics.catchment_capacity(store, str(catchment["code"]))
@@ -68,36 +104,22 @@ def catchment_forecast(
     series = []
     bottleneck_year: int | None = None
     design_year: int | None = None
-    for offset in range(horizon_years + 1):
-        population = _project_population(
-            start_pe, growth_pct_per_year, development_pe_per_year, offset
-        )
-        average_dwf, peak_dwf, bod_kg_d = _flows(population)
+    for offset in range(scenario.horizon_years + 1):
+        population = scenario.project(start_pe, offset)
+        average_dwf, peak_dwf, _bod_kg_d = _flows(population)
         year = start_year + offset
         if bottleneck_year is None and bottleneck is not None and peak_dwf >= float(bottleneck):
             bottleneck_year = year
         if design_year is None and average_dwf >= design_flow:
             design_year = year
         series.append(
-            {
-                "year": year,
-                "population_equivalent": round(population, 1),
-                "average_dwf_m3d": round(average_dwf, 2),
-                "peak_dwf_m3d": round(peak_dwf, 2),
-                "bod_load_kg_d": round(bod_kg_d, 2),
-                "bottleneck_utilisation_pct": round(100.0 * peak_dwf / float(bottleneck), 2)
-                if bottleneck
-                else None,
-                "design_flow_utilisation_pct": round(100.0 * average_dwf / design_flow, 2),
-            }
+            _year_entry(year, population, design_flow, float(bottleneck) if bottleneck else None)
         )
     return {
         "catchment_code": catchment["code"],
         "plant_code": plant["code"],
         "start_year": start_year,
-        "growth_pct_per_year": growth_pct_per_year,
-        "development_pe_per_year": development_pe_per_year,
-        "horizon_years": horizon_years,
+        **scenario.describe(),
         "per_capita_flow_l_d": hydraulics.PER_CAPITA_FLOW_L_D,
         "peak_factor": hydraulics.PEAK_FACTOR,
         "bottleneck_pipe": capacity["bottleneck_pipe"],
@@ -113,10 +135,8 @@ def catchment_forecast(
 def plant_growth_forecast(
     store: Store,
     plant_code: str,
+    assumptions: GrowthAssumptions | None = None,
     *,
-    growth_pct_per_year: float = 1.0,
-    development_pe_per_year: int = 0,
-    horizon_years: int = 20,
     as_of: str | None = None,
 ) -> dict[str, Any]:
     """All of a plant's catchments grown together against design flow.
@@ -125,7 +145,8 @@ def plant_growth_forecast(
     proportion to current population, so the plant total grows by
     exactly the stated allowance rather than once per catchment.
     """
-    _validate(growth_pct_per_year, development_pe_per_year, horizon_years)
+    scenario = assumptions or GrowthAssumptions()
+    scenario.validate()
     plant = get_plant(store, plant_code)
     catchments = store.query_all(
         "SELECT code, population_equivalent FROM catchments"
@@ -138,37 +159,26 @@ def plant_growth_forecast(
     per_catchment = []
     for row in catchments:
         share = int(row["population_equivalent"]) / total_pe if total_pe else 0.0
-        allowance = round(development_pe_per_year * share)
+        allowance = round(scenario.development_pe_per_year * share)
         per_catchment.append(
             catchment_forecast(
                 store,
                 str(row["code"]),
-                growth_pct_per_year=growth_pct_per_year,
-                development_pe_per_year=allowance,
-                horizon_years=horizon_years,
+                replace(scenario, development_pe_per_year=allowance),
                 as_of=as_of,
             )
         )
     series = []
     design_year: int | None = None
-    for offset in range(horizon_years + 1):
+    for offset in range(scenario.horizon_years + 1):
         population = sum(
             float(forecast["series"][offset]["population_equivalent"]) for forecast in per_catchment
         )
-        average_dwf, peak_dwf, bod_kg_d = _flows(population)
+        average_dwf, _peak_dwf, _bod_kg_d = _flows(population)
         year = start_year + offset
         if design_year is None and average_dwf >= design_flow:
             design_year = year
-        series.append(
-            {
-                "year": year,
-                "population_equivalent": round(population, 1),
-                "average_dwf_m3d": round(average_dwf, 2),
-                "peak_dwf_m3d": round(peak_dwf, 2),
-                "bod_load_kg_d": round(bod_kg_d, 2),
-                "design_flow_utilisation_pct": round(100.0 * average_dwf / design_flow, 2),
-            }
-        )
+        series.append(_year_entry(year, population, design_flow))
     earliest_bottleneck = min(
         (
             forecast["bottleneck_reached_year"]
@@ -180,9 +190,7 @@ def plant_growth_forecast(
     return {
         "plant_code": plant["code"],
         "start_year": start_year,
-        "growth_pct_per_year": growth_pct_per_year,
-        "development_pe_per_year": development_pe_per_year,
-        "horizon_years": horizon_years,
+        **scenario.describe(),
         "plant_design_flow_m3d": design_flow,
         "catchments": [
             {
@@ -205,20 +213,15 @@ def scenario_comparison(
 ) -> dict[str, Any]:
     """Low, central and high growth scenarios side by side."""
     scenarios = []
-    for name, growth, development in (("low", 0.0, 0), ("central", 1.0, 0), ("high", 2.5, 500)):
+    for name, rate, development in (("low", 0.0, 0), ("central", 1.0, 0), ("high", 2.5, 500)):
         forecast = catchment_forecast(
-            store,
-            catchment_code,
-            growth_pct_per_year=growth,
-            development_pe_per_year=development,
-            horizon_years=horizon_years,
-            as_of=as_of,
+            store, catchment_code, GrowthAssumptions(rate, development, horizon_years), as_of=as_of
         )
         final = forecast["series"][-1]
         scenarios.append(
             {
                 "scenario": name,
-                "growth_pct_per_year": growth,
+                "growth_pct_per_year": rate,
                 "development_pe_per_year": development,
                 "final_year": final["year"],
                 "final_population_equivalent": final["population_equivalent"],

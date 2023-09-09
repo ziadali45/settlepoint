@@ -16,7 +16,7 @@ from settlepoint import plants, specs
 from settlepoint.errors import duplicate, invalid
 from settlepoint.store import Store, require_actor
 
-_TRANSITIONS: dict[str, tuple[str, ...]] = {
+_COMPLAINT_TRANSITIONS: dict[str, tuple[str, ...]] = {
     "open": ("investigating", "closed"),
     "investigating": ("resolved", "closed"),
     "resolved": ("closed", "investigating"),
@@ -105,7 +105,9 @@ def transition_complaint(
     moment = specs.parse_datetime(at, "at") if at else specs.now_utc()
     with store.transaction():
         complaint = get_complaint(store, code)
-        specs.require_transition("odour complaint", _TRANSITIONS, str(complaint["status"]), target)
+        specs.require_transition(
+            "odour complaint", _COMPLAINT_TRANSITIONS, str(complaint["status"]), target
+        )
         received = specs.parse_datetime(str(complaint["received_at"]), "received_at")
         if moment < received:
             raise invalid("at", "must not precede the complaint receipt")

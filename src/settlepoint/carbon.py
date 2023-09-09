@@ -12,6 +12,7 @@ states the factors it used rather than hiding them.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from datetime import date
 from typing import Any
 
@@ -32,21 +33,33 @@ DEFAULT_FACTORS_KG_PER_UNIT: dict[str, float] = {
 }
 
 
-def _factors(electricity_factor: float | None) -> dict[str, float]:
-    factors = dict(DEFAULT_FACTORS_KG_PER_UNIT)
-    if electricity_factor is not None:
-        factors["electricity"] = specs.require_non_negative(
-            electricity_factor, "electricity_factor"
-        )
-    return factors
+@dataclass(frozen=True)
+class CarbonQuery:
+    """One intensity question: a plant, a window, a grid factor."""
+
+    plant_code: str
+    since: str
+    until: str
+    electricity_factor: float | None = None
+
+    def period(self) -> tuple[date, date, int]:
+        start = specs.parse_date(self.since, "since")
+        end = specs.parse_date(self.until, "until")
+        if end < start:
+            raise invalid("until", "must not precede since")
+        return start, end, (end - start).days + 1
+
+    def factors(self) -> dict[str, float]:
+        factors = dict(DEFAULT_FACTORS_KG_PER_UNIT)
+        if self.electricity_factor is not None:
+            factors["electricity"] = specs.require_non_negative(
+                self.electricity_factor, "electricity_factor"
+            )
+        return factors
 
 
 def _period(since: str, until: str) -> tuple[date, date, int]:
-    start = specs.parse_date(since, "since")
-    end = specs.parse_date(until, "until")
-    if end < start:
-        raise invalid("until", "must not precede since")
-    return start, end, (end - start).days + 1
+    return CarbonQuery("", since, until).period()
 
 
 def _energy_by_kind(store: Store, plant_code: str, since: str, until: str) -> list[dict[str, Any]]:
@@ -70,18 +83,11 @@ def _flow_total(store: Store, plant_code: str, since: str, until: str) -> dict[s
     )
 
 
-def carbon_report(
-    store: Store,
-    plant_code: str,
-    since: str,
-    until: str,
-    *,
-    electricity_factor: float | None = None,
-) -> dict[str, Any]:
+def carbon_report(store: Store, query: CarbonQuery) -> dict[str, Any]:
     """Emissions and intensity per m3 treated and per kg BOD removed."""
-    plant = get_plant(store, plant_code)
-    start, end, days = _period(since, until)
-    factors = _factors(electricity_factor)
+    plant = get_plant(store, query.plant_code)
+    start, end, days = query.period()
+    factors = query.factors()
     by_kind = []
     total_kg = 0.0
     electricity_kwh = 0.0
@@ -146,20 +152,13 @@ def carbon_report(
     }
 
 
-def monthly_trend(
-    store: Store,
-    plant_code: str,
-    since: str,
-    until: str,
-    *,
-    electricity_factor: float | None = None,
-) -> dict[str, Any]:
+def monthly_trend(store: Store, query: CarbonQuery) -> dict[str, Any]:
     """Month-by-month emissions and intensity, with change versus prior."""
-    plant = get_plant(store, plant_code)
-    start, end, _days = _period(since, until)
+    plant = get_plant(store, query.plant_code)
+    start, end, _days = query.period()
     if (end.year - start.year) * 12 + end.month - start.month > 60:
         raise invalid("until", "trend window must not exceed 61 months")
-    factors = _factors(electricity_factor)
+    factors = query.factors()
     energy_rows = store.query_all(
         "SELECT substr(r.reading_date, 1, 7) AS month, m.kind,"
         " SUM(r.consumption) AS consumption"
@@ -240,10 +239,7 @@ def compare_plants(
     for plant in plants:
         report = carbon_report(
             store,
-            str(plant["code"]),
-            start.isoformat(),
-            end.isoformat(),
-            electricity_factor=electricity_factor,
+            CarbonQuery(str(plant["code"]), start.isoformat(), end.isoformat(), electricity_factor),
         )
         rows.append(
             {

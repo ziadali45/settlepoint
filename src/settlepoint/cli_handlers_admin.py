@@ -1,8 +1,5 @@
 """CLI handlers for administration: work orders, incidents, people,
-flow, billing, reports, audit, and data movement.
-
-Handlers are thin: they unpack arguments, call one domain function, and
-decide the exit code. All rules live in the domain modules.
+flow, billing, budgets, reports, audit, and data movement.
 """
 
 from __future__ import annotations

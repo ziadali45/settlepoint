@@ -1,8 +1,5 @@
 """CLI handlers for the sewer network: catchments, manholes, pipes,
-inspections, and overflow events.
-
-Handlers are thin: they unpack arguments, call one domain function, and
-decide the exit code. All rules live in the domain modules.
+inspections, overflow events, rehabilitation and growth forecasts.
 """
 
 from __future__ import annotations
@@ -49,15 +46,14 @@ def catchment_status(store: Store, args: argparse.Namespace) -> Result:
     return ok(network.set_catchment_status(store, args.actor, args.code, args.status))
 
 
-def catchment_forecast(store: Store, args: argparse.Namespace) -> Result:
-    result = growth.catchment_forecast(
-        store,
-        args.code,
-        growth_pct_per_year=args.growth_pct_per_year,
-        development_pe_per_year=args.development_pe_per_year,
-        horizon_years=args.horizon_years,
-        as_of=args.as_of,
+def _assumptions(args: argparse.Namespace) -> growth.GrowthAssumptions:
+    return growth.GrowthAssumptions(
+        args.growth_pct_per_year, args.development_pe_per_year, args.horizon_years
     )
+
+
+def catchment_forecast(store: Store, args: argparse.Namespace) -> Result:
+    result = growth.catchment_forecast(store, args.code, _assumptions(args), as_of=args.as_of)
     return negative_if(
         result,
         result["partial"]
@@ -74,14 +70,7 @@ def catchment_scenarios(store: Store, args: argparse.Namespace) -> Result:
 
 
 def plant_growth_forecast(store: Store, args: argparse.Namespace) -> Result:
-    result = growth.plant_growth_forecast(
-        store,
-        args.plant,
-        growth_pct_per_year=args.growth_pct_per_year,
-        development_pe_per_year=args.development_pe_per_year,
-        horizon_years=args.horizon_years,
-        as_of=args.as_of,
-    )
+    result = growth.plant_growth_forecast(store, args.plant, _assumptions(args), as_of=args.as_of)
     return negative_if(result, result["partial"] or result["design_flow_reached_year"] is not None)
 
 

@@ -1,7 +1,5 @@
-"""CLI handlers for plant resources: sludge, energy and consents.
-
-Handlers are thin: they unpack arguments, call one domain function, and
-decide the exit code. All rules live in the domain modules.
+"""CLI handlers for plant resources: sludge, energy, consents,
+purchase orders and tanker scheduling.
 """
 
 from __future__ import annotations
