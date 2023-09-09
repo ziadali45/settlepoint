@@ -817,8 +817,23 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
         CREATE INDEX idx_odour_status ON odour_complaints(status, source);
         """,
     ),
+    (
+        26,
+        """
+        CREATE TABLE pump_runs (
+            asset_code TEXT NOT NULL REFERENCES assets(code),
+            run_date TEXT NOT NULL,
+            run_hours REAL NOT NULL CHECK (run_hours >= 0 AND run_hours <= 24),
+            starts INTEGER NOT NULL DEFAULT 0 CHECK (starts >= 0),
+            volume_pumped_m3 REAL NOT NULL DEFAULT 0 CHECK (volume_pumped_m3 >= 0),
+            energy_kwh REAL NOT NULL DEFAULT 0 CHECK (energy_kwh >= 0),
+            PRIMARY KEY (asset_code, run_date)
+        );
+        CREATE INDEX idx_pump_runs_date ON pump_runs(run_date);
+        """,
+    ),
 )
 
 # The version a fully migrated database reports; bump with each new
 # migration appended above.
-SCHEMA_VERSION = 25
+SCHEMA_VERSION = 26
