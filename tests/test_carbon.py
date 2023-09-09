@@ -6,10 +6,10 @@ from collections.abc import Callable
 
 import pytest
 
-from settlepoint import billing, carbon, compliance, energy, plants
+from settlepoint import billing, carbon, energy, plants
 from settlepoint.errors import DomainError
 from settlepoint.store import Store
-from tests.conftest import ACTOR
+from tests.conftest import ACTOR, seed_bod_pair
 
 
 @pytest.fixture()
@@ -22,18 +22,11 @@ def seeded(store: Store, plant: dict[str, object]) -> None:
         energy.record_reading(store, ACTOR, "SOL1", day, 1000.0)
         billing.record_flow(store, ACTOR, "NORTH", day, 40000.0)
     energy.record_reading(store, ACTOR, "DSL1", "2026-03-01", 100.0)
-    compliance.create_sample(
-        store, ACTOR, "IN1", "NORTH", "influent", "2026-03-01T08:00:00Z", "sam"
-    )
-    compliance.add_result(store, ACTOR, "IN1", "bod5", 300.0, "mg/L")
-    compliance.create_sample(
-        store, ACTOR, "OUT1", "NORTH", "effluent", "2026-03-01T09:00:00Z", "sam"
-    )
-    compliance.add_result(store, ACTOR, "OUT1", "bod5", 20.0, "mg/L")
+    seed_bod_pair(store)
 
 
 def test_carbon_report_intensities(store: Store, seeded: None) -> None:
-    report = carbon.carbon_report(store, "NORTH", "2026-03-01", "2026-03-02")
+    report = carbon.carbon_report(store, carbon.CarbonQuery("NORTH", "2026-03-01", "2026-03-02"))
     # 20,000 kWh x 0.42 + 100 L diesel x 2.68 = 8,400 + 268 kg.
     assert report["total_emissions_kg"] == 8668.0
     assert report["total_emissions_tonnes"] == 8.668
@@ -55,26 +48,26 @@ def test_carbon_report_intensities(store: Store, seeded: None) -> None:
 
 def test_carbon_report_factor_override_and_partial(store: Store, seeded: None) -> None:
     report = carbon.carbon_report(
-        store, "NORTH", "2026-03-01", "2026-03-02", electricity_factor=0.2
+        store, carbon.CarbonQuery("NORTH", "2026-03-01", "2026-03-02", 0.2)
     )
     assert report["factors_kg_per_unit"]["electricity"] == 0.2
     assert report["total_emissions_kg"] == 4268.0
-    empty = carbon.carbon_report(store, "NORTH", "2027-01-01", "2027-01-31")
+    empty = carbon.carbon_report(store, carbon.CarbonQuery("NORTH", "2027-01-01", "2027-01-31"))
     assert empty["total_emissions_kg"] == 0.0
     assert empty["kg_co2e_per_m3"] is None
     assert empty["partial"] is True
     with pytest.raises(DomainError):
-        carbon.carbon_report(store, "NORTH", "2026-03-02", "2026-03-01")
+        carbon.carbon_report(store, carbon.CarbonQuery("NORTH", "2026-03-02", "2026-03-01"))
     with pytest.raises(DomainError):
-        carbon.carbon_report(store, "NORTH", "2026-03-01", "2026-03-02", electricity_factor=-1.0)
+        carbon.carbon_report(store, carbon.CarbonQuery("NORTH", "2026-03-01", "2026-03-02", -1.0))
     with pytest.raises(DomainError):
-        carbon.carbon_report(store, "NOPE", "2026-03-01", "2026-03-02")
+        carbon.carbon_report(store, carbon.CarbonQuery("NOPE", "2026-03-01", "2026-03-02"))
 
 
 def test_monthly_trend_change(store: Store, seeded: None) -> None:
     energy.record_reading(store, ACTOR, "ELEC1", "2026-04-01", 8000.0)
     billing.record_flow(store, ACTOR, "NORTH", "2026-04-01", 40000.0)
-    trend = carbon.monthly_trend(store, "NORTH", "2026-03-01", "2026-04-30")
+    trend = carbon.monthly_trend(store, carbon.CarbonQuery("NORTH", "2026-03-01", "2026-04-30"))
     months = {row["month"]: row for row in trend["months"]}
     assert months["2026-03"]["emissions_kg"] == 8668.0
     assert months["2026-04"]["emissions_kg"] == 3360.0
@@ -85,7 +78,7 @@ def test_monthly_trend_change(store: Store, seeded: None) -> None:
     assert trend["worst_month"] == "2026-03"
     assert trend["partial"] is False
     with pytest.raises(DomainError, match="61 months"):
-        carbon.monthly_trend(store, "NORTH", "2020-01-01", "2026-01-31")
+        carbon.monthly_trend(store, carbon.CarbonQuery("NORTH", "2020-01-01", "2026-01-31"))
 
 
 def test_compare_plants_ranking(store: Store, seeded: None) -> None:

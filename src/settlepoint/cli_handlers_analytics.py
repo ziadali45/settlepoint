@@ -158,17 +158,17 @@ def loads_report(store: Store, args: argparse.Namespace) -> Result:
     return negative_if(result, result["partial"])
 
 
+def _carbon_query(args: argparse.Namespace) -> carbon.CarbonQuery:
+    return carbon.CarbonQuery(args.plant, args.since, args.until, args.electricity_factor)
+
+
 def carbon_report(store: Store, args: argparse.Namespace) -> Result:
-    result = carbon.carbon_report(
-        store, args.plant, args.since, args.until, electricity_factor=args.electricity_factor
-    )
+    result = carbon.carbon_report(store, _carbon_query(args))
     return negative_if(result, result["partial"])
 
 
 def carbon_trend(store: Store, args: argparse.Namespace) -> Result:
-    result = carbon.monthly_trend(
-        store, args.plant, args.since, args.until, electricity_factor=args.electricity_factor
-    )
+    result = carbon.monthly_trend(store, _carbon_query(args))
     return negative_if(result, result["partial"])
 
 

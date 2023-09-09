@@ -23,7 +23,7 @@ def seeded(store: Store, plant: dict[str, object]) -> None:
 
 def test_catchment_forecast_trajectory(store: Store, seeded: None) -> None:
     forecast = growth.catchment_forecast(
-        store, "NE", growth_pct_per_year=0.0, horizon_years=5, as_of="2026-01-01"
+        store, "NE", growth.GrowthAssumptions(0.0, 0, 5), as_of="2026-01-01"
     )
     first = forecast["series"][0]
     assert first["year"] == 2026
@@ -33,12 +33,7 @@ def test_catchment_forecast_trajectory(store: Store, seeded: None) -> None:
     assert first["bod_load_kg_d"] == 2520.0  # 42,000 x 60 g/d
     assert forecast["series"][-1]["population_equivalent"] == 42000.0
     growing = growth.catchment_forecast(
-        store,
-        "NE",
-        growth_pct_per_year=10.0,
-        development_pe_per_year=1000,
-        horizon_years=2,
-        as_of="2026-01-01",
+        store, "NE", growth.GrowthAssumptions(10.0, 1000, 2), as_of="2026-01-01"
     )
     # Year 1: 42,000 x 1.1 + 1,000 = 47,200; year 2: 47,200 x 1.1 + 1,000.
     assert growing["series"][1]["population_equivalent"] == 47200.0
@@ -60,12 +55,7 @@ def test_ceiling_years(store: Store, seeded: None) -> None:
 
 def test_plant_forecast_aggregates_catchments(store: Store, seeded: None) -> None:
     forecast = growth.plant_growth_forecast(
-        store,
-        "NORTH",
-        growth_pct_per_year=0.0,
-        development_pe_per_year=6000,
-        horizon_years=1,
-        as_of="2026-01-01",
+        store, "NORTH", growth.GrowthAssumptions(0.0, 6000, 1), as_of="2026-01-01"
     )
     assert forecast["series"][0]["population_equivalent"] == 60000.0
     # Development split by population share sums back to 6,000.
@@ -85,11 +75,11 @@ def test_scenarios_and_validation(store: Store, seeded: None) -> None:
         > scenarios["central"]["final_population_equivalent"]
     )
     with pytest.raises(DomainError):
-        growth.catchment_forecast(store, "NE", growth_pct_per_year=25.0)
+        growth.catchment_forecast(store, "NE", growth.GrowthAssumptions(25.0))
     with pytest.raises(DomainError):
-        growth.catchment_forecast(store, "NE", horizon_years=0)
+        growth.catchment_forecast(store, "NE", growth.GrowthAssumptions(horizon_years=0))
     with pytest.raises(DomainError):
-        growth.catchment_forecast(store, "NE", development_pe_per_year=-1)
+        growth.catchment_forecast(store, "NE", growth.GrowthAssumptions(development_pe_per_year=-1))
     with pytest.raises(DomainError):
         growth.catchment_forecast(store, "NOPE")
 

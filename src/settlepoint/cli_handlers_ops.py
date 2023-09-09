@@ -1,8 +1,5 @@
 """CLI handlers for plant operations: plants, units, assets, permits,
-samples, compliance, chemicals and stock.
-
-Handlers are thin: they unpack arguments, call one domain function, and
-decide the exit code. All rules live in the domain modules.
+samples, compliance, chemicals, stock, alarms and odour complaints.
 """
 
 from __future__ import annotations
