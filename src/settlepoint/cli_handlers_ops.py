@@ -22,6 +22,7 @@ from settlepoint import (
     metrics,
     odour,
     plants,
+    pumps,
     renewal_forecast,
     renewals,
     sampling,
@@ -183,6 +184,35 @@ def asset_condition(store: Store, args: argparse.Namespace) -> Result:
 def condition_overview(store: Store, args: argparse.Namespace) -> Result:
     result = condition.condition_overview(store, args.plant)
     return negative_if(result, bool(result["poor_or_failed"]))
+
+
+def pump_record(store: Store, args: argparse.Namespace) -> Result:
+    return ok(
+        pumps.record_run(
+            store,
+            args.actor,
+            args.code,
+            args.on_date,
+            args.run_hours,
+            starts=args.starts,
+            volume_pumped_m3=args.volume_m3,
+            energy_kwh=args.energy_kwh,
+        )
+    )
+
+
+def pump_runs(store: Store, args: argparse.Namespace) -> Result:
+    return ok(pumps.list_runs(store, args.asset, args.since, args.until))
+
+
+def pump_efficiency(store: Store, args: argparse.Namespace) -> Result:
+    result = pumps.pump_efficiency(store, args.plant, args.since, args.until)
+    return negative_if(result, result["partial"] or bool(result["short_cycling_pumps"]))
+
+
+def pump_duty_balance(store: Store, args: argparse.Namespace) -> Result:
+    result = pumps.duty_balance(store, args.plant, args.since, args.until)
+    return negative_if(result, result["partial"] or not result["balanced"])
 
 
 def permit_add(store: Store, args: argparse.Namespace) -> Result:
@@ -573,6 +603,10 @@ OPERATIONS_HANDLERS: dict[str, Handler] = {
     "asset_assess": asset_assess,
     "asset_condition": asset_condition,
     "condition_overview": condition_overview,
+    "pump_record": pump_record,
+    "pump_runs": pump_runs,
+    "pump_efficiency": pump_efficiency,
+    "pump_duty_balance": pump_duty_balance,
     "permit_add": permit_add,
     "permit_list": permit_list,
     "permit_status": permit_status,
