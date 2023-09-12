@@ -63,7 +63,11 @@ cost, useful life, residual and replacement cost in USD),
 of life), `asset forecast` (replacement cost by year; exit 1 when
 replacements are already overdue), `asset assess` (condition grade
 1-5; exit 1 at grade 4+), `asset condition` (grade trend and
-remaining life to intervention), `asset condition-overview`.
+remaining life to intervention), `asset condition-overview`,
+`asset pump-record` (daily run hours, starts, volume, energy),
+`asset pump-runs`, `asset pump-efficiency` (kWh per megalitre,
+short-cycling flags; exit 1 when a pump short-cycles),
+`asset duty-balance` (run-hour sharing; exit 1 when unbalanced).
 
 Permits and laboratory: `permit add`, `permit list`, `permit status`,
 `permit limit-add`, `permit limits`, `permit renewal-add`,
