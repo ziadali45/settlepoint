@@ -108,6 +108,7 @@ ODOUR_SOURCES = (
 )
 ODOUR_STATUSES = ("open", "investigating", "resolved", "closed")
 WIND_DIRECTIONS = ("N", "NE", "E", "SE", "S", "SW", "W", "NW", "calm")
+FIELD_STATUSES = ("available", "resting", "closed")
 BUDGET_CATEGORIES = ("chemicals", "energy", "maintenance", "labour", "sludge_disposal", "other")
 MOVEMENT_REASONS = ("delivery", "dosing", "adjustment", "wastage", "return")
 CATCHMENT_STATUSES = ("active", "offline", "decommissioned")
