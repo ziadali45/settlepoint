@@ -12,8 +12,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import specs
-from settlepoint.errors import duplicate
+from settlepoint import sludge, specs
+from settlepoint.errors import conflict, duplicate, invalid
 from settlepoint.store import Store, require_actor
 
 
@@ -83,3 +83,123 @@ def _loading_since(store: Store, field_code: str, applied_on: str) -> dict[str, 
         " AND applied_on > date(?, '-12 months') AND applied_on <= ?",
         (field_code, applied_on, applied_on),
     )
+
+
+def _headroom(field: dict[str, Any], loading: dict[str, Any]) -> dict[str, Any]:
+    area = float(field["area_ha"])
+    nitrogen_used = float(loading["nitrogen_kg"]) / area
+    phosphorus_used = float(loading["phosphorus_kg"]) / area
+    return {
+        "nitrogen_kg_ha": round(nitrogen_used, 2),
+        "phosphorus_kg_ha": round(phosphorus_used, 2),
+        "nitrogen_headroom_kg_ha": round(float(field["nitrogen_limit_kg_ha"]) - nitrogen_used, 2),
+        "phosphorus_headroom_kg_ha": round(
+            float(field["phosphorus_limit_kg_ha"]) - phosphorus_used, 2
+        ),
+    }
+
+
+def apply_to_field(
+    store: Store,
+    actor: str | None,
+    code: str,
+    field_code: str,
+    sludge_batch_code: str,
+    applied_on: str,
+    *,
+    dry_tonnes: float | None = None,
+    nitrogen_pct: float = 4.0,
+    phosphorus_pct: float = 2.0,
+) -> dict[str, Any]:
+    """Spread a sludge batch on a field, refusing ceiling breaches."""
+    actor = require_actor(actor)
+    code = specs.require_code(code)
+    day = specs.parse_date(applied_on, "applied_on").isoformat()
+    for value, field_name in ((nitrogen_pct, "nitrogen_pct"), (phosphorus_pct, "phosphorus_pct")):
+        if value < 0 or value > 100:
+            raise invalid(field_name, "must be between 0 and 100")
+    with store.transaction():
+        field = get_field(store, field_code)
+        if field["status"] != "available":
+            raise conflict(f"field {field['code']} is {field['status']}, not available")
+        batch = sludge.get_sludge_batch(store, sludge_batch_code)
+        tonnes = (
+            specs.require_positive(dry_tonnes, "dry_tonnes")
+            if dry_tonnes is not None
+            else float(batch["dry_tonnes"])
+        )
+        if store.exists("field_applications", code):
+            raise duplicate("field application", code)
+        loading = _loading_since(store, str(field["code"]), day)
+        area = float(field["area_ha"])
+        nitrogen_after = (
+            float(loading["nitrogen_kg"]) + tonnes * 1000.0 * nitrogen_pct / 100.0
+        ) / area
+        phosphorus_after = (
+            float(loading["phosphorus_kg"]) + tonnes * 1000.0 * phosphorus_pct / 100.0
+        ) / area
+        if nitrogen_after > float(field["nitrogen_limit_kg_ha"]):
+            raise conflict(
+                f"nitrogen loading would reach {nitrogen_after:.1f} kg/ha,"
+                f" above the {float(field['nitrogen_limit_kg_ha']):g} kg/ha ceiling"
+                f" for field {field['code']}"
+            )
+        if phosphorus_after > float(field["phosphorus_limit_kg_ha"]):
+            raise conflict(
+                f"phosphorus loading would reach {phosphorus_after:.1f} kg/ha,"
+                f" above the {float(field['phosphorus_limit_kg_ha']):g} kg/ha ceiling"
+                f" for field {field['code']}"
+            )
+        store.execute(
+            "INSERT INTO field_applications (code, field_code, sludge_batch_code,"
+            " applied_on, dry_tonnes, nitrogen_pct, phosphorus_pct, created_at)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                code,
+                field["code"],
+                batch["code"],
+                day,
+                tonnes,
+                nitrogen_pct,
+                phosphorus_pct,
+                specs.format_datetime(specs.now_utc()),
+            ),
+        )
+        store.audit(actor, "apply", "land_field", str(field["code"]), f"{tonnes:g} dry t on {day}")
+    return store.fetch_code("field_applications", "field application", code)
+
+
+def list_applications(store: Store, field_code: str | None = None) -> list[dict[str, Any]]:
+    field = specs.optional_code(field_code, "field")
+    return store.list_rows("field_applications", "applied_on DESC, code", {"field_code": field})
+
+
+def landbank_summary(store: Store, as_of: str | None = None) -> dict[str, Any]:
+    """Rolling twelve-month loading and headroom for every field."""
+    reference = specs.as_of_day(as_of).isoformat()
+    fields = []
+    for field in list_fields(store):
+        loading = _loading_since(store, str(field["code"]), reference)
+        headroom = _headroom(field, loading)
+        fields.append(
+            {
+                **field,
+                "applications_12m": int(loading["applications"]),
+                "dry_tonnes_12m": round(float(loading["dry_tonnes"]), 2),
+                **headroom,
+                "near_ceiling": bool(
+                    headroom["nitrogen_headroom_kg_ha"] < 0.2 * float(field["nitrogen_limit_kg_ha"])
+                    or headroom["phosphorus_headroom_kg_ha"]
+                    < 0.2 * float(field["phosphorus_limit_kg_ha"])
+                ),
+            }
+        )
+    available = [f for f in fields if f["status"] == "available"]
+    return {
+        "as_of": reference,
+        "fields": fields,
+        "available_fields": len(available),
+        "available_area_ha": round(sum(float(f["area_ha"]) for f in available), 2),
+        "near_ceiling_fields": [f["code"] for f in fields if f["near_ceiling"]],
+        "partial": not fields,
+    }
