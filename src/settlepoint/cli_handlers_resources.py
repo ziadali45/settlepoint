@@ -6,7 +6,17 @@ from __future__ import annotations
 
 import argparse
 
-from settlepoint import charging, energy, manifests, purchasing, sludge, specs, tankers, trade
+from settlepoint import (
+    charging,
+    energy,
+    landbank,
+    manifests,
+    purchasing,
+    sludge,
+    specs,
+    tankers,
+    trade,
+)
 from settlepoint.cli_support import Handler, Result, negative_if, ok
 from settlepoint.errors import invalid
 from settlepoint.store import Store
@@ -383,6 +393,53 @@ def tanker_summary(store: Store, args: argparse.Namespace) -> Result:
     return negative_if(result, result["overdue"] > 0 or result["partial"])
 
 
+def landbank_field_add(store: Store, args: argparse.Namespace) -> Result:
+    return ok(
+        landbank.create_field(
+            store,
+            args.actor,
+            args.code,
+            args.name,
+            args.area_ha,
+            nitrogen_limit_kg_ha=args.nitrogen_limit_kg_ha,
+            phosphorus_limit_kg_ha=args.phosphorus_limit_kg_ha,
+        )
+    )
+
+
+def landbank_fields(store: Store, args: argparse.Namespace) -> Result:
+    return ok(landbank.list_fields(store, args.status))
+
+
+def landbank_field_status(store: Store, args: argparse.Namespace) -> Result:
+    return ok(landbank.set_field_status(store, args.actor, args.code, args.status))
+
+
+def landbank_apply(store: Store, args: argparse.Namespace) -> Result:
+    return ok(
+        landbank.apply_to_field(
+            store,
+            args.actor,
+            args.code,
+            args.field,
+            args.batch,
+            args.on_date,
+            dry_tonnes=args.dry_tonnes,
+            nitrogen_pct=args.nitrogen_pct,
+            phosphorus_pct=args.phosphorus_pct,
+        )
+    )
+
+
+def landbank_applications(store: Store, args: argparse.Namespace) -> Result:
+    return ok(landbank.list_applications(store, args.field))
+
+
+def landbank_summary(store: Store, args: argparse.Namespace) -> Result:
+    result = landbank.landbank_summary(store, args.as_of)
+    return negative_if(result, result["partial"] or bool(result["near_ceiling_fields"]))
+
+
 RESOURCE_HANDLERS: dict[str, Handler] = {
     "sludge_add": sludge_add,
     "sludge_list": sludge_list,
@@ -434,4 +491,10 @@ RESOURCE_HANDLERS: dict[str, Handler] = {
     "tanker_transition": tanker_transition,
     "tanker_day_plan": tanker_day_plan,
     "tanker_summary": tanker_summary,
+    "landbank_field_add": landbank_field_add,
+    "landbank_fields": landbank_fields,
+    "landbank_field_status": landbank_field_status,
+    "landbank_apply": landbank_apply,
+    "landbank_applications": landbank_applications,
+    "landbank_summary": landbank_summary,
 }

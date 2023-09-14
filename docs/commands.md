@@ -195,6 +195,12 @@ overrides the grid factor; exit 1 when flow or BOD data is missing),
 `carbon trend` (monthly intensity with change versus the prior
 month), `carbon compare` (intensity league table across plants).
 
+Landbank: `landbank field-add`, `landbank fields`,
+`landbank field-status`, `landbank apply` (refused when rolling
+twelve-month nitrogen or phosphorus loading would pass the field
+ceiling), `landbank applications`, `landbank summary` (headroom
+per field; exit 1 near a ceiling).
+
 Tankers: `tanker add`, `tanker list`, `tanker status` (refused with
 open jobs), `tanker schedule` (sludge jobs name `--batch`, chemical
 jobs name `--chemical`; a day's bookings may not exceed capacity and
