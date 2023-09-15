@@ -192,6 +192,8 @@ class Store:
             "tankers",
             "tanker_jobs",
             "odour_complaints",
+            "land_fields",
+            "field_applications",
         }
     )
 

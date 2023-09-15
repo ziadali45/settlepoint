@@ -832,8 +832,36 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
         CREATE INDEX idx_pump_runs_date ON pump_runs(run_date);
         """,
     ),
+    (
+        27,
+        """
+        CREATE TABLE land_fields (
+            code TEXT PRIMARY KEY,
+            name TEXT NOT NULL,
+            area_ha REAL NOT NULL CHECK (area_ha > 0),
+            nitrogen_limit_kg_ha REAL NOT NULL DEFAULT 250
+                CHECK (nitrogen_limit_kg_ha > 0),
+            phosphorus_limit_kg_ha REAL NOT NULL DEFAULT 80
+                CHECK (phosphorus_limit_kg_ha > 0),
+            status TEXT NOT NULL DEFAULT 'available',
+            created_at TEXT NOT NULL
+        );
+        CREATE TABLE field_applications (
+            code TEXT PRIMARY KEY,
+            field_code TEXT NOT NULL REFERENCES land_fields(code),
+            sludge_batch_code TEXT NOT NULL REFERENCES sludge_batches(code),
+            applied_on TEXT NOT NULL,
+            dry_tonnes REAL NOT NULL CHECK (dry_tonnes > 0),
+            nitrogen_pct REAL NOT NULL CHECK (nitrogen_pct >= 0 AND nitrogen_pct <= 100),
+            phosphorus_pct REAL NOT NULL
+                CHECK (phosphorus_pct >= 0 AND phosphorus_pct <= 100),
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX idx_applications_field ON field_applications(field_code, applied_on);
+        """,
+    ),
 )
 
 # The version a fully migrated database reports; bump with each new
 # migration appended above.
-SCHEMA_VERSION = 26
+SCHEMA_VERSION = 27

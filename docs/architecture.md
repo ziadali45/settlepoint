@@ -12,7 +12,7 @@ and `requirements-build.lock`.
    exact USD cents, milli-cent energy tariffs, parameter units. Typed
    errors carry stable codes. Nothing here touches the database.
 2. **Store** (`store.py`, `schema.py`) — append-only migrations in
-   `schema` (currently version 26), applied by `store`; transactions
+   `schema` (currently version 27), applied by `store`; transactions
    (`BEGIN IMMEDIATE`; nested calls join the
    outer transaction), savepoints, the audit trail, and closed
    allowlists for code-keyed tables and readable pragmas. Values are
@@ -61,7 +61,7 @@ and `requirements-build.lock`.
      (`sludge`), sludge transfer manifests (`manifests`); energy
      meters, daily readings and kWh/m3 intensity (`energy`);
      tanker scheduling against daily capacity and time windows
-     (`tankers`).
+     (`tankers`), sludge landbank nutrient loading (`landbank`).
    - Flow-proportional dosing control checks (`dosing`); storm-event
      recording and post-event overflow/flow reporting (`storm`);
      statistical process control charts and baselines (`spc`),
