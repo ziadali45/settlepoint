@@ -194,6 +194,7 @@ class Store:
             "odour_complaints",
             "land_fields",
             "field_applications",
+            "qa_checks",
         }
     )
 
