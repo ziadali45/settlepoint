@@ -24,7 +24,8 @@ and `requirements-build.lock`.
      hours and specific-energy efficiency (`pumps`).
    - Discharge permits, samples, lab results, compliance evaluation and
      removal efficiency (`compliance`); sampling schedules and sample
-     chain-of-custody (`sampling`), pollutant load mass balance
+     chain-of-custody (`sampling`), laboratory QA acceptance
+     bands (`lab_qa`), pollutant load mass balance
      (`loads`), percentile/rolling compliance statistics
      (`compliance_stats`).
    - Chemical catalogue, stock ledger, dosing and reorder alerts
