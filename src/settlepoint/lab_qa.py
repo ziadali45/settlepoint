@@ -143,3 +143,58 @@ def list_checks(
         for row in rows
     ]
     return [row for row in evaluated if not row["passed"]] if failures_only else evaluated
+
+
+def qa_summary(
+    store: Store, plant_code: str | None = None, since: str | None = None, until: str | None = None
+) -> dict[str, Any]:
+    """Pass rates by kind and parameter, with the failures named."""
+    plant = specs.optional_code(plant_code, "plant")
+    rows = store.query_all(
+        "SELECT * FROM qa_checks WHERE (? IS NULL OR plant_code = ?)"
+        " AND (? IS NULL OR checked_on >= ?) AND (? IS NULL OR checked_on <= ?)"
+        " ORDER BY checked_on, code",
+        (plant, plant, *specs.optional_date_range(since, until)),
+    )
+    evaluated = [
+        {
+            **row,
+            **evaluate(
+                str(row["kind"]), float(row["expected_value"]), float(row["measured_value"])
+            ),
+        }
+        for row in rows
+    ]
+
+    def grouped(key: str) -> list[dict[str, Any]]:
+        buckets: dict[str, list[dict[str, Any]]] = {}
+        for row in evaluated:
+            buckets.setdefault(str(row[key]), []).append(row)
+        return [
+            {
+                key: name,
+                "checks": len(items),
+                "passed": sum(1 for item in items if item["passed"]),
+                "pass_rate_pct": round(
+                    100.0 * sum(1 for item in items if item["passed"]) / len(items), 1
+                ),
+            }
+            for name, items in sorted(buckets.items())
+        ]
+
+    failures = [row for row in evaluated if not row["passed"]]
+    return {
+        "plant_code": plant,
+        "since": since,
+        "until": until,
+        "checks": len(evaluated),
+        "passed": len(evaluated) - len(failures),
+        "failed": len(failures),
+        "pass_rate_pct": round(100.0 * (len(evaluated) - len(failures)) / len(evaluated), 1)
+        if evaluated
+        else None,
+        "by_kind": grouped("kind"),
+        "by_parameter": grouped("parameter"),
+        "failures": failures,
+        "partial": not evaluated,
+    }
