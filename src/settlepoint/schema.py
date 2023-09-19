@@ -860,8 +860,27 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
         CREATE INDEX idx_applications_field ON field_applications(field_code, applied_on);
         """,
     ),
+    (
+        28,
+        """
+        CREATE TABLE qa_checks (
+            code TEXT PRIMARY KEY,
+            plant_code TEXT NOT NULL REFERENCES plants(code),
+            parameter TEXT NOT NULL,
+            kind TEXT NOT NULL,
+            checked_on TEXT NOT NULL,
+            expected_value REAL NOT NULL CHECK (expected_value >= 0),
+            measured_value REAL NOT NULL CHECK (measured_value >= 0),
+            unit TEXT NOT NULL,
+            analyst TEXT NOT NULL DEFAULT '',
+            note TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX idx_qa_plant ON qa_checks(plant_code, checked_on);
+        """,
+    ),
 )
 
 # The version a fully migrated database reports; bump with each new
 # migration appended above.
-SCHEMA_VERSION = 27
+SCHEMA_VERSION = 28

@@ -81,7 +81,10 @@ started), `permit statistics` (percentile and rolling-mean
 compliance; exit 1 on breach), `sample add`, `sample list`,
 `sample result-add`, `sample results`, `sample custody` (record a
 chain-of-custody hand-off; exit 1 on a damaged/leaking condition),
-`sample custody-chain`, `compliance`, `removal`.
+`sample custody-chain`, `sample qa-add` (duplicate/spike/blank/
+standard; exit 1 on a failed check), `sample qa-list`,
+`sample qa-summary` (pass rates; exit 1 with failures),
+`compliance`, `removal`.
 
 Sampling schedules: `schedule add`, `schedule list`, `schedule due`
 (exit 1 when any schedule is due), `schedule complete` (exit 1 when
