@@ -19,6 +19,7 @@ from settlepoint import (
     dosing,
     forecast,
     health,
+    lab_qa,
     metrics,
     odour,
     plants,
@@ -370,6 +371,36 @@ def sample_custody_chain(store: Store, args: argparse.Namespace) -> Result:
     return negative_if(result, not result["intact"])
 
 
+def qa_add(store: Store, args: argparse.Namespace) -> Result:
+    result = lab_qa.record_check(
+        store,
+        args.actor,
+        args.code,
+        args.plant,
+        args.parameter,
+        args.kind,
+        args.checked_on,
+        args.expected,
+        args.measured,
+        analyst=args.analyst,
+        note=args.note,
+    )
+    return negative_if(result, not result["passed"])
+
+
+def qa_list(store: Store, args: argparse.Namespace) -> Result:
+    return ok(
+        lab_qa.list_checks(
+            store, args.plant, args.kind, args.parameter, failures_only=args.failures_only
+        )
+    )
+
+
+def qa_summary(store: Store, args: argparse.Namespace) -> Result:
+    result = lab_qa.qa_summary(store, args.plant, args.since, args.until)
+    return negative_if(result, result["partial"] or result["failed"] > 0)
+
+
 def schedule_add(store: Store, args: argparse.Namespace) -> Result:
     return ok(
         sampling.create_schedule(
@@ -625,6 +656,9 @@ OPERATIONS_HANDLERS: dict[str, Handler] = {
     "result_list": result_list,
     "sample_custody": sample_custody,
     "sample_custody_chain": sample_custody_chain,
+    "qa_add": qa_add,
+    "qa_list": qa_list,
+    "qa_summary": qa_summary,
     "schedule_add": schedule_add,
     "schedule_list": schedule_list,
     "schedule_due": schedule_due,

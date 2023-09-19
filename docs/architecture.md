@@ -12,7 +12,7 @@ and `requirements-build.lock`.
    exact USD cents, milli-cent energy tariffs, parameter units. Typed
    errors carry stable codes. Nothing here touches the database.
 2. **Store** (`store.py`, `schema.py`) — append-only migrations in
-   `schema` (currently version 27), applied by `store`; transactions
+   `schema` (currently version 28), applied by `store`; transactions
    (`BEGIN IMMEDIATE`; nested calls join the
    outer transaction), savepoints, the audit trail, and closed
    allowlists for code-keyed tables and readable pragmas. Values are
@@ -24,7 +24,8 @@ and `requirements-build.lock`.
      hours and specific-energy efficiency (`pumps`).
    - Discharge permits, samples, lab results, compliance evaluation and
      removal efficiency (`compliance`); sampling schedules and sample
-     chain-of-custody (`sampling`), pollutant load mass balance
+     chain-of-custody (`sampling`), laboratory QA acceptance
+     bands (`lab_qa`), pollutant load mass balance
      (`loads`), percentile/rolling compliance statistics
      (`compliance_stats`).
    - Chemical catalogue, stock ledger, dosing and reorder alerts
