@@ -21,7 +21,8 @@ and `requirements-build.lock`.
    - Plants and process units (`plants`), equipment assets (`assets`),
      asset depreciation and replacement forecasting (`asset_life`),
      condition grading and remaining life (`condition`), pump run
-     hours and specific-energy efficiency (`pumps`).
+     hours and specific-energy efficiency (`pumps`), standby
+     generator test compliance (`generators`).
    - Discharge permits, samples, lab results, compliance evaluation and
      removal efficiency (`compliance`); sampling schedules and sample
      chain-of-custody (`sampling`), laboratory QA acceptance
