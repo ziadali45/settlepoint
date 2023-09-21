@@ -105,3 +105,57 @@ def list_tests(
     rows = store.list_rows("generator_tests", "tested_on DESC, code", {"asset_code": asset})
     evaluated = [{**row, "successful": _successful(row)} for row in rows]
     return [row for row in evaluated if not row["successful"]] if failures_only else evaluated
+
+
+def generator_compliance(
+    store: Store, plant_code: str | None = None, as_of: str | None = None
+) -> dict[str, Any]:
+    """Per-generator test currency and measured fuel autonomy."""
+    reference = specs.as_of_day(as_of)
+    plant = specs.optional_code(plant_code, "plant")
+    generator_rows = store.query_all(
+        "SELECT code, name, plant_code, status FROM assets WHERE kind = 'generator'"
+        " AND (? IS NULL OR plant_code = ?) ORDER BY plant_code, code",
+        (plant, plant),
+    )
+    generators = []
+    for asset in generator_rows:
+        tests = list_tests(store, str(asset["code"]))
+        past = [t for t in tests if str(t["tested_on"]) <= reference.isoformat()]
+        successful = [t for t in past if t["successful"]]
+        last_success = successful[0] if successful else None
+        days_since = (
+            (reference - specs.parse_date(str(last_success["tested_on"]), "tested_on")).days
+            if last_success
+            else None
+        )
+        latest = past[0] if past else None
+        burn_rate = None
+        autonomy_hours = None
+        if latest and float(latest["fuel_litres"]) > 0 and float(latest["duration_min"]) > 0:
+            burn_rate = float(latest["fuel_litres"]) / (float(latest["duration_min"]) / 60.0)
+            if latest["fuel_tank_litres"] is not None:
+                autonomy_hours = float(latest["fuel_tank_litres"]) / burn_rate
+        generators.append(
+            {
+                **asset,
+                "tests": len(past),
+                "successful_tests": len(successful),
+                "last_test_on": latest["tested_on"] if latest else None,
+                "last_successful_on": last_success["tested_on"] if last_success else None,
+                "days_since_successful_test": days_since,
+                "compliant": bool(days_since is not None and days_since <= TEST_INTERVAL_DAYS),
+                "fuel_burn_litres_per_hour": round(burn_rate, 2) if burn_rate else None,
+                "fuel_autonomy_hours": round(autonomy_hours, 1) if autonomy_hours else None,
+            }
+        )
+    active = [g for g in generators if g["status"] != "retired"]
+    return {
+        "plant_code": plant,
+        "as_of": reference.isoformat(),
+        "interval_days": TEST_INTERVAL_DAYS,
+        "min_load_pct": MIN_LOAD_PCT,
+        "generators": generators,
+        "non_compliant": [g["code"] for g in active if not g["compliant"]],
+        "partial": not generators,
+    }
