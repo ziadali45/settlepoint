@@ -195,6 +195,7 @@ class Store:
             "land_fields",
             "field_applications",
             "qa_checks",
+            "generator_tests",
         }
     )
 
