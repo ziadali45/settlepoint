@@ -12,7 +12,7 @@ and `requirements-build.lock`.
    exact USD cents, milli-cent energy tariffs, parameter units. Typed
    errors carry stable codes. Nothing here touches the database.
 2. **Store** (`store.py`, `schema.py`) — append-only migrations in
-   `schema` (currently version 28), applied by `store`; transactions
+   `schema` (currently version 29), applied by `store`; transactions
    (`BEGIN IMMEDIATE`; nested calls join the
    outer transaction), savepoints, the audit trail, and closed
    allowlists for code-keyed tables and readable pragmas. Values are
@@ -21,7 +21,8 @@ and `requirements-build.lock`.
    - Plants and process units (`plants`), equipment assets (`assets`),
      asset depreciation and replacement forecasting (`asset_life`),
      condition grading and remaining life (`condition`), pump run
-     hours and specific-energy efficiency (`pumps`).
+     hours and specific-energy efficiency (`pumps`), standby
+     generator test compliance (`generators`).
    - Discharge permits, samples, lab results, compliance evaluation and
      removal efficiency (`compliance`); sampling schedules and sample
      chain-of-custody (`sampling`), laboratory QA acceptance

@@ -18,6 +18,7 @@ from settlepoint import (
     data_quality,
     dosing,
     forecast,
+    generators,
     health,
     lab_qa,
     metrics,
@@ -214,6 +215,33 @@ def pump_efficiency(store: Store, args: argparse.Namespace) -> Result:
 def pump_duty_balance(store: Store, args: argparse.Namespace) -> Result:
     result = pumps.duty_balance(store, args.plant, args.since, args.until)
     return negative_if(result, result["partial"] or not result["balanced"])
+
+
+def generator_test_add(store: Store, args: argparse.Namespace) -> Result:
+    result = generators.record_test(
+        store,
+        args.actor,
+        args.code,
+        args.asset,
+        args.tested_on,
+        args.load_pct,
+        args.duration_min,
+        fuel_litres=args.fuel_litres,
+        fuel_tank_litres=args.fuel_tank_litres,
+        started_ok=not args.failed_to_start,
+        transferred=args.transferred,
+        note=args.note,
+    )
+    return negative_if(result, not result["successful"])
+
+
+def generator_tests(store: Store, args: argparse.Namespace) -> Result:
+    return ok(generators.list_tests(store, args.asset, failures_only=args.failures_only))
+
+
+def generator_compliance(store: Store, args: argparse.Namespace) -> Result:
+    result = generators.generator_compliance(store, args.plant, args.as_of)
+    return negative_if(result, result["partial"] or bool(result["non_compliant"]))
 
 
 def permit_add(store: Store, args: argparse.Namespace) -> Result:
@@ -638,6 +666,9 @@ OPERATIONS_HANDLERS: dict[str, Handler] = {
     "pump_runs": pump_runs,
     "pump_efficiency": pump_efficiency,
     "pump_duty_balance": pump_duty_balance,
+    "generator_test_add": generator_test_add,
+    "generator_tests": generator_tests,
+    "generator_compliance": generator_compliance,
     "permit_add": permit_add,
     "permit_list": permit_list,
     "permit_status": permit_status,

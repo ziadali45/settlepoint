@@ -879,8 +879,27 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
         CREATE INDEX idx_qa_plant ON qa_checks(plant_code, checked_on);
         """,
     ),
+    (
+        29,
+        """
+        CREATE TABLE generator_tests (
+            code TEXT PRIMARY KEY,
+            asset_code TEXT NOT NULL REFERENCES assets(code),
+            tested_on TEXT NOT NULL,
+            load_pct REAL NOT NULL CHECK (load_pct >= 0 AND load_pct <= 110),
+            duration_min REAL NOT NULL CHECK (duration_min > 0),
+            fuel_litres REAL NOT NULL DEFAULT 0 CHECK (fuel_litres >= 0),
+            fuel_tank_litres REAL CHECK (fuel_tank_litres > 0),
+            started_ok INTEGER NOT NULL DEFAULT 1 CHECK (started_ok IN (0, 1)),
+            transferred INTEGER NOT NULL DEFAULT 0 CHECK (transferred IN (0, 1)),
+            note TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX idx_gen_tests_asset ON generator_tests(asset_code, tested_on);
+        """,
+    ),
 )
 
 # The version a fully migrated database reports; bump with each new
 # migration appended above.
-SCHEMA_VERSION = 28
+SCHEMA_VERSION = 29

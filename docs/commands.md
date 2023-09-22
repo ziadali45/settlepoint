@@ -67,7 +67,11 @@ remaining life to intervention), `asset condition-overview`,
 `asset pump-record` (daily run hours, starts, volume, energy),
 `asset pump-runs`, `asset pump-efficiency` (kWh per megalitre,
 short-cycling flags; exit 1 when a pump short-cycles),
-`asset duty-balance` (run-hour sharing; exit 1 when unbalanced).
+`asset duty-balance` (run-hour sharing; exit 1 when unbalanced),
+`asset generator-test` (standby load test; exit 1 unless started,
+transferred and at least 30% load), `asset generator-tests`,
+`asset generator-compliance` (successful test within 35 days and
+fuel autonomy; exit 1 when a set is non-compliant).
 
 Permits and laboratory: `permit add`, `permit list`, `permit status`,
 `permit limit-add`, `permit limits`, `permit renewal-add`,
