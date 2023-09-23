@@ -196,6 +196,7 @@ class Store:
             "field_applications",
             "qa_checks",
             "generator_tests",
+            "entry_permits",
         }
     )
 
