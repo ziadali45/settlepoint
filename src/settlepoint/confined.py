@@ -116,3 +116,53 @@ def list_permits(
             "status": specs.optional_choice(status, specs.ENTRY_PERMIT_STATUSES, "status"),
         },
     )
+
+
+def close_permit(
+    store: Store,
+    actor: str | None,
+    code: str,
+    *,
+    closed_at: str | None = None,
+    note: str = "",
+    cancelled: bool = False,
+) -> dict[str, Any]:
+    actor = require_actor(actor)
+    moment = specs.parse_datetime(closed_at, "closed_at") if closed_at else specs.now_utc()
+    with store.transaction():
+        permit = get_permit(store, code)
+        if permit["status"] != "issued":
+            raise conflict(f"entry permit {permit['code']} is already {permit['status']}")
+        status = "cancelled" if cancelled else "closed"
+        store.execute(
+            "UPDATE entry_permits SET status = ?, closed_at = ?, close_note = ? WHERE code = ?",
+            (status, specs.format_datetime(moment), note.strip(), permit["code"]),
+        )
+        store.audit(actor, status, "entry_permit", str(permit["code"]), note.strip())
+    return get_permit(store, code)
+
+
+def permit_board(
+    store: Store, plant_code: str | None = None, at: str | None = None
+) -> dict[str, Any]:
+    """Issued permits split into live now and expired unclosed."""
+    moment = specs.parse_datetime(at, "at") if at else specs.now_utc()
+    issued = list_permits(store, plant_code, "issued")
+    live = []
+    expired = []
+    for permit in issued:
+        start = specs.parse_datetime(str(permit["valid_from"]), "valid_from")
+        end = specs.parse_datetime(str(permit["valid_until"]), "valid_until")
+        entry = {**permit, "hours_remaining": round((end - moment).total_seconds() / 3600.0, 2)}
+        if start <= moment < end:
+            live.append(entry)
+        elif moment >= end:
+            expired.append(entry)
+    return {
+        "plant_code": specs.optional_code(plant_code, "plant"),
+        "at": specs.format_datetime(moment),
+        "live": live,
+        "expired_unclosed": expired,
+        "live_entrants": sum(int(p["entrants"]) for p in live),
+        "partial": not issued,
+    }
