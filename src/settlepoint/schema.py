@@ -898,8 +898,32 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
         CREATE INDEX idx_gen_tests_asset ON generator_tests(asset_code, tested_on);
         """,
     ),
+    (
+        30,
+        """
+        CREATE TABLE entry_permits (
+            code TEXT PRIMARY KEY,
+            plant_code TEXT NOT NULL REFERENCES plants(code),
+            location TEXT NOT NULL,
+            work TEXT NOT NULL,
+            entrants INTEGER NOT NULL CHECK (entrants >= 1),
+            attendant TEXT NOT NULL,
+            rescue_plan TEXT NOT NULL,
+            oxygen_pct REAL NOT NULL CHECK (oxygen_pct >= 0 AND oxygen_pct <= 100),
+            h2s_ppm REAL NOT NULL CHECK (h2s_ppm >= 0),
+            lel_pct REAL NOT NULL CHECK (lel_pct >= 0 AND lel_pct <= 100),
+            valid_from TEXT NOT NULL,
+            valid_until TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'issued',
+            closed_at TEXT,
+            close_note TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX idx_entry_permits_plant ON entry_permits(plant_code, status);
+        """,
+    ),
 )
 
 # The version a fully migrated database reports; bump with each new
 # migration appended above.
-SCHEMA_VERSION = 29
+SCHEMA_VERSION = 30
