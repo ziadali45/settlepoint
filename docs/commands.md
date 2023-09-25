@@ -171,6 +171,11 @@ Corrective actions: `action create`, `action list`,
 `action transition` (completion requires `--evidence`),
 `action summary` (exit 1 with overdue actions).
 
+Confined space: `entry issue` (refused on an unsafe atmosphere,
+missing attendant or rescue plan, or validity over 12 hours),
+`entry list`, `entry close`, `entry board` (live entries and
+expired-unclosed permits; exit 1 when any expired unclosed).
+
 Budgets: `budget set`, `budget actual` (negative amounts are
 credits), `budget variance` (exit 1 on overspend or unbudgeted
 spend), `budget derived` (actuals derived from energy, dosing,

@@ -39,7 +39,8 @@ and `requirements-build.lock`.
      (`actions`), labour/parts costing
      and estimate variance (`costing`), operators and shift
      rostering with overlap and rest rules (`people`), shift
-     handover with operational snapshot (`handover`).
+     handover with operational snapshot (`handover`),
+     confined-space entry permits (`confined`).
    - Flow readings, customers and exact-cent invoices (`billing`),
      invoice payments, statements and aging (`payments`),
      operating budgets and variance (`budgets`), ledger-derived
