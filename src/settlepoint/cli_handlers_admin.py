@@ -12,6 +12,7 @@ from settlepoint import (
     budget_feed,
     budgets,
     certifications,
+    confined,
     costing,
     csv_export,
     handover,
@@ -376,6 +377,49 @@ def action_summary(store: Store, args: argparse.Namespace) -> Result:
     return negative_if(result, result["overdue"] > 0)
 
 
+def entry_issue(store: Store, args: argparse.Namespace) -> Result:
+    return ok(
+        confined.issue_permit(
+            store,
+            args.actor,
+            args.code,
+            args.plant,
+            args.location,
+            args.work,
+            args.entrants,
+            args.attendant,
+            args.rescue_plan,
+            args.oxygen_pct,
+            args.h2s_ppm,
+            args.lel_pct,
+            args.valid_from,
+            args.valid_until,
+        )
+    )
+
+
+def entry_list(store: Store, args: argparse.Namespace) -> Result:
+    return ok(confined.list_permits(store, args.plant, args.status))
+
+
+def entry_close(store: Store, args: argparse.Namespace) -> Result:
+    return ok(
+        confined.close_permit(
+            store,
+            args.actor,
+            args.code,
+            closed_at=args.at,
+            note=args.note,
+            cancelled=args.cancelled,
+        )
+    )
+
+
+def entry_board(store: Store, args: argparse.Namespace) -> Result:
+    result = confined.permit_board(store, args.plant, args.at)
+    return negative_if(result, bool(result["expired_unclosed"]))
+
+
 def budget_set(store: Store, args: argparse.Namespace) -> Result:
     amount = specs.parse_money_cents(args.amount, "amount")
     return ok(
@@ -562,6 +606,10 @@ ADMIN_HANDLERS: dict[str, Handler] = {
     "action_list": action_list,
     "action_transition": action_transition,
     "action_summary": action_summary,
+    "entry_issue": entry_issue,
+    "entry_list": entry_list,
+    "entry_close": entry_close,
+    "entry_board": entry_board,
     "budget_set": budget_set,
     "budget_actual": budget_actual,
     "budget_variance": budget_variance,
