@@ -922,8 +922,25 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
         CREATE INDEX idx_entry_permits_plant ON entry_permits(plant_code, status);
         """,
     ),
+    (
+        31,
+        """
+        CREATE TABLE uv_readings (
+            plant_code TEXT NOT NULL REFERENCES plants(code),
+            read_on TEXT NOT NULL,
+            flow_m3d REAL NOT NULL CHECK (flow_m3d >= 0),
+            uvt_pct REAL NOT NULL CHECK (uvt_pct > 0 AND uvt_pct <= 100),
+            dose_mj_cm2 REAL NOT NULL CHECK (dose_mj_cm2 >= 0),
+            lamps_on INTEGER NOT NULL CHECK (lamps_on >= 0),
+            lamps_total INTEGER NOT NULL CHECK (lamps_total > 0),
+            lamp_power_kw REAL NOT NULL DEFAULT 0 CHECK (lamp_power_kw >= 0),
+            created_at TEXT NOT NULL,
+            PRIMARY KEY (plant_code, read_on)
+        );
+        """,
+    ),
 )
 
 # The version a fully migrated database reports; bump with each new
 # migration appended above.
-SCHEMA_VERSION = 30
+SCHEMA_VERSION = 31
