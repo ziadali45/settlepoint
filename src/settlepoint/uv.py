@@ -94,3 +94,67 @@ def list_readings(
         " ORDER BY read_on DESC, plant_code",
         (plant, plant, *specs.optional_date_range(since, until)),
     )
+
+
+def uv_summary(
+    store: Store,
+    plant_code: str,
+    since: str | None = None,
+    until: str | None = None,
+    *,
+    target_dose_mj_cm2: float = DEFAULT_TARGET_DOSE_MJ_CM2,
+    min_uvt_pct: float = DEFAULT_MIN_UVT_PCT,
+) -> dict[str, Any]:
+    """Dose compliance with the likely cause of each failing day."""
+    target = specs.require_positive(target_dose_mj_cm2, "target_dose_mj_cm2")
+    if min_uvt_pct <= 0 or min_uvt_pct > 100:
+        raise invalid("min_uvt_pct", "must be between 0 and 100")
+    plant = plants.get_plant(store, plant_code)
+    rows = list(reversed(list_readings(store, str(plant["code"]), since, until)))
+    days = []
+    for row in rows:
+        dose = float(row["dose_mj_cm2"])
+        uvt = float(row["uvt_pct"])
+        availability = 100.0 * int(row["lamps_on"]) / int(row["lamps_total"])
+        causes = []
+        if dose < target:
+            causes.append("dose_below_target")
+        if uvt < min_uvt_pct:
+            causes.append("low_uvt")
+        if availability < 100.0:
+            causes.append("lamps_out")
+        days.append(
+            {
+                "read_on": row["read_on"],
+                "flow_m3d": row["flow_m3d"],
+                "uvt_pct": uvt,
+                "dose_mj_cm2": dose,
+                "lamp_availability_pct": round(availability, 1),
+                "compliant": dose >= target and uvt >= min_uvt_pct,
+                "causes": causes,
+            }
+        )
+    compliant = [day for day in days if day["compliant"]]
+    failing = [day for day in days if not day["compliant"]]
+    energy_kwh = sum(float(row["lamp_power_kw"]) * 24.0 for row in rows)
+    treated_m3 = sum(float(row["flow_m3d"]) for row in rows)
+    return {
+        "plant_code": plant["code"],
+        "since": since,
+        "until": until,
+        "target_dose_mj_cm2": target,
+        "min_uvt_pct": min_uvt_pct,
+        "days": days,
+        "readings": len(days),
+        "compliant_days": len(compliant),
+        "compliance_pct": round(100.0 * len(compliant) / len(days), 1) if days else None,
+        "min_dose_mj_cm2": min((float(d["dose_mj_cm2"]) for d in days), default=None),
+        "mean_uvt_pct": round(sum(float(d["uvt_pct"]) for d in days) / len(days), 1)
+        if days
+        else None,
+        "failing_days": failing,
+        "kwh_per_m3_treated": round(energy_kwh / treated_m3, 5)
+        if treated_m3 and energy_kwh
+        else None,
+        "partial": not days,
+    }
