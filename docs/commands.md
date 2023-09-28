@@ -201,6 +201,10 @@ Aeration: `aeration check` (dissolved-oxygen lanes against a target
 band, estimated energy waste from over-aeration with the model
 stated in the output; exit 1 with recommendations or missing data).
 
+UV disinfection: `uv record`, `uv readings`, `uv summary` (dose
+against target and UVT against design minimum, with failure
+causes; exit 1 on a failing day).
+
 Carbon: `carbon report` (kg CO2e per m3 treated and per kg BOD
 removed, factors stated in the output; `--electricity-factor`
 overrides the grid factor; exit 1 when flow or BOD data is missing),
