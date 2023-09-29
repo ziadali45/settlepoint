@@ -12,7 +12,7 @@ and `requirements-build.lock`.
    exact USD cents, milli-cent energy tariffs, parameter units. Typed
    errors carry stable codes. Nothing here touches the database.
 2. **Store** (`store.py`, `schema.py`) — append-only migrations in
-   `schema` (currently version 30), applied by `store`; transactions
+   `schema` (currently version 31), applied by `store`; transactions
    (`BEGIN IMMEDIATE`; nested calls join the
    outer transaction), savepoints, the audit trail, and closed
    allowlists for code-keyed tables and readable pragmas. Values are
@@ -70,7 +70,8 @@ and `requirements-build.lock`.
      statistical process control charts and baselines (`spc`),
      sensor telemetry thresholds (`telemetry`), energy/carbon
      intensity per m3 and per kg BOD removed (`carbon`), blower
-     and aeration optimisation checks (`aeration`).
+     and aeration optimisation checks (`aeration`), UV dose
+     compliance (`uv`).
    - Actor roles and write permissions (`permissions`).
    - Cross-entity reports and the operations digest (`reports`),
      JSON export/import and backup/restore (`transfer`), CSV dataset

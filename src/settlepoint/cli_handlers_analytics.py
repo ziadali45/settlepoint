@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import argparse
 
-from settlepoint import aeration, carbon, hydraulics, loads, spc, storm, telemetry
+from settlepoint import aeration, carbon, hydraulics, loads, spc, storm, telemetry, uv
 from settlepoint.cli_support import Handler, Result, negative_if, ok
 from settlepoint.store import Store
 
@@ -192,6 +192,39 @@ def aeration_check(store: Store, args: argparse.Namespace) -> Result:
     return negative_if(result, result["partial"] or bool(result["recommendations"]))
 
 
+def uv_record(store: Store, args: argparse.Namespace) -> Result:
+    return ok(
+        uv.record_reading(
+            store,
+            args.actor,
+            args.plant,
+            args.on_date,
+            args.flow_m3d,
+            args.uvt_pct,
+            args.dose_mj_cm2,
+            args.lamps_on,
+            args.lamps_total,
+            lamp_power_kw=args.lamp_power_kw,
+        )
+    )
+
+
+def uv_readings(store: Store, args: argparse.Namespace) -> Result:
+    return ok(uv.list_readings(store, args.plant, args.since, args.until))
+
+
+def uv_summary(store: Store, args: argparse.Namespace) -> Result:
+    result = uv.uv_summary(
+        store,
+        args.plant,
+        args.since,
+        args.until,
+        target_dose_mj_cm2=args.target_dose_mj_cm2,
+        min_uvt_pct=args.min_uvt_pct,
+    )
+    return negative_if(result, result["partial"] or bool(result["failing_days"]))
+
+
 ANALYTICS_HANDLERS: dict[str, Handler] = {
     "storm_add": storm_add,
     "storm_list": storm_list,
@@ -211,6 +244,9 @@ ANALYTICS_HANDLERS: dict[str, Handler] = {
     "carbon_trend": carbon_trend,
     "carbon_compare": carbon_compare,
     "aeration_check": aeration_check,
+    "uv_record": uv_record,
+    "uv_readings": uv_readings,
+    "uv_summary": uv_summary,
     "sensor_add": sensor_add,
     "sensor_list": sensor_list,
     "sensor_record": sensor_record,
