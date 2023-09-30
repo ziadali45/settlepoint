@@ -197,6 +197,7 @@ class Store:
             "qa_checks",
             "generator_tests",
             "entry_permits",
+            "screenings_loads",
         }
     )
 
