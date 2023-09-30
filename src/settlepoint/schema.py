@@ -939,8 +939,25 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
         );
         """,
     ),
+    (
+        32,
+        """
+        CREATE TABLE screenings_loads (
+            code TEXT PRIMARY KEY,
+            plant_code TEXT NOT NULL REFERENCES plants(code),
+            kind TEXT NOT NULL,
+            removed_on TEXT NOT NULL,
+            wet_tonnes REAL NOT NULL CHECK (wet_tonnes > 0),
+            washed INTEGER NOT NULL DEFAULT 0 CHECK (washed IN (0, 1)),
+            destination TEXT NOT NULL DEFAULT '',
+            cost_cents INTEGER NOT NULL DEFAULT 0 CHECK (cost_cents >= 0),
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX idx_screenings_plant ON screenings_loads(plant_code, removed_on);
+        """,
+    ),
 )
 
 # The version a fully migrated database reports; bump with each new
 # migration appended above.
-SCHEMA_VERSION = 31
+SCHEMA_VERSION = 32
