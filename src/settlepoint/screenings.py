@@ -80,3 +80,53 @@ def list_loads(
         " ORDER BY removed_on DESC, code",
         (plant, plant, checked, checked, *specs.optional_date_range(since, until)),
     )
+
+
+def screenings_summary(store: Store, plant_code: str, since: str, until: str) -> dict[str, Any]:
+    """Mass per megalitre treated, cost per tonne, unwashed share."""
+    start, end = specs.require_date_range(since, until)
+    plant = plants.get_plant(store, plant_code)
+    loads = list_loads(store, str(plant["code"]), None, start, end)
+    flow = store.query_one_required(
+        "SELECT COALESCE(SUM(flow_m3), 0) AS flow_m3, COUNT(*) AS days"
+        " FROM flow_readings WHERE plant_code = ? AND reading_date BETWEEN ? AND ?",
+        (plant["code"], start, end),
+    )
+    treated_ml = float(flow["flow_m3"]) / 1000.0
+    by_kind = []
+    for kind in specs.SCREENINGS_KINDS:
+        items = [load for load in loads if load["kind"] == kind]
+        if not items:
+            continue
+        tonnes = sum(float(load["wet_tonnes"]) for load in items)
+        cost_cents = sum(int(load["cost_cents"]) for load in items)
+        unwashed = sum(float(load["wet_tonnes"]) for load in items if not load["washed"])
+        by_kind.append(
+            {
+                "kind": kind,
+                "loads": len(items),
+                "wet_tonnes": round(tonnes, 3),
+                "kg_per_megalitre": round(tonnes * 1000.0 / treated_ml, 3) if treated_ml else None,
+                "unwashed_tonnes": round(unwashed, 3),
+                "unwashed_share_pct": round(100.0 * unwashed / tonnes, 1) if tonnes else None,
+                "cost": specs.format_money(cost_cents),
+                "cost_per_tonne": specs.format_money(round(cost_cents / tonnes))
+                if tonnes
+                else None,
+            }
+        )
+    total_tonnes = sum(float(load["wet_tonnes"]) for load in loads)
+    total_cost = sum(int(load["cost_cents"]) for load in loads)
+    return {
+        "plant_code": plant["code"],
+        "since": start,
+        "until": end,
+        "loads": len(loads),
+        "total_wet_tonnes": round(total_tonnes, 3),
+        "treated_megalitres": round(treated_ml, 3),
+        "flow_days": int(flow["days"]),
+        "kg_per_megalitre": round(total_tonnes * 1000.0 / treated_ml, 3) if treated_ml else None,
+        "total_cost": specs.format_money(total_cost),
+        "by_kind": by_kind,
+        "partial": not loads or treated_ml == 0,
+    }
