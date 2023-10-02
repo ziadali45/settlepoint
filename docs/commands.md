@@ -211,6 +211,10 @@ overrides the grid factor; exit 1 when flow or BOD data is missing),
 `carbon trend` (monthly intensity with change versus the prior
 month), `carbon compare` (intensity league table across plants).
 
+Screenings: `screenings record`, `screenings list`,
+`screenings summary` (kg per megalitre treated, unwashed share,
+disposal cost per tonne; exit 1 without flow data).
+
 Landbank: `landbank field-add`, `landbank fields`,
 `landbank field-status`, `landbank apply` (refused when rolling
 twelve-month nitrogen or phosphorus loading would pass the field

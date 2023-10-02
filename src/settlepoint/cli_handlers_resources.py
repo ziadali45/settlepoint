@@ -12,6 +12,7 @@ from settlepoint import (
     landbank,
     manifests,
     purchasing,
+    screenings,
     sludge,
     specs,
     tankers,
@@ -440,6 +441,32 @@ def landbank_summary(store: Store, args: argparse.Namespace) -> Result:
     return negative_if(result, result["partial"] or bool(result["near_ceiling_fields"]))
 
 
+def screenings_record(store: Store, args: argparse.Namespace) -> Result:
+    return ok(
+        screenings.record_load(
+            store,
+            args.actor,
+            args.code,
+            args.plant,
+            args.kind,
+            args.on_date,
+            args.wet_tonnes,
+            washed=args.washed,
+            destination=args.destination,
+            cost=args.cost,
+        )
+    )
+
+
+def screenings_list(store: Store, args: argparse.Namespace) -> Result:
+    return ok(screenings.list_loads(store, args.plant, args.kind, args.since, args.until))
+
+
+def screenings_summary(store: Store, args: argparse.Namespace) -> Result:
+    result = screenings.screenings_summary(store, args.plant, args.since, args.until)
+    return negative_if(result, result["partial"])
+
+
 RESOURCE_HANDLERS: dict[str, Handler] = {
     "sludge_add": sludge_add,
     "sludge_list": sludge_list,
@@ -497,4 +524,7 @@ RESOURCE_HANDLERS: dict[str, Handler] = {
     "landbank_apply": landbank_apply,
     "landbank_applications": landbank_applications,
     "landbank_summary": landbank_summary,
+    "screenings_record": screenings_record,
+    "screenings_list": screenings_list,
+    "screenings_summary": screenings_summary,
 }
