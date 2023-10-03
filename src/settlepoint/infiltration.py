@@ -88,3 +88,26 @@ def infiltration_report(store: Store, plant_code: str, since: str, until: str) -
         " rainfall response from wet-day excess over dry flow",
         "partial": dry_flow is None or expected_dwf is None or not wet,
     }
+
+
+def compare_plants(store: Store, since: str, until: str) -> dict[str, Any]:
+    """Rank plants by infiltration share and rainfall response."""
+    start, end = specs.require_date_range(since, until)
+    reports = [
+        infiltration_report(store, str(plant["code"]), start, end)
+        for plant in plants.list_plants(store)
+    ]
+    ranked = sorted(
+        reports,
+        key=lambda r: (r["infiltration_share_pct"] is None, -(r["infiltration_share_pct"] or 0.0)),
+    )
+    return {
+        "since": start,
+        "until": end,
+        "plants": ranked,
+        "worst_infiltration": ranked[0]["plant_code"]
+        if ranked and ranked[0]["infiltration_share_pct"] is not None
+        else None,
+        "high_response_plants": [r["plant_code"] for r in reports if r["high_rainfall_response"]],
+        "partial": not reports or any(r["partial"] for r in reports),
+    }
