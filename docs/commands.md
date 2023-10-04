@@ -205,6 +205,10 @@ UV disinfection: `uv record`, `uv readings`, `uv summary` (dose
 against target and UVT against design minimum, with failure
 causes; exit 1 on a failing day).
 
+Infiltration: `infiltration report` (median dry-day flow against
+population dry weather flow, rainfall response per mm; exit 1 on
+high response or missing data), `infiltration compare`.
+
 Carbon: `carbon report` (kg CO2e per m3 treated and per kg BOD
 removed, factors stated in the output; `--electricity-factor`
 overrides the grid factor; exit 1 when flow or BOD data is missing),

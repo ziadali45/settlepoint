@@ -145,3 +145,12 @@ def register_analytics(sub: Any, leaf: Leaf, group: Group) -> None:
     cmd.add_argument("--until")
     cmd.add_argument("--target-dose-mj-cm2", type=float, default=30.0)
     cmd.add_argument("--min-uvt-pct", type=float, default=55.0)
+
+    g = group("infiltration", "infiltration and inflow analysis")
+    cmd = leaf(g, "report", "infiltration_report", "base infiltration and rainfall response")
+    plant_arg(cmd, required=True)
+    cmd.add_argument("--since", required=True)
+    cmd.add_argument("--until", required=True)
+    cmd = leaf(g, "compare", "infiltration_compare", "rank plants by infiltration share")
+    cmd.add_argument("--since", required=True)
+    cmd.add_argument("--until", required=True)

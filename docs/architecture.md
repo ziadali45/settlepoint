@@ -72,7 +72,8 @@ and `requirements-build.lock`.
      sensor telemetry thresholds (`telemetry`), energy/carbon
      intensity per m3 and per kg BOD removed (`carbon`), blower
      and aeration optimisation checks (`aeration`), UV dose
-     compliance (`uv`).
+     compliance (`uv`), infiltration and inflow estimation
+     (`infiltration`).
    - Actor roles and write permissions (`permissions`).
    - Cross-entity reports and the operations digest (`reports`),
      JSON export/import and backup/restore (`transfer`), CSV dataset
