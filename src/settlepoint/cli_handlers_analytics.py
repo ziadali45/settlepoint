@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import argparse
 
-from settlepoint import aeration, carbon, hydraulics, loads, spc, storm, telemetry, uv
+from settlepoint import aeration, carbon, hydraulics, infiltration, loads, spc, storm, telemetry, uv
 from settlepoint.cli_support import Handler, Result, negative_if, ok
 from settlepoint.store import Store
 
@@ -225,6 +225,16 @@ def uv_summary(store: Store, args: argparse.Namespace) -> Result:
     return negative_if(result, result["partial"] or bool(result["failing_days"]))
 
 
+def infiltration_report(store: Store, args: argparse.Namespace) -> Result:
+    result = infiltration.infiltration_report(store, args.plant, args.since, args.until)
+    return negative_if(result, result["partial"] or result["high_rainfall_response"])
+
+
+def infiltration_compare(store: Store, args: argparse.Namespace) -> Result:
+    result = infiltration.compare_plants(store, args.since, args.until)
+    return negative_if(result, result["partial"] or bool(result["high_response_plants"]))
+
+
 ANALYTICS_HANDLERS: dict[str, Handler] = {
     "storm_add": storm_add,
     "storm_list": storm_list,
@@ -247,6 +257,8 @@ ANALYTICS_HANDLERS: dict[str, Handler] = {
     "uv_record": uv_record,
     "uv_readings": uv_readings,
     "uv_summary": uv_summary,
+    "infiltration_report": infiltration_report,
+    "infiltration_compare": infiltration_compare,
     "sensor_add": sensor_add,
     "sensor_list": sensor_list,
     "sensor_record": sensor_record,
