@@ -94,7 +94,10 @@ Sampling schedules: `schedule add`, `schedule list`, `schedule due`
 (exit 1 when any schedule is due), `schedule complete` (exit 1 when
 the sample was taken late), `schedule deactivate`, `schedule activate`.
 
-Chemicals and stock: `chemical add`, `chemical list`, `stock receive`,
+Chemicals and stock: `chemical add`, `chemical list`,
+`chemical bund-inspect` (110% containment rule; exit 1 on a failed
+inspection), `chemical bund-inspections`, `chemical bund-summary`
+(exit 1 with failed or overdue bunds), `stock receive`,
 `stock dose`, `stock adjust`, `stock list`, `stock reorder`,
 `stock movements`, `stock dosing-target` (flow-proportional target in
 mg/L), `stock dosing-check` (exit 1 on breach or unassessed days),

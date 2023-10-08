@@ -32,7 +32,8 @@ and `requirements-build.lock`.
    - Chemical catalogue, stock ledger, dosing and reorder alerts
      (`chemicals`), stock forecasting from the dosing ledger
      (`forecast`), chemical purchase orders and goods receipt
-     (`purchasing`).
+     (`purchasing`), chemical bund containment inspections
+     (`bunds`).
    - Work orders and incidents (`maintenance`), alarm lifecycle and
      escalation (`alarms`), odour complaint hotspots (`odour`),
      corrective actions from incidents
