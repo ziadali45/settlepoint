@@ -198,6 +198,7 @@ class Store:
             "generator_tests",
             "entry_permits",
             "screenings_loads",
+            "bund_inspections",
         }
     )
 

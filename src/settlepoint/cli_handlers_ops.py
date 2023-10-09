@@ -11,6 +11,7 @@ from settlepoint import (
     alarms,
     asset_life,
     assets,
+    bunds,
     chemicals,
     compliance,
     compliance_stats,
@@ -494,6 +495,32 @@ def chemical_list(store: Store, args: argparse.Namespace) -> Result:
     return ok(chemicals.list_chemicals(store))
 
 
+def bund_inspect(store: Store, args: argparse.Namespace) -> Result:
+    result = bunds.record_inspection(
+        store,
+        args.actor,
+        args.code,
+        args.chemical,
+        args.on_date,
+        args.bund_capacity_litres,
+        args.largest_container_litres,
+        integrity_ok=not args.integrity_failed,
+        rainwater_present=args.rainwater_present,
+        defects=args.defects,
+        interval_days=args.interval_days,
+    )
+    return negative_if(result, not result["passed"])
+
+
+def bund_inspections(store: Store, args: argparse.Namespace) -> Result:
+    return ok(bunds.list_inspections(store, args.chemical))
+
+
+def bund_summary(store: Store, args: argparse.Namespace) -> Result:
+    result = bunds.bund_summary(store, args.as_of)
+    return negative_if(result, result["partial"] or bool(result["failed"] or result["overdue"]))
+
+
 def stock_receive(store: Store, args: argparse.Namespace) -> Result:
     return ok(
         chemicals.receive_stock(
@@ -700,6 +727,9 @@ OPERATIONS_HANDLERS: dict[str, Handler] = {
     "removal": removal,
     "chemical_add": chemical_add,
     "chemical_list": chemical_list,
+    "bund_inspect": bund_inspect,
+    "bund_inspections": bund_inspections,
+    "bund_summary": bund_summary,
     "stock_receive": stock_receive,
     "stock_dose": stock_dose,
     "stock_adjust": stock_adjust,
