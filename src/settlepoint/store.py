@@ -199,6 +199,7 @@ class Store:
             "entry_permits",
             "screenings_loads",
             "bund_inspections",
+            "septage_loads",
         }
     )
 

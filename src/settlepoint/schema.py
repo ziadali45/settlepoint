@@ -976,8 +976,25 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
         CREATE INDEX idx_bund_chemical ON bund_inspections(chemical_code, inspected_on);
         """,
     ),
+    (
+        34,
+        """
+        CREATE TABLE septage_loads (
+            code TEXT PRIMARY KEY,
+            plant_code TEXT NOT NULL REFERENCES plants(code),
+            haulier TEXT NOT NULL,
+            source_kind TEXT NOT NULL,
+            received_on TEXT NOT NULL,
+            volume_m3 REAL NOT NULL CHECK (volume_m3 > 0),
+            bod_mg_l REAL CHECK (bod_mg_l >= 0),
+            charge_cents INTEGER NOT NULL DEFAULT 0 CHECK (charge_cents >= 0),
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX idx_septage_plant ON septage_loads(plant_code, received_on);
+        """,
+    ),
 )
 
 # The version a fully migrated database reports; bump with each new
 # migration appended above.
-SCHEMA_VERSION = 33
+SCHEMA_VERSION = 34
