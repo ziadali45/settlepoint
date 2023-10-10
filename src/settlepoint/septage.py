@@ -84,3 +84,58 @@ def list_loads(
         " ORDER BY received_on DESC, code",
         (plant, plant, haulier, haulier, *specs.optional_date_range(since, until)),
     )
+
+
+def septage_summary(store: Store, plant_code: str, since: str, until: str) -> dict[str, Any]:
+    """Received volume, BOD load, revenue and the peak day."""
+    start, end = specs.require_date_range(since, until)
+    plant = plants.get_plant(store, plant_code)
+    loads = list_loads(store, str(plant["code"]), None, start, end)
+    volume = sum(float(load["volume_m3"]) for load in loads)
+    bod_kg = sum(
+        float(load["volume_m3"])
+        * (float(load["bod_mg_l"]) if load["bod_mg_l"] is not None else DEFAULT_BOD_MG_L)
+        / 1000.0
+        for load in loads
+    )
+    sampled = sum(1 for load in loads if load["bod_mg_l"] is not None)
+    charge_cents = sum(int(load["charge_cents"]) for load in loads)
+    by_day: dict[str, float] = {}
+    for load in loads:
+        by_day[str(load["received_on"])] = by_day.get(str(load["received_on"]), 0.0) + float(
+            load["volume_m3"]
+        )
+    peak_day = max(by_day.items(), key=lambda item: item[1]) if by_day else None
+    by_source = []
+    for source in specs.SEPTAGE_SOURCES:
+        items = [load for load in loads if load["source_kind"] == source]
+        if items:
+            source_volume = sum(float(load["volume_m3"]) for load in items)
+            by_source.append(
+                {
+                    "source_kind": source,
+                    "loads": len(items),
+                    "volume_m3": round(source_volume, 2),
+                    "share_pct": round(100.0 * source_volume / volume, 1) if volume else None,
+                }
+            )
+    design_flow = float(plant["design_flow_m3d"])
+    return {
+        "plant_code": plant["code"],
+        "since": start,
+        "until": end,
+        "loads": len(loads),
+        "volume_m3": round(volume, 2),
+        "bod_kg": round(bod_kg, 1),
+        "bod_sampled_loads": sampled,
+        "default_bod_mg_l": DEFAULT_BOD_MG_L,
+        "revenue": specs.format_money(charge_cents),
+        "revenue_per_m3": specs.format_money(round(charge_cents / volume)) if volume else None,
+        "peak_day": peak_day[0] if peak_day else None,
+        "peak_day_volume_m3": round(peak_day[1], 2) if peak_day else None,
+        "peak_day_design_flow_pct": round(100.0 * peak_day[1] / design_flow, 2)
+        if peak_day and design_flow
+        else None,
+        "by_source": by_source,
+        "partial": not loads,
+    }
