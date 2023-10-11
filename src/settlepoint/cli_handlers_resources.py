@@ -13,6 +13,7 @@ from settlepoint import (
     manifests,
     purchasing,
     screenings,
+    septage,
     sludge,
     specs,
     tankers,
@@ -467,6 +468,32 @@ def screenings_summary(store: Store, args: argparse.Namespace) -> Result:
     return negative_if(result, result["partial"])
 
 
+def septage_receive(store: Store, args: argparse.Namespace) -> Result:
+    return ok(
+        septage.record_load(
+            store,
+            args.actor,
+            args.code,
+            args.plant,
+            args.haulier,
+            args.source,
+            args.on_date,
+            args.volume_m3,
+            bod_mg_l=args.bod_mg_l,
+            charge=args.charge,
+        )
+    )
+
+
+def septage_list(store: Store, args: argparse.Namespace) -> Result:
+    return ok(septage.list_loads(store, args.plant, args.haulier, args.since, args.until))
+
+
+def septage_summary(store: Store, args: argparse.Namespace) -> Result:
+    result = septage.septage_summary(store, args.plant, args.since, args.until)
+    return negative_if(result, result["partial"])
+
+
 RESOURCE_HANDLERS: dict[str, Handler] = {
     "sludge_add": sludge_add,
     "sludge_list": sludge_list,
@@ -527,4 +554,7 @@ RESOURCE_HANDLERS: dict[str, Handler] = {
     "screenings_record": screenings_record,
     "screenings_list": screenings_list,
     "screenings_summary": screenings_summary,
+    "septage_receive": septage_receive,
+    "septage_list": septage_list,
+    "septage_summary": septage_summary,
 }
