@@ -66,7 +66,8 @@ and `requirements-build.lock`.
      meters, daily readings and kWh/m3 intensity (`energy`);
      tanker scheduling against daily capacity and time windows
      (`tankers`), sludge landbank nutrient loading (`landbank`),
-     screenings and grit disposal (`screenings`).
+     screenings and grit disposal (`screenings`), septage
+     receiving (`septage`).
    - Flow-proportional dosing control checks (`dosing`); storm-event
      recording and post-event overflow/flow reporting (`storm`);
      statistical process control charts and baselines (`spc`),
