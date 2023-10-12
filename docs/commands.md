@@ -218,6 +218,10 @@ overrides the grid factor; exit 1 when flow or BOD data is missing),
 `carbon trend` (monthly intensity with change versus the prior
 month), `carbon compare` (intensity league table across plants).
 
+Septage: `septage receive`, `septage list`, `septage summary`
+(received BOD load with the default strength stated, revenue per
+cubic metre, peak day against design flow).
+
 Screenings: `screenings record`, `screenings list`,
 `screenings summary` (kg per megalitre treated, unwashed share,
 disposal cost per tonne; exit 1 without flow data).
