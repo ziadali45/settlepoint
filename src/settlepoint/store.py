@@ -200,6 +200,7 @@ class Store:
             "screenings_loads",
             "bund_inspections",
             "septage_loads",
+            "flood_defences",
         }
     )
 
