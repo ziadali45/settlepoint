@@ -135,3 +135,34 @@ def inspect_defence(
         )
         store.audit(actor, "inspect", "flood_defence", str(defence["code"]), day)
     return get_defence(store, code, day)
+
+
+def flood_summary(
+    store: Store, plant_code: str | None = None, as_of: str | None = None
+) -> dict[str, Any]:
+    """Weakest defence per plant and the at-risk list."""
+    reference = specs.as_of_day(as_of)
+    defences = list_defences(store, plant_code, reference.isoformat())
+    by_plant: dict[str, list[dict[str, Any]]] = {}
+    for defence in defences:
+        by_plant.setdefault(str(defence["plant_code"]), []).append(defence)
+    plants_summary = []
+    for plant, items in sorted(by_plant.items()):
+        weakest = min(items, key=lambda item: float(item["freeboard_m"]))
+        plants_summary.append(
+            {
+                "plant_code": plant,
+                "defences": len(items),
+                "weakest_defence": weakest["code"],
+                "min_freeboard_m": weakest["freeboard_m"],
+                "at_risk": [item["code"] for item in items if item["at_risk"]],
+            }
+        )
+    return {
+        "as_of": reference.isoformat(),
+        "min_freeboard_m": MIN_FREEBOARD_M,
+        "defences": defences,
+        "plants": plants_summary,
+        "at_risk": [d["code"] for d in defences if d["at_risk"]],
+        "partial": not defences,
+    }
