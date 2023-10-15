@@ -52,7 +52,10 @@ uninspected pipes), `pipe rehab-programme` (highest priority first
 within `--budget`, deferrals named),
 `inspection add`, `inspection list`, `inspection due`,
 `inspection condition`, `overflow add`, `overflow list`,
-`overflow transition`, `overflow summary`, `overflow compliance`
+`overflow transition`, `overflow summary`, `overflow compliance`,
+`flood add`, `flood list`, `flood inspect`, `flood summary`
+(freeboard against design flood level; exit 1 with at-risk
+defences)
 (spill frequency/duration assessment; exit 1 unless green),
 `overflow network-compliance`.
 

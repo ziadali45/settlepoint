@@ -113,7 +113,13 @@ QA_KINDS = ("duplicate", "spike", "blank", "standard")
 ENTRY_PERMIT_STATUSES = ("issued", "closed", "cancelled")
 SCREENINGS_KINDS = ("screenings", "grit", "scum", "fats_oils_grease")
 SEPTAGE_SOURCES = ("domestic", "commercial", "portable_toilet", "grease_trap")
-FLOOD_DEFENCE_KINDS = ("bund_wall", "embankment", "flood_gate", "demountable_barrier", "raised_plinth")
+FLOOD_DEFENCE_KINDS = (
+    "bund_wall",
+    "embankment",
+    "flood_gate",
+    "demountable_barrier",
+    "raised_plinth",
+)
 BUDGET_CATEGORIES = ("chemicals", "energy", "maintenance", "labour", "sludge_disposal", "other")
 MOVEMENT_REASONS = ("delivery", "dosing", "adjustment", "wastage", "return")
 CATCHMENT_STATUSES = ("active", "offline", "decommissioned")
