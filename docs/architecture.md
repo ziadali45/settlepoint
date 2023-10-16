@@ -12,7 +12,7 @@ and `requirements-build.lock`.
    exact USD cents, milli-cent energy tariffs, parameter units. Typed
    errors carry stable codes. Nothing here touches the database.
 2. **Store** (`store.py`, `schema.py`) — append-only migrations in
-   `schema` (currently version 34), applied by `store`; transactions
+   `schema` (currently version 35), applied by `store`; transactions
    (`BEGIN IMMEDIATE`; nested calls join the
    outer transaction), savepoints, the audit trail, and closed
    allowlists for code-keyed tables and readable pragmas. Values are
@@ -55,7 +55,8 @@ and `requirements-build.lock`.
      (`network_overflows`), spill frequency/duration compliance
      (`spill_compliance`), pipe rehabilitation prioritisation
      scoring and budget programmes (`rehab`), catchment growth
-     and load forecasting (`growth`).
+     and load forecasting (`growth`), flood defence freeboard
+     (`flood`).
    - Trade-effluent consents, strength limits and discharge compliance
      (`trade`), strength-based consent charging (`charging`); permit
      renewal workflow (`renewals`), renewal start-by forecasting

@@ -993,8 +993,26 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
         CREATE INDEX idx_septage_plant ON septage_loads(plant_code, received_on);
         """,
     ),
+    (
+        35,
+        """
+        CREATE TABLE flood_defences (
+            code TEXT PRIMARY KEY,
+            plant_code TEXT NOT NULL REFERENCES plants(code),
+            name TEXT NOT NULL,
+            kind TEXT NOT NULL,
+            crest_level_m REAL NOT NULL,
+            design_flood_level_m REAL NOT NULL,
+            condition_grade INTEGER NOT NULL DEFAULT 3
+                CHECK (condition_grade BETWEEN 1 AND 5),
+            last_inspected_on TEXT,
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX idx_flood_plant ON flood_defences(plant_code);
+        """,
+    ),
 )
 
 # The version a fully migrated database reports; bump with each new
 # migration appended above.
-SCHEMA_VERSION = 34
+SCHEMA_VERSION = 35

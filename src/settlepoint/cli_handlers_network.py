@@ -7,6 +7,7 @@ from __future__ import annotations
 import argparse
 
 from settlepoint import (
+    flood,
     growth,
     network,
     network_assets,
@@ -235,6 +236,43 @@ def overflow_network_compliance(store: Store, args: argparse.Namespace) -> Resul
     return negative_if(result, result["red"] > 0 or result["amber"] > 0)
 
 
+def flood_add(store: Store, args: argparse.Namespace) -> Result:
+    result = flood.create_defence(
+        store,
+        args.actor,
+        args.code,
+        args.plant,
+        args.name,
+        args.kind,
+        args.crest_level_m,
+        args.design_flood_level_m,
+        condition_grade=args.condition_grade,
+        last_inspected_on=args.last_inspected_on,
+    )
+    return negative_if(result, result["at_risk"])
+
+
+def flood_list(store: Store, args: argparse.Namespace) -> Result:
+    return ok(flood.list_defences(store, args.plant, args.as_of))
+
+
+def flood_inspect(store: Store, args: argparse.Namespace) -> Result:
+    result = flood.inspect_defence(
+        store,
+        args.actor,
+        args.code,
+        args.on_date,
+        condition_grade=args.condition_grade,
+        crest_level_m=args.crest_level_m,
+    )
+    return negative_if(result, result["at_risk"])
+
+
+def flood_summary(store: Store, args: argparse.Namespace) -> Result:
+    result = flood.flood_summary(store, args.plant, args.as_of)
+    return negative_if(result, result["partial"] or bool(result["at_risk"]))
+
+
 NETWORK_HANDLERS: dict[str, Handler] = {
     "catchment_add": catchment_add,
     "catchment_list": catchment_list,
@@ -263,4 +301,8 @@ NETWORK_HANDLERS: dict[str, Handler] = {
     "overflow_summary": overflow_summary,
     "overflow_compliance": overflow_compliance,
     "overflow_network_compliance": overflow_network_compliance,
+    "flood_add": flood_add,
+    "flood_list": flood_list,
+    "flood_inspect": flood_inspect,
+    "flood_summary": flood_summary,
 }
