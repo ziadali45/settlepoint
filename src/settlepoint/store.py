@@ -201,6 +201,8 @@ class Store:
             "bund_inspections",
             "septage_loads",
             "flood_defences",
+            "water_outlets",
+            "outlet_flushes",
         }
     )
 
