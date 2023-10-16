@@ -1011,8 +1011,32 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
         CREATE INDEX idx_flood_plant ON flood_defences(plant_code);
         """,
     ),
+    (
+        36,
+        """
+        CREATE TABLE water_outlets (
+            code TEXT PRIMARY KEY,
+            plant_code TEXT NOT NULL REFERENCES plants(code),
+            location TEXT NOT NULL,
+            kind TEXT NOT NULL,
+            flush_interval_days INTEGER NOT NULL DEFAULT 7
+                CHECK (flush_interval_days > 0),
+            status TEXT NOT NULL DEFAULT 'active',
+            created_at TEXT NOT NULL
+        );
+        CREATE TABLE outlet_flushes (
+            code TEXT PRIMARY KEY,
+            outlet_code TEXT NOT NULL REFERENCES water_outlets(code),
+            flushed_on TEXT NOT NULL,
+            temperature_c REAL CHECK (temperature_c >= 0 AND temperature_c <= 100),
+            flushed_by TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX idx_flushes_outlet ON outlet_flushes(outlet_code, flushed_on);
+        """,
+    ),
 )
 
 # The version a fully migrated database reports; bump with each new
 # migration appended above.
-SCHEMA_VERSION = 35
+SCHEMA_VERSION = 36
