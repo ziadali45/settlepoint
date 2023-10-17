@@ -124,3 +124,51 @@ def record_flush(
         store.audit(actor, "flush", "water_outlet", str(outlet["code"]), day)
     row = store.fetch_code("outlet_flushes", "outlet flush", code)
     return {**row, "temperature_verdict": temperature_verdict(temperature_c)}
+
+
+def legionella_summary(
+    store: Store, plant_code: str | None = None, as_of: str | None = None
+) -> dict[str, Any]:
+    """Flushing currency and growth-range temperatures per outlet."""
+    reference = specs.as_of_day(as_of)
+    outlets = list_outlets(store, plant_code, "active")
+    entries = []
+    for outlet in outlets:
+        latest = store.query_one(
+            "SELECT flushed_on, temperature_c FROM outlet_flushes"
+            " WHERE outlet_code = ? ORDER BY flushed_on DESC, code DESC LIMIT 1",
+            (outlet["code"],),
+        )
+        if latest is None:
+            entries.append(
+                {
+                    **outlet,
+                    "last_flushed_on": None,
+                    "days_since_flush": None,
+                    "overdue": True,
+                    "temperature_verdict": None,
+                }
+            )
+            continue
+        days_since = (reference - specs.parse_date(str(latest["flushed_on"]), "flushed_on")).days
+        temperature = (
+            float(latest["temperature_c"]) if latest["temperature_c"] is not None else None
+        )
+        entries.append(
+            {
+                **outlet,
+                "last_flushed_on": latest["flushed_on"],
+                "days_since_flush": days_since,
+                "overdue": days_since > int(outlet["flush_interval_days"]),
+                "last_temperature_c": temperature,
+                "temperature_verdict": temperature_verdict(temperature),
+            }
+        )
+    return {
+        "plant_code": specs.optional_code(plant_code, "plant"),
+        "as_of": reference.isoformat(),
+        "outlets": entries,
+        "overdue": [e["code"] for e in entries if e["overdue"]],
+        "growth_range": [e["code"] for e in entries if e["temperature_verdict"] == "growth_range"],
+        "partial": not entries,
+    }
