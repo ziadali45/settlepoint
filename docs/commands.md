@@ -182,6 +182,11 @@ missing attendant or rescue plan, or validity over 12 hours),
 `entry list`, `entry close`, `entry board` (live entries and
 expired-unclosed permits; exit 1 when any expired unclosed).
 
+Legionella: `legionella outlet-add`, `legionella outlets`,
+`legionella flush` (exit 1 when the temperature is in the growth
+range), `legionella summary` (exit 1 with overdue or growth-range
+outlets).
+
 Budgets: `budget set`, `budget actual` (negative amounts are
 credits), `budget variance` (exit 1 on overspend or unbudgeted
 spend), `budget derived` (actuals derived from energy, dosing,
