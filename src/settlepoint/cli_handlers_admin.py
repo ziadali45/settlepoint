@@ -17,6 +17,7 @@ from settlepoint import (
     csv_export,
     handover,
     hydrology,
+    legionella,
     maintenance,
     payments,
     people,
@@ -420,6 +421,44 @@ def entry_board(store: Store, args: argparse.Namespace) -> Result:
     return negative_if(result, bool(result["expired_unclosed"]))
 
 
+def legionella_outlet_add(store: Store, args: argparse.Namespace) -> Result:
+    return ok(
+        legionella.create_outlet(
+            store,
+            args.actor,
+            args.code,
+            args.plant,
+            args.location,
+            args.kind,
+            flush_interval_days=args.flush_interval_days,
+        )
+    )
+
+
+def legionella_outlets(store: Store, args: argparse.Namespace) -> Result:
+    return ok(legionella.list_outlets(store, args.plant, args.status))
+
+
+def legionella_flush(store: Store, args: argparse.Namespace) -> Result:
+    result = legionella.record_flush(
+        store,
+        args.actor,
+        args.code,
+        args.outlet,
+        args.on_date,
+        temperature_c=args.temperature_c,
+        flushed_by=args.flushed_by,
+    )
+    return negative_if(result, result["temperature_verdict"] == "growth_range")
+
+
+def legionella_summary(store: Store, args: argparse.Namespace) -> Result:
+    result = legionella.legionella_summary(store, args.plant, args.as_of)
+    return negative_if(
+        result, result["partial"] or bool(result["overdue"] or result["growth_range"])
+    )
+
+
 def budget_set(store: Store, args: argparse.Namespace) -> Result:
     amount = specs.parse_money_cents(args.amount, "amount")
     return ok(
@@ -610,6 +649,10 @@ ADMIN_HANDLERS: dict[str, Handler] = {
     "entry_list": entry_list,
     "entry_close": entry_close,
     "entry_board": entry_board,
+    "legionella_outlet_add": legionella_outlet_add,
+    "legionella_outlets": legionella_outlets,
+    "legionella_flush": legionella_flush,
+    "legionella_summary": legionella_summary,
     "budget_set": budget_set,
     "budget_actual": budget_actual,
     "budget_variance": budget_variance,

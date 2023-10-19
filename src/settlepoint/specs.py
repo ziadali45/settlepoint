@@ -113,6 +113,8 @@ QA_KINDS = ("duplicate", "spike", "blank", "standard")
 ENTRY_PERMIT_STATUSES = ("issued", "closed", "cancelled")
 SCREENINGS_KINDS = ("screenings", "grit", "scum", "fats_oils_grease")
 SEPTAGE_SOURCES = ("domestic", "commercial", "portable_toilet", "grease_trap")
+OUTLET_KINDS = ("tap", "shower", "eyewash", "hose_reel", "dead_leg")
+OUTLET_STATUSES = ("active", "removed")
 FLOOD_DEFENCE_KINDS = (
     "bund_wall",
     "embankment",
