@@ -1035,8 +1035,35 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
         CREATE INDEX idx_flushes_outlet ON outlet_flushes(outlet_code, flushed_on);
         """,
     ),
+    (
+        37,
+        """
+        CREATE TABLE lifting_equipment (
+            code TEXT PRIMARY KEY,
+            plant_code TEXT NOT NULL REFERENCES plants(code),
+            name TEXT NOT NULL,
+            kind TEXT NOT NULL,
+            safe_working_load_kg REAL NOT NULL CHECK (safe_working_load_kg > 0),
+            lifts_people INTEGER NOT NULL DEFAULT 0 CHECK (lifts_people IN (0, 1)),
+            status TEXT NOT NULL DEFAULT 'in_service',
+            created_at TEXT NOT NULL
+        );
+        CREATE TABLE lifting_examinations (
+            code TEXT PRIMARY KEY,
+            equipment_code TEXT NOT NULL REFERENCES lifting_equipment(code),
+            examined_on TEXT NOT NULL,
+            examiner TEXT NOT NULL,
+            result TEXT NOT NULL,
+            defects TEXT NOT NULL DEFAULT '',
+            next_due_on TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX idx_exams_equipment
+            ON lifting_examinations(equipment_code, examined_on);
+        """,
+    ),
 )
 
 # The version a fully migrated database reports; bump with each new
 # migration appended above.
-SCHEMA_VERSION = 36
+SCHEMA_VERSION = 37
