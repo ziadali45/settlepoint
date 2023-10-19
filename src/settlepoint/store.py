@@ -203,6 +203,8 @@ class Store:
             "flood_defences",
             "water_outlets",
             "outlet_flushes",
+            "lifting_equipment",
+            "lifting_examinations",
         }
     )
 
