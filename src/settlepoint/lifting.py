@@ -133,3 +133,51 @@ def record_examination(
             )
         store.audit(actor, "examine", "lifting_equipment", str(equipment["code"]), result)
     return store.fetch_code("lifting_examinations", "lifting examination", code)
+
+
+def lifting_summary(
+    store: Store, plant_code: str | None = None, as_of: str | None = None
+) -> dict[str, Any]:
+    """Examination currency per item; overdue means unfit for use."""
+    reference = specs.as_of_day(as_of)
+    entries = []
+    for equipment in list_equipment(store, plant_code):
+        if equipment["status"] == "retired":
+            continue
+        latest = store.query_one(
+            "SELECT examined_on, result, next_due_on FROM lifting_examinations"
+            " WHERE equipment_code = ? ORDER BY examined_on DESC, code DESC LIMIT 1",
+            (equipment["code"],),
+        )
+        if latest is None:
+            entries.append(
+                {
+                    **equipment,
+                    "last_examined_on": None,
+                    "next_due_on": None,
+                    "overdue": True,
+                    "fit_for_use": False,
+                }
+            )
+            continue
+        due = specs.parse_date(str(latest["next_due_on"]), "next_due_on")
+        overdue = reference > due
+        entries.append(
+            {
+                **equipment,
+                "last_examined_on": latest["examined_on"],
+                "last_result": latest["result"],
+                "next_due_on": latest["next_due_on"],
+                "days_overdue": max(0, (reference - due).days),
+                "overdue": overdue,
+                "fit_for_use": not overdue and equipment["status"] == "in_service",
+            }
+        )
+    return {
+        "plant_code": specs.optional_code(plant_code, "plant"),
+        "as_of": reference.isoformat(),
+        "equipment": entries,
+        "overdue": [e["code"] for e in entries if e["overdue"]],
+        "unfit": [e["code"] for e in entries if not e["fit_for_use"]],
+        "partial": not entries,
+    }
