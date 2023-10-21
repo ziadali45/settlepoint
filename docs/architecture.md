@@ -42,7 +42,8 @@ and `requirements-build.lock`.
      rostering with overlap and rest rules (`people`), shift
      handover with operational snapshot (`handover`),
      confined-space entry permits (`confined`), legionella
-     flushing control (`legionella`).
+     flushing control (`legionella`), lifting equipment
+     examinations (`lifting`).
    - Flow readings, customers and exact-cent invoices (`billing`),
      invoice payments, statements and aging (`payments`),
      operating budgets and variance (`budgets`), ledger-derived

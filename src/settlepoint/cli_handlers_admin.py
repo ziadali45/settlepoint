@@ -18,6 +18,7 @@ from settlepoint import (
     handover,
     hydrology,
     legionella,
+    lifting,
     maintenance,
     payments,
     people,
@@ -459,6 +460,44 @@ def legionella_summary(store: Store, args: argparse.Namespace) -> Result:
     )
 
 
+def lifting_add(store: Store, args: argparse.Namespace) -> Result:
+    return ok(
+        lifting.create_equipment(
+            store,
+            args.actor,
+            args.code,
+            args.plant,
+            args.name,
+            args.kind,
+            args.swl_kg,
+            lifts_people=args.lifts_people,
+        )
+    )
+
+
+def lifting_list(store: Store, args: argparse.Namespace) -> Result:
+    return ok(lifting.list_equipment(store, args.plant, args.status))
+
+
+def lifting_examine(store: Store, args: argparse.Namespace) -> Result:
+    result = lifting.record_examination(
+        store,
+        args.actor,
+        args.code,
+        args.equipment,
+        args.on_date,
+        args.examiner,
+        args.result,
+        defects=args.defects,
+    )
+    return negative_if(result, result["result"] == "fail")
+
+
+def lifting_summary(store: Store, args: argparse.Namespace) -> Result:
+    result = lifting.lifting_summary(store, args.plant, args.as_of)
+    return negative_if(result, result["partial"] or bool(result["unfit"]))
+
+
 def budget_set(store: Store, args: argparse.Namespace) -> Result:
     amount = specs.parse_money_cents(args.amount, "amount")
     return ok(
@@ -653,6 +692,10 @@ ADMIN_HANDLERS: dict[str, Handler] = {
     "legionella_outlets": legionella_outlets,
     "legionella_flush": legionella_flush,
     "legionella_summary": legionella_summary,
+    "lifting_add": lifting_add,
+    "lifting_list": lifting_list,
+    "lifting_examine": lifting_examine,
+    "lifting_summary": lifting_summary,
     "budget_set": budget_set,
     "budget_actual": budget_actual,
     "budget_variance": budget_variance,
