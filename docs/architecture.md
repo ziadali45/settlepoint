@@ -12,7 +12,7 @@ and `requirements-build.lock`.
    exact USD cents, milli-cent energy tariffs, parameter units. Typed
    errors carry stable codes. Nothing here touches the database.
 2. **Store** (`store.py`, `schema.py`) — append-only migrations in
-   `schema` (currently version 36), applied by `store`; transactions
+   `schema` (currently version 37), applied by `store`; transactions
    (`BEGIN IMMEDIATE`; nested calls join the
    outer transaction), savepoints, the audit trail, and closed
    allowlists for code-keyed tables and readable pragmas. Values are
@@ -42,7 +42,8 @@ and `requirements-build.lock`.
      rostering with overlap and rest rules (`people`), shift
      handover with operational snapshot (`handover`),
      confined-space entry permits (`confined`), legionella
-     flushing control (`legionella`).
+     flushing control (`legionella`), lifting equipment
+     examinations (`lifting`).
    - Flow readings, customers and exact-cent invoices (`billing`),
      invoice payments, statements and aging (`payments`),
      operating budgets and variance (`budgets`), ledger-derived
