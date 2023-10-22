@@ -187,6 +187,10 @@ Legionella: `legionella outlet-add`, `legionella outlets`,
 range), `legionella summary` (exit 1 with overdue or growth-range
 outlets).
 
+Lifting: `lifting add`, `lifting list`, `lifting examine` (a fail
+quarantines the item; exit 1 on fail), `lifting summary` (exit 1
+with equipment unfit for use).
+
 Budgets: `budget set`, `budget actual` (negative amounts are
 credits), `budget variance` (exit 1 on overspend or unbudgeted
 spend), `budget derived` (actuals derived from energy, dosing,
