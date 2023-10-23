@@ -101,3 +101,43 @@ def list_readings(
     )
     assessed = [_assess(row) for row in rows]
     return [row for row in assessed if row["exceeds"]] if exceedances_only else assessed
+
+
+def noise_summary(
+    store: Store, plant_code: str, since: str | None = None, until: str | None = None
+) -> dict[str, Any]:
+    """Exceedances by period and location with worst readings named."""
+    plant = plants.get_plant(store, plant_code)
+    rows = store.query_all(
+        "SELECT * FROM noise_readings WHERE plant_code = ?"
+        " AND (? IS NULL OR measured_on >= ?) AND (? IS NULL OR measured_on <= ?)"
+        " ORDER BY measured_on, code",
+        (plant["code"], *specs.optional_date_range(since, until)),
+    )
+    assessed = [_assess(row) for row in rows]
+    by_period = []
+    for period in specs.NOISE_PERIODS:
+        items = [row for row in assessed if row["period"] == period]
+        if items:
+            by_period.append(
+                {
+                    "period": period,
+                    "limit_db": LIMITS_DB[period],
+                    "readings": len(items),
+                    "exceedances": sum(1 for row in items if row["exceeds"]),
+                    "max_laeq_db": max(float(row["laeq_db"]) for row in items),
+                }
+            )
+    exceedances = [row for row in assessed if row["exceeds"]]
+    worst = max(assessed, key=lambda row: float(row["exceedance_db"]), default=None)
+    return {
+        "plant_code": plant["code"],
+        "since": since,
+        "until": until,
+        "limits_db": LIMITS_DB,
+        "readings": len(assessed),
+        "exceedances": exceedances,
+        "by_period": by_period,
+        "worst_location": worst["location"] if worst and worst["exceeds"] else None,
+        "partial": not assessed,
+    }
