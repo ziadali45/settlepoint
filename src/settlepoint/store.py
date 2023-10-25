@@ -205,6 +205,7 @@ class Store:
             "outlet_flushes",
             "lifting_equipment",
             "lifting_examinations",
+            "noise_readings",
         }
     )
 

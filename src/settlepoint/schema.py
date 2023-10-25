@@ -1062,8 +1062,25 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
             ON lifting_examinations(equipment_code, examined_on);
         """,
     ),
+    (
+        38,
+        """
+        CREATE TABLE noise_readings (
+            code TEXT PRIMARY KEY,
+            plant_code TEXT NOT NULL REFERENCES plants(code),
+            location TEXT NOT NULL,
+            measured_on TEXT NOT NULL,
+            period TEXT NOT NULL,
+            laeq_db REAL NOT NULL CHECK (laeq_db >= 0 AND laeq_db <= 140),
+            background_db REAL CHECK (background_db >= 0 AND background_db <= 140),
+            source TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX idx_noise_plant ON noise_readings(plant_code, measured_on);
+        """,
+    ),
 )
 
 # The version a fully migrated database reports; bump with each new
 # migration appended above.
-SCHEMA_VERSION = 37
+SCHEMA_VERSION = 38
