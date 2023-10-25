@@ -20,6 +20,7 @@ from settlepoint import (
     legionella,
     lifting,
     maintenance,
+    noise,
     payments,
     people,
     permissions,
@@ -498,6 +499,33 @@ def lifting_summary(store: Store, args: argparse.Namespace) -> Result:
     return negative_if(result, result["partial"] or bool(result["unfit"]))
 
 
+def noise_record(store: Store, args: argparse.Namespace) -> Result:
+    result = noise.record_reading(
+        store,
+        args.actor,
+        args.code,
+        args.plant,
+        args.location,
+        args.on_date,
+        args.period,
+        args.laeq_db,
+        background_db=args.background_db,
+        source=args.source,
+    )
+    return negative_if(result, result["exceeds"])
+
+
+def noise_list(store: Store, args: argparse.Namespace) -> Result:
+    return ok(
+        noise.list_readings(store, args.plant, args.period, exceedances_only=args.exceedances_only)
+    )
+
+
+def noise_summary(store: Store, args: argparse.Namespace) -> Result:
+    result = noise.noise_summary(store, args.plant, args.since, args.until)
+    return negative_if(result, result["partial"] or bool(result["exceedances"]))
+
+
 def budget_set(store: Store, args: argparse.Namespace) -> Result:
     amount = specs.parse_money_cents(args.amount, "amount")
     return ok(
@@ -696,6 +724,9 @@ ADMIN_HANDLERS: dict[str, Handler] = {
     "lifting_list": lifting_list,
     "lifting_examine": lifting_examine,
     "lifting_summary": lifting_summary,
+    "noise_record": noise_record,
+    "noise_list": noise_list,
+    "noise_summary": noise_summary,
     "budget_set": budget_set,
     "budget_actual": budget_actual,
     "budget_variance": budget_variance,
