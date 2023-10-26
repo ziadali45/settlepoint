@@ -206,6 +206,7 @@ class Store:
             "lifting_equipment",
             "lifting_examinations",
             "noise_readings",
+            "vibration_readings",
         }
     )
 

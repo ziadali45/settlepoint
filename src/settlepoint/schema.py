@@ -1079,8 +1079,25 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
         CREATE INDEX idx_noise_plant ON noise_readings(plant_code, measured_on);
         """,
     ),
+    (
+        39,
+        """
+        CREATE TABLE vibration_readings (
+            code TEXT PRIMARY KEY,
+            asset_code TEXT NOT NULL REFERENCES assets(code),
+            measured_on TEXT NOT NULL,
+            velocity_mm_s REAL NOT NULL CHECK (velocity_mm_s >= 0),
+            bearing_temperature_c REAL
+                CHECK (bearing_temperature_c >= 0 AND bearing_temperature_c <= 200),
+            note TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX idx_vibration_asset
+            ON vibration_readings(asset_code, measured_on);
+        """,
+    ),
 )
 
 # The version a fully migrated database reports; bump with each new
 # migration appended above.
-SCHEMA_VERSION = 38
+SCHEMA_VERSION = 39
