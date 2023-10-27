@@ -77,3 +77,55 @@ def list_readings(store: Store, asset_code: str | None = None) -> list[dict[str,
     asset = specs.optional_code(asset_code, "asset")
     rows = store.list_rows("vibration_readings", "measured_on DESC, code", {"asset_code": asset})
     return [{**row, "zone": zone_for(float(row["velocity_mm_s"]))} for row in rows]
+
+
+def vibration_summary(store: Store, plant_code: str | None = None) -> dict[str, Any]:
+    """Latest zone and trend per asset, worst first."""
+    plant = specs.optional_code(plant_code, "plant")
+    asset_rows = store.query_all(
+        "SELECT code, name, plant_code, kind, status FROM assets"
+        " WHERE (? IS NULL OR plant_code = ?) AND status != 'retired'"
+        " ORDER BY plant_code, code",
+        (plant, plant),
+    )
+    entries = []
+    for asset in asset_rows:
+        readings = store.query_all(
+            "SELECT measured_on, velocity_mm_s, bearing_temperature_c"
+            " FROM vibration_readings WHERE asset_code = ?"
+            " ORDER BY measured_on DESC, code DESC LIMIT 2",
+            (asset["code"],),
+        )
+        if not readings:
+            continue
+        latest = readings[0]
+        velocity = float(latest["velocity_mm_s"])
+        previous = float(readings[1]["velocity_mm_s"]) if len(readings) > 1 else None
+        change_pct = round(100.0 * (velocity - previous) / previous, 1) if previous else None
+        temperature = latest["bearing_temperature_c"]
+        entries.append(
+            {
+                **asset,
+                "last_measured_on": latest["measured_on"],
+                "velocity_mm_s": velocity,
+                "zone": zone_for(velocity),
+                "previous_velocity_mm_s": previous,
+                "change_pct": change_pct,
+                "doubled": bool(previous and velocity >= 2.0 * previous),
+                "bearing_temperature_c": temperature,
+                "bearing_hot": bool(
+                    temperature is not None and float(temperature) >= BEARING_TEMP_ALARM_C
+                ),
+            }
+        )
+    entries.sort(key=lambda entry: -float(entry["velocity_mm_s"]))
+    return {
+        "plant_code": plant,
+        "assets": entries,
+        "unsatisfactory_or_worse": [
+            e["code"] for e in entries if e["zone"] in ("unsatisfactory", "unacceptable")
+        ],
+        "doubled": [e["code"] for e in entries if e["doubled"]],
+        "bearing_hot": [e["code"] for e in entries if e["bearing_hot"]],
+        "partial": not entries,
+    }
