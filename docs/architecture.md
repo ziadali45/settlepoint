@@ -22,7 +22,8 @@ and `requirements-build.lock`.
      asset depreciation and replacement forecasting (`asset_life`),
      condition grading and remaining life (`condition`), pump run
      hours and specific-energy efficiency (`pumps`), standby
-     generator test compliance (`generators`).
+     generator test compliance (`generators`), vibration
+     severity zones (`vibration`).
    - Discharge permits, samples, lab results, compliance evaluation and
      removal efficiency (`compliance`); sampling schedules and sample
      chain-of-custody (`sampling`), laboratory QA acceptance
