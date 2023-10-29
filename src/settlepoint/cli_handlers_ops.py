@@ -30,6 +30,7 @@ from settlepoint import (
     renewals,
     sampling,
     specs,
+    vibration,
 )
 from settlepoint.cli_support import Handler, Result, negative_if, ok
 from settlepoint.store import Store
@@ -243,6 +244,33 @@ def generator_tests(store: Store, args: argparse.Namespace) -> Result:
 def generator_compliance(store: Store, args: argparse.Namespace) -> Result:
     result = generators.generator_compliance(store, args.plant, args.as_of)
     return negative_if(result, result["partial"] or bool(result["non_compliant"]))
+
+
+def vibration_record(store: Store, args: argparse.Namespace) -> Result:
+    result = vibration.record_reading(
+        store,
+        args.actor,
+        args.code,
+        args.asset,
+        args.on_date,
+        args.velocity_mm_s,
+        bearing_temperature_c=args.bearing_temperature_c,
+        note=args.note,
+    )
+    return negative_if(result, result["zone"] in ("unsatisfactory", "unacceptable"))
+
+
+def vibration_readings(store: Store, args: argparse.Namespace) -> Result:
+    return ok(vibration.list_readings(store, args.asset))
+
+
+def vibration_summary(store: Store, args: argparse.Namespace) -> Result:
+    result = vibration.vibration_summary(store, args.plant)
+    return negative_if(
+        result,
+        result["partial"]
+        or bool(result["unsatisfactory_or_worse"] or result["doubled"] or result["bearing_hot"]),
+    )
 
 
 def permit_add(store: Store, args: argparse.Namespace) -> Result:
@@ -696,6 +724,9 @@ OPERATIONS_HANDLERS: dict[str, Handler] = {
     "generator_test_add": generator_test_add,
     "generator_tests": generator_tests,
     "generator_compliance": generator_compliance,
+    "vibration_record": vibration_record,
+    "vibration_readings": vibration_readings,
+    "vibration_summary": vibration_summary,
     "permit_add": permit_add,
     "permit_list": permit_list,
     "permit_status": permit_status,

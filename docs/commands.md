@@ -74,7 +74,11 @@ short-cycling flags; exit 1 when a pump short-cycles),
 `asset generator-test` (standby load test; exit 1 unless started,
 transferred and at least 30% load), `asset generator-tests`,
 `asset generator-compliance` (successful test within 35 days and
-fuel autonomy; exit 1 when a set is non-compliant).
+fuel autonomy; exit 1 when a set is non-compliant),
+`asset vibration-record` (severity zone; exit 1 when
+unsatisfactory or worse), `asset vibration-readings`,
+`asset vibration-summary` (zone, trend and hot bearings per
+asset; exit 1 on concern).
 
 Permits and laboratory: `permit add`, `permit list`, `permit status`,
 `permit limit-add`, `permit limits`, `permit renewal-add`,
