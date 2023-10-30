@@ -1096,8 +1096,31 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
             ON vibration_readings(asset_code, measured_on);
         """,
     ),
+    (
+        40,
+        """
+        CREATE TABLE fire_call_points (
+            code TEXT PRIMARY KEY,
+            plant_code TEXT NOT NULL REFERENCES plants(code),
+            location TEXT NOT NULL,
+            zone TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'active',
+            created_at TEXT NOT NULL
+        );
+        CREATE TABLE fire_tests (
+            code TEXT PRIMARY KEY,
+            call_point_code TEXT NOT NULL REFERENCES fire_call_points(code),
+            tested_on TEXT NOT NULL,
+            result TEXT NOT NULL,
+            sounder_ok INTEGER NOT NULL DEFAULT 1 CHECK (sounder_ok IN (0, 1)),
+            note TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX idx_fire_tests_point ON fire_tests(call_point_code, tested_on);
+        """,
+    ),
 )
 
 # The version a fully migrated database reports; bump with each new
 # migration appended above.
-SCHEMA_VERSION = 39
+SCHEMA_VERSION = 40
