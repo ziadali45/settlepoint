@@ -199,6 +199,11 @@ Noise: `noise record` (exit 1 above the period limit),
 `noise list`, `noise summary` (exceedances by period, plant
 contribution after background subtraction; exit 1 on exceedance).
 
+Fire: `fire call-point-add`, `fire call-points`, `fire test`
+(exit 1 on fail or sounder failure), `fire summary` (rotation
+coverage and weekly test gap; exit 1 on overdue or failed
+points).
+
 Budgets: `budget set`, `budget actual` (negative amounts are
 credits), `budget variance` (exit 1 on overspend or unbudgeted
 spend), `budget derived` (actuals derived from energy, dosing,
