@@ -45,7 +45,7 @@ and `requirements-build.lock`.
      confined-space entry permits (`confined`), legionella
      flushing control (`legionella`), lifting equipment
      examinations (`lifting`), boundary noise monitoring
-     (`noise`).
+     (`noise`), fire alarm test rotation (`fire`).
    - Flow readings, customers and exact-cent invoices (`billing`),
      invoice payments, statements and aging (`payments`),
      operating budgets and variance (`budgets`), ledger-derived
