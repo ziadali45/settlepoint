@@ -92,3 +92,65 @@ def record_test(
         )
         store.audit(actor, "test", "fire_call_point", str(point["code"]), result)
     return store.fetch_code("fire_tests", "fire test", code)
+
+
+def fire_summary(
+    store: Store, plant_code: str | None = None, as_of: str | None = None
+) -> dict[str, Any]:
+    """Rotation coverage, failed points and the weekly test gap."""
+    reference = specs.as_of_day(as_of)
+    points = list_call_points(store, plant_code, "active")
+    entries = []
+    for point in points:
+        latest = store.query_one(
+            "SELECT tested_on, result, sounder_ok FROM fire_tests"
+            " WHERE call_point_code = ? ORDER BY tested_on DESC, code DESC LIMIT 1",
+            (point["code"],),
+        )
+        if latest is None:
+            entries.append(
+                {
+                    **point,
+                    "last_tested_on": None,
+                    "days_since_test": None,
+                    "last_result": None,
+                    "rotation_overdue": True,
+                }
+            )
+            continue
+        days_since = (reference - specs.parse_date(str(latest["tested_on"]), "tested_on")).days
+        entries.append(
+            {
+                **point,
+                "last_tested_on": latest["tested_on"],
+                "days_since_test": days_since,
+                "last_result": latest["result"],
+                "sounder_ok": bool(latest["sounder_ok"]),
+                "rotation_overdue": days_since > ROTATION_WINDOW_DAYS,
+            }
+        )
+    plant = specs.optional_code(plant_code, "plant")
+    last_any = store.query_one(
+        "SELECT MAX(t.tested_on) AS last_on FROM fire_tests t"
+        " JOIN fire_call_points p ON p.code = t.call_point_code"
+        " WHERE (? IS NULL OR p.plant_code = ?)",
+        (plant, plant),
+    )
+    gap_days = None
+    if last_any and last_any["last_on"]:
+        gap_days = (reference - specs.parse_date(str(last_any["last_on"]), "tested_on")).days
+    next_due = sorted(
+        entries,
+        key=lambda entry: (entry["days_since_test"] is not None, -(entry["days_since_test"] or 0)),
+    )
+    return {
+        "plant_code": plant,
+        "as_of": reference.isoformat(),
+        "call_points": entries,
+        "rotation_overdue": [e["code"] for e in entries if e["rotation_overdue"]],
+        "failed": [e["code"] for e in entries if e["last_result"] == "fail"],
+        "next_in_rotation": [e["code"] for e in next_due[:3]],
+        "days_since_any_test": gap_days,
+        "weekly_test_overdue": bool(gap_days is None or gap_days > WEEKLY_TEST_MAX_GAP_DAYS),
+        "partial": not entries,
+    }
