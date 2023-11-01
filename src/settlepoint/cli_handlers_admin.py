@@ -15,6 +15,7 @@ from settlepoint import (
     confined,
     costing,
     csv_export,
+    fire,
     handover,
     hydrology,
     legionella,
@@ -526,6 +527,40 @@ def noise_summary(store: Store, args: argparse.Namespace) -> Result:
     return negative_if(result, result["partial"] or bool(result["exceedances"]))
 
 
+def fire_call_point_add(store: Store, args: argparse.Namespace) -> Result:
+    return ok(
+        fire.create_call_point(store, args.actor, args.code, args.plant, args.location, args.zone)
+    )
+
+
+def fire_call_points(store: Store, args: argparse.Namespace) -> Result:
+    return ok(fire.list_call_points(store, args.plant, args.status))
+
+
+def fire_test(store: Store, args: argparse.Namespace) -> Result:
+    result = fire.record_test(
+        store,
+        args.actor,
+        args.code,
+        args.call_point,
+        args.on_date,
+        args.result,
+        sounder_ok=not args.sounder_failed,
+        note=args.note,
+    )
+    return negative_if(result, result["result"] == "fail" or not result["sounder_ok"])
+
+
+def fire_summary(store: Store, args: argparse.Namespace) -> Result:
+    result = fire.fire_summary(store, args.plant, args.as_of)
+    return negative_if(
+        result,
+        result["partial"]
+        or bool(result["rotation_overdue"] or result["failed"])
+        or result["weekly_test_overdue"],
+    )
+
+
 def budget_set(store: Store, args: argparse.Namespace) -> Result:
     amount = specs.parse_money_cents(args.amount, "amount")
     return ok(
@@ -727,6 +762,10 @@ ADMIN_HANDLERS: dict[str, Handler] = {
     "noise_record": noise_record,
     "noise_list": noise_list,
     "noise_summary": noise_summary,
+    "fire_call_point_add": fire_call_point_add,
+    "fire_call_points": fire_call_points,
+    "fire_test": fire_test,
+    "fire_summary": fire_summary,
     "budget_set": budget_set,
     "budget_actual": budget_actual,
     "budget_variance": budget_variance,
