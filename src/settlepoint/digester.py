@@ -115,3 +115,34 @@ def list_readings(
         (plant, plant, *specs.optional_date_range(since, until)),
     )
     return [_assess(row) for row in rows]
+
+
+def digester_summary(
+    store: Store, plant_code: str, since: str | None = None, until: str | None = None
+) -> dict[str, Any]:
+    """Period gas yield, methane energy and unstable days."""
+    plant = plants.get_plant(store, plant_code)
+    readings = list(reversed(list_readings(store, str(plant["code"]), since, until)))
+    feed = sum(float(row["feed_vs_kg"]) for row in readings)
+    gas = sum(float(row["gas_m3"]) for row in readings)
+    methane_m3 = sum(float(row["methane_m3"]) for row in readings)
+    unstable = [row for row in readings if not row["stable"]]
+    return {
+        "plant_code": plant["code"],
+        "since": since,
+        "until": until,
+        "readings": len(readings),
+        "feed_vs_kg": round(feed, 1),
+        "gas_m3": round(gas, 1),
+        "specific_gas_yield_m3_per_kg_vs": round(gas / feed, 3) if feed else None,
+        "methane_m3": round(methane_m3, 1),
+        "energy_kwh": round(methane_m3 * METHANE_KWH_PER_M3, 1),
+        "mean_methane_pct": round(
+            sum(float(row["methane_pct"]) for row in readings) / len(readings), 1
+        )
+        if readings
+        else None,
+        "unstable_days": unstable,
+        "stable_days": len(readings) - len(unstable),
+        "partial": not readings,
+    }
