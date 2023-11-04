@@ -9,7 +9,18 @@ from __future__ import annotations
 
 import argparse
 
-from settlepoint import aeration, carbon, hydraulics, infiltration, loads, spc, storm, telemetry, uv
+from settlepoint import (
+    aeration,
+    carbon,
+    digester,
+    hydraulics,
+    infiltration,
+    loads,
+    spc,
+    storm,
+    telemetry,
+    uv,
+)
 from settlepoint.cli_support import Handler, Result, negative_if, ok
 from settlepoint.store import Store
 
@@ -235,6 +246,31 @@ def infiltration_compare(store: Store, args: argparse.Namespace) -> Result:
     return negative_if(result, result["partial"] or bool(result["high_response_plants"]))
 
 
+def digester_record(store: Store, args: argparse.Namespace) -> Result:
+    result = digester.record_reading(
+        store,
+        args.actor,
+        args.plant,
+        args.on_date,
+        args.feed_vs_kg,
+        args.gas_m3,
+        args.methane_pct,
+        args.temperature_c,
+        volatile_acids_mg_l=args.volatile_acids_mg_l,
+        alkalinity_mg_l=args.alkalinity_mg_l,
+    )
+    return negative_if(result, not result["stable"])
+
+
+def digester_readings(store: Store, args: argparse.Namespace) -> Result:
+    return ok(digester.list_readings(store, args.plant, args.since, args.until))
+
+
+def digester_summary(store: Store, args: argparse.Namespace) -> Result:
+    result = digester.digester_summary(store, args.plant, args.since, args.until)
+    return negative_if(result, result["partial"] or bool(result["unstable_days"]))
+
+
 ANALYTICS_HANDLERS: dict[str, Handler] = {
     "storm_add": storm_add,
     "storm_list": storm_list,
@@ -259,6 +295,9 @@ ANALYTICS_HANDLERS: dict[str, Handler] = {
     "uv_summary": uv_summary,
     "infiltration_report": infiltration_report,
     "infiltration_compare": infiltration_compare,
+    "digester_record": digester_record,
+    "digester_readings": digester_readings,
+    "digester_summary": digester_summary,
     "sensor_add": sensor_add,
     "sensor_list": sensor_list,
     "sensor_record": sensor_record,
