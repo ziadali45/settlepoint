@@ -1119,8 +1119,25 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
         CREATE INDEX idx_fire_tests_point ON fire_tests(call_point_code, tested_on);
         """,
     ),
+    (
+        41,
+        """
+        CREATE TABLE digester_readings (
+            plant_code TEXT NOT NULL REFERENCES plants(code),
+            read_on TEXT NOT NULL,
+            feed_vs_kg REAL NOT NULL CHECK (feed_vs_kg >= 0),
+            gas_m3 REAL NOT NULL CHECK (gas_m3 >= 0),
+            methane_pct REAL NOT NULL CHECK (methane_pct >= 0 AND methane_pct <= 100),
+            temperature_c REAL NOT NULL CHECK (temperature_c >= 0 AND temperature_c <= 80),
+            volatile_acids_mg_l REAL CHECK (volatile_acids_mg_l >= 0),
+            alkalinity_mg_l REAL CHECK (alkalinity_mg_l > 0),
+            created_at TEXT NOT NULL,
+            PRIMARY KEY (plant_code, read_on)
+        );
+        """,
+    ),
 )
 
 # The version a fully migrated database reports; bump with each new
 # migration appended above.
-SCHEMA_VERSION = 40
+SCHEMA_VERSION = 41
