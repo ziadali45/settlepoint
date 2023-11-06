@@ -134,10 +134,8 @@ def legionella_summary(
     outlets = list_outlets(store, plant_code, "active")
     entries = []
     for outlet in outlets:
-        latest = store.query_one(
-            "SELECT flushed_on, temperature_c FROM outlet_flushes"
-            " WHERE outlet_code = ? ORDER BY flushed_on DESC, code DESC LIMIT 1",
-            (outlet["code"],),
+        latest = store.latest_row(
+            "outlet_flushes", "outlet_code", str(outlet["code"]), "flushed_on"
         )
         if latest is None:
             entries.append(

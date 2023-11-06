@@ -144,10 +144,8 @@ def lifting_summary(
     for equipment in list_equipment(store, plant_code):
         if equipment["status"] == "retired":
             continue
-        latest = store.query_one(
-            "SELECT examined_on, result, next_due_on FROM lifting_examinations"
-            " WHERE equipment_code = ? ORDER BY examined_on DESC, code DESC LIMIT 1",
-            (equipment["code"],),
+        latest = store.latest_row(
+            "lifting_examinations", "equipment_code", str(equipment["code"]), "examined_on"
         )
         if latest is None:
             entries.append(
