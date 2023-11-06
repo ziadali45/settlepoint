@@ -13,7 +13,7 @@ from __future__ import annotations
 from typing import Any
 
 from settlepoint import plants, specs
-from settlepoint.errors import duplicate, invalid
+from settlepoint.errors import invalid
 from settlepoint.store import Store, require_actor
 
 DEFAULT_TARGET_DOSE_MJ_CM2 = 30.0
@@ -49,27 +49,20 @@ def record_reading(
     power = specs.require_non_negative(lamp_power_kw, "lamp_power_kw")
     with store.transaction():
         plant = plants.get_plant(store, plant_code)
-        existing = store.query_one(
-            "SELECT 1 AS x FROM uv_readings WHERE plant_code = ? AND read_on = ?",
-            (plant["code"], day),
-        )
-        if existing is not None:
-            raise duplicate("UV reading", f"{plant['code']}/{day}")
-        store.execute(
-            "INSERT INTO uv_readings (plant_code, read_on, flow_m3d, uvt_pct,"
-            " dose_mj_cm2, lamps_on, lamps_total, lamp_power_kw, created_at)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (
-                plant["code"],
-                day,
-                flow,
-                uvt_pct,
-                dose,
-                lamps_on,
-                lamps_total,
-                power,
-                specs.format_datetime(specs.now_utc()),
-            ),
+        store.insert_daily(
+            "uv_readings",
+            "UV reading",
+            str(plant["code"]),
+            "read_on",
+            day,
+            {
+                "flow_m3d": flow,
+                "uvt_pct": uvt_pct,
+                "dose_mj_cm2": dose,
+                "lamps_on": lamps_on,
+                "lamps_total": lamps_total,
+                "lamp_power_kw": power,
+            },
         )
         store.audit(actor, "record", "uv", str(plant["code"]), f"{day} dose {dose:g}")
     return {
