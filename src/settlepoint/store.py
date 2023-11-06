@@ -19,7 +19,7 @@ from typing import Any
 
 from settlepoint.errors import DomainError, actor_required, internal, not_found
 from settlepoint.schema import MIGRATIONS, SCHEMA_VERSION
-from settlepoint.specs import format_datetime, now_utc, require_code
+from settlepoint.specs import code_status_filters, format_datetime, now_utc, require_code
 
 __all__ = ["SCHEMA_VERSION", "Store", "require_actor"]
 
@@ -253,6 +253,32 @@ class Store:
             params.extend((value, value))
         where = f" WHERE {' AND '.join(clauses)}" if clauses else ""
         return self.query_all(f"SELECT * FROM {table}{where} ORDER BY {order_by}", params)
+
+    def list_plant_status(
+        self,
+        table: str,
+        order_by: str,
+        plant_code: str | None,
+        status: str | None,
+        statuses: tuple[str, ...],
+    ) -> list[dict[str, Any]]:
+        """Rows of a plant-owned table filtered by plant and status."""
+        filters = code_status_filters("plant_code", plant_code, "plant", status, statuses)
+        return self.list_rows(table, order_by, filters)
+
+    def latest_row(
+        self, table: str, key_column: str, key_value: str, date_column: str
+    ) -> dict[str, Any] | None:
+        """Most recent row for one parent key, by date then code."""
+        table = self._check_table(table)
+        for column in (key_column, date_column):
+            if not _COLUMN_NAME.match(column):
+                raise DomainError("schema_error", f"invalid column {column!r}")
+        return self.query_one(
+            f"SELECT * FROM {table} WHERE {key_column} = ?"
+            f" ORDER BY {date_column} DESC, code DESC LIMIT 1",
+            (key_value,),
+        )
 
     def audit(
         self, actor: str, action: str, entity: str, entity_code: str, detail: str = ""
