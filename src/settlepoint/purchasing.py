@@ -102,10 +102,9 @@ def get_order(store: Store, code: str) -> dict[str, Any]:
 def list_orders(
     store: Store, plant_code: str | None = None, status: str | None = None
 ) -> list[dict[str, Any]]:
-    filters = specs.code_status_filters(
-        "plant_code", plant_code, "plant", status, specs.PURCHASE_ORDER_STATUSES
+    rows = store.list_plant_status(
+        "purchase_orders", "created_at, code", plant_code, status, specs.PURCHASE_ORDER_STATUSES
     )
-    rows = store.list_rows("purchase_orders", "created_at, code", filters)
     for row in rows:
         totals = store.query_one_required(
             "SELECT COALESCE(SUM(quantity * unit_cost_cents), 0) AS total"
