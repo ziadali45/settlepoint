@@ -13,6 +13,7 @@ partial coverage, never silently treated as zero rainfall.
 from __future__ import annotations
 
 import math
+from dataclasses import dataclass
 from typing import Any
 
 from settlepoint import specs
@@ -21,6 +22,20 @@ from settlepoint.plants import get_plant
 from settlepoint.store import Store
 
 DEFAULT_WET_THRESHOLD_MM = 1.0
+
+
+@dataclass(frozen=True)
+class RainfallQuery:
+    plant_code: str
+    since: str
+    until: str
+    wet_threshold_mm: float = DEFAULT_WET_THRESHOLD_MM
+
+    def period(self) -> tuple[str, str, int]:
+        return _period(self.since, self.until)
+
+    def threshold(self) -> float:
+        return specs.require_non_negative(self.wet_threshold_mm, "wet_threshold_mm")
 
 
 def _period(since: str, until: str) -> tuple[str, str, int]:
@@ -49,17 +64,11 @@ def _correlation(row: dict[str, Any]) -> float | None:
     return round(numerator / math.sqrt(spread_x * spread_y), 4)
 
 
-def rainfall_response(
-    store: Store,
-    plant_code: str,
-    since: str,
-    until: str,
-    wet_threshold_mm: float = DEFAULT_WET_THRESHOLD_MM,
-) -> dict[str, Any]:
+def rainfall_response(store: Store, query: RainfallQuery) -> dict[str, Any]:
     """Dry- versus wet-day flow, infiltration uplift and correlation."""
-    plant = get_plant(store, plant_code)
-    since_iso, until_iso, expected_days = _period(since, until)
-    threshold = specs.require_non_negative(wet_threshold_mm, "wet_threshold_mm")
+    plant = get_plant(store, query.plant_code)
+    since_iso, until_iso, expected_days = query.period()
+    threshold = query.threshold()
     row = store.query_one_required(
         "SELECT COUNT(*) AS days,"
         " SUM(CASE WHEN rainfall_mm < ? THEN 1 ELSE 0 END) AS dry_days,"
@@ -123,22 +132,16 @@ def rainfall_response(
     }
 
 
-def overflow_rainfall(
-    store: Store,
-    plant_code: str,
-    since: str,
-    until: str,
-    wet_threshold_mm: float = DEFAULT_WET_THRESHOLD_MM,
-) -> dict[str, Any]:
+def overflow_rainfall(store: Store, query: RainfallQuery) -> dict[str, Any]:
     """Overflow events classified by rainfall on and before the event day.
 
     An event whose plant has no flow reading that day is ``unknown``,
     not dry: absence of a rainfall record must not exonerate the network.
     Antecedent rainfall sums the event day and the two days before it.
     """
-    plant = get_plant(store, plant_code)
-    since_iso, until_iso, _ = _period(since, until)
-    threshold = specs.require_non_negative(wet_threshold_mm, "wet_threshold_mm")
+    plant = get_plant(store, query.plant_code)
+    since_iso, until_iso, _ = query.period()
+    threshold = query.threshold()
     events = store.query_all(
         "SELECT o.code, o.catchment_code, o.started_at, o.cause, o.status,"
         " o.estimated_volume_m3, f.rainfall_mm AS rainfall_mm,"
