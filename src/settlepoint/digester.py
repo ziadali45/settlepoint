@@ -13,7 +13,7 @@ from __future__ import annotations
 from typing import Any
 
 from settlepoint import plants, specs
-from settlepoint.errors import duplicate, invalid
+from settlepoint.errors import invalid
 from settlepoint.store import Store, require_actor
 
 METHANE_KWH_PER_M3 = 9.94
@@ -75,27 +75,20 @@ def record_reading(
         specs.require_positive(alkalinity_mg_l, "alkalinity_mg_l")
     with store.transaction():
         plant = plants.get_plant(store, plant_code)
-        existing = store.query_one(
-            "SELECT 1 AS x FROM digester_readings WHERE plant_code = ? AND read_on = ?",
-            (plant["code"], day),
-        )
-        if existing is not None:
-            raise duplicate("digester reading", f"{plant['code']}/{day}")
-        store.execute(
-            "INSERT INTO digester_readings (plant_code, read_on, feed_vs_kg, gas_m3,"
-            " methane_pct, temperature_c, volatile_acids_mg_l, alkalinity_mg_l,"
-            " created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (
-                plant["code"],
-                day,
-                feed,
-                gas,
-                methane_pct,
-                temperature_c,
-                volatile_acids_mg_l,
-                alkalinity_mg_l,
-                specs.format_datetime(specs.now_utc()),
-            ),
+        store.insert_daily(
+            "digester_readings",
+            "digester reading",
+            str(plant["code"]),
+            "read_on",
+            day,
+            {
+                "feed_vs_kg": feed,
+                "gas_m3": gas,
+                "methane_pct": methane_pct,
+                "temperature_c": temperature_c,
+                "volatile_acids_mg_l": volatile_acids_mg_l,
+                "alkalinity_mg_l": alkalinity_mg_l,
+            },
         )
         store.audit(actor, "record", "digester", str(plant["code"]), f"{day} gas {gas:g} m3")
     row = store.query_one_required(

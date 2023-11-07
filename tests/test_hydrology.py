@@ -10,6 +10,10 @@ from settlepoint.store import Store
 from tests.conftest import ACTOR
 
 
+def _query(since: str, until: str, threshold: float = 1.0) -> hydrology.RainfallQuery:
+    return hydrology.RainfallQuery("NORTH", since, until, threshold)
+
+
 def _seed(store: Store) -> None:
     # Dry days at 30,000 m3; wet days rise with rainfall.
     billing.record_flow(store, ACTOR, "NORTH", "2026-03-01", 30000.0, 0.0)
@@ -21,7 +25,7 @@ def _seed(store: Store) -> None:
 
 def test_rainfall_response_splits_dry_and_wet_days(store: Store, plant: dict[str, object]) -> None:
     _seed(store)
-    result = hydrology.rainfall_response(store, "NORTH", "2026-03-01", "2026-03-05")
+    result = hydrology.rainfall_response(store, _query("2026-03-01", "2026-03-05"))
     assert result["dry_days"] == 2
     assert result["wet_days"] == 3
     assert result["dry_mean_flow_m3"] == 30500.0
@@ -41,7 +45,7 @@ def test_rainfall_response_reports_missing_days_as_partial(
     store: Store, plant: dict[str, object]
 ) -> None:
     billing.record_flow(store, ACTOR, "NORTH", "2026-03-01", 30000.0, 0.0)
-    result = hydrology.rainfall_response(store, "NORTH", "2026-03-01", "2026-03-04")
+    result = hydrology.rainfall_response(store, _query("2026-03-01", "2026-03-04"))
     assert result["expected_days"] == 4
     assert result["recorded_days"] == 1
     assert result["missing_days"] == 3
@@ -55,10 +59,10 @@ def test_rainfall_response_rejects_bad_period_and_threshold(
     store: Store, plant: dict[str, object]
 ) -> None:
     with pytest.raises(DomainError) as exc:
-        hydrology.rainfall_response(store, "NORTH", "2026-03-05", "2026-03-01")
+        hydrology.rainfall_response(store, _query("2026-03-05", "2026-03-01"))
     assert exc.value.code == "invalid_input"
     with pytest.raises(DomainError):
-        hydrology.rainfall_response(store, "NORTH", "2026-03-01", "2026-03-02", -1.0)
+        hydrology.rainfall_response(store, _query("2026-03-01", "2026-03-02", -1.0))
 
 
 def test_overflow_rainfall_classifies_wet_dry_and_unknown(
@@ -75,7 +79,7 @@ def test_overflow_rainfall_classifies_wet_dry_and_unknown(
     network_overflows.create_overflow(
         store, ACTOR, "OV3", "NE", "2026-03-09T06:00:00Z", "blockage", 50.0
     )
-    result = hydrology.overflow_rainfall(store, "NORTH", "2026-03-01", "2026-03-31")
+    result = hydrology.overflow_rainfall(store, _query("2026-03-01", "2026-03-31"))
     assert result["event_count"] == 3
     assert result["by_rainfall_class"]["wet"] == {"events": 1, "volume_m3": 900.0}
     assert result["by_rainfall_class"]["dry"] == {"events": 1, "volume_m3": 120.0}
@@ -89,7 +93,7 @@ def test_overflow_rainfall_classifies_wet_dry_and_unknown(
 
 
 def test_overflow_rainfall_empty_period(store: Store, plant: dict[str, object]) -> None:
-    result = hydrology.overflow_rainfall(store, "NORTH", "2026-03-01", "2026-03-31")
+    result = hydrology.overflow_rainfall(store, _query("2026-03-01", "2026-03-31"))
     assert result["event_count"] == 0
     assert result["wet_share_pct"] is None
     assert result["total_volume_m3"] == 0

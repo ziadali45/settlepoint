@@ -92,10 +92,9 @@ def get_handover(store: Store, code: str) -> dict[str, Any]:
 def list_handovers(
     store: Store, plant_code: str | None = None, status: str | None = None
 ) -> list[dict[str, Any]]:
-    filters = specs.code_status_filters(
-        "plant_code", plant_code, "plant", status, specs.HANDOVER_STATUSES
+    return store.list_plant_status(
+        "shift_handovers", "shift_on DESC, code", plant_code, status, specs.HANDOVER_STATUSES
     )
-    return store.list_rows("shift_handovers", "shift_on DESC, code", filters)
 
 
 def acknowledge_handover(
