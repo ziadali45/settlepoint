@@ -17,9 +17,9 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
-from settlepoint.errors import DomainError, actor_required, internal, not_found
+from settlepoint.errors import DomainError, actor_required, duplicate, internal, not_found
 from settlepoint.schema import MIGRATIONS, SCHEMA_VERSION
-from settlepoint.specs import format_datetime, now_utc, require_code
+from settlepoint.specs import code_status_filters, format_datetime, now_utc, require_code
 
 __all__ = ["SCHEMA_VERSION", "Store", "require_actor"]
 
@@ -253,6 +253,65 @@ class Store:
             params.extend((value, value))
         where = f" WHERE {' AND '.join(clauses)}" if clauses else ""
         return self.query_all(f"SELECT * FROM {table}{where} ORDER BY {order_by}", params)
+
+    def list_plant_status(
+        self,
+        table: str,
+        order_by: str,
+        plant_code: str | None,
+        status: str | None,
+        statuses: tuple[str, ...],
+    ) -> list[dict[str, Any]]:
+        """Rows of a plant-owned table filtered by plant and status."""
+        filters = code_status_filters("plant_code", plant_code, "plant", status, statuses)
+        return self.list_rows(table, order_by, filters)
+
+    def insert_daily(
+        self,
+        table: str,
+        entity: str,
+        plant_code: str,
+        date_column: str,
+        day: str,
+        values: dict[str, Any],
+    ) -> None:
+        """Insert one plant-day reading, refusing a duplicate day.
+
+        Caller owns the transaction and plant lookup; column names
+        are validated against the strict identifier pattern.
+        """
+        if not re.fullmatch(r"[a-z][a-z0-9_]*", table):
+            raise DomainError("schema_error", f"unknown table {table!r}")
+        columns = [date_column, *values]
+        for column in columns:
+            if not _COLUMN_NAME.match(column):
+                raise DomainError("schema_error", f"invalid column {column!r}")
+        existing = self.query_one(
+            f"SELECT 1 AS x FROM {table} WHERE plant_code = ? AND {date_column} = ?",
+            (plant_code, day),
+        )
+        if existing is not None:
+            raise duplicate(entity, f"{plant_code}/{day}")
+        names = ", ".join(["plant_code", date_column, *values, "created_at"])
+        marks = ", ".join("?" for _ in range(len(values) + 3))
+        self.execute(
+            f"INSERT INTO {table} ({names}) VALUES ({marks})",
+            (plant_code, day, *values.values(), format_datetime(now_utc())),
+        )
+
+    def latest_row(
+        self, table: str, key_column: str, key_value: str, date_column: str
+    ) -> dict[str, Any] | None:
+        """Most recent row for one parent key, by date then code."""
+        table = self._check_table(table)
+        for column in (key_column, date_column):
+            if not _COLUMN_NAME.match(column):
+                raise DomainError("schema_error", f"invalid column {column!r}")
+        return self.query_one(
+            f"SELECT * FROM {table} WHERE {key_column} = ?"
+            f" ORDER BY {date_column} DESC, code DESC LIMIT 1",
+            (key_value,),
+        )
 
     def audit(
         self, actor: str, action: str, entity: str, entity_code: str, detail: str = ""

@@ -631,17 +631,17 @@ def report_network(store: Store, args: argparse.Namespace) -> Result:
     return negative_if(result, attention > 0)
 
 
+def _rainfall_query(args: argparse.Namespace) -> hydrology.RainfallQuery:
+    return hydrology.RainfallQuery(args.plant, args.since, args.until, args.wet_threshold_mm)
+
+
 def report_rainfall(store: Store, args: argparse.Namespace) -> Result:
-    result = hydrology.rainfall_response(
-        store, args.plant, args.since, args.until, args.wet_threshold_mm
-    )
+    result = hydrology.rainfall_response(store, _rainfall_query(args))
     return negative_if(result, bool(result["partial"] or result["over_design_days"]))
 
 
 def report_overflow_rainfall(store: Store, args: argparse.Namespace) -> Result:
-    result = hydrology.overflow_rainfall(
-        store, args.plant, args.since, args.until, args.wet_threshold_mm
-    )
+    result = hydrology.overflow_rainfall(store, _rainfall_query(args))
     dry = result["by_rainfall_class"]["dry"]["events"]
     unknown = result["by_rainfall_class"]["unknown"]["events"]
     return negative_if(result, bool(dry or unknown))

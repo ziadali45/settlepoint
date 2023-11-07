@@ -102,11 +102,7 @@ def fire_summary(
     points = list_call_points(store, plant_code, "active")
     entries = []
     for point in points:
-        latest = store.query_one(
-            "SELECT tested_on, result, sounder_ok FROM fire_tests"
-            " WHERE call_point_code = ? ORDER BY tested_on DESC, code DESC LIMIT 1",
-            (point["code"],),
-        )
+        latest = store.latest_row("fire_tests", "call_point_code", str(point["code"]), "tested_on")
         if latest is None:
             entries.append(
                 {

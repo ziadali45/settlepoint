@@ -67,10 +67,9 @@ def get_sensor(store: Store, code: str) -> dict[str, Any]:
 def list_sensors(
     store: Store, plant_code: str | None = None, status: str | None = None
 ) -> list[dict[str, Any]]:
-    filters = specs.code_status_filters(
-        "plant_code", plant_code, "plant", status, specs.SENSOR_STATUSES
+    return store.list_plant_status(
+        "sensors", "plant_code, code", plant_code, status, specs.SENSOR_STATUSES
     )
-    return store.list_rows("sensors", "plant_code, code", filters)
 
 
 def record_reading(
