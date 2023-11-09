@@ -108,3 +108,56 @@ def list_deliveries(
         " ORDER BY delivered_on DESC, code",
         (chemical, chemical, supplier, supplier, int(rejected_only)),
     )
+
+
+def delivery_summary(
+    store: Store,
+    chemical_code: str | None = None,
+    since: str | None = None,
+    until: str | None = None,
+) -> dict[str, Any]:
+    """Rejection rate and strength drift by supplier."""
+    chemical = specs.optional_code(chemical_code, "chemical")
+    rows = store.query_all(
+        "SELECT * FROM chemical_deliveries WHERE (? IS NULL OR chemical_code = ?)"
+        " AND (? IS NULL OR delivered_on >= ?) AND (? IS NULL OR delivered_on <= ?)"
+        " ORDER BY delivered_on, code",
+        (chemical, chemical, *specs.optional_date_range(since, until)),
+    )
+    by_supplier: dict[str, list[dict[str, Any]]] = {}
+    for row in rows:
+        by_supplier.setdefault(str(row["supplier"]), []).append(row)
+    suppliers = []
+    for supplier, items in sorted(by_supplier.items()):
+        rejected = [item for item in items if not item["accepted"]]
+        deviations = [
+            float(item["concentration_pct"])
+            - (float(item["spec_min_pct"]) + float(item["spec_max_pct"])) / 2.0
+            for item in items
+        ]
+        suppliers.append(
+            {
+                "supplier": supplier,
+                "deliveries": len(items),
+                "rejected": len(rejected),
+                "rejection_rate_pct": round(100.0 * len(rejected) / len(items), 1),
+                "accepted_quantity": round(
+                    sum(float(item["quantity"]) for item in items if item["accepted"]), 2
+                ),
+                "mean_deviation_from_spec_midpoint_pct": round(
+                    sum(deviations) / len(deviations), 2
+                ),
+            }
+        )
+    rejected_all = [row for row in rows if not row["accepted"]]
+    return {
+        "chemical_code": chemical,
+        "since": since,
+        "until": until,
+        "deliveries": len(rows),
+        "rejected": len(rejected_all),
+        "rejection_rate_pct": round(100.0 * len(rejected_all) / len(rows), 1) if rows else None,
+        "by_supplier": suppliers,
+        "rejected_deliveries": rejected_all,
+        "partial": not rows,
+    }
