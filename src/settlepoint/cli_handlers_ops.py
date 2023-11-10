@@ -17,6 +17,7 @@ from settlepoint import (
     compliance_stats,
     condition,
     data_quality,
+    deliveries,
     dosing,
     forecast,
     generators,
@@ -549,6 +550,37 @@ def bund_summary(store: Store, args: argparse.Namespace) -> Result:
     return negative_if(result, result["partial"] or bool(result["failed"] or result["overdue"]))
 
 
+def delivery_record(store: Store, args: argparse.Namespace) -> Result:
+    result = deliveries.record_delivery(
+        store,
+        args.actor,
+        args.code,
+        args.plant,
+        args.chemical,
+        args.supplier,
+        args.on_date,
+        args.quantity,
+        args.concentration_pct,
+        args.spec_min_pct,
+        args.spec_max_pct,
+        receive_into_stock=not args.no_stock,
+    )
+    return negative_if(result, not result["accepted"])
+
+
+def delivery_list(store: Store, args: argparse.Namespace) -> Result:
+    return ok(
+        deliveries.list_deliveries(
+            store, args.chemical, args.supplier, rejected_only=args.rejected_only
+        )
+    )
+
+
+def delivery_summary(store: Store, args: argparse.Namespace) -> Result:
+    result = deliveries.delivery_summary(store, args.chemical, args.since, args.until)
+    return negative_if(result, result["partial"] or result["rejected"] > 0)
+
+
 def stock_receive(store: Store, args: argparse.Namespace) -> Result:
     return ok(
         chemicals.receive_stock(
@@ -761,6 +793,9 @@ OPERATIONS_HANDLERS: dict[str, Handler] = {
     "bund_inspect": bund_inspect,
     "bund_inspections": bund_inspections,
     "bund_summary": bund_summary,
+    "delivery_record": delivery_record,
+    "delivery_list": delivery_list,
+    "delivery_summary": delivery_summary,
     "stock_receive": stock_receive,
     "stock_dose": stock_dose,
     "stock_adjust": stock_adjust,
