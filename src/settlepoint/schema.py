@@ -1136,8 +1136,29 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
         );
         """,
     ),
+    (
+        42,
+        """
+        CREATE TABLE chemical_deliveries (
+            code TEXT PRIMARY KEY,
+            plant_code TEXT NOT NULL REFERENCES plants(code),
+            chemical_code TEXT NOT NULL REFERENCES chemicals(code),
+            supplier TEXT NOT NULL,
+            delivered_on TEXT NOT NULL,
+            quantity REAL NOT NULL CHECK (quantity > 0),
+            concentration_pct REAL NOT NULL
+                CHECK (concentration_pct >= 0 AND concentration_pct <= 100),
+            spec_min_pct REAL NOT NULL CHECK (spec_min_pct >= 0),
+            spec_max_pct REAL NOT NULL CHECK (spec_max_pct <= 100),
+            accepted INTEGER NOT NULL CHECK (accepted IN (0, 1)),
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX idx_deliveries_chemical
+            ON chemical_deliveries(chemical_code, delivered_on);
+        """,
+    ),
 )
 
 # The version a fully migrated database reports; bump with each new
 # migration appended above.
-SCHEMA_VERSION = 41
+SCHEMA_VERSION = 42

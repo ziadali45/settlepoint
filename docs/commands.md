@@ -104,7 +104,11 @@ the sample was taken late), `schedule deactivate`, `schedule activate`.
 Chemicals and stock: `chemical add`, `chemical list`,
 `chemical bund-inspect` (110% containment rule; exit 1 on a failed
 inspection), `chemical bund-inspections`, `chemical bund-summary`
-(exit 1 with failed or overdue bunds), `stock receive`,
+(exit 1 with failed or overdue bunds),
+`chemical delivery-record` (concentration against specification;
+rejected loads never reach stock; exit 1 on rejection),
+`chemical deliveries`, `chemical delivery-summary` (supplier
+rejection rates; exit 1 with rejections), `stock receive`,
 `stock dose`, `stock adjust`, `stock list`, `stock reorder`,
 `stock movements`, `stock dosing-target` (flow-proportional target in
 mg/L), `stock dosing-check` (exit 1 on breach or unassessed days),

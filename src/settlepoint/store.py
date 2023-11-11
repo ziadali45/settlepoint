@@ -209,6 +209,7 @@ class Store:
             "vibration_readings",
             "fire_call_points",
             "fire_tests",
+            "chemical_deliveries",
         }
     )
 
