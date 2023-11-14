@@ -102,3 +102,40 @@ def recycled_summary(store: Store, plant_code: str, since: str, until: str) -> d
         "reuse_share_of_treated_pct": round(100.0 * used / treated, 2) if treated else None,
         "partial": not days or treated == 0,
     }
+
+
+def recycled_trend(store: Store, plant_code: str) -> dict[str, Any]:
+    """Monthly reuse rate with best and worst months named."""
+    plant = plants.get_plant(store, plant_code)
+    rows = store.query_all(
+        "SELECT substr(read_on, 1, 7) AS month, COUNT(*) AS days,"
+        " SUM(produced_m3) AS produced_m3,"
+        " SUM(used_process_m3 + used_irrigation_m3 + used_other_m3) AS used_m3"
+        " FROM recycled_water WHERE plant_code = ?"
+        " GROUP BY month ORDER BY month",
+        (plant["code"],),
+    )
+    months = [
+        {
+            "month": row["month"],
+            "days": int(row["days"]),
+            "produced_m3": round(float(row["produced_m3"]), 2),
+            "used_m3": round(float(row["used_m3"]), 2),
+            "reuse_rate_pct": round(100.0 * float(row["used_m3"]) / float(row["produced_m3"]), 1)
+            if float(row["produced_m3"])
+            else None,
+        }
+        for row in rows
+    ]
+    rated = [month for month in months if month["reuse_rate_pct"] is not None]
+    return {
+        "plant_code": plant["code"],
+        "months": months,
+        "best_month": max(rated, key=lambda m: float(m["reuse_rate_pct"]))["month"]
+        if rated
+        else None,
+        "worst_month": min(rated, key=lambda m: float(m["reuse_rate_pct"]))["month"]
+        if rated
+        else None,
+        "partial": not months,
+    }

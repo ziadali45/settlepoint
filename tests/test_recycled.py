@@ -78,3 +78,14 @@ def test_recycled_cli(cli_ok: Callable[..., object], cli: CliRunner) -> None:
     assert summary["used_total_m3"] == 800.0  # type: ignore[index]
     days = cli_ok("recycled", "days", "--plant", "NORTH")
     assert len(days) == 1  # type: ignore[arg-type]
+
+
+def test_recycled_trend(store: Store, seeded: None) -> None:
+    recycled.record_day(store, ACTOR, "NORTH", "2026-04-01", 1000.0, used_process_m3=950.0)
+    trend = recycled.recycled_trend(store, "NORTH")
+    assert [month["month"] for month in trend["months"]] == ["2026-03", "2026-04"]
+    assert trend["months"][0]["reuse_rate_pct"] == 80.6
+    assert trend["months"][1]["reuse_rate_pct"] == 95.0
+    assert trend["best_month"] == "2026-04"
+    assert trend["worst_month"] == "2026-03"
+    assert trend["partial"] is False
