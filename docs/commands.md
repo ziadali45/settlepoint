@@ -245,6 +245,10 @@ Digester: `digester record` (exit 1 on an unstable reading),
 `digester readings`, `digester summary` (specific gas yield,
 methane energy, unstable days; exit 1 with unstable days).
 
+Recycled water: `recycled record` (uses may not exceed
+production), `recycled days`, `recycled summary` (reuse rate and
+share of treated flow).
+
 Carbon: `carbon report` (kg CO2e per m3 treated and per kg BOD
 removed, factors stated in the output; `--electricity-factor`
 overrides the grid factor; exit 1 when flow or BOD data is missing),

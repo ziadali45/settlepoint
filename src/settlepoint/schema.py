@@ -1157,8 +1157,24 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
             ON chemical_deliveries(chemical_code, delivered_on);
         """,
     ),
+    (
+        43,
+        """
+        CREATE TABLE recycled_water (
+            plant_code TEXT NOT NULL REFERENCES plants(code),
+            read_on TEXT NOT NULL,
+            produced_m3 REAL NOT NULL CHECK (produced_m3 >= 0),
+            used_process_m3 REAL NOT NULL DEFAULT 0 CHECK (used_process_m3 >= 0),
+            used_irrigation_m3 REAL NOT NULL DEFAULT 0
+                CHECK (used_irrigation_m3 >= 0),
+            used_other_m3 REAL NOT NULL DEFAULT 0 CHECK (used_other_m3 >= 0),
+            created_at TEXT NOT NULL,
+            PRIMARY KEY (plant_code, read_on)
+        );
+        """,
+    ),
 )
 
 # The version a fully migrated database reports; bump with each new
 # migration appended above.
-SCHEMA_VERSION = 42
+SCHEMA_VERSION = 43

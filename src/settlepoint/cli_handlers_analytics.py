@@ -16,6 +16,7 @@ from settlepoint import (
     hydraulics,
     infiltration,
     loads,
+    recycled,
     spc,
     storm,
     telemetry,
@@ -271,6 +272,30 @@ def digester_summary(store: Store, args: argparse.Namespace) -> Result:
     return negative_if(result, result["partial"] or bool(result["unstable_days"]))
 
 
+def recycled_record(store: Store, args: argparse.Namespace) -> Result:
+    return ok(
+        recycled.record_day(
+            store,
+            args.actor,
+            args.plant,
+            args.on_date,
+            args.produced_m3,
+            used_process_m3=args.used_process_m3,
+            used_irrigation_m3=args.used_irrigation_m3,
+            used_other_m3=args.used_other_m3,
+        )
+    )
+
+
+def recycled_days(store: Store, args: argparse.Namespace) -> Result:
+    return ok(recycled.list_days(store, args.plant, args.since, args.until))
+
+
+def recycled_summary(store: Store, args: argparse.Namespace) -> Result:
+    result = recycled.recycled_summary(store, args.plant, args.since, args.until)
+    return negative_if(result, result["partial"])
+
+
 ANALYTICS_HANDLERS: dict[str, Handler] = {
     "storm_add": storm_add,
     "storm_list": storm_list,
@@ -298,6 +323,9 @@ ANALYTICS_HANDLERS: dict[str, Handler] = {
     "digester_record": digester_record,
     "digester_readings": digester_readings,
     "digester_summary": digester_summary,
+    "recycled_record": recycled_record,
+    "recycled_days": recycled_days,
+    "recycled_summary": recycled_summary,
     "sensor_add": sensor_add,
     "sensor_list": sensor_list,
     "sensor_record": sensor_record,
