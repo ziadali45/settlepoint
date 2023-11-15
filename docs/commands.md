@@ -247,7 +247,7 @@ methane energy, unstable days; exit 1 with unstable days).
 
 Recycled water: `recycled record` (uses may not exceed
 production), `recycled days`, `recycled summary` (reuse rate and
-share of treated flow).
+share of treated flow), `recycled trend` (monthly reuse rate).
 
 Carbon: `carbon report` (kg CO2e per m3 treated and per kg BOD
 removed, factors stated in the output; `--electricity-factor`
