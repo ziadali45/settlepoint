@@ -142,3 +142,60 @@ def test_list_rows_optional_filters(store: Store) -> None:
         store.list_rows("plants", "code", {"code = ? OR 1=1 --": "x"})
     with pytest.raises(DomainError):
         store.list_rows("plants", "code; DROP TABLE plants")
+
+
+def test_list_plant_status_filters_and_validates(store: Store) -> None:
+    plants.create_plant(store, ACTOR, "NORTH", "North Works", 42000.0)
+    plants.create_unit(store, ACTOR, "U1", "NORTH", "Aeration", "aeration_basin", 20000.0)
+    plants.create_unit(store, ACTOR, "U2", "NORTH", "Clarifier", "secondary_clarifier", 20000.0)
+    statuses = ("in_service", "out_of_service", "maintenance")
+    rows = store.list_plant_status("process_units", "code", "NORTH", None, statuses)
+    assert [row["code"] for row in rows] == ["U1", "U2"]
+    rows = store.list_plant_status("process_units", "code", None, "in_service", statuses)
+    assert len(rows) == 2
+    with pytest.raises(DomainError):
+        store.list_plant_status("process_units", "code", "NORTH", "bogus", statuses)
+
+
+def test_insert_daily_refuses_duplicate_and_bad_identifiers(store: Store) -> None:
+    plants.create_plant(store, ACTOR, "NORTH", "North Works", 42000.0)
+    with store.transaction():
+        store.insert_daily(
+            "recycled_water",
+            "recycled water day",
+            "NORTH",
+            "read_on",
+            "2026-03-01",
+            {"produced_m3": 100.0},
+        )
+    with pytest.raises(DomainError), store.transaction():
+        store.insert_daily(
+            "recycled_water",
+            "recycled water day",
+            "NORTH",
+            "read_on",
+            "2026-03-01",
+            {"produced_m3": 50.0},
+        )
+    with pytest.raises(DomainError):
+        store.insert_daily(
+            "recycled_water; DROP TABLE plants",
+            "day",
+            "NORTH",
+            "read_on",
+            "2026-03-02",
+            {"produced_m3": 1.0},
+        )
+    with pytest.raises(DomainError):
+        store.insert_daily(
+            "recycled_water", "day", "NORTH", "read_on", "2026-03-02", {"produced_m3 = 0 --": 1.0}
+        )
+
+
+def test_latest_row_picks_newest_and_validates(store: Store) -> None:
+    plants.create_plant(store, ACTOR, "NORTH", "North Works", 42000.0)
+    assert store.latest_row("fire_tests", "call_point_code", "CP1", "tested_on") is None
+    with pytest.raises(DomainError):
+        store.latest_row("fire_tests", "call_point_code; DROP", "CP1", "tested_on")
+    with pytest.raises(DomainError):
+        store.latest_row("not_a_table", "call_point_code", "CP1", "tested_on")
