@@ -192,3 +192,6 @@ def register_analytics(sub: Any, leaf: Leaf, group: Group) -> None:
     cmd.add_argument("--until", required=True)
     cmd = leaf(g, "trend", "recycled_trend", "monthly reuse rate trend")
     plant_arg(cmd, required=True)
+    cmd = leaf(g, "compare", "recycled_compare", "rank plants by reuse rate")
+    cmd.add_argument("--since", required=True)
+    cmd.add_argument("--until", required=True)

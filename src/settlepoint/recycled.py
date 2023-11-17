@@ -139,3 +139,28 @@ def recycled_trend(store: Store, plant_code: str) -> dict[str, Any]:
         else None,
         "partial": not months,
     }
+
+
+def compare_plants(store: Store, since: str, until: str) -> dict[str, Any]:
+    """Rank plants by reuse rate over a shared period."""
+    start, end = specs.require_date_range(since, until)
+    summaries = [
+        recycled_summary(store, str(plant["code"]), start, end)
+        for plant in plants.list_plants(store)
+    ]
+    ranked = sorted(
+        summaries,
+        key=lambda summary: (
+            summary["reuse_rate_pct"] is None,
+            -(summary["reuse_rate_pct"] or 0.0),
+        ),
+    )
+    return {
+        "since": start,
+        "until": end,
+        "plants": ranked,
+        "best_reuse": ranked[0]["plant_code"]
+        if ranked and ranked[0]["reuse_rate_pct"] is not None
+        else None,
+        "partial": not ranked or any(summary["partial"] for summary in ranked),
+    }
