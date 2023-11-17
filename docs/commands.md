@@ -247,7 +247,8 @@ methane energy, unstable days; exit 1 with unstable days).
 
 Recycled water: `recycled record` (uses may not exceed
 production), `recycled days`, `recycled summary` (reuse rate and
-share of treated flow), `recycled trend` (monthly reuse rate).
+share of treated flow), `recycled trend` (monthly reuse rate),
+`recycled compare` (rank plants by reuse rate).
 
 Carbon: `carbon report` (kg CO2e per m3 treated and per kg BOD
 removed, factors stated in the output; `--electricity-factor`
@@ -261,7 +262,8 @@ cubic metre, peak day against design flow).
 
 Screenings: `screenings record`, `screenings list`,
 `screenings summary` (kg per megalitre treated, unwashed share,
-disposal cost per tonne; exit 1 without flow data).
+disposal cost per tonne; exit 1 without flow data),
+`screenings trend` (monthly mass by kind).
 
 Landbank: `landbank field-add`, `landbank fields`,
 `landbank field-status`, `landbank apply` (refused when rolling
