@@ -130,3 +130,42 @@ def screenings_summary(store: Store, plant_code: str, since: str, until: str) ->
         "by_kind": by_kind,
         "partial": not loads or treated_ml == 0,
     }
+
+
+def screenings_trend(store: Store, plant_code: str) -> dict[str, Any]:
+    """Monthly screenings mass with the heaviest month named."""
+    plant = plants.get_plant(store, plant_code)
+    rows = store.query_all(
+        "SELECT substr(removed_on, 1, 7) AS month, kind, COUNT(*) AS loads,"
+        " SUM(wet_tonnes) AS wet_tonnes, SUM(cost_cents) AS cost_cents"
+        " FROM screenings_loads WHERE plant_code = ?"
+        " GROUP BY month, kind ORDER BY month, kind",
+        (plant["code"],),
+    )
+    months: dict[str, dict[str, Any]] = {}
+    for row in rows:
+        entry = months.setdefault(
+            str(row["month"]),
+            {"month": row["month"], "loads": 0, "wet_tonnes": 0.0, "cost_cents": 0, "by_kind": {}},
+        )
+        entry["loads"] += int(row["loads"])
+        entry["wet_tonnes"] += float(row["wet_tonnes"])
+        entry["cost_cents"] += int(row["cost_cents"])
+        entry["by_kind"][row["kind"]] = round(float(row["wet_tonnes"]), 3)
+    monthly = [
+        {
+            "month": entry["month"],
+            "loads": entry["loads"],
+            "wet_tonnes": round(float(entry["wet_tonnes"]), 3),
+            "cost": specs.format_money(int(entry["cost_cents"])),
+            "by_kind": entry["by_kind"],
+        }
+        for entry in months.values()
+    ]
+    heaviest = max(monthly, key=lambda month: float(month["wet_tonnes"]), default=None)
+    return {
+        "plant_code": plant["code"],
+        "months": monthly,
+        "heaviest_month": heaviest["month"] if heaviest else None,
+        "partial": not monthly,
+    }
