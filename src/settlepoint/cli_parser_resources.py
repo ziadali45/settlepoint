@@ -258,6 +258,8 @@ def register_resources(sub: Any, leaf: Leaf, group: Group) -> None:
     plant_arg(cmd, required=True)
     cmd.add_argument("--since", required=True)
     cmd.add_argument("--until", required=True)
+    cmd = leaf(g, "trend", "screenings_trend", "monthly screenings mass by kind")
+    plant_arg(cmd, required=True)
 
     g = group("septage", "septage receiving")
     cmd = code_leaf(leaf, g, "receive", "septage_receive", "log a septage load")

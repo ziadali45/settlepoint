@@ -301,6 +301,11 @@ def recycled_trend(store: Store, args: argparse.Namespace) -> Result:
     return negative_if(result, result["partial"])
 
 
+def recycled_compare(store: Store, args: argparse.Namespace) -> Result:
+    result = recycled.compare_plants(store, args.since, args.until)
+    return negative_if(result, result["partial"])
+
+
 ANALYTICS_HANDLERS: dict[str, Handler] = {
     "storm_add": storm_add,
     "storm_list": storm_list,
@@ -332,6 +337,7 @@ ANALYTICS_HANDLERS: dict[str, Handler] = {
     "recycled_days": recycled_days,
     "recycled_summary": recycled_summary,
     "recycled_trend": recycled_trend,
+    "recycled_compare": recycled_compare,
     "sensor_add": sensor_add,
     "sensor_list": sensor_list,
     "sensor_record": sensor_record,

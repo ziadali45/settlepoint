@@ -97,3 +97,15 @@ def test_screenings_cli(cli_ok: Callable[..., object], cli: CliRunner) -> None:
     assert summary["kg_per_megalitre"] == 300.0  # type: ignore[index]
     loads = cli_ok("screenings", "list", "--plant", "NORTH")
     assert len(loads) == 1  # type: ignore[arg-type]
+
+
+def test_screenings_trend(store: Store, seeded: None) -> None:
+    screenings.record_load(
+        store, ACTOR, "S9", "NORTH", "grit", "2026-04-02", 10.0, washed=True, cost="500.00"
+    )
+    trend = screenings.screenings_trend(store, "NORTH")
+    assert [month["month"] for month in trend["months"]] == ["2026-03", "2026-04"]
+    assert trend["months"][0]["wet_tonnes"] == 12.0
+    assert trend["months"][0]["by_kind"] == {"grit": 6.0, "screenings": 6.0}
+    assert trend["heaviest_month"] == "2026-03"
+    assert trend["partial"] is False

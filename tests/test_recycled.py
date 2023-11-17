@@ -89,3 +89,10 @@ def test_recycled_trend(store: Store, seeded: None) -> None:
     assert trend["best_month"] == "2026-04"
     assert trend["worst_month"] == "2026-03"
     assert trend["partial"] is False
+
+
+def test_recycled_compare(store: Store, seeded: None) -> None:
+    comparison = recycled.compare_plants(store, "2026-03-01", "2026-03-31")
+    assert comparison["best_reuse"] == "NORTH"
+    assert comparison["plants"][0]["reuse_rate_pct"] == 80.6
+    assert comparison["partial"] is False

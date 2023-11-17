@@ -468,6 +468,11 @@ def screenings_summary(store: Store, args: argparse.Namespace) -> Result:
     return negative_if(result, result["partial"])
 
 
+def screenings_trend(store: Store, args: argparse.Namespace) -> Result:
+    result = screenings.screenings_trend(store, args.plant)
+    return negative_if(result, result["partial"])
+
+
 def septage_receive(store: Store, args: argparse.Namespace) -> Result:
     return ok(
         septage.record_load(
@@ -554,6 +559,7 @@ RESOURCE_HANDLERS: dict[str, Handler] = {
     "screenings_record": screenings_record,
     "screenings_list": screenings_list,
     "screenings_summary": screenings_summary,
+    "screenings_trend": screenings_trend,
     "septage_receive": septage_receive,
     "septage_list": septage_list,
     "septage_summary": septage_summary,
