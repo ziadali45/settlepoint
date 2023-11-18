@@ -103,3 +103,13 @@ def test_digester_cli(cli_ok: Callable[..., object], cli: CliRunner) -> None:
     assert summary["gas_m3"] == 1600.0  # type: ignore[index]
     readings = cli_ok("digester", "readings", "--plant", "NORTH")
     assert len(readings) == 1  # type: ignore[arg-type]
+
+
+def test_digester_trend(store: Store, seeded: None) -> None:
+    digester.record_reading(store, ACTOR, "NORTH", "2026-04-01", 2000.0, 1700.0, 63.0, 37.0)
+    trend = digester.digester_trend(store, "NORTH")
+    assert [month["month"] for month in trend["months"]] == ["2026-03", "2026-04"]
+    assert trend["months"][0]["specific_gas_yield_m3_per_kg_vs"] == 0.694
+    assert trend["months"][1]["specific_gas_yield_m3_per_kg_vs"] == 0.85
+    assert trend["best_month"] == "2026-04"
+    assert trend["worst_month"] == "2026-03"

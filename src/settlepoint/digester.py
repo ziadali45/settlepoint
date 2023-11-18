@@ -139,3 +139,45 @@ def digester_summary(
         "stable_days": len(readings) - len(unstable),
         "partial": not readings,
     }
+
+
+def digester_trend(store: Store, plant_code: str) -> dict[str, Any]:
+    """Monthly specific gas yield with best and worst months named."""
+    plant = plants.get_plant(store, plant_code)
+    rows = store.query_all(
+        "SELECT substr(read_on, 1, 7) AS month, COUNT(*) AS days,"
+        " SUM(feed_vs_kg) AS feed_vs_kg, SUM(gas_m3) AS gas_m3,"
+        " AVG(methane_pct) AS mean_methane_pct"
+        " FROM digester_readings WHERE plant_code = ?"
+        " GROUP BY month ORDER BY month",
+        (plant["code"],),
+    )
+    months = [
+        {
+            "month": row["month"],
+            "days": int(row["days"]),
+            "feed_vs_kg": round(float(row["feed_vs_kg"]), 1),
+            "gas_m3": round(float(row["gas_m3"]), 1),
+            "specific_gas_yield_m3_per_kg_vs": round(
+                float(row["gas_m3"]) / float(row["feed_vs_kg"]), 3
+            )
+            if float(row["feed_vs_kg"])
+            else None,
+            "mean_methane_pct": round(float(row["mean_methane_pct"]), 1),
+        }
+        for row in rows
+    ]
+    rated = [m for m in months if m["specific_gas_yield_m3_per_kg_vs"] is not None]
+    return {
+        "plant_code": plant["code"],
+        "months": months,
+        "best_month": max(rated, key=lambda m: float(m["specific_gas_yield_m3_per_kg_vs"]))["month"]
+        if rated
+        else None,
+        "worst_month": min(rated, key=lambda m: float(m["specific_gas_yield_m3_per_kg_vs"]))[
+            "month"
+        ]
+        if rated
+        else None,
+        "partial": not months,
+    }
