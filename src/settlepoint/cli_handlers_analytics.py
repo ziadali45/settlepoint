@@ -272,6 +272,11 @@ def digester_summary(store: Store, args: argparse.Namespace) -> Result:
     return negative_if(result, result["partial"] or bool(result["unstable_days"]))
 
 
+def digester_trend(store: Store, args: argparse.Namespace) -> Result:
+    result = digester.digester_trend(store, args.plant)
+    return negative_if(result, result["partial"])
+
+
 def recycled_record(store: Store, args: argparse.Namespace) -> Result:
     return ok(
         recycled.record_day(
@@ -333,6 +338,7 @@ ANALYTICS_HANDLERS: dict[str, Handler] = {
     "digester_record": digester_record,
     "digester_readings": digester_readings,
     "digester_summary": digester_summary,
+    "digester_trend": digester_trend,
     "recycled_record": recycled_record,
     "recycled_days": recycled_days,
     "recycled_summary": recycled_summary,
