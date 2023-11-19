@@ -96,3 +96,23 @@ def test_recycled_compare(store: Store, seeded: None) -> None:
     assert comparison["best_reuse"] == "NORTH"
     assert comparison["plants"][0]["reuse_rate_pct"] == 80.6
     assert comparison["partial"] is False
+
+
+def test_recycled_trend_and_compare_cli(cli_ok: Callable[..., object], cli: CliRunner) -> None:
+    cli_ok("flow", "record", "--plant", "NORTH", "2026-03-01", "20000")
+    cli_ok(
+        "recycled",
+        "record",
+        "--plant",
+        "NORTH",
+        "--on-date",
+        "2026-03-01",
+        "--produced-m3",
+        "1000",
+        "--used-process-m3",
+        "800",
+    )
+    trend = cli_ok("recycled", "trend", "--plant", "NORTH")
+    assert trend["best_month"] == "2026-03"  # type: ignore[index]
+    comparison = cli_ok("recycled", "compare", "--since", "2026-03-01", "--until", "2026-03-31")
+    assert comparison["best_reuse"] == "NORTH"  # type: ignore[index]
