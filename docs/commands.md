@@ -243,7 +243,8 @@ high response or missing data), `infiltration compare`.
 
 Digester: `digester record` (exit 1 on an unstable reading),
 `digester readings`, `digester summary` (specific gas yield,
-methane energy, unstable days; exit 1 with unstable days).
+methane energy, unstable days; exit 1 with unstable days),
+`digester trend` (monthly specific gas yield).
 
 Recycled water: `recycled record` (uses may not exceed
 production), `recycled days`, `recycled summary` (reuse rate and

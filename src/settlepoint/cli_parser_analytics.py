@@ -173,6 +173,8 @@ def register_analytics(sub: Any, leaf: Leaf, group: Group) -> None:
     plant_arg(cmd, required=True)
     cmd.add_argument("--since")
     cmd.add_argument("--until")
+    cmd = leaf(g, "trend", "digester_trend", "monthly specific gas yield")
+    plant_arg(cmd, required=True)
 
     g = group("recycled", "recycled water production and reuse")
     cmd = leaf(g, "record", "recycled_record", "record a recycled water day")
