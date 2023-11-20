@@ -109,3 +109,25 @@ def test_screenings_trend(store: Store, seeded: None) -> None:
     assert trend["months"][0]["by_kind"] == {"grit": 6.0, "screenings": 6.0}
     assert trend["heaviest_month"] == "2026-03"
     assert trend["partial"] is False
+
+
+def test_screenings_trend_cli(cli_ok: Callable[..., object], cli: CliRunner) -> None:
+    cli_ok(
+        "screenings",
+        "record",
+        "S1",
+        "--plant",
+        "NORTH",
+        "--kind",
+        "grit",
+        "--on-date",
+        "2026-03-01",
+        "--wet-tonnes",
+        "6",
+        "--washed",
+        "--cost",
+        "300.00",
+    )
+    trend = cli_ok("screenings", "trend", "--plant", "NORTH")
+    assert trend["heaviest_month"] == "2026-03"  # type: ignore[index]
+    assert trend["months"][0]["wet_tonnes"] == 6.0  # type: ignore[index]
