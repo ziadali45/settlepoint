@@ -300,3 +300,35 @@ def test_dosing_targets_export_import_round_trip(tmp_path: Path) -> None:
         assert result["partial"] is False
         assert result["imported"]["dosing_targets"] == 1
         assert dosing.get_dosing_target(target, "NORTH", "FECL3")["target_mg_per_l"] == 10.0
+
+
+def test_import_roles_requires_admin_once_roles_exist(tmp_path: Path) -> None:
+    with Store(tmp_path / "a.db") as source:
+        permissions.set_role(source, ACTOR, "mallory", "admin")
+        bundle = transfer.export_bundle(source)
+    with Store(tmp_path / "b.db") as target:
+        permissions.set_role(target, "root", "root", "admin")
+        permissions.set_role(target, "root", ACTOR, "supervisor")
+        result = transfer.import_bundle(target, ACTOR, bundle)
+        assert result["imported"]["actor_roles"] == 0
+        assert result["failure_count"] == 1
+        assert "only an admin" in result["failures"][0]["error"]
+        assert permissions.role_of(target, "mallory") is None
+        # An admin importing the same bundle succeeds.
+        result = transfer.import_bundle(target, "root", bundle)
+        assert result["imported"]["actor_roles"] == 1
+        assert permissions.role_of(target, "mallory") == "admin"
+
+
+def test_restore_replaces_atomically_without_temp_files(tmp_path: Path) -> None:
+    source = tmp_path / "source.db"
+    dest = tmp_path / "dest.db"
+    with Store(source) as store:
+        plants.create_plant(store, ACTOR, "NORTH", "North Works", 42000.0)
+    with Store(dest) as store:
+        plants.create_plant(store, ACTOR, "SOUTH", "South Works", 30000.0)
+    result = transfer.restore_database(source, dest)
+    assert result["counts"]["plants"] == 1
+    assert [p.name for p in tmp_path.iterdir() if p.name.startswith(".restore-")] == []
+    with Store(dest) as restored:
+        assert plants.get_plant(restored, "NORTH")["name"] == "North Works"
