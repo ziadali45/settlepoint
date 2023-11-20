@@ -16,8 +16,10 @@ database.
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import sqlite3
+import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -162,6 +164,18 @@ def import_bundle(store: Store, actor: str | None, bundle: Any) -> dict[str, Any
     if unknown_tables:
         raise invalid("data", f"unknown tables: {', '.join(unknown_tables)}")
 
+    # Role rows are privilege grants, not ordinary data: once roles
+    # exist, only an admin may import them, so a supervisor-level
+    # import cannot mint an admin. Bootstrap imports (no roles yet)
+    # may still seed them, mirroring restore authorisation.
+    role_rows = data.get("actor_roles") or []
+    may_import_roles = True
+    if role_rows:
+        existing = store.query_one_required("SELECT COUNT(*) AS n FROM actor_roles")
+        if int(existing["n"]) > 0:
+            own = store.query_one("SELECT role FROM actor_roles WHERE actor = ?", (actor,))
+            may_import_roles = bool(own and own["role"] == "admin")
+
     imported: dict[str, int] = {}
     failures: list[dict[str, Any]] = []
     with store.transaction():
@@ -174,6 +188,15 @@ def import_bundle(store: Store, actor: str | None, bundle: Any) -> dict[str, Any
             placeholders = ", ".join("?" for _ in columns)
             sql = f"INSERT INTO {table} ({', '.join(columns)}) VALUES ({placeholders})"
             for index, raw in enumerate(rows):
+                if table == "actor_roles" and not may_import_roles:
+                    failures.append(
+                        {
+                            "table": table,
+                            "row": index,
+                            "error": "permission_denied: only an admin may import actor roles",
+                        }
+                    )
+                    continue
                 try:
                     with store.savepoint("import_row"):
                         row = _validate_row(table, columns, raw)
@@ -249,8 +272,19 @@ def restore_database(source: str | Path, destination: str | Path) -> dict[str, A
         raise invalid("source", f"integrity check failed: {result}")
     if "plants" not in tables or "schema_version" not in tables:
         raise invalid("source", "not a Settlepoint database")
-    shutil.copyfile(src, dest)
-    dest.chmod(0o600)
+    # Copy beside the destination and rename over it, so a crash
+    # mid-copy never leaves a truncated live database.
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    handle, tmp_name = tempfile.mkstemp(dir=dest.parent, prefix=".restore-", suffix=".tmp")
+    os.close(handle)
+    tmp = Path(tmp_name)
+    try:
+        shutil.copyfile(src, tmp)
+        tmp.chmod(0o600)
+        tmp.replace(dest)
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
     with Store(dest) as restored:
         counts = {
             table: int((restored.query_one(f"SELECT COUNT(*) AS n FROM {table}") or {})["n"])

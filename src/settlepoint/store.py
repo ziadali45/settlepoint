@@ -45,6 +45,7 @@ class Store:
         self._conn = sqlite3.connect(self.path, isolation_level=None)
         self._conn.row_factory = sqlite3.Row
         self._depth = 0
+        self._code_tables: frozenset[str] | None = None
         try:
             self._conn.execute("PRAGMA foreign_keys = ON")
             self._conn.execute("PRAGMA journal_mode = WAL")
@@ -149,69 +150,31 @@ class Store:
             raise internal(f"expected {what} to exist")
         return row
 
-    # Tables keyed by a caller-visible code; identifiers only ever come
-    # from this closed allowlist, values are always bound parameters.
-    _CODE_TABLES = frozenset(
-        {
-            "plants",
-            "process_units",
-            "assets",
-            "permits",
-            "samples",
-            "chemicals",
-            "work_orders",
-            "incidents",
-            "operators",
-            "shifts",
-            "customers",
-            "invoices",
-            "catchments",
-            "manholes",
-            "pipe_segments",
-            "pipe_inspections",
-            "overflow_events",
-            "sludge_batches",
-            "energy_meters",
-            "trade_consents",
-            "sampling_schedules",
-            "permit_renewals",
-            "operator_certifications",
-            "sludge_manifests",
-            "energy_tariff_periods",
-            "storm_events",
-            "consent_charges",
-            "alarms",
-            "budget_actuals",
-            "budgets",
-            "condition_assessments",
-            "corrective_actions",
-            "purchase_orders",
-            "sensors",
-            "shift_handovers",
-            "invoice_payments",
-            "tankers",
-            "tanker_jobs",
-            "odour_complaints",
-            "land_fields",
-            "field_applications",
-            "qa_checks",
-            "generator_tests",
-            "entry_permits",
-            "screenings_loads",
-            "bund_inspections",
-            "septage_loads",
-            "flood_defences",
-            "water_outlets",
-            "outlet_flushes",
-            "lifting_equipment",
-            "lifting_examinations",
-            "noise_readings",
-            "vibration_readings",
-            "fire_call_points",
-            "fire_tests",
-            "chemical_deliveries",
-        }
-    )
+    @property
+    def _CODE_TABLES(self) -> frozenset[str]:
+        """Tables keyed by a caller-visible code, derived from the schema.
+
+        Derived from sqlite_master rather than maintained by hand, so
+        a new code-keyed table works immediately; identifiers still
+        only ever come from this closed set, values are bound.
+        """
+        if self._code_tables is None:
+            tables = [
+                str(row[0])
+                for row in self._conn.execute(
+                    "SELECT name FROM sqlite_master WHERE type = 'table'"
+                ).fetchall()
+            ]
+            self._code_tables = frozenset(
+                table
+                for table in tables
+                if re.fullmatch(r"[a-z][a-z0-9_]*", table)
+                and any(
+                    str(col[1]) == "code"
+                    for col in self._conn.execute(f"PRAGMA table_info({table})").fetchall()
+                )
+            )
+        return self._code_tables
 
     def _check_table(self, table: str) -> str:
         if table not in self._CODE_TABLES:
