@@ -2,6 +2,28 @@
 
 ## Unreleased
 
+## 0.5.0
+
+- Tanker scheduling against daily capacity and time windows;
+  energy/carbon intensity per m3 and per kg BOD removed; consent
+  and permit renewal forecasting from measured lead times; pipe
+  rehabilitation prioritisation scoring with budget programmes;
+  budget actuals auto-fed from energy, chemical, labour, parts and
+  sludge ledgers; catchment growth and load forecasting; blower
+  aeration optimisation checks; odour complaint management.
+- Pump specific-energy and duty balance, sludge landbank nutrient
+  loading ceilings, laboratory QA acceptance bands, standby
+  generator test compliance, confined-space entry permits, UV dose
+  compliance, screenings and septage accounting, infiltration
+  estimation, chemical bund inspections, flood defence freeboard,
+  legionella flushing, lifting examinations, boundary noise,
+  vibration severity zones, fire alarm test rotation, digester gas
+  yield and stability, chemical delivery acceptance, and recycled
+  water reuse accounting.
+- Importing actor roles now requires an admin once roles exist;
+  restore replaces the database atomically; the code-table
+  allowlist is derived from the live schema.
+
 ## 0.4.0
 
 - Storm-event reporting with spill/flow impact and season totals;
