@@ -22,110 +22,14 @@ from settlepoint import (
     telemetry,
     uv,
 )
-from settlepoint.cli_support import Handler, Result, negative_if, ok
+from settlepoint.cli_support import Handler, Result, call, call_negative, negative_if, ok
 from settlepoint.store import Store
 
 
-def storm_add(store: Store, args: argparse.Namespace) -> Result:
-    return ok(
-        storm.create_storm(
-            store,
-            args.actor,
-            args.code,
-            args.plant,
-            args.name,
-            args.started_at,
-            ended_at=args.ended_at,
-            rainfall_mm=args.rainfall_mm,
-            peak_flow_m3d=args.peak_flow_m3d,
-        )
-    )
-
-
-def storm_list(store: Store, args: argparse.Namespace) -> Result:
-    return ok(storm.list_storms(store, args.plant, args.status))
-
-
-def storm_show(store: Store, args: argparse.Namespace) -> Result:
-    return ok(storm.get_storm(store, args.code))
-
-
-def storm_transition(store: Store, args: argparse.Namespace) -> Result:
-    return ok(
-        storm.transition_storm(
-            store,
-            args.actor,
-            args.code,
-            args.status,
-            ended_at=args.ended_at,
-            rainfall_mm=args.rainfall_mm,
-            peak_flow_m3d=args.peak_flow_m3d,
-        )
-    )
-
-
-def storm_report(store: Store, args: argparse.Namespace) -> Result:
-    result = storm.storm_report(store, args.code)
-    return negative_if(result, not result["spill_free"] or result["exceeded_design_flow"])
-
-
-def storm_season(store: Store, args: argparse.Namespace) -> Result:
-    result = storm.storm_season_summary(store, args.plant, args.since, args.until)
-    return negative_if(result, result["overflows_outside_storms"] > 0)
-
-
 def spc_chart(store: Store, args: argparse.Namespace) -> Result:
-    if args.against_baseline:
-        result = spc.chart_against_baseline(
-            store, args.plant, args.point, args.parameter, args.since, args.until
-        )
-    else:
-        result = spc.control_chart(
-            store, args.plant, args.point, args.parameter, args.since, args.until
-        )
+    fn = spc.chart_against_baseline if args.against_baseline else spc.control_chart
+    result = fn(store, args.plant, args.point, args.parameter, args.since, args.until)
     return negative_if(result, not result["in_control"])
-
-
-def spc_baseline_set(store: Store, args: argparse.Namespace) -> Result:
-    return ok(
-        spc.set_baseline(
-            store, args.actor, args.plant, args.point, args.parameter, args.since, args.until
-        )
-    )
-
-
-def spc_baselines(store: Store, args: argparse.Namespace) -> Result:
-    return ok(spc.list_baselines(store, args.plant))
-
-
-def spc_capability(store: Store, args: argparse.Namespace) -> Result:
-    result = spc.capability(
-        store, args.plant, args.point, args.parameter, args.upper_limit, args.since, args.until
-    )
-    return negative_if(result, not result["capable"])
-
-
-def hydraulics_pipe(store: Store, args: argparse.Namespace) -> Result:
-    result = hydraulics.pipe_capacity(store, args.code)
-    return negative_if(result, result["flat"] or not result["self_cleansing"])
-
-
-def hydraulics_catchment(store: Store, args: argparse.Namespace) -> Result:
-    result = hydraulics.catchment_capacity(store, args.code)
-    return negative_if(result, result["surcharged_at_peak_dwf"] or result["partial"])
-
-
-def hydraulics_headroom(store: Store, args: argparse.Namespace) -> Result:
-    result = hydraulics.plant_headroom(
-        store,
-        args.plant,
-        growth_pct_per_year=args.growth_pct_per_year,
-        horizon_years=args.horizon_years,
-        peak_factor=args.peak_factor,
-    )
-    return negative_if(
-        result, result["already_over_capacity"] or result["years_to_capacity"] is not None
-    )
 
 
 def sensor_add(store: Store, args: argparse.Namespace) -> Result:
@@ -312,19 +216,67 @@ def recycled_compare(store: Store, args: argparse.Namespace) -> Result:
 
 
 ANALYTICS_HANDLERS: dict[str, Handler] = {
-    "storm_add": storm_add,
-    "storm_list": storm_list,
-    "storm_show": storm_show,
-    "storm_transition": storm_transition,
-    "storm_report": storm_report,
-    "storm_season": storm_season,
+    "storm_add": call(
+        storm.create_storm,
+        "actor",
+        "code",
+        "plant",
+        "name",
+        "started_at",
+        ended_at="ended_at",
+        rainfall_mm="rainfall_mm",
+        peak_flow_m3d="peak_flow_m3d",
+    ),
+    "storm_list": call(storm.list_storms, "plant", "status"),
+    "storm_show": call(storm.get_storm, "code"),
+    "storm_transition": call(
+        storm.transition_storm,
+        "actor",
+        "code",
+        "status",
+        ended_at="ended_at",
+        rainfall_mm="rainfall_mm",
+        peak_flow_m3d="peak_flow_m3d",
+    ),
+    "storm_report": call_negative(
+        storm.storm_report, lambda r: not r["spill_free"] or r["exceeded_design_flow"], "code"
+    ),
+    "storm_season": call_negative(
+        storm.storm_season_summary,
+        lambda r: r["overflows_outside_storms"] > 0,
+        "plant",
+        "since",
+        "until",
+    ),
     "spc_chart": spc_chart,
-    "spc_baseline_set": spc_baseline_set,
-    "spc_baselines": spc_baselines,
-    "spc_capability": spc_capability,
-    "hydraulics_pipe": hydraulics_pipe,
-    "hydraulics_catchment": hydraulics_catchment,
-    "hydraulics_headroom": hydraulics_headroom,
+    "spc_baseline_set": call(
+        spc.set_baseline, "actor", "plant", "point", "parameter", "since", "until"
+    ),
+    "spc_baselines": call(spc.list_baselines, "plant"),
+    "spc_capability": call_negative(
+        spc.capability,
+        lambda r: not r["capable"],
+        "plant",
+        "point",
+        "parameter",
+        "upper_limit",
+        "since",
+        "until",
+    ),
+    "hydraulics_pipe": call_negative(
+        hydraulics.pipe_capacity, lambda r: r["flat"] or not r["self_cleansing"], "code"
+    ),
+    "hydraulics_catchment": call_negative(
+        hydraulics.catchment_capacity, lambda r: r["surcharged_at_peak_dwf"] or r["partial"], "code"
+    ),
+    "hydraulics_headroom": call_negative(
+        hydraulics.plant_headroom,
+        lambda r: r["already_over_capacity"] or r["years_to_capacity"] is not None,
+        "plant",
+        growth_pct_per_year="growth_pct_per_year",
+        horizon_years="horizon_years",
+        peak_factor="peak_factor",
+    ),
     "loads_report": loads_report,
     "carbon_report": carbon_report,
     "carbon_trend": carbon_trend,
