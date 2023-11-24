@@ -3,6 +3,8 @@
 Thin like every handler module: unpack, call one domain function,
 decide the exit code. A storm that spilled, or a season with
 dry-weather spills, is a negative answer (exit 1), not an error.
+Most handlers are one ``call``/``call_negative`` registry entry;
+only handlers with real branching keep a function body.
 """
 
 from __future__ import annotations
@@ -22,7 +24,7 @@ from settlepoint import (
     telemetry,
     uv,
 )
-from settlepoint.cli_support import Handler, Result, call, call_negative, negative_if, ok
+from settlepoint.cli_support import Handler, Result, call, call_negative, negative_if
 from settlepoint.store import Store
 
 
@@ -30,48 +32,6 @@ def spc_chart(store: Store, args: argparse.Namespace) -> Result:
     fn = spc.chart_against_baseline if args.against_baseline else spc.control_chart
     result = fn(store, args.plant, args.point, args.parameter, args.since, args.until)
     return negative_if(result, not result["in_control"])
-
-
-def sensor_add(store: Store, args: argparse.Namespace) -> Result:
-    return ok(
-        telemetry.create_sensor(
-            store,
-            args.actor,
-            args.code,
-            args.plant,
-            args.name,
-            args.parameter,
-            args.unit,
-            low_threshold=args.low_threshold,
-            high_threshold=args.high_threshold,
-        )
-    )
-
-
-def sensor_list(store: Store, args: argparse.Namespace) -> Result:
-    return ok(telemetry.list_sensors(store, args.plant, args.status))
-
-
-def sensor_record(store: Store, args: argparse.Namespace) -> Result:
-    result = telemetry.record_reading(
-        store, args.actor, args.code, args.recorded_at, args.value, args.quality
-    )
-    return negative_if(result, result["breach"] is not None)
-
-
-def sensor_evaluate(store: Store, args: argparse.Namespace) -> Result:
-    result = telemetry.sensor_evaluation(store, args.code, args.since, args.until)
-    return negative_if(result, result["breaches"] > 0 or result["partial"])
-
-
-def telemetry_summary(store: Store, args: argparse.Namespace) -> Result:
-    result = telemetry.telemetry_summary(store, args.plant, args.as_of, args.stale_hours)
-    return negative_if(result, bool(result["breaching_sensors"] or result["stale_sensors"]))
-
-
-def loads_report(store: Store, args: argparse.Namespace) -> Result:
-    result = loads.load_report(store, args.plant, args.parameter, args.since, args.until)
-    return negative_if(result, result["partial"])
 
 
 def _carbon_query(args: argparse.Namespace) -> carbon.CarbonQuery:
@@ -85,133 +45,6 @@ def carbon_report(store: Store, args: argparse.Namespace) -> Result:
 
 def carbon_trend(store: Store, args: argparse.Namespace) -> Result:
     result = carbon.monthly_trend(store, _carbon_query(args))
-    return negative_if(result, result["partial"])
-
-
-def carbon_compare(store: Store, args: argparse.Namespace) -> Result:
-    result = carbon.compare_plants(
-        store, args.since, args.until, electricity_factor=args.electricity_factor
-    )
-    return negative_if(result, result["partial"])
-
-
-def aeration_check(store: Store, args: argparse.Namespace) -> Result:
-    result = aeration.aeration_check(
-        store,
-        args.plant,
-        args.since,
-        args.until,
-        target_low_mg_l=args.target_low_mg_l,
-        target_high_mg_l=args.target_high_mg_l,
-        aeration_share_pct=args.aeration_share_pct,
-    )
-    return negative_if(result, result["partial"] or bool(result["recommendations"]))
-
-
-def uv_record(store: Store, args: argparse.Namespace) -> Result:
-    return ok(
-        uv.record_reading(
-            store,
-            args.actor,
-            args.plant,
-            args.on_date,
-            args.flow_m3d,
-            args.uvt_pct,
-            args.dose_mj_cm2,
-            args.lamps_on,
-            args.lamps_total,
-            lamp_power_kw=args.lamp_power_kw,
-        )
-    )
-
-
-def uv_readings(store: Store, args: argparse.Namespace) -> Result:
-    return ok(uv.list_readings(store, args.plant, args.since, args.until))
-
-
-def uv_summary(store: Store, args: argparse.Namespace) -> Result:
-    result = uv.uv_summary(
-        store,
-        args.plant,
-        args.since,
-        args.until,
-        target_dose_mj_cm2=args.target_dose_mj_cm2,
-        min_uvt_pct=args.min_uvt_pct,
-    )
-    return negative_if(result, result["partial"] or bool(result["failing_days"]))
-
-
-def infiltration_report(store: Store, args: argparse.Namespace) -> Result:
-    result = infiltration.infiltration_report(store, args.plant, args.since, args.until)
-    return negative_if(result, result["partial"] or result["high_rainfall_response"])
-
-
-def infiltration_compare(store: Store, args: argparse.Namespace) -> Result:
-    result = infiltration.compare_plants(store, args.since, args.until)
-    return negative_if(result, result["partial"] or bool(result["high_response_plants"]))
-
-
-def digester_record(store: Store, args: argparse.Namespace) -> Result:
-    result = digester.record_reading(
-        store,
-        args.actor,
-        args.plant,
-        args.on_date,
-        args.feed_vs_kg,
-        args.gas_m3,
-        args.methane_pct,
-        args.temperature_c,
-        volatile_acids_mg_l=args.volatile_acids_mg_l,
-        alkalinity_mg_l=args.alkalinity_mg_l,
-    )
-    return negative_if(result, not result["stable"])
-
-
-def digester_readings(store: Store, args: argparse.Namespace) -> Result:
-    return ok(digester.list_readings(store, args.plant, args.since, args.until))
-
-
-def digester_summary(store: Store, args: argparse.Namespace) -> Result:
-    result = digester.digester_summary(store, args.plant, args.since, args.until)
-    return negative_if(result, result["partial"] or bool(result["unstable_days"]))
-
-
-def digester_trend(store: Store, args: argparse.Namespace) -> Result:
-    result = digester.digester_trend(store, args.plant)
-    return negative_if(result, result["partial"])
-
-
-def recycled_record(store: Store, args: argparse.Namespace) -> Result:
-    return ok(
-        recycled.record_day(
-            store,
-            args.actor,
-            args.plant,
-            args.on_date,
-            args.produced_m3,
-            used_process_m3=args.used_process_m3,
-            used_irrigation_m3=args.used_irrigation_m3,
-            used_other_m3=args.used_other_m3,
-        )
-    )
-
-
-def recycled_days(store: Store, args: argparse.Namespace) -> Result:
-    return ok(recycled.list_days(store, args.plant, args.since, args.until))
-
-
-def recycled_summary(store: Store, args: argparse.Namespace) -> Result:
-    result = recycled.recycled_summary(store, args.plant, args.since, args.until)
-    return negative_if(result, result["partial"])
-
-
-def recycled_trend(store: Store, args: argparse.Namespace) -> Result:
-    result = recycled.recycled_trend(store, args.plant)
-    return negative_if(result, result["partial"])
-
-
-def recycled_compare(store: Store, args: argparse.Namespace) -> Result:
-    result = recycled.compare_plants(store, args.since, args.until)
     return negative_if(result, result["partial"])
 
 
@@ -277,28 +110,130 @@ ANALYTICS_HANDLERS: dict[str, Handler] = {
         horizon_years="horizon_years",
         peak_factor="peak_factor",
     ),
-    "loads_report": loads_report,
+    "loads_report": call_negative(
+        loads.load_report, "partial", "plant", "parameter", "since", "until"
+    ),
     "carbon_report": carbon_report,
     "carbon_trend": carbon_trend,
-    "carbon_compare": carbon_compare,
-    "aeration_check": aeration_check,
-    "uv_record": uv_record,
-    "uv_readings": uv_readings,
-    "uv_summary": uv_summary,
-    "infiltration_report": infiltration_report,
-    "infiltration_compare": infiltration_compare,
-    "digester_record": digester_record,
-    "digester_readings": digester_readings,
-    "digester_summary": digester_summary,
-    "digester_trend": digester_trend,
-    "recycled_record": recycled_record,
-    "recycled_days": recycled_days,
-    "recycled_summary": recycled_summary,
-    "recycled_trend": recycled_trend,
-    "recycled_compare": recycled_compare,
-    "sensor_add": sensor_add,
-    "sensor_list": sensor_list,
-    "sensor_record": sensor_record,
-    "sensor_evaluate": sensor_evaluate,
-    "telemetry_summary": telemetry_summary,
+    "carbon_compare": call_negative(
+        carbon.compare_plants, "partial", "since", "until", electricity_factor="electricity_factor"
+    ),
+    "aeration_check": call_negative(
+        aeration.aeration_check,
+        lambda r: r["partial"] or bool(r["recommendations"]),
+        "plant",
+        "since",
+        "until",
+        target_low_mg_l="target_low_mg_l",
+        target_high_mg_l="target_high_mg_l",
+        aeration_share_pct="aeration_share_pct",
+    ),
+    "uv_record": call(
+        uv.record_reading,
+        "actor",
+        "plant",
+        "on_date",
+        "flow_m3d",
+        "uvt_pct",
+        "dose_mj_cm2",
+        "lamps_on",
+        "lamps_total",
+        lamp_power_kw="lamp_power_kw",
+    ),
+    "uv_readings": call(uv.list_readings, "plant", "since", "until"),
+    "uv_summary": call_negative(
+        uv.uv_summary,
+        lambda r: r["partial"] or bool(r["failing_days"]),
+        "plant",
+        "since",
+        "until",
+        target_dose_mj_cm2="target_dose_mj_cm2",
+        min_uvt_pct="min_uvt_pct",
+    ),
+    "infiltration_report": call_negative(
+        infiltration.infiltration_report,
+        lambda r: r["partial"] or r["high_rainfall_response"],
+        "plant",
+        "since",
+        "until",
+    ),
+    "infiltration_compare": call_negative(
+        infiltration.compare_plants,
+        lambda r: r["partial"] or bool(r["high_response_plants"]),
+        "since",
+        "until",
+    ),
+    "digester_record": call_negative(
+        digester.record_reading,
+        lambda r: not r["stable"],
+        "actor",
+        "plant",
+        "on_date",
+        "feed_vs_kg",
+        "gas_m3",
+        "methane_pct",
+        "temperature_c",
+        volatile_acids_mg_l="volatile_acids_mg_l",
+        alkalinity_mg_l="alkalinity_mg_l",
+    ),
+    "digester_readings": call(digester.list_readings, "plant", "since", "until"),
+    "digester_summary": call_negative(
+        digester.digester_summary,
+        lambda r: r["partial"] or bool(r["unstable_days"]),
+        "plant",
+        "since",
+        "until",
+    ),
+    "digester_trend": call_negative(digester.digester_trend, "partial", "plant"),
+    "recycled_record": call(
+        recycled.record_day,
+        "actor",
+        "plant",
+        "on_date",
+        "produced_m3",
+        used_process_m3="used_process_m3",
+        used_irrigation_m3="used_irrigation_m3",
+        used_other_m3="used_other_m3",
+    ),
+    "recycled_days": call(recycled.list_days, "plant", "since", "until"),
+    "recycled_summary": call_negative(
+        recycled.recycled_summary, "partial", "plant", "since", "until"
+    ),
+    "recycled_trend": call_negative(recycled.recycled_trend, "partial", "plant"),
+    "recycled_compare": call_negative(recycled.compare_plants, "partial", "since", "until"),
+    "sensor_add": call(
+        telemetry.create_sensor,
+        "actor",
+        "code",
+        "plant",
+        "name",
+        "parameter",
+        "unit",
+        low_threshold="low_threshold",
+        high_threshold="high_threshold",
+    ),
+    "sensor_list": call(telemetry.list_sensors, "plant", "status"),
+    "sensor_record": call_negative(
+        telemetry.record_reading,
+        lambda r: r["breach"] is not None,
+        "actor",
+        "code",
+        "recorded_at",
+        "value",
+        "quality",
+    ),
+    "sensor_evaluate": call_negative(
+        telemetry.sensor_evaluation,
+        lambda r: r["breaches"] > 0 or r["partial"],
+        "code",
+        "since",
+        "until",
+    ),
+    "telemetry_summary": call_negative(
+        telemetry.telemetry_summary,
+        lambda r: bool(r["breaching_sensors"] or r["stale_sensors"]),
+        "plant",
+        "as_of",
+        "stale_hours",
+    ),
 }
