@@ -19,32 +19,9 @@ from settlepoint import (
     tankers,
     trade,
 )
-from settlepoint.cli_support import Handler, Result, negative_if, ok
+from settlepoint.cli_support import Handler, Result, call, call_negative, negative_if, ok
 from settlepoint.errors import invalid
 from settlepoint.store import Store
-
-
-def sludge_add(store: Store, args: argparse.Namespace) -> Result:
-    return ok(
-        sludge.create_sludge_batch(
-            store,
-            args.actor,
-            args.code,
-            args.plant,
-            args.produced_on,
-            args.wet_tonnes,
-            args.dry_solids_pct,
-            unit_code=args.unit,
-        )
-    )
-
-
-def sludge_list(store: Store, args: argparse.Namespace) -> Result:
-    return ok(sludge.list_sludge_batches(store, args.plant, args.status))
-
-
-def sludge_show(store: Store, args: argparse.Namespace) -> Result:
-    return ok(sludge.get_sludge_batch(store, args.code))
 
 
 def sludge_transition(store: Store, args: argparse.Namespace) -> Result:
@@ -63,51 +40,6 @@ def sludge_transition(store: Store, args: argparse.Namespace) -> Result:
     )
 
 
-def sludge_summary(store: Store, args: argparse.Namespace) -> Result:
-    return ok(sludge.sludge_summary(store, args.plant, since=args.since, until=args.until))
-
-
-def manifest_add(store: Store, args: argparse.Namespace) -> Result:
-    return ok(
-        manifests.create_manifest(
-            store, args.actor, args.code, args.batch, args.carrier, args.destination, args.vehicle
-        )
-    )
-
-
-def manifest_list(store: Store, args: argparse.Namespace) -> Result:
-    return ok(manifests.list_manifests(store, args.batch, args.status))
-
-
-def manifest_show(store: Store, args: argparse.Namespace) -> Result:
-    result = manifests.get_manifest(store, args.code)
-    variance = result["variance_pct"]
-    return negative_if(result, variance is not None and abs(float(variance)) > 5.0)
-
-
-def manifest_transition(store: Store, args: argparse.Namespace) -> Result:
-    result = manifests.transition_manifest(
-        store,
-        args.actor,
-        args.code,
-        args.status,
-        at=args.at,
-        received_wet_tonnes=args.received_wet_tonnes,
-        note=args.note,
-    )
-    variance = result["variance_pct"]
-    return negative_if(
-        result,
-        result["status"] == "rejected" or (variance is not None and abs(float(variance)) > 5.0),
-    )
-
-
-def manifest_summary(store: Store, args: argparse.Namespace) -> Result:
-    result = manifests.manifest_summary(store, args.plant)
-    variance = result["delivered_variance_pct"]
-    return negative_if(result, variance is not None and abs(float(variance)) > 5.0)
-
-
 def energy_meter_add(store: Store, args: argparse.Namespace) -> Result:
     return ok(
         energy.create_meter(
@@ -122,23 +54,6 @@ def energy_meter_add(store: Store, args: argparse.Namespace) -> Result:
     )
 
 
-def energy_meter_list(store: Store, args: argparse.Namespace) -> Result:
-    return ok(energy.list_meters(store, args.plant, args.kind))
-
-
-def energy_record(store: Store, args: argparse.Namespace) -> Result:
-    return ok(energy.record_reading(store, args.actor, args.meter, args.date, args.consumption))
-
-
-def energy_readings(store: Store, args: argparse.Namespace) -> Result:
-    return ok(energy.list_readings(store, args.meter, since=args.since, until=args.until))
-
-
-def energy_summary(store: Store, args: argparse.Namespace) -> Result:
-    result = energy.energy_summary(store, args.plant, args.since, args.until)
-    return negative_if(result, bool(result["partial"]))
-
-
 def energy_tariff_add(store: Store, args: argparse.Namespace) -> Result:
     return ok(
         energy.create_tariff_period(
@@ -151,14 +66,6 @@ def energy_tariff_add(store: Store, args: argparse.Namespace) -> Result:
             ends_on=args.ends_on,
         )
     )
-
-
-def energy_tariffs(store: Store, args: argparse.Namespace) -> Result:
-    return ok(energy.list_tariff_periods(store, args.meter))
-
-
-def energy_balance(store: Store, args: argparse.Namespace) -> Result:
-    return ok(energy.net_energy_balance(store, args.plant, args.since, args.until))
 
 
 def consent_add(store: Store, args: argparse.Namespace) -> Result:
@@ -500,24 +407,60 @@ def septage_summary(store: Store, args: argparse.Namespace) -> Result:
 
 
 RESOURCE_HANDLERS: dict[str, Handler] = {
-    "sludge_add": sludge_add,
-    "sludge_list": sludge_list,
-    "sludge_show": sludge_show,
+    "sludge_add": call(
+        sludge.create_sludge_batch,
+        "actor",
+        "code",
+        "plant",
+        "produced_on",
+        "wet_tonnes",
+        "dry_solids_pct",
+        unit_code="unit",
+    ),
+    "sludge_list": call(sludge.list_sludge_batches, "plant", "status"),
+    "sludge_show": call(sludge.get_sludge_batch, "code"),
     "sludge_transition": sludge_transition,
-    "sludge_summary": sludge_summary,
-    "manifest_add": manifest_add,
-    "manifest_list": manifest_list,
-    "manifest_show": manifest_show,
-    "manifest_transition": manifest_transition,
-    "manifest_summary": manifest_summary,
+    "sludge_summary": call(sludge.sludge_summary, "plant", since="since", until="until"),
+    "manifest_add": call(
+        manifests.create_manifest, "actor", "code", "batch", "carrier", "destination", "vehicle"
+    ),
+    "manifest_list": call(manifests.list_manifests, "batch", "status"),
+    "manifest_show": call_negative(
+        manifests.get_manifest,
+        lambda r: r["variance_pct"] is not None and abs(float(r["variance_pct"])) > 5.0,
+        "code",
+    ),
+    "manifest_transition": call_negative(
+        manifests.transition_manifest,
+        lambda r: (
+            r["status"] == "rejected"
+            or (r["variance_pct"] is not None and abs(float(r["variance_pct"])) > 5.0)
+        ),
+        "actor",
+        "code",
+        "status",
+        at="at",
+        received_wet_tonnes="received_wet_tonnes",
+        note="note",
+    ),
+    "manifest_summary": call_negative(
+        manifests.manifest_summary,
+        lambda r: (
+            r["delivered_variance_pct"] is not None
+            and abs(float(r["delivered_variance_pct"])) > 5.0
+        ),
+        "plant",
+    ),
     "energy_meter_add": energy_meter_add,
-    "energy_meter_list": energy_meter_list,
-    "energy_record": energy_record,
-    "energy_readings": energy_readings,
-    "energy_summary": energy_summary,
+    "energy_meter_list": call(energy.list_meters, "plant", "kind"),
+    "energy_record": call(energy.record_reading, "actor", "meter", "date", "consumption"),
+    "energy_readings": call(energy.list_readings, "meter", since="since", until="until"),
+    "energy_summary": call_negative(
+        energy.energy_summary, lambda r: bool(r["partial"]), "plant", "since", "until"
+    ),
     "energy_tariff_add": energy_tariff_add,
-    "energy_tariffs": energy_tariffs,
-    "energy_balance": energy_balance,
+    "energy_tariffs": call(energy.list_tariff_periods, "meter"),
+    "energy_balance": call(energy.net_energy_balance, "plant", "since", "until"),
     "consent_add": consent_add,
     "consent_list": consent_list,
     "consent_show": consent_show,
