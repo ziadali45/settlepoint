@@ -94,236 +94,12 @@ def generator_test_add(store: Store, args: argparse.Namespace) -> Result:
     return negative_if(result, not result["successful"])
 
 
-def permit_add(store: Store, args: argparse.Namespace) -> Result:
-    return ok(
-        compliance.create_permit(
-            store,
-            args.actor,
-            args.code,
-            args.plant,
-            args.authority,
-            args.issued_on,
-            args.expires_on,
-        )
-    )
-
-
-def permit_list(store: Store, args: argparse.Namespace) -> Result:
-    return ok(compliance.list_permits(store, args.plant, args.status))
-
-
-def permit_status(store: Store, args: argparse.Namespace) -> Result:
-    return ok(compliance.set_permit_status(store, args.actor, args.code, args.status))
-
-
-def permit_limit_add(store: Store, args: argparse.Namespace) -> Result:
-    return ok(
-        compliance.add_permit_limit(
-            store,
-            args.actor,
-            args.permit,
-            args.parameter,
-            args.limit_value,
-            args.unit,
-            args.averaging,
-        )
-    )
-
-
-def permit_limits(store: Store, args: argparse.Namespace) -> Result:
-    return ok(compliance.list_permit_limits(store, args.permit))
-
-
-def permit_renewal_add(store: Store, args: argparse.Namespace) -> Result:
-    return ok(
-        renewals.create_renewal(
-            store, args.actor, args.code, args.permit, args.requested_expires_on
-        )
-    )
-
-
-def permit_renewals(store: Store, args: argparse.Namespace) -> Result:
-    return ok(renewals.list_renewals(store, args.permit, args.status))
-
-
-def permit_renewal_transition(store: Store, args: argparse.Namespace) -> Result:
-    result = renewals.transition_renewal(
-        store, args.actor, args.code, args.status, on_date=args.on_date, note=args.note
-    )
-    return negative_if(result, result["status"] == "rejected")
-
-
-def permit_expiring(store: Store, args: argparse.Namespace) -> Result:
-    rows = renewals.permits_expiring(store, args.within_days, as_of=args.as_of)
-    return negative_if(rows, any(row["open_renewal"] is None for row in rows))
-
-
-def permit_renewal_forecast(store: Store, args: argparse.Namespace) -> Result:
-    result = renewal_forecast.renewal_forecast(
-        store,
-        args.as_of,
-        lead_days=args.lead_days,
-        buffer_days=args.buffer_days,
-        horizon_days=args.horizon_days,
-    )
-    return negative_if(result, result["urgent"] > 0)
-
-
-def permit_renewal_worklist(store: Store, args: argparse.Namespace) -> Result:
-    result = renewal_forecast.renewal_worklist(
-        store,
-        args.as_of,
-        lead_days=args.lead_days,
-        buffer_days=args.buffer_days,
-        within_days=args.within_days,
-    )
-    return negative_if(result, result["not_started_count"] > 0)
-
-
-def permit_statistics(store: Store, args: argparse.Namespace) -> Result:
-    result = compliance_stats.compliance_statistics(
-        store,
-        args.code,
-        args.parameter,
-        percentile_standard=args.percentile,
-        rolling_window=args.rolling_window,
-        since=args.since,
-        until=args.until,
-    )
-    return negative_if(
-        result,
-        result["partial"]
-        or result["percentile_compliant"] is False
-        or result["rolling_breaches"] > 0,
-    )
-
-
-def sample_add(store: Store, args: argparse.Namespace) -> Result:
-    return ok(
-        compliance.create_sample(
-            store,
-            args.actor,
-            args.code,
-            args.plant,
-            args.point,
-            args.sampled_at,
-            args.sampler,
-            unit_code=args.unit,
-        )
-    )
-
-
-def sample_list(store: Store, args: argparse.Namespace) -> Result:
-    return ok(compliance.list_samples(store, args.plant, args.point, args.limit))
-
-
-def result_add(store: Store, args: argparse.Namespace) -> Result:
-    return ok(
-        compliance.add_result(
-            store, args.actor, args.sample, args.parameter, args.value, args.unit, args.method
-        )
-    )
-
-
-def result_list(store: Store, args: argparse.Namespace) -> Result:
-    return ok(compliance.list_results(store, args.sample))
-
-
-def sample_custody(store: Store, args: argparse.Namespace) -> Result:
-    result = sampling.record_custody(
-        store,
-        args.actor,
-        args.sample,
-        args.handed_from,
-        args.handed_to,
-        args.at,
-        condition=args.condition,
-        seal_code=args.seal_code,
-        note=args.note,
-    )
-    return negative_if(result, result["condition"] not in ("sealed", "intact"))
-
-
-def sample_custody_chain(store: Store, args: argparse.Namespace) -> Result:
-    result = sampling.custody_chain(store, args.sample)
-    return negative_if(result, not result["intact"])
-
-
-def qa_add(store: Store, args: argparse.Namespace) -> Result:
-    result = lab_qa.record_check(
-        store,
-        args.actor,
-        args.code,
-        args.plant,
-        args.parameter,
-        args.kind,
-        args.checked_on,
-        args.expected,
-        args.measured,
-        analyst=args.analyst,
-        note=args.note,
-    )
-    return negative_if(result, not result["passed"])
-
-
-def qa_list(store: Store, args: argparse.Namespace) -> Result:
-    return ok(
-        lab_qa.list_checks(
-            store, args.plant, args.kind, args.parameter, failures_only=args.failures_only
-        )
-    )
-
-
-def qa_summary(store: Store, args: argparse.Namespace) -> Result:
-    result = lab_qa.qa_summary(store, args.plant, args.since, args.until)
-    return negative_if(result, result["partial"] or result["failed"] > 0)
-
-
-def schedule_add(store: Store, args: argparse.Namespace) -> Result:
-    return ok(
-        sampling.create_schedule(
-            store,
-            args.actor,
-            args.code,
-            args.plant,
-            args.point,
-            args.parameter,
-            args.frequency_days,
-            args.starts_on,
-        )
-    )
-
-
-def schedule_list(store: Store, args: argparse.Namespace) -> Result:
-    return ok(sampling.list_schedules(store, args.plant, args.active_only))
-
-
-def schedule_due(store: Store, args: argparse.Namespace) -> Result:
-    rows = sampling.schedules_due(store, args.as_of)
-    return negative_if(rows, bool(rows))
-
-
-def schedule_complete(store: Store, args: argparse.Namespace) -> Result:
-    result = sampling.complete_schedule(store, args.actor, args.code, args.sample)
-    return negative_if(result, result["was_overdue_days"] > 0)
-
-
 def schedule_deactivate(store: Store, args: argparse.Namespace) -> Result:
     return ok(sampling.set_schedule_active(store, args.actor, args.code, False))
 
 
 def schedule_activate(store: Store, args: argparse.Namespace) -> Result:
     return ok(sampling.set_schedule_active(store, args.actor, args.code, True))
-
-
-def compliance_check(store: Store, args: argparse.Namespace) -> Result:
-    result = compliance.compliance_check(store, args.plant, since=args.since, until=args.until)
-    return negative_if(result, not bool(result["compliant"]))
-
-
-def removal(store: Store, args: argparse.Namespace) -> Result:
-    result = compliance.removal_efficiency(store, args.plant, args.parameter, on_date=args.on_date)
-    return negative_if(result, result["removal_pct"] is None)
 
 
 def chemical_add(store: Store, args: argparse.Namespace) -> Result:
@@ -650,35 +426,147 @@ OPERATIONS_HANDLERS: dict[str, Handler] = {
         ),
         "plant",
     ),
-    "permit_add": permit_add,
-    "permit_list": permit_list,
-    "permit_status": permit_status,
-    "permit_limit_add": permit_limit_add,
-    "permit_limits": permit_limits,
-    "permit_renewal_add": permit_renewal_add,
-    "permit_renewals": permit_renewals,
-    "permit_renewal_transition": permit_renewal_transition,
-    "permit_expiring": permit_expiring,
-    "permit_renewal_forecast": permit_renewal_forecast,
-    "permit_renewal_worklist": permit_renewal_worklist,
-    "permit_statistics": permit_statistics,
-    "sample_add": sample_add,
-    "sample_list": sample_list,
-    "result_add": result_add,
-    "result_list": result_list,
-    "sample_custody": sample_custody,
-    "sample_custody_chain": sample_custody_chain,
-    "qa_add": qa_add,
-    "qa_list": qa_list,
-    "qa_summary": qa_summary,
-    "schedule_add": schedule_add,
-    "schedule_list": schedule_list,
-    "schedule_due": schedule_due,
-    "schedule_complete": schedule_complete,
+    "permit_add": call(
+        compliance.create_permit, "actor", "code", "plant", "authority", "issued_on", "expires_on"
+    ),
+    "permit_list": call(compliance.list_permits, "plant", "status"),
+    "permit_status": call(compliance.set_permit_status, "actor", "code", "status"),
+    "permit_limit_add": call(
+        compliance.add_permit_limit,
+        "actor",
+        "permit",
+        "parameter",
+        "limit_value",
+        "unit",
+        "averaging",
+    ),
+    "permit_limits": call(compliance.list_permit_limits, "permit"),
+    "permit_renewal_add": call(
+        renewals.create_renewal, "actor", "code", "permit", "requested_expires_on"
+    ),
+    "permit_renewals": call(renewals.list_renewals, "permit", "status"),
+    "permit_renewal_transition": call_negative(
+        renewals.transition_renewal,
+        lambda r: r["status"] == "rejected",
+        "actor",
+        "code",
+        "status",
+        on_date="on_date",
+        note="note",
+    ),
+    "permit_expiring": call_negative(
+        renewals.permits_expiring,
+        lambda rows: any(row["open_renewal"] is None for row in rows),
+        "within_days",
+        as_of="as_of",
+    ),
+    "permit_renewal_forecast": call_negative(
+        renewal_forecast.renewal_forecast,
+        lambda r: r["urgent"] > 0,
+        "as_of",
+        lead_days="lead_days",
+        buffer_days="buffer_days",
+        horizon_days="horizon_days",
+    ),
+    "permit_renewal_worklist": call_negative(
+        renewal_forecast.renewal_worklist,
+        lambda r: r["not_started_count"] > 0,
+        "as_of",
+        lead_days="lead_days",
+        buffer_days="buffer_days",
+        within_days="within_days",
+    ),
+    "permit_statistics": call_negative(
+        compliance_stats.compliance_statistics,
+        lambda r: r["partial"] or r["percentile_compliant"] is False or r["rolling_breaches"] > 0,
+        "code",
+        "parameter",
+        percentile_standard="percentile",
+        rolling_window="rolling_window",
+        since="since",
+        until="until",
+    ),
+    "sample_add": call(
+        compliance.create_sample,
+        "actor",
+        "code",
+        "plant",
+        "point",
+        "sampled_at",
+        "sampler",
+        unit_code="unit",
+    ),
+    "sample_list": call(compliance.list_samples, "plant", "point", "limit"),
+    "result_add": call(
+        compliance.add_result, "actor", "sample", "parameter", "value", "unit", "method"
+    ),
+    "result_list": call(compliance.list_results, "sample"),
+    "sample_custody": call_negative(
+        sampling.record_custody,
+        lambda r: r["condition"] not in ("sealed", "intact"),
+        "actor",
+        "sample",
+        "handed_from",
+        "handed_to",
+        "at",
+        condition="condition",
+        seal_code="seal_code",
+        note="note",
+    ),
+    "sample_custody_chain": call_negative(
+        sampling.custody_chain, lambda r: not r["intact"], "sample"
+    ),
+    "qa_add": call_negative(
+        lab_qa.record_check,
+        lambda r: not r["passed"],
+        "actor",
+        "code",
+        "plant",
+        "parameter",
+        "kind",
+        "checked_on",
+        "expected",
+        "measured",
+        analyst="analyst",
+        note="note",
+    ),
+    "qa_list": call(
+        lab_qa.list_checks, "plant", "kind", "parameter", failures_only="failures_only"
+    ),
+    "qa_summary": call_negative(
+        lab_qa.qa_summary, lambda r: r["partial"] or r["failed"] > 0, "plant", "since", "until"
+    ),
+    "schedule_add": call(
+        sampling.create_schedule,
+        "actor",
+        "code",
+        "plant",
+        "point",
+        "parameter",
+        "frequency_days",
+        "starts_on",
+    ),
+    "schedule_list": call(sampling.list_schedules, "plant", "active_only"),
+    "schedule_due": call_negative(sampling.schedules_due, bool, "as_of"),
+    "schedule_complete": call_negative(
+        sampling.complete_schedule, lambda r: r["was_overdue_days"] > 0, "actor", "code", "sample"
+    ),
     "schedule_deactivate": schedule_deactivate,
     "schedule_activate": schedule_activate,
-    "compliance_check": compliance_check,
-    "removal": removal,
+    "compliance_check": call_negative(
+        compliance.compliance_check,
+        lambda r: not bool(r["compliant"]),
+        "plant",
+        since="since",
+        until="until",
+    ),
+    "removal": call_negative(
+        compliance.removal_efficiency,
+        lambda r: r["removal_pct"] is None,
+        "plant",
+        "parameter",
+        on_date="on_date",
+    ),
     "chemical_add": chemical_add,
     "chemical_list": chemical_list,
     "bund_inspect": bund_inspect,
