@@ -33,7 +33,7 @@ from settlepoint import (
     specs,
     vibration,
 )
-from settlepoint.cli_support import Handler, Result, negative_if, ok
+from settlepoint.cli_support import Handler, Result, call, call_negative, negative_if, ok
 from settlepoint.store import Store
 
 
@@ -47,95 +47,11 @@ def version(store: Store, args: argparse.Namespace) -> Result:
     return ok({"version": __version__})
 
 
-def health_check(store: Store, args: argparse.Namespace) -> Result:
-    report = health.health_report(store)
-    return negative_if(report, report["status"] != "ok")
-
-
 def metrics_report(store: Store, args: argparse.Namespace) -> Result:
     collected = metrics.collect_metrics(store)
     if args.format == "prometheus":
         return ok({"format": "prometheus", "text": metrics.render_prometheus(collected)})
     return ok({"format": "json", "metrics": collected})
-
-
-def data_quality_report(store: Store, args: argparse.Namespace) -> Result:
-    result = data_quality.data_quality_report(store, args.as_of, args.stale_days)
-    return negative_if(result, result["total_issues"] > 0)
-
-
-def plant_add(store: Store, args: argparse.Namespace) -> Result:
-    return ok(plants.create_plant(store, args.actor, args.code, args.name, args.design_flow_m3d))
-
-
-def plant_list(store: Store, args: argparse.Namespace) -> Result:
-    return ok(plants.list_plants(store, args.status))
-
-
-def plant_show(store: Store, args: argparse.Namespace) -> Result:
-    return ok(plants.get_plant(store, args.code))
-
-
-def plant_status(store: Store, args: argparse.Namespace) -> Result:
-    return ok(plants.set_plant_status(store, args.actor, args.code, args.status))
-
-
-def plant_capacity(store: Store, args: argparse.Namespace) -> Result:
-    return ok(plants.plant_capacity(store, args.code))
-
-
-def unit_add(store: Store, args: argparse.Namespace) -> Result:
-    return ok(
-        plants.create_unit(
-            store, args.actor, args.code, args.plant, args.name, args.kind, args.capacity_m3d
-        )
-    )
-
-
-def unit_list(store: Store, args: argparse.Namespace) -> Result:
-    return ok(plants.list_units(store, args.plant, args.status))
-
-
-def unit_status(store: Store, args: argparse.Namespace) -> Result:
-    return ok(plants.set_unit_status(store, args.actor, args.code, args.status))
-
-
-def asset_add(store: Store, args: argparse.Namespace) -> Result:
-    return ok(
-        assets.create_asset(
-            store,
-            args.actor,
-            args.code,
-            args.plant,
-            args.name,
-            args.kind,
-            unit_code=args.unit,
-            criticality=args.criticality,
-            installed_on=args.installed_on,
-            next_service_on=args.next_service_on,
-        )
-    )
-
-
-def asset_list(store: Store, args: argparse.Namespace) -> Result:
-    return ok(assets.list_assets(store, args.plant, args.status, args.criticality))
-
-
-def asset_show(store: Store, args: argparse.Namespace) -> Result:
-    return ok(assets.get_asset(store, args.code))
-
-
-def asset_status(store: Store, args: argparse.Namespace) -> Result:
-    return ok(assets.set_asset_status(store, args.actor, args.code, args.status))
-
-
-def asset_service(store: Store, args: argparse.Namespace) -> Result:
-    return ok(assets.record_service(store, args.actor, args.code, args.next_service_on))
-
-
-def asset_service_due(store: Store, args: argparse.Namespace) -> Result:
-    rows = assets.service_due(store, args.as_of)
-    return negative_if(rows, bool(rows))
 
 
 def asset_financials(store: Store, args: argparse.Namespace) -> Result:
@@ -154,70 +70,10 @@ def asset_financials(store: Store, args: argparse.Namespace) -> Result:
     )
 
 
-def asset_depreciation(store: Store, args: argparse.Namespace) -> Result:
-    result = asset_life.asset_depreciation(store, args.code, as_of=args.as_of)
-    return negative_if(result, bool(result["past_end_of_life"]))
-
-
-def asset_forecast(store: Store, args: argparse.Namespace) -> Result:
-    result = asset_life.replacement_forecast(
-        store, args.plant, horizon_years=args.horizon_years, as_of=args.as_of
-    )
-    return negative_if(result, result["overdue_count"] > 0)
-
-
-def asset_assess(store: Store, args: argparse.Namespace) -> Result:
-    result = condition.record_assessment(
-        store,
-        args.actor,
-        args.code,
-        args.asset,
-        args.assessed_on,
-        args.grade,
-        inspector=args.inspector,
-        notes=args.notes,
-    )
-    return negative_if(result, int(result["grade"]) >= 4)
-
-
 def asset_condition(store: Store, args: argparse.Namespace) -> Result:
     result = condition.remaining_life(store, args.code, args.as_of)
     result["history"] = condition.list_assessments(store, args.code)
     return negative_if(result, result["partial"] or bool(result.get("already_past_threshold")))
-
-
-def condition_overview(store: Store, args: argparse.Namespace) -> Result:
-    result = condition.condition_overview(store, args.plant)
-    return negative_if(result, bool(result["poor_or_failed"]))
-
-
-def pump_record(store: Store, args: argparse.Namespace) -> Result:
-    return ok(
-        pumps.record_run(
-            store,
-            args.actor,
-            args.code,
-            args.on_date,
-            args.run_hours,
-            starts=args.starts,
-            volume_pumped_m3=args.volume_m3,
-            energy_kwh=args.energy_kwh,
-        )
-    )
-
-
-def pump_runs(store: Store, args: argparse.Namespace) -> Result:
-    return ok(pumps.list_runs(store, args.asset, args.since, args.until))
-
-
-def pump_efficiency(store: Store, args: argparse.Namespace) -> Result:
-    result = pumps.pump_efficiency(store, args.plant, args.since, args.until)
-    return negative_if(result, result["partial"] or bool(result["short_cycling_pumps"]))
-
-
-def pump_duty_balance(store: Store, args: argparse.Namespace) -> Result:
-    result = pumps.duty_balance(store, args.plant, args.since, args.until)
-    return negative_if(result, result["partial"] or not result["balanced"])
 
 
 def generator_test_add(store: Store, args: argparse.Namespace) -> Result:
@@ -236,42 +92,6 @@ def generator_test_add(store: Store, args: argparse.Namespace) -> Result:
         note=args.note,
     )
     return negative_if(result, not result["successful"])
-
-
-def generator_tests(store: Store, args: argparse.Namespace) -> Result:
-    return ok(generators.list_tests(store, args.asset, failures_only=args.failures_only))
-
-
-def generator_compliance(store: Store, args: argparse.Namespace) -> Result:
-    result = generators.generator_compliance(store, args.plant, args.as_of)
-    return negative_if(result, result["partial"] or bool(result["non_compliant"]))
-
-
-def vibration_record(store: Store, args: argparse.Namespace) -> Result:
-    result = vibration.record_reading(
-        store,
-        args.actor,
-        args.code,
-        args.asset,
-        args.on_date,
-        args.velocity_mm_s,
-        bearing_temperature_c=args.bearing_temperature_c,
-        note=args.note,
-    )
-    return negative_if(result, result["zone"] in ("unsatisfactory", "unacceptable"))
-
-
-def vibration_readings(store: Store, args: argparse.Namespace) -> Result:
-    return ok(vibration.list_readings(store, args.asset))
-
-
-def vibration_summary(store: Store, args: argparse.Namespace) -> Result:
-    result = vibration.vibration_summary(store, args.plant)
-    return negative_if(
-        result,
-        result["partial"]
-        or bool(result["unsatisfactory_or_worse"] or result["doubled"] or result["bearing_hot"]),
-    )
 
 
 def permit_add(store: Store, args: argparse.Namespace) -> Result:
@@ -726,39 +546,110 @@ def odour_summary(store: Store, args: argparse.Namespace) -> Result:
 OPERATIONS_HANDLERS: dict[str, Handler] = {
     "init": init,
     "version": version,
-    "health": health_check,
+    "health": call_negative(health.health_report, lambda r: r["status"] != "ok"),
     "metrics": metrics_report,
-    "data_quality": data_quality_report,
-    "plant_add": plant_add,
-    "plant_list": plant_list,
-    "plant_show": plant_show,
-    "plant_status": plant_status,
-    "plant_capacity": plant_capacity,
-    "unit_add": unit_add,
-    "unit_list": unit_list,
-    "unit_status": unit_status,
-    "asset_add": asset_add,
-    "asset_list": asset_list,
-    "asset_show": asset_show,
-    "asset_status": asset_status,
-    "asset_service": asset_service,
-    "asset_service_due": asset_service_due,
+    "data_quality": call_negative(
+        data_quality.data_quality_report, lambda r: r["total_issues"] > 0, "as_of", "stale_days"
+    ),
+    "plant_add": call(plants.create_plant, "actor", "code", "name", "design_flow_m3d"),
+    "plant_list": call(plants.list_plants, "status"),
+    "plant_show": call(plants.get_plant, "code"),
+    "plant_status": call(plants.set_plant_status, "actor", "code", "status"),
+    "plant_capacity": call(plants.plant_capacity, "code"),
+    "unit_add": call(plants.create_unit, "actor", "code", "plant", "name", "kind", "capacity_m3d"),
+    "unit_list": call(plants.list_units, "plant", "status"),
+    "unit_status": call(plants.set_unit_status, "actor", "code", "status"),
+    "asset_add": call(
+        assets.create_asset,
+        "actor",
+        "code",
+        "plant",
+        "name",
+        "kind",
+        unit_code="unit",
+        criticality="criticality",
+        installed_on="installed_on",
+        next_service_on="next_service_on",
+    ),
+    "asset_list": call(assets.list_assets, "plant", "status", "criticality"),
+    "asset_show": call(assets.get_asset, "code"),
+    "asset_status": call(assets.set_asset_status, "actor", "code", "status"),
+    "asset_service": call(assets.record_service, "actor", "code", "next_service_on"),
+    "asset_service_due": call_negative(assets.service_due, bool, "as_of"),
     "asset_financials": asset_financials,
-    "asset_depreciation": asset_depreciation,
-    "asset_forecast": asset_forecast,
-    "asset_assess": asset_assess,
+    "asset_depreciation": call_negative(
+        asset_life.asset_depreciation, lambda r: bool(r["past_end_of_life"]), "code", as_of="as_of"
+    ),
+    "asset_forecast": call_negative(
+        asset_life.replacement_forecast,
+        lambda r: r["overdue_count"] > 0,
+        "plant",
+        horizon_years="horizon_years",
+        as_of="as_of",
+    ),
+    "asset_assess": call_negative(
+        condition.record_assessment,
+        lambda r: int(r["grade"]) >= 4,
+        "actor",
+        "code",
+        "asset",
+        "assessed_on",
+        "grade",
+        inspector="inspector",
+        notes="notes",
+    ),
     "asset_condition": asset_condition,
-    "condition_overview": condition_overview,
-    "pump_record": pump_record,
-    "pump_runs": pump_runs,
-    "pump_efficiency": pump_efficiency,
-    "pump_duty_balance": pump_duty_balance,
+    "condition_overview": call_negative(
+        condition.condition_overview, lambda r: bool(r["poor_or_failed"]), "plant"
+    ),
+    "pump_record": call(
+        pumps.record_run,
+        "actor",
+        "code",
+        "on_date",
+        "run_hours",
+        starts="starts",
+        volume_pumped_m3="volume_m3",
+        energy_kwh="energy_kwh",
+    ),
+    "pump_runs": call(pumps.list_runs, "asset", "since", "until"),
+    "pump_efficiency": call_negative(
+        pumps.pump_efficiency,
+        lambda r: r["partial"] or bool(r["short_cycling_pumps"]),
+        "plant",
+        "since",
+        "until",
+    ),
+    "pump_duty_balance": call_negative(
+        pumps.duty_balance, lambda r: r["partial"] or not r["balanced"], "plant", "since", "until"
+    ),
     "generator_test_add": generator_test_add,
-    "generator_tests": generator_tests,
-    "generator_compliance": generator_compliance,
-    "vibration_record": vibration_record,
-    "vibration_readings": vibration_readings,
-    "vibration_summary": vibration_summary,
+    "generator_tests": call(generators.list_tests, "asset", failures_only="failures_only"),
+    "generator_compliance": call_negative(
+        generators.generator_compliance,
+        lambda r: r["partial"] or bool(r["non_compliant"]),
+        "plant",
+        "as_of",
+    ),
+    "vibration_record": call_negative(
+        vibration.record_reading,
+        lambda r: r["zone"] in ("unsatisfactory", "unacceptable"),
+        "actor",
+        "code",
+        "asset",
+        "on_date",
+        "velocity_mm_s",
+        bearing_temperature_c="bearing_temperature_c",
+        note="note",
+    ),
+    "vibration_readings": call(vibration.list_readings, "asset"),
+    "vibration_summary": call_negative(
+        vibration.vibration_summary,
+        lambda r: (
+            r["partial"] or bool(r["unsatisfactory_or_worse"] or r["doubled"] or r["bearing_hot"])
+        ),
+        "plant",
+    ),
     "permit_add": permit_add,
     "permit_list": permit_list,
     "permit_status": permit_status,
