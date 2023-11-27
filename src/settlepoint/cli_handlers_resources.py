@@ -68,68 +68,6 @@ def energy_tariff_add(store: Store, args: argparse.Namespace) -> Result:
     )
 
 
-def consent_add(store: Store, args: argparse.Namespace) -> Result:
-    return ok(
-        trade.create_consent(
-            store,
-            args.actor,
-            args.code,
-            args.customer,
-            args.plant,
-            args.issued_on,
-            args.expires_on,
-            args.max_daily_flow_m3,
-        )
-    )
-
-
-def consent_list(store: Store, args: argparse.Namespace) -> Result:
-    return ok(trade.list_consents(store, args.customer, args.plant, args.status))
-
-
-def consent_show(store: Store, args: argparse.Namespace) -> Result:
-    return ok(trade.get_consent(store, args.code))
-
-
-def consent_status(store: Store, args: argparse.Namespace) -> Result:
-    return ok(trade.set_consent_status(store, args.actor, args.code, args.status))
-
-
-def consent_limit_add(store: Store, args: argparse.Namespace) -> Result:
-    return ok(
-        trade.add_consent_limit(
-            store, args.actor, args.consent, args.parameter, args.limit_value, args.unit
-        )
-    )
-
-
-def consent_limits(store: Store, args: argparse.Namespace) -> Result:
-    return ok(trade.list_consent_limits(store, args.consent))
-
-
-def consent_discharge(store: Store, args: argparse.Namespace) -> Result:
-    result = trade.record_discharge(store, args.actor, args.consent, args.date, args.flow_m3)
-    return negative_if(result, bool(result["over_limit"]))
-
-
-def consent_discharges(store: Store, args: argparse.Namespace) -> Result:
-    rows = trade.list_discharges(store, args.consent, since=args.since, until=args.until)
-    return negative_if(rows, any(row["over_limit"] for row in rows))
-
-
-def consent_result_add(store: Store, args: argparse.Namespace) -> Result:
-    return ok(
-        trade.add_discharge_result(
-            store, args.actor, args.consent, args.date, args.parameter, args.value, args.unit
-        )
-    )
-
-
-def consent_compliance(store: Store, args: argparse.Namespace) -> Result:
-    result = trade.consent_compliance(store, args.consent, since=args.since, until=args.until)
-    return negative_if(result, not result["compliant"])
-
-
 def consent_tariff_set(store: Store, args: argparse.Namespace) -> Result:
     return ok(
         charging.set_tariff(
@@ -146,38 +84,6 @@ def consent_tariff_set(store: Store, args: argparse.Namespace) -> Result:
             exceedance_surcharge_pct=args.exceedance_surcharge_pct,
         )
     )
-
-
-def consent_tariff(store: Store, args: argparse.Namespace) -> Result:
-    return ok(charging.get_tariff(store, args.consent))
-
-
-def consent_charge_estimate(store: Store, args: argparse.Namespace) -> Result:
-    result = charging.estimate_charge(store, args.consent, args.since, args.until)
-    return negative_if(result, bool(result["partial"] or result["exceedance_days"]))
-
-
-def consent_charge_create(store: Store, args: argparse.Namespace) -> Result:
-    result = charging.create_charge(
-        store, args.actor, args.code, args.consent, args.since, args.until
-    )
-    return negative_if(result, bool(result["estimate"]["partial"]))
-
-
-def consent_charges(store: Store, args: argparse.Namespace) -> Result:
-    return ok(charging.list_charges(store, args.consent, args.status))
-
-
-def consent_charge_invoice(store: Store, args: argparse.Namespace) -> Result:
-    return ok(charging.invoice_charge(store, args.actor, args.code, args.invoice))
-
-
-def consent_charge_void(store: Store, args: argparse.Namespace) -> Result:
-    return ok(charging.void_charge(store, args.actor, args.code))
-
-
-def consent_charge_summary(store: Store, args: argparse.Namespace) -> Result:
-    return ok(charging.charge_summary(store, args.customer))
 
 
 def _parse_po_line(raw: str) -> tuple[str, float, int]:
@@ -205,31 +111,6 @@ def po_create(store: Store, args: argparse.Namespace) -> Result:
             expected_on=args.expected_on,
         )
     )
-
-
-def po_list(store: Store, args: argparse.Namespace) -> Result:
-    return ok(purchasing.list_orders(store, args.plant, args.status))
-
-
-def po_show(store: Store, args: argparse.Namespace) -> Result:
-    return ok(purchasing.get_order(store, args.code))
-
-
-def po_transition(store: Store, args: argparse.Namespace) -> Result:
-    return ok(purchasing.transition_order(store, args.actor, args.code, args.status, args.on_date))
-
-
-def po_receive(store: Store, args: argparse.Namespace) -> Result:
-    return ok(
-        purchasing.receive_line(
-            store, args.actor, args.code, args.line, args.quantity, args.on_date
-        )
-    )
-
-
-def po_late(store: Store, args: argparse.Namespace) -> Result:
-    rows = purchasing.late_orders(store, args.as_of)
-    return negative_if(rows, bool(rows))
 
 
 def tanker_add(store: Store, args: argparse.Namespace) -> Result:
@@ -461,30 +342,76 @@ RESOURCE_HANDLERS: dict[str, Handler] = {
     "energy_tariff_add": energy_tariff_add,
     "energy_tariffs": call(energy.list_tariff_periods, "meter"),
     "energy_balance": call(energy.net_energy_balance, "plant", "since", "until"),
-    "consent_add": consent_add,
-    "consent_list": consent_list,
-    "consent_show": consent_show,
-    "consent_status": consent_status,
-    "consent_limit_add": consent_limit_add,
-    "consent_limits": consent_limits,
-    "consent_discharge": consent_discharge,
-    "consent_discharges": consent_discharges,
-    "consent_result_add": consent_result_add,
-    "consent_compliance": consent_compliance,
+    "consent_add": call(
+        trade.create_consent,
+        "actor",
+        "code",
+        "customer",
+        "plant",
+        "issued_on",
+        "expires_on",
+        "max_daily_flow_m3",
+    ),
+    "consent_list": call(trade.list_consents, "customer", "plant", "status"),
+    "consent_show": call(trade.get_consent, "code"),
+    "consent_status": call(trade.set_consent_status, "actor", "code", "status"),
+    "consent_limit_add": call(
+        trade.add_consent_limit, "actor", "consent", "parameter", "limit_value", "unit"
+    ),
+    "consent_limits": call(trade.list_consent_limits, "consent"),
+    "consent_discharge": call_negative(
+        trade.record_discharge,
+        lambda r: bool(r["over_limit"]),
+        "actor",
+        "consent",
+        "date",
+        "flow_m3",
+    ),
+    "consent_discharges": call_negative(
+        trade.list_discharges,
+        lambda rows: any(row["over_limit"] for row in rows),
+        "consent",
+        since="since",
+        until="until",
+    ),
+    "consent_result_add": call(
+        trade.add_discharge_result, "actor", "consent", "date", "parameter", "value", "unit"
+    ),
+    "consent_compliance": call_negative(
+        trade.consent_compliance,
+        lambda r: not r["compliant"],
+        "consent",
+        since="since",
+        until="until",
+    ),
     "consent_tariff_set": consent_tariff_set,
-    "consent_tariff": consent_tariff,
-    "consent_charge_estimate": consent_charge_estimate,
-    "consent_charge_create": consent_charge_create,
-    "consent_charges": consent_charges,
-    "consent_charge_invoice": consent_charge_invoice,
-    "consent_charge_void": consent_charge_void,
-    "consent_charge_summary": consent_charge_summary,
+    "consent_tariff": call(charging.get_tariff, "consent"),
+    "consent_charge_estimate": call_negative(
+        charging.estimate_charge,
+        lambda r: bool(r["partial"] or r["exceedance_days"]),
+        "consent",
+        "since",
+        "until",
+    ),
+    "consent_charge_create": call_negative(
+        charging.create_charge,
+        lambda r: bool(r["estimate"]["partial"]),
+        "actor",
+        "code",
+        "consent",
+        "since",
+        "until",
+    ),
+    "consent_charges": call(charging.list_charges, "consent", "status"),
+    "consent_charge_invoice": call(charging.invoice_charge, "actor", "code", "invoice"),
+    "consent_charge_void": call(charging.void_charge, "actor", "code"),
+    "consent_charge_summary": call(charging.charge_summary, "customer"),
     "po_create": po_create,
-    "po_list": po_list,
-    "po_show": po_show,
-    "po_transition": po_transition,
-    "po_receive": po_receive,
-    "po_late": po_late,
+    "po_list": call(purchasing.list_orders, "plant", "status"),
+    "po_show": call(purchasing.get_order, "code"),
+    "po_transition": call(purchasing.transition_order, "actor", "code", "status", "on_date"),
+    "po_receive": call(purchasing.receive_line, "actor", "code", "line", "quantity", "on_date"),
+    "po_late": call_negative(purchasing.late_orders, bool, "as_of"),
     "tanker_add": tanker_add,
     "tanker_list": tanker_list,
     "tanker_status": tanker_status,
