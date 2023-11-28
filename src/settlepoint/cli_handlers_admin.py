@@ -29,29 +29,9 @@ from settlepoint import (
     specs,
     transfer,
 )
-from settlepoint.cli_support import Handler, Result, negative_if, ok
+from settlepoint.cli_support import Handler, Result, call, call_negative, negative_if, ok
 from settlepoint.errors import invalid
 from settlepoint.store import Store
-
-
-def work_order_add(store: Store, args: argparse.Namespace) -> Result:
-    return ok(
-        maintenance.create_work_order(
-            store,
-            args.actor,
-            args.code,
-            args.plant,
-            args.title,
-            asset_code=args.asset,
-            priority=args.priority,
-            due_on=args.due_on,
-            assignee=args.assignee,
-        )
-    )
-
-
-def work_order_list(store: Store, args: argparse.Namespace) -> Result:
-    return ok(maintenance.list_work_orders(store, args.plant, args.status, args.priority))
 
 
 def work_order_transition(store: Store, args: argparse.Namespace) -> Result:
@@ -61,11 +41,6 @@ def work_order_transition(store: Store, args: argparse.Namespace) -> Result:
             store, args.actor, args.code, args.status, cost_cents=cost, assignee=args.assignee
         )
     )
-
-
-def work_order_overdue(store: Store, args: argparse.Namespace) -> Result:
-    rows = maintenance.overdue_work_orders(store, args.as_of)
-    return negative_if(rows, bool(rows))
 
 
 def work_order_estimate(store: Store, args: argparse.Namespace) -> Result:
@@ -104,144 +79,12 @@ def work_order_part_add(store: Store, args: argparse.Namespace) -> Result:
     )
 
 
-def work_order_cost(store: Store, args: argparse.Namespace) -> Result:
-    result = costing.work_order_cost(store, args.code)
-    return negative_if(result, result["over_estimate"] or not result["reconciled"])
-
-
-def work_order_cost_summary(store: Store, args: argparse.Namespace) -> Result:
-    result = costing.plant_cost_summary(store, args.plant, args.since, args.until)
-    return negative_if(result, result["variance_cents"] > 0 and result["estimate_cents"] > 0)
-
-
-def asset_cost_history(store: Store, args: argparse.Namespace) -> Result:
-    return ok(costing.asset_cost_history(store, args.code))
-
-
-def incident_add(store: Store, args: argparse.Namespace) -> Result:
-    return ok(
-        maintenance.create_incident(
-            store,
-            args.actor,
-            args.code,
-            args.plant,
-            args.title,
-            severity=args.severity,
-            description=args.description,
-            opened_at=args.opened_at,
-        )
-    )
-
-
-def incident_list(store: Store, args: argparse.Namespace) -> Result:
-    return ok(maintenance.list_incidents(store, args.plant, args.status))
-
-
-def incident_transition(store: Store, args: argparse.Namespace) -> Result:
-    return ok(
-        maintenance.transition_incident(store, args.actor, args.code, args.status, args.resolution)
-    )
-
-
-def operator_add(store: Store, args: argparse.Namespace) -> Result:
-    return ok(people.create_operator(store, args.actor, args.code, args.name, args.licence_level))
-
-
-def operator_list(store: Store, args: argparse.Namespace) -> Result:
-    return ok(people.list_operators(store, args.active_only))
-
-
 def operator_deactivate(store: Store, args: argparse.Namespace) -> Result:
     return ok(people.set_operator_active(store, args.actor, args.code, False))
 
 
 def operator_activate(store: Store, args: argparse.Namespace) -> Result:
     return ok(people.set_operator_active(store, args.actor, args.code, True))
-
-
-def certification_add(store: Store, args: argparse.Namespace) -> Result:
-    return ok(
-        certifications.create_certification(
-            store,
-            args.actor,
-            args.code,
-            args.operator,
-            args.kind,
-            args.issued_on,
-            args.expires_on,
-            issuer=args.issuer,
-        )
-    )
-
-
-def certification_list(store: Store, args: argparse.Namespace) -> Result:
-    return ok(certifications.list_certifications(store, args.operator, args.kind))
-
-
-def certification_expiring(store: Store, args: argparse.Namespace) -> Result:
-    rows = certifications.certifications_expiring(store, args.within_days, as_of=args.as_of)
-    return negative_if(rows, bool(rows))
-
-
-def certification_qualified(store: Store, args: argparse.Namespace) -> Result:
-    rows = certifications.qualified_operators(store, args.kind, on_date=args.on_date)
-    return negative_if(rows, not rows)
-
-
-def shift_add(store: Store, args: argparse.Namespace) -> Result:
-    return ok(
-        people.create_shift(
-            store,
-            args.actor,
-            args.code,
-            args.plant,
-            args.operator,
-            args.starts_at,
-            args.ends_at,
-            args.role,
-        )
-    )
-
-
-def shift_list(store: Store, args: argparse.Namespace) -> Result:
-    return ok(people.list_shifts(store, args.plant, args.operator, args.since, args.until))
-
-
-def shift_coverage(store: Store, args: argparse.Namespace) -> Result:
-    result = people.shift_coverage(store, args.plant, args.on_date)
-    return negative_if(result, result["total_shifts"] == 0)
-
-
-def flow_record(store: Store, args: argparse.Namespace) -> Result:
-    return ok(
-        billing.record_flow(
-            store, args.actor, args.plant, args.date, args.flow_m3, args.rainfall_mm
-        )
-    )
-
-
-def flow_list(store: Store, args: argparse.Namespace) -> Result:
-    return ok(billing.list_flow(store, args.plant, args.since, args.until))
-
-
-def flow_summary(store: Store, args: argparse.Namespace) -> Result:
-    result = billing.flow_summary(store, args.plant, args.since, args.until)
-    return negative_if(result, result["missing_days"] > 0)
-
-
-def flow_wet_days(store: Store, args: argparse.Namespace) -> Result:
-    rows = hydrology.wet_weather_days(
-        store, args.plant, args.since, args.until, args.min_rainfall_mm, args.limit
-    )
-    return negative_if(rows, any(row["overflow_events"] for row in rows))
-
-
-def customer_add(store: Store, args: argparse.Namespace) -> Result:
-    return ok(billing.create_customer(store, args.actor, args.code, args.name))
-
-
-def customer_list(store: Store, args: argparse.Namespace) -> Result:
-    return ok(billing.list_customers(store))
 
 
 def parse_invoice_line(raw: str) -> tuple[str, float, int]:
@@ -700,36 +543,92 @@ def restore(store: Store, args: argparse.Namespace) -> Result:
 
 
 ADMIN_HANDLERS: dict[str, Handler] = {
-    "work_order_add": work_order_add,
-    "work_order_list": work_order_list,
+    "work_order_add": call(
+        maintenance.create_work_order,
+        "actor",
+        "code",
+        "plant",
+        "title",
+        asset_code="asset",
+        priority="priority",
+        due_on="due_on",
+        assignee="assignee",
+    ),
+    "work_order_list": call(maintenance.list_work_orders, "plant", "status", "priority"),
     "work_order_transition": work_order_transition,
-    "work_order_overdue": work_order_overdue,
+    "work_order_overdue": call_negative(maintenance.overdue_work_orders, bool, "as_of"),
     "work_order_estimate": work_order_estimate,
     "work_order_labour_add": work_order_labour_add,
     "work_order_part_add": work_order_part_add,
-    "work_order_cost": work_order_cost,
-    "work_order_cost_summary": work_order_cost_summary,
-    "asset_cost_history": asset_cost_history,
-    "incident_add": incident_add,
-    "incident_list": incident_list,
-    "incident_transition": incident_transition,
-    "operator_add": operator_add,
-    "operator_list": operator_list,
+    "work_order_cost": call_negative(
+        costing.work_order_cost, lambda r: r["over_estimate"] or not r["reconciled"], "code"
+    ),
+    "work_order_cost_summary": call_negative(
+        costing.plant_cost_summary,
+        lambda r: r["variance_cents"] > 0 and r["estimate_cents"] > 0,
+        "plant",
+        "since",
+        "until",
+    ),
+    "asset_cost_history": call(costing.asset_cost_history, "code"),
+    "incident_add": call(
+        maintenance.create_incident,
+        "actor",
+        "code",
+        "plant",
+        "title",
+        severity="severity",
+        description="description",
+        opened_at="opened_at",
+    ),
+    "incident_list": call(maintenance.list_incidents, "plant", "status"),
+    "incident_transition": call(
+        maintenance.transition_incident, "actor", "code", "status", "resolution"
+    ),
+    "operator_add": call(people.create_operator, "actor", "code", "name", "licence_level"),
+    "operator_list": call(people.list_operators, "active_only"),
     "operator_deactivate": operator_deactivate,
     "operator_activate": operator_activate,
-    "certification_add": certification_add,
-    "certification_list": certification_list,
-    "certification_expiring": certification_expiring,
-    "certification_qualified": certification_qualified,
-    "shift_add": shift_add,
-    "shift_list": shift_list,
-    "shift_coverage": shift_coverage,
-    "flow_record": flow_record,
-    "flow_list": flow_list,
-    "flow_summary": flow_summary,
-    "flow_wet_days": flow_wet_days,
-    "customer_add": customer_add,
-    "customer_list": customer_list,
+    "certification_add": call(
+        certifications.create_certification,
+        "actor",
+        "code",
+        "operator",
+        "kind",
+        "issued_on",
+        "expires_on",
+        issuer="issuer",
+    ),
+    "certification_list": call(certifications.list_certifications, "operator", "kind"),
+    "certification_expiring": call_negative(
+        certifications.certifications_expiring, bool, "within_days", as_of="as_of"
+    ),
+    "certification_qualified": call_negative(
+        certifications.qualified_operators, lambda rows: not rows, "kind", on_date="on_date"
+    ),
+    "shift_add": call(
+        people.create_shift, "actor", "code", "plant", "operator", "starts_at", "ends_at", "role"
+    ),
+    "shift_list": call(people.list_shifts, "plant", "operator", "since", "until"),
+    "shift_coverage": call_negative(
+        people.shift_coverage, lambda r: r["total_shifts"] == 0, "plant", "on_date"
+    ),
+    "flow_record": call(billing.record_flow, "actor", "plant", "date", "flow_m3", "rainfall_mm"),
+    "flow_list": call(billing.list_flow, "plant", "since", "until"),
+    "flow_summary": call_negative(
+        billing.flow_summary, lambda r: r["missing_days"] > 0, "plant", "since", "until"
+    ),
+    "flow_wet_days": call_negative(
+        hydrology.wet_weather_days,
+        lambda rows: any(row["overflow_events"] for row in rows),
+        "plant",
+        "since",
+        "until",
+        "min_rainfall_mm",
+        "limit",
+    ),
+    "customer_add": call(billing.create_customer, "actor", "code", "name"),
+    "customer_list": call(billing.list_customers),
     "invoice_create": invoice_create,
     "invoice_list": invoice_list,
     "invoice_show": invoice_show,
