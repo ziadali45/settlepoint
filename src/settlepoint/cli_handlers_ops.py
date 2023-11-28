@@ -116,10 +116,6 @@ def chemical_add(store: Store, args: argparse.Namespace) -> Result:
     )
 
 
-def chemical_list(store: Store, args: argparse.Namespace) -> Result:
-    return ok(chemicals.list_chemicals(store))
-
-
 def bund_inspect(store: Store, args: argparse.Namespace) -> Result:
     result = bunds.record_inspection(
         store,
@@ -135,15 +131,6 @@ def bund_inspect(store: Store, args: argparse.Namespace) -> Result:
         interval_days=args.interval_days,
     )
     return negative_if(result, not result["passed"])
-
-
-def bund_inspections(store: Store, args: argparse.Namespace) -> Result:
-    return ok(bunds.list_inspections(store, args.chemical))
-
-
-def bund_summary(store: Store, args: argparse.Namespace) -> Result:
-    result = bunds.bund_summary(store, args.as_of)
-    return negative_if(result, result["partial"] or bool(result["failed"] or result["overdue"]))
 
 
 def delivery_record(store: Store, args: argparse.Namespace) -> Result:
@@ -162,161 +149,6 @@ def delivery_record(store: Store, args: argparse.Namespace) -> Result:
         receive_into_stock=not args.no_stock,
     )
     return negative_if(result, not result["accepted"])
-
-
-def delivery_list(store: Store, args: argparse.Namespace) -> Result:
-    return ok(
-        deliveries.list_deliveries(
-            store, args.chemical, args.supplier, rejected_only=args.rejected_only
-        )
-    )
-
-
-def delivery_summary(store: Store, args: argparse.Namespace) -> Result:
-    result = deliveries.delivery_summary(store, args.chemical, args.since, args.until)
-    return negative_if(result, result["partial"] or result["rejected"] > 0)
-
-
-def stock_receive(store: Store, args: argparse.Namespace) -> Result:
-    return ok(
-        chemicals.receive_stock(
-            store, args.actor, args.plant, args.chemical, args.quantity, args.note
-        )
-    )
-
-
-def stock_dose(store: Store, args: argparse.Namespace) -> Result:
-    return ok(
-        chemicals.dose_chemical(
-            store, args.actor, args.plant, args.chemical, args.quantity, args.note
-        )
-    )
-
-
-def stock_adjust(store: Store, args: argparse.Namespace) -> Result:
-    return ok(
-        chemicals.adjust_stock(
-            store, args.actor, args.plant, args.chemical, args.delta, args.reason, args.note
-        )
-    )
-
-
-def stock_list(store: Store, args: argparse.Namespace) -> Result:
-    return ok(chemicals.list_stock(store, args.plant))
-
-
-def stock_reorder(store: Store, args: argparse.Namespace) -> Result:
-    rows = chemicals.reorder_alerts(store, args.plant)
-    return negative_if(rows, bool(rows))
-
-
-def stock_movements(store: Store, args: argparse.Namespace) -> Result:
-    return ok(chemicals.list_movements(store, args.plant, args.limit))
-
-
-def dosing_target(store: Store, args: argparse.Namespace) -> Result:
-    return ok(
-        dosing.set_dosing_target(
-            store, args.actor, args.plant, args.chemical, args.target_mg_per_l, args.tolerance_pct
-        )
-    )
-
-
-def dosing_check(store: Store, args: argparse.Namespace) -> Result:
-    result = dosing.dosing_check(store, args.plant, args.chemical, args.since, args.until)
-    return negative_if(result, bool(result["breach_days"] or result["unassessed_days"]))
-
-
-def stock_forecast(store: Store, args: argparse.Namespace) -> Result:
-    result = forecast.chemical_forecast(
-        store,
-        args.plant,
-        args.chemical,
-        window_days=args.window_days,
-        horizon_days=args.horizon_days,
-        safety_pct=args.safety_pct,
-        lead_time_days=args.lead_time_days,
-    )
-    return negative_if(result, result["reorder_now"] or result["partial"])
-
-
-def stock_forecast_all(store: Store, args: argparse.Namespace) -> Result:
-    result = forecast.plant_forecast(
-        store, args.plant, window_days=args.window_days, horizon_days=args.horizon_days
-    )
-    return negative_if(result, bool(result["urgent"] or result["unforecastable"]))
-
-
-def alarm_raise(store: Store, args: argparse.Namespace) -> Result:
-    result = alarms.raise_alarm(
-        store,
-        args.actor,
-        args.code,
-        args.plant,
-        args.source,
-        severity=args.severity,
-        message=args.message,
-        asset_code=args.asset,
-        raised_at=args.raised_at,
-    )
-    return negative_if(result, result["severity"] in ("high", "critical"))
-
-
-def alarm_list(store: Store, args: argparse.Namespace) -> Result:
-    rows = alarms.list_alarms(store, args.plant, args.status, args.severity)
-    return negative_if(rows, any(row["status"] == "active" for row in rows))
-
-
-def alarm_acknowledge(store: Store, args: argparse.Namespace) -> Result:
-    return ok(alarms.acknowledge_alarm(store, args.actor, args.code, args.at))
-
-
-def alarm_shelve(store: Store, args: argparse.Namespace) -> Result:
-    return ok(alarms.shelve_alarm(store, args.actor, args.code, args.hours, args.at))
-
-
-def alarm_clear(store: Store, args: argparse.Namespace) -> Result:
-    return ok(alarms.clear_alarm(store, args.actor, args.code, args.at))
-
-
-def alarm_summary(store: Store, args: argparse.Namespace) -> Result:
-    result = alarms.alarm_summary(store, args.plant, args.as_of)
-    return negative_if(result, bool(result["escalated"]))
-
-
-def odour_add(store: Store, args: argparse.Namespace) -> Result:
-    return ok(
-        odour.create_complaint(
-            store,
-            args.actor,
-            args.code,
-            args.plant,
-            args.received_at,
-            complainant=args.complainant,
-            location=args.location,
-            source=args.source,
-            intensity=args.intensity,
-            wind_direction=args.wind_direction,
-            description=args.description,
-        )
-    )
-
-
-def odour_list(store: Store, args: argparse.Namespace) -> Result:
-    return ok(odour.list_complaints(store, args.plant, args.status, args.source))
-
-
-def odour_transition(store: Store, args: argparse.Namespace) -> Result:
-    return ok(
-        odour.transition_complaint(
-            store, args.actor, args.code, args.status, at=args.at, resolution=args.resolution
-        )
-    )
-
-
-def odour_summary(store: Store, args: argparse.Namespace) -> Result:
-    result = odour.odour_summary(store, args.plant, args.since, args.until)
-    return negative_if(result, result["open"] > 0 or result["partial"])
 
 
 OPERATIONS_HANDLERS: dict[str, Handler] = {
@@ -568,31 +400,104 @@ OPERATIONS_HANDLERS: dict[str, Handler] = {
         on_date="on_date",
     ),
     "chemical_add": chemical_add,
-    "chemical_list": chemical_list,
+    "chemical_list": call(chemicals.list_chemicals),
     "bund_inspect": bund_inspect,
-    "bund_inspections": bund_inspections,
-    "bund_summary": bund_summary,
+    "bund_inspections": call(bunds.list_inspections, "chemical"),
+    "bund_summary": call_negative(
+        bunds.bund_summary, lambda r: r["partial"] or bool(r["failed"] or r["overdue"]), "as_of"
+    ),
     "delivery_record": delivery_record,
-    "delivery_list": delivery_list,
-    "delivery_summary": delivery_summary,
-    "stock_receive": stock_receive,
-    "stock_dose": stock_dose,
-    "stock_adjust": stock_adjust,
-    "stock_list": stock_list,
-    "stock_reorder": stock_reorder,
-    "stock_movements": stock_movements,
-    "dosing_target": dosing_target,
-    "dosing_check": dosing_check,
-    "stock_forecast": stock_forecast,
-    "stock_forecast_all": stock_forecast_all,
-    "alarm_raise": alarm_raise,
-    "alarm_list": alarm_list,
-    "alarm_acknowledge": alarm_acknowledge,
-    "alarm_shelve": alarm_shelve,
-    "alarm_clear": alarm_clear,
-    "alarm_summary": alarm_summary,
-    "odour_add": odour_add,
-    "odour_list": odour_list,
-    "odour_transition": odour_transition,
-    "odour_summary": odour_summary,
+    "delivery_list": call(
+        deliveries.list_deliveries, "chemical", "supplier", rejected_only="rejected_only"
+    ),
+    "delivery_summary": call_negative(
+        deliveries.delivery_summary,
+        lambda r: r["partial"] or r["rejected"] > 0,
+        "chemical",
+        "since",
+        "until",
+    ),
+    "stock_receive": call(
+        chemicals.receive_stock, "actor", "plant", "chemical", "quantity", "note"
+    ),
+    "stock_dose": call(chemicals.dose_chemical, "actor", "plant", "chemical", "quantity", "note"),
+    "stock_adjust": call(
+        chemicals.adjust_stock, "actor", "plant", "chemical", "delta", "reason", "note"
+    ),
+    "stock_list": call(chemicals.list_stock, "plant"),
+    "stock_reorder": call_negative(chemicals.reorder_alerts, bool, "plant"),
+    "stock_movements": call(chemicals.list_movements, "plant", "limit"),
+    "dosing_target": call(
+        dosing.set_dosing_target, "actor", "plant", "chemical", "target_mg_per_l", "tolerance_pct"
+    ),
+    "dosing_check": call_negative(
+        dosing.dosing_check,
+        lambda r: bool(r["breach_days"] or r["unassessed_days"]),
+        "plant",
+        "chemical",
+        "since",
+        "until",
+    ),
+    "stock_forecast": call_negative(
+        forecast.chemical_forecast,
+        lambda r: r["reorder_now"] or r["partial"],
+        "plant",
+        "chemical",
+        window_days="window_days",
+        horizon_days="horizon_days",
+        safety_pct="safety_pct",
+        lead_time_days="lead_time_days",
+    ),
+    "stock_forecast_all": call_negative(
+        forecast.plant_forecast,
+        lambda r: bool(r["urgent"] or r["unforecastable"]),
+        "plant",
+        window_days="window_days",
+        horizon_days="horizon_days",
+    ),
+    "alarm_raise": call_negative(
+        alarms.raise_alarm,
+        lambda r: r["severity"] in ("high", "critical"),
+        "actor",
+        "code",
+        "plant",
+        "source",
+        severity="severity",
+        message="message",
+        asset_code="asset",
+        raised_at="raised_at",
+    ),
+    "alarm_list": call_negative(
+        alarms.list_alarms,
+        lambda rows: any(row["status"] == "active" for row in rows),
+        "plant",
+        "status",
+        "severity",
+    ),
+    "alarm_acknowledge": call(alarms.acknowledge_alarm, "actor", "code", "at"),
+    "alarm_shelve": call(alarms.shelve_alarm, "actor", "code", "hours", "at"),
+    "alarm_clear": call(alarms.clear_alarm, "actor", "code", "at"),
+    "alarm_summary": call_negative(
+        alarms.alarm_summary, lambda r: bool(r["escalated"]), "plant", "as_of"
+    ),
+    "odour_add": call(
+        odour.create_complaint,
+        "actor",
+        "code",
+        "plant",
+        "received_at",
+        complainant="complainant",
+        location="location",
+        source="source",
+        intensity="intensity",
+        wind_direction="wind_direction",
+        description="description",
+    ),
+    "odour_list": call(odour.list_complaints, "plant", "status", "source"),
+    "odour_transition": call(
+        odour.transition_complaint, "actor", "code", "status", at="at", resolution="resolution"
+    ),
+    "odour_summary": call_negative(
+        odour.odour_summary, lambda r: r["open"] > 0 or r["partial"], "plant", "since", "until"
+    ),
 }
