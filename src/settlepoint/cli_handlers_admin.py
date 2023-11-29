@@ -144,53 +144,6 @@ def fire_test(store: Store, args: argparse.Namespace) -> Result:
     return negative_if(result, result["result"] == "fail" or not result["sounder_ok"])
 
 
-def noise_record(store: Store, args: argparse.Namespace) -> Result:
-    result = noise.record_reading(
-        store,
-        args.actor,
-        args.code,
-        args.plant,
-        args.location,
-        args.on_date,
-        args.period,
-        args.laeq_db,
-        background_db=args.background_db,
-        source=args.source,
-    )
-    return negative_if(result, result["exceeds"])
-
-
-def noise_list(store: Store, args: argparse.Namespace) -> Result:
-    return ok(
-        noise.list_readings(store, args.plant, args.period, exceedances_only=args.exceedances_only)
-    )
-
-
-def noise_summary(store: Store, args: argparse.Namespace) -> Result:
-    result = noise.noise_summary(store, args.plant, args.since, args.until)
-    return negative_if(result, result["partial"] or bool(result["exceedances"]))
-
-
-def fire_call_point_add(store: Store, args: argparse.Namespace) -> Result:
-    return ok(
-        fire.create_call_point(store, args.actor, args.code, args.plant, args.location, args.zone)
-    )
-
-
-def fire_call_points(store: Store, args: argparse.Namespace) -> Result:
-    return ok(fire.list_call_points(store, args.plant, args.status))
-
-
-def fire_summary(store: Store, args: argparse.Namespace) -> Result:
-    result = fire.fire_summary(store, args.plant, args.as_of)
-    return negative_if(
-        result,
-        result["partial"]
-        or bool(result["rotation_overdue"] or result["failed"])
-        or result["weekly_test_overdue"],
-    )
-
-
 def budget_set(store: Store, args: argparse.Namespace) -> Result:
     amount = specs.parse_money_cents(args.amount, "amount")
     return ok(
@@ -214,41 +167,6 @@ def budget_actual(store: Store, args: argparse.Namespace) -> Result:
             args.description,
         )
     )
-
-
-def budget_variance(store: Store, args: argparse.Namespace) -> Result:
-    result = budgets.variance_report(store, args.plant, args.period)
-    return negative_if(
-        result, bool(result["overspent_categories"] or result["unbudgeted_categories"])
-    )
-
-
-def budget_derived(store: Store, args: argparse.Namespace) -> Result:
-    result = budget_feed.derived_actuals(store, args.plant, args.period)
-    return negative_if(result, result["partial"])
-
-
-def budget_reconcile(store: Store, args: argparse.Namespace) -> Result:
-    result = budget_feed.reconcile_actuals(store, args.plant, args.period)
-    return negative_if(result, result["total_unrecorded_cents"] != 0 or result["partial"])
-
-
-def budget_post_derived(store: Store, args: argparse.Namespace) -> Result:
-    result = budget_feed.post_derived_actuals(store, args.actor, args.plant, args.period)
-    return negative_if(result, result["partial"])
-
-
-def report_plant(store: Store, args: argparse.Namespace) -> Result:
-    return ok(reports.plant_report(store, args.plant))
-
-
-def report_digest(store: Store, args: argparse.Namespace) -> Result:
-    result = reports.operations_digest(store, args.as_of)
-    return negative_if(result, result["attention_count"] > 0)
-
-
-def report_revenue(store: Store, args: argparse.Namespace) -> Result:
-    return ok(billing.revenue_summary(store))
 
 
 def report_network(store: Store, args: argparse.Namespace) -> Result:
@@ -275,50 +193,6 @@ def report_overflow_rainfall(store: Store, args: argparse.Namespace) -> Result:
     dry = result["by_rainfall_class"]["dry"]["events"]
     unknown = result["by_rainfall_class"]["unknown"]["events"]
     return negative_if(result, bool(dry or unknown))
-
-
-def role_set(store: Store, args: argparse.Namespace) -> Result:
-    return ok(permissions.set_role(store, args.actor, args.target_actor, args.role))
-
-
-def role_list(store: Store, args: argparse.Namespace) -> Result:
-    return ok(permissions.list_roles(store))
-
-
-def role_remove(store: Store, args: argparse.Namespace) -> Result:
-    return ok(permissions.remove_role(store, args.actor, args.target_actor))
-
-
-def audit_list(store: Store, args: argparse.Namespace) -> Result:
-    return ok(
-        reports.list_audit(store, args.entity, args.entity_code, args.filter_actor, args.limit)
-    )
-
-
-def export(store: Store, args: argparse.Namespace) -> Result:
-    return ok(transfer.write_export(store, args.path))
-
-
-def export_csv(store: Store, args: argparse.Namespace) -> Result:
-    return ok(
-        csv_export.export_csv(
-            store,
-            args.dataset,
-            args.path,
-            plant_code=args.plant,
-            since=args.since,
-            until=args.until,
-        )
-    )
-
-
-def import_bundle(store: Store, args: argparse.Namespace) -> Result:
-    result = transfer.read_import(store, args.actor, args.path)
-    return negative_if(result, bool(result["partial"]))
-
-
-def backup(store: Store, args: argparse.Namespace) -> Result:
-    return ok(transfer.backup_database(store, args.path))
 
 
 def restore(store: Store, args: argparse.Namespace) -> Result:
@@ -549,32 +423,75 @@ ADMIN_HANDLERS: dict[str, Handler] = {
     "lifting_summary": call_negative(
         lifting.lifting_summary, lambda r: r["partial"] or bool(r["unfit"]), "plant", "as_of"
     ),
-    "noise_record": noise_record,
-    "noise_list": noise_list,
-    "noise_summary": noise_summary,
-    "fire_call_point_add": fire_call_point_add,
-    "fire_call_points": fire_call_points,
+    "noise_record": call_negative(
+        noise.record_reading,
+        lambda r: r["exceeds"],
+        "actor",
+        "code",
+        "plant",
+        "location",
+        "on_date",
+        "period",
+        "laeq_db",
+        background_db="background_db",
+        source="source",
+    ),
+    "noise_list": call(noise.list_readings, "plant", "period", exceedances_only="exceedances_only"),
+    "noise_summary": call_negative(
+        noise.noise_summary,
+        lambda r: r["partial"] or bool(r["exceedances"]),
+        "plant",
+        "since",
+        "until",
+    ),
+    "fire_call_point_add": call(
+        fire.create_call_point, "actor", "code", "plant", "location", "zone"
+    ),
+    "fire_call_points": call(fire.list_call_points, "plant", "status"),
     "fire_test": fire_test,
-    "fire_summary": fire_summary,
+    "fire_summary": call_negative(
+        fire.fire_summary,
+        lambda r: (
+            r["partial"] or bool(r["rotation_overdue"] or r["failed"]) or r["weekly_test_overdue"]
+        ),
+        "plant",
+        "as_of",
+    ),
     "budget_set": budget_set,
     "budget_actual": budget_actual,
-    "budget_variance": budget_variance,
-    "budget_derived": budget_derived,
-    "budget_reconcile": budget_reconcile,
-    "budget_post_derived": budget_post_derived,
-    "report_plant": report_plant,
-    "report_digest": report_digest,
-    "report_revenue": report_revenue,
+    "budget_variance": call_negative(
+        budgets.variance_report,
+        lambda r: bool(r["overspent_categories"] or r["unbudgeted_categories"]),
+        "plant",
+        "period",
+    ),
+    "budget_derived": call_negative(budget_feed.derived_actuals, "partial", "plant", "period"),
+    "budget_reconcile": call_negative(
+        budget_feed.reconcile_actuals,
+        lambda r: r["total_unrecorded_cents"] != 0 or r["partial"],
+        "plant",
+        "period",
+    ),
+    "budget_post_derived": call_negative(
+        budget_feed.post_derived_actuals, "partial", "actor", "plant", "period"
+    ),
+    "report_plant": call(reports.plant_report, "plant"),
+    "report_digest": call_negative(
+        reports.operations_digest, lambda r: r["attention_count"] > 0, "as_of"
+    ),
+    "report_revenue": call(billing.revenue_summary),
     "report_network": report_network,
     "report_rainfall": report_rainfall,
     "report_overflow_rainfall": report_overflow_rainfall,
-    "role_set": role_set,
-    "role_list": role_list,
-    "role_remove": role_remove,
-    "audit_list": audit_list,
-    "export": export,
-    "export_csv": export_csv,
-    "import": import_bundle,
-    "backup": backup,
+    "role_set": call(permissions.set_role, "actor", "target_actor", "role"),
+    "role_list": call(permissions.list_roles),
+    "role_remove": call(permissions.remove_role, "actor", "target_actor"),
+    "audit_list": call(reports.list_audit, "entity", "entity_code", "filter_actor", "limit"),
+    "export": call(transfer.write_export, "path"),
+    "export_csv": call(
+        csv_export.export_csv, "dataset", "path", plant_code="plant", since="since", until="until"
+    ),
+    "import": call_negative(transfer.read_import, "partial", "actor", "path"),
+    "backup": call(transfer.backup_database, "path"),
     "restore": restore,
 }
