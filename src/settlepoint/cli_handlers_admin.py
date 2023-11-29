@@ -114,18 +114,6 @@ def invoice_create(store: Store, args: argparse.Namespace) -> Result:
     )
 
 
-def invoice_list(store: Store, args: argparse.Namespace) -> Result:
-    return ok(billing.list_invoices(store, args.customer, args.status))
-
-
-def invoice_show(store: Store, args: argparse.Namespace) -> Result:
-    return ok(billing.get_invoice(store, args.code))
-
-
-def invoice_transition(store: Store, args: argparse.Namespace) -> Result:
-    return ok(billing.transition_invoice(store, args.actor, args.code, args.status))
-
-
 def invoice_pay(store: Store, args: argparse.Namespace) -> Result:
     amount = specs.parse_money_cents(args.amount, "amount")
     return ok(
@@ -142,205 +130,18 @@ def invoice_pay(store: Store, args: argparse.Namespace) -> Result:
     )
 
 
-def invoice_payments(store: Store, args: argparse.Namespace) -> Result:
-    return ok(payments.list_payments(store, args.invoice, args.customer))
-
-
-def customer_statement(store: Store, args: argparse.Namespace) -> Result:
-    result = payments.customer_statement(store, args.customer)
-    return negative_if(result, result["outstanding_cents"] > 0)
-
-
-def invoice_aging(store: Store, args: argparse.Namespace) -> Result:
-    result = payments.aging_report(store, args.as_of)
-    return negative_if(result, result["overdue_cents"] > 0)
-
-
-def collection_follow_up(store: Store, args: argparse.Namespace) -> Result:
-    rows = payments.collection_follow_up(store, args.as_of)
-    return negative_if(rows, bool(rows))
-
-
-def handover_create(store: Store, args: argparse.Namespace) -> Result:
-    result = handover.create_handover(
+def fire_test(store: Store, args: argparse.Namespace) -> Result:
+    result = fire.record_test(
         store,
         args.actor,
         args.code,
-        args.plant,
-        args.shift_on,
-        args.outgoing,
-        shift_name=args.shift_name,
-        incoming=args.incoming,
-        summary=args.summary,
-        open_issues=args.open_issues,
-    )
-    return negative_if(result, result["snapshot"]["active_alarms"] > 0)
-
-
-def handover_list(store: Store, args: argparse.Namespace) -> Result:
-    rows = handover.list_handovers(store, args.plant, args.status)
-    return negative_if(rows, any(row["status"] == "open" for row in rows))
-
-
-def handover_acknowledge(store: Store, args: argparse.Namespace) -> Result:
-    return ok(handover.acknowledge_handover(store, args.actor, args.code, args.incoming))
-
-
-def handover_digest(store: Store, args: argparse.Namespace) -> Result:
-    result = handover.handover_digest(store, args.plant)
-    return negative_if(result, result["unacknowledged"] > 0)
-
-
-def action_create(store: Store, args: argparse.Namespace) -> Result:
-    return ok(
-        actions.create_action(
-            store,
-            args.actor,
-            args.code,
-            args.plant,
-            args.title,
-            owner=args.owner,
-            due_on=args.due_on,
-            incident_code=args.incident,
-        )
-    )
-
-
-def action_list(store: Store, args: argparse.Namespace) -> Result:
-    rows = actions.list_actions(store, args.plant, args.status, args.owner)
-    return negative_if(rows, any(row["status"] in ("open", "in_progress") for row in rows))
-
-
-def action_transition(store: Store, args: argparse.Namespace) -> Result:
-    return ok(
-        actions.transition_action(
-            store, args.actor, args.code, args.status, evidence=args.evidence, on_date=args.on_date
-        )
-    )
-
-
-def action_summary(store: Store, args: argparse.Namespace) -> Result:
-    result = actions.action_summary(store, args.plant, args.as_of)
-    return negative_if(result, result["overdue"] > 0)
-
-
-def entry_issue(store: Store, args: argparse.Namespace) -> Result:
-    return ok(
-        confined.issue_permit(
-            store,
-            args.actor,
-            args.code,
-            args.plant,
-            args.location,
-            args.work,
-            args.entrants,
-            args.attendant,
-            args.rescue_plan,
-            args.oxygen_pct,
-            args.h2s_ppm,
-            args.lel_pct,
-            args.valid_from,
-            args.valid_until,
-        )
-    )
-
-
-def entry_list(store: Store, args: argparse.Namespace) -> Result:
-    return ok(confined.list_permits(store, args.plant, args.status))
-
-
-def entry_close(store: Store, args: argparse.Namespace) -> Result:
-    return ok(
-        confined.close_permit(
-            store,
-            args.actor,
-            args.code,
-            closed_at=args.at,
-            note=args.note,
-            cancelled=args.cancelled,
-        )
-    )
-
-
-def entry_board(store: Store, args: argparse.Namespace) -> Result:
-    result = confined.permit_board(store, args.plant, args.at)
-    return negative_if(result, bool(result["expired_unclosed"]))
-
-
-def legionella_outlet_add(store: Store, args: argparse.Namespace) -> Result:
-    return ok(
-        legionella.create_outlet(
-            store,
-            args.actor,
-            args.code,
-            args.plant,
-            args.location,
-            args.kind,
-            flush_interval_days=args.flush_interval_days,
-        )
-    )
-
-
-def legionella_outlets(store: Store, args: argparse.Namespace) -> Result:
-    return ok(legionella.list_outlets(store, args.plant, args.status))
-
-
-def legionella_flush(store: Store, args: argparse.Namespace) -> Result:
-    result = legionella.record_flush(
-        store,
-        args.actor,
-        args.code,
-        args.outlet,
+        args.call_point,
         args.on_date,
-        temperature_c=args.temperature_c,
-        flushed_by=args.flushed_by,
-    )
-    return negative_if(result, result["temperature_verdict"] == "growth_range")
-
-
-def legionella_summary(store: Store, args: argparse.Namespace) -> Result:
-    result = legionella.legionella_summary(store, args.plant, args.as_of)
-    return negative_if(
-        result, result["partial"] or bool(result["overdue"] or result["growth_range"])
-    )
-
-
-def lifting_add(store: Store, args: argparse.Namespace) -> Result:
-    return ok(
-        lifting.create_equipment(
-            store,
-            args.actor,
-            args.code,
-            args.plant,
-            args.name,
-            args.kind,
-            args.swl_kg,
-            lifts_people=args.lifts_people,
-        )
-    )
-
-
-def lifting_list(store: Store, args: argparse.Namespace) -> Result:
-    return ok(lifting.list_equipment(store, args.plant, args.status))
-
-
-def lifting_examine(store: Store, args: argparse.Namespace) -> Result:
-    result = lifting.record_examination(
-        store,
-        args.actor,
-        args.code,
-        args.equipment,
-        args.on_date,
-        args.examiner,
         args.result,
-        defects=args.defects,
+        sounder_ok=not args.sounder_failed,
+        note=args.note,
     )
-    return negative_if(result, result["result"] == "fail")
-
-
-def lifting_summary(store: Store, args: argparse.Namespace) -> Result:
-    result = lifting.lifting_summary(store, args.plant, args.as_of)
-    return negative_if(result, result["partial"] or bool(result["unfit"]))
+    return negative_if(result, result["result"] == "fail" or not result["sounder_ok"])
 
 
 def noise_record(store: Store, args: argparse.Namespace) -> Result:
@@ -378,20 +179,6 @@ def fire_call_point_add(store: Store, args: argparse.Namespace) -> Result:
 
 def fire_call_points(store: Store, args: argparse.Namespace) -> Result:
     return ok(fire.list_call_points(store, args.plant, args.status))
-
-
-def fire_test(store: Store, args: argparse.Namespace) -> Result:
-    result = fire.record_test(
-        store,
-        args.actor,
-        args.code,
-        args.call_point,
-        args.on_date,
-        args.result,
-        sounder_ok=not args.sounder_failed,
-        note=args.note,
-    )
-    return negative_if(result, result["result"] == "fail" or not result["sounder_ok"])
 
 
 def fire_summary(store: Store, args: argparse.Namespace) -> Result:
@@ -630,34 +417,138 @@ ADMIN_HANDLERS: dict[str, Handler] = {
     "customer_add": call(billing.create_customer, "actor", "code", "name"),
     "customer_list": call(billing.list_customers),
     "invoice_create": invoice_create,
-    "invoice_list": invoice_list,
-    "invoice_show": invoice_show,
-    "invoice_transition": invoice_transition,
+    "invoice_list": call(billing.list_invoices, "customer", "status"),
+    "invoice_show": call(billing.get_invoice, "code"),
+    "invoice_transition": call(billing.transition_invoice, "actor", "code", "status"),
     "invoice_pay": invoice_pay,
-    "invoice_payments": invoice_payments,
-    "customer_statement": customer_statement,
-    "invoice_aging": invoice_aging,
-    "collection_follow_up": collection_follow_up,
-    "handover_create": handover_create,
-    "handover_list": handover_list,
-    "handover_acknowledge": handover_acknowledge,
-    "handover_digest": handover_digest,
-    "action_create": action_create,
-    "action_list": action_list,
-    "action_transition": action_transition,
-    "action_summary": action_summary,
-    "entry_issue": entry_issue,
-    "entry_list": entry_list,
-    "entry_close": entry_close,
-    "entry_board": entry_board,
-    "legionella_outlet_add": legionella_outlet_add,
-    "legionella_outlets": legionella_outlets,
-    "legionella_flush": legionella_flush,
-    "legionella_summary": legionella_summary,
-    "lifting_add": lifting_add,
-    "lifting_list": lifting_list,
-    "lifting_examine": lifting_examine,
-    "lifting_summary": lifting_summary,
+    "invoice_payments": call(payments.list_payments, "invoice", "customer"),
+    "customer_statement": call_negative(
+        payments.customer_statement, lambda r: r["outstanding_cents"] > 0, "customer"
+    ),
+    "invoice_aging": call_negative(
+        payments.aging_report, lambda r: r["overdue_cents"] > 0, "as_of"
+    ),
+    "collection_follow_up": call_negative(payments.collection_follow_up, bool, "as_of"),
+    "handover_create": call_negative(
+        handover.create_handover,
+        lambda r: r["snapshot"]["active_alarms"] > 0,
+        "actor",
+        "code",
+        "plant",
+        "shift_on",
+        "outgoing",
+        shift_name="shift_name",
+        incoming="incoming",
+        summary="summary",
+        open_issues="open_issues",
+    ),
+    "handover_list": call_negative(
+        handover.list_handovers,
+        lambda rows: any(row["status"] == "open" for row in rows),
+        "plant",
+        "status",
+    ),
+    "handover_acknowledge": call(handover.acknowledge_handover, "actor", "code", "incoming"),
+    "handover_digest": call_negative(
+        handover.handover_digest, lambda r: r["unacknowledged"] > 0, "plant"
+    ),
+    "action_create": call(
+        actions.create_action,
+        "actor",
+        "code",
+        "plant",
+        "title",
+        owner="owner",
+        due_on="due_on",
+        incident_code="incident",
+    ),
+    "action_list": call_negative(
+        actions.list_actions,
+        lambda rows: any(row["status"] in ("open", "in_progress") for row in rows),
+        "plant",
+        "status",
+        "owner",
+    ),
+    "action_transition": call(
+        actions.transition_action, "actor", "code", "status", evidence="evidence", on_date="on_date"
+    ),
+    "action_summary": call_negative(
+        actions.action_summary, lambda r: r["overdue"] > 0, "plant", "as_of"
+    ),
+    "entry_issue": call(
+        confined.issue_permit,
+        "actor",
+        "code",
+        "plant",
+        "location",
+        "work",
+        "entrants",
+        "attendant",
+        "rescue_plan",
+        "oxygen_pct",
+        "h2s_ppm",
+        "lel_pct",
+        "valid_from",
+        "valid_until",
+    ),
+    "entry_list": call(confined.list_permits, "plant", "status"),
+    "entry_close": call(
+        confined.close_permit, "actor", "code", closed_at="at", note="note", cancelled="cancelled"
+    ),
+    "entry_board": call_negative(
+        confined.permit_board, lambda r: bool(r["expired_unclosed"]), "plant", "at"
+    ),
+    "legionella_outlet_add": call(
+        legionella.create_outlet,
+        "actor",
+        "code",
+        "plant",
+        "location",
+        "kind",
+        flush_interval_days="flush_interval_days",
+    ),
+    "legionella_outlets": call(legionella.list_outlets, "plant", "status"),
+    "legionella_flush": call_negative(
+        legionella.record_flush,
+        lambda r: r["temperature_verdict"] == "growth_range",
+        "actor",
+        "code",
+        "outlet",
+        "on_date",
+        temperature_c="temperature_c",
+        flushed_by="flushed_by",
+    ),
+    "legionella_summary": call_negative(
+        legionella.legionella_summary,
+        lambda r: r["partial"] or bool(r["overdue"] or r["growth_range"]),
+        "plant",
+        "as_of",
+    ),
+    "lifting_add": call(
+        lifting.create_equipment,
+        "actor",
+        "code",
+        "plant",
+        "name",
+        "kind",
+        "swl_kg",
+        lifts_people="lifts_people",
+    ),
+    "lifting_list": call(lifting.list_equipment, "plant", "status"),
+    "lifting_examine": call_negative(
+        lifting.record_examination,
+        lambda r: r["result"] == "fail",
+        "actor",
+        "code",
+        "equipment",
+        "on_date",
+        "examiner",
+        "result",
+        defects="defects",
+    ),
+    "lifting_summary": call_negative(
+        lifting.lifting_summary, lambda r: r["partial"] or bool(r["unfit"]), "plant", "as_of"
+    ),
     "noise_record": noise_record,
     "noise_list": noise_list,
     "noise_summary": noise_summary,
