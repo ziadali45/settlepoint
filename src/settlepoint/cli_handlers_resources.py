@@ -1,5 +1,8 @@
 """CLI handlers for plant resources: sludge, energy, consents,
 purchase orders and tanker scheduling.
+
+Most handlers are one ``call``/``call_negative`` registry entry;
+only handlers parsing money or tariff text keep a function body.
 """
 
 from __future__ import annotations
@@ -19,32 +22,9 @@ from settlepoint import (
     tankers,
     trade,
 )
-from settlepoint.cli_support import Handler, Result, negative_if, ok
+from settlepoint.cli_support import Handler, Result, call, call_negative, ok
 from settlepoint.errors import invalid
 from settlepoint.store import Store
-
-
-def sludge_add(store: Store, args: argparse.Namespace) -> Result:
-    return ok(
-        sludge.create_sludge_batch(
-            store,
-            args.actor,
-            args.code,
-            args.plant,
-            args.produced_on,
-            args.wet_tonnes,
-            args.dry_solids_pct,
-            unit_code=args.unit,
-        )
-    )
-
-
-def sludge_list(store: Store, args: argparse.Namespace) -> Result:
-    return ok(sludge.list_sludge_batches(store, args.plant, args.status))
-
-
-def sludge_show(store: Store, args: argparse.Namespace) -> Result:
-    return ok(sludge.get_sludge_batch(store, args.code))
 
 
 def sludge_transition(store: Store, args: argparse.Namespace) -> Result:
@@ -63,51 +43,6 @@ def sludge_transition(store: Store, args: argparse.Namespace) -> Result:
     )
 
 
-def sludge_summary(store: Store, args: argparse.Namespace) -> Result:
-    return ok(sludge.sludge_summary(store, args.plant, since=args.since, until=args.until))
-
-
-def manifest_add(store: Store, args: argparse.Namespace) -> Result:
-    return ok(
-        manifests.create_manifest(
-            store, args.actor, args.code, args.batch, args.carrier, args.destination, args.vehicle
-        )
-    )
-
-
-def manifest_list(store: Store, args: argparse.Namespace) -> Result:
-    return ok(manifests.list_manifests(store, args.batch, args.status))
-
-
-def manifest_show(store: Store, args: argparse.Namespace) -> Result:
-    result = manifests.get_manifest(store, args.code)
-    variance = result["variance_pct"]
-    return negative_if(result, variance is not None and abs(float(variance)) > 5.0)
-
-
-def manifest_transition(store: Store, args: argparse.Namespace) -> Result:
-    result = manifests.transition_manifest(
-        store,
-        args.actor,
-        args.code,
-        args.status,
-        at=args.at,
-        received_wet_tonnes=args.received_wet_tonnes,
-        note=args.note,
-    )
-    variance = result["variance_pct"]
-    return negative_if(
-        result,
-        result["status"] == "rejected" or (variance is not None and abs(float(variance)) > 5.0),
-    )
-
-
-def manifest_summary(store: Store, args: argparse.Namespace) -> Result:
-    result = manifests.manifest_summary(store, args.plant)
-    variance = result["delivered_variance_pct"]
-    return negative_if(result, variance is not None and abs(float(variance)) > 5.0)
-
-
 def energy_meter_add(store: Store, args: argparse.Namespace) -> Result:
     return ok(
         energy.create_meter(
@@ -122,23 +57,6 @@ def energy_meter_add(store: Store, args: argparse.Namespace) -> Result:
     )
 
 
-def energy_meter_list(store: Store, args: argparse.Namespace) -> Result:
-    return ok(energy.list_meters(store, args.plant, args.kind))
-
-
-def energy_record(store: Store, args: argparse.Namespace) -> Result:
-    return ok(energy.record_reading(store, args.actor, args.meter, args.date, args.consumption))
-
-
-def energy_readings(store: Store, args: argparse.Namespace) -> Result:
-    return ok(energy.list_readings(store, args.meter, since=args.since, until=args.until))
-
-
-def energy_summary(store: Store, args: argparse.Namespace) -> Result:
-    result = energy.energy_summary(store, args.plant, args.since, args.until)
-    return negative_if(result, bool(result["partial"]))
-
-
 def energy_tariff_add(store: Store, args: argparse.Namespace) -> Result:
     return ok(
         energy.create_tariff_period(
@@ -151,76 +69,6 @@ def energy_tariff_add(store: Store, args: argparse.Namespace) -> Result:
             ends_on=args.ends_on,
         )
     )
-
-
-def energy_tariffs(store: Store, args: argparse.Namespace) -> Result:
-    return ok(energy.list_tariff_periods(store, args.meter))
-
-
-def energy_balance(store: Store, args: argparse.Namespace) -> Result:
-    return ok(energy.net_energy_balance(store, args.plant, args.since, args.until))
-
-
-def consent_add(store: Store, args: argparse.Namespace) -> Result:
-    return ok(
-        trade.create_consent(
-            store,
-            args.actor,
-            args.code,
-            args.customer,
-            args.plant,
-            args.issued_on,
-            args.expires_on,
-            args.max_daily_flow_m3,
-        )
-    )
-
-
-def consent_list(store: Store, args: argparse.Namespace) -> Result:
-    return ok(trade.list_consents(store, args.customer, args.plant, args.status))
-
-
-def consent_show(store: Store, args: argparse.Namespace) -> Result:
-    return ok(trade.get_consent(store, args.code))
-
-
-def consent_status(store: Store, args: argparse.Namespace) -> Result:
-    return ok(trade.set_consent_status(store, args.actor, args.code, args.status))
-
-
-def consent_limit_add(store: Store, args: argparse.Namespace) -> Result:
-    return ok(
-        trade.add_consent_limit(
-            store, args.actor, args.consent, args.parameter, args.limit_value, args.unit
-        )
-    )
-
-
-def consent_limits(store: Store, args: argparse.Namespace) -> Result:
-    return ok(trade.list_consent_limits(store, args.consent))
-
-
-def consent_discharge(store: Store, args: argparse.Namespace) -> Result:
-    result = trade.record_discharge(store, args.actor, args.consent, args.date, args.flow_m3)
-    return negative_if(result, bool(result["over_limit"]))
-
-
-def consent_discharges(store: Store, args: argparse.Namespace) -> Result:
-    rows = trade.list_discharges(store, args.consent, since=args.since, until=args.until)
-    return negative_if(rows, any(row["over_limit"] for row in rows))
-
-
-def consent_result_add(store: Store, args: argparse.Namespace) -> Result:
-    return ok(
-        trade.add_discharge_result(
-            store, args.actor, args.consent, args.date, args.parameter, args.value, args.unit
-        )
-    )
-
-
-def consent_compliance(store: Store, args: argparse.Namespace) -> Result:
-    result = trade.consent_compliance(store, args.consent, since=args.since, until=args.until)
-    return negative_if(result, not result["compliant"])
 
 
 def consent_tariff_set(store: Store, args: argparse.Namespace) -> Result:
@@ -239,38 +87,6 @@ def consent_tariff_set(store: Store, args: argparse.Namespace) -> Result:
             exceedance_surcharge_pct=args.exceedance_surcharge_pct,
         )
     )
-
-
-def consent_tariff(store: Store, args: argparse.Namespace) -> Result:
-    return ok(charging.get_tariff(store, args.consent))
-
-
-def consent_charge_estimate(store: Store, args: argparse.Namespace) -> Result:
-    result = charging.estimate_charge(store, args.consent, args.since, args.until)
-    return negative_if(result, bool(result["partial"] or result["exceedance_days"]))
-
-
-def consent_charge_create(store: Store, args: argparse.Namespace) -> Result:
-    result = charging.create_charge(
-        store, args.actor, args.code, args.consent, args.since, args.until
-    )
-    return negative_if(result, bool(result["estimate"]["partial"]))
-
-
-def consent_charges(store: Store, args: argparse.Namespace) -> Result:
-    return ok(charging.list_charges(store, args.consent, args.status))
-
-
-def consent_charge_invoice(store: Store, args: argparse.Namespace) -> Result:
-    return ok(charging.invoice_charge(store, args.actor, args.code, args.invoice))
-
-
-def consent_charge_void(store: Store, args: argparse.Namespace) -> Result:
-    return ok(charging.void_charge(store, args.actor, args.code))
-
-
-def consent_charge_summary(store: Store, args: argparse.Namespace) -> Result:
-    return ok(charging.charge_summary(store, args.customer))
 
 
 def _parse_po_line(raw: str) -> tuple[str, float, int]:
@@ -300,267 +116,230 @@ def po_create(store: Store, args: argparse.Namespace) -> Result:
     )
 
 
-def po_list(store: Store, args: argparse.Namespace) -> Result:
-    return ok(purchasing.list_orders(store, args.plant, args.status))
-
-
-def po_show(store: Store, args: argparse.Namespace) -> Result:
-    return ok(purchasing.get_order(store, args.code))
-
-
-def po_transition(store: Store, args: argparse.Namespace) -> Result:
-    return ok(purchasing.transition_order(store, args.actor, args.code, args.status, args.on_date))
-
-
-def po_receive(store: Store, args: argparse.Namespace) -> Result:
-    return ok(
-        purchasing.receive_line(
-            store, args.actor, args.code, args.line, args.quantity, args.on_date
-        )
-    )
-
-
-def po_late(store: Store, args: argparse.Namespace) -> Result:
-    rows = purchasing.late_orders(store, args.as_of)
-    return negative_if(rows, bool(rows))
-
-
-def tanker_add(store: Store, args: argparse.Namespace) -> Result:
-    return ok(
-        tankers.create_tanker(
-            store,
-            args.actor,
-            args.code,
-            args.name,
-            args.capacity_m3,
-            compartment_count=args.compartments,
-            home_plant_code=args.plant,
-        )
-    )
-
-
-def tanker_list(store: Store, args: argparse.Namespace) -> Result:
-    return ok(tankers.list_tankers(store, args.status))
-
-
-def tanker_status(store: Store, args: argparse.Namespace) -> Result:
-    return ok(tankers.set_tanker_status(store, args.actor, args.code, args.status))
-
-
-def tanker_schedule(store: Store, args: argparse.Namespace) -> Result:
-    return ok(
-        tankers.schedule_job(
-            store,
-            args.actor,
-            args.code,
-            args.tanker,
-            args.plant,
-            args.kind,
-            args.on_date,
-            args.volume_m3,
-            window_start=args.window_start,
-            window_end=args.window_end,
-            sludge_batch_code=args.batch,
-            chemical_code=args.chemical,
-            destination=args.destination,
-            note=args.note,
-        )
-    )
-
-
-def tanker_jobs(store: Store, args: argparse.Namespace) -> Result:
-    return ok(tankers.list_jobs(store, args.tanker, args.plant, args.status, args.on_date))
-
-
-def tanker_transition(store: Store, args: argparse.Namespace) -> Result:
-    return ok(
-        tankers.transition_job(
-            store,
-            args.actor,
-            args.code,
-            args.status,
-            actual_volume_m3=args.actual_volume_m3,
-            completed_on=args.completed_on,
-        )
-    )
-
-
-def tanker_day_plan(store: Store, args: argparse.Namespace) -> Result:
-    result = tankers.day_plan(store, args.on_date)
-    return negative_if(result, result["partial"])
-
-
-def tanker_summary(store: Store, args: argparse.Namespace) -> Result:
-    result = tankers.tanker_summary(store, args.since, args.until, args.as_of)
-    return negative_if(result, result["overdue"] > 0 or result["partial"])
-
-
-def landbank_field_add(store: Store, args: argparse.Namespace) -> Result:
-    return ok(
-        landbank.create_field(
-            store,
-            args.actor,
-            args.code,
-            args.name,
-            args.area_ha,
-            nitrogen_limit_kg_ha=args.nitrogen_limit_kg_ha,
-            phosphorus_limit_kg_ha=args.phosphorus_limit_kg_ha,
-        )
-    )
-
-
-def landbank_fields(store: Store, args: argparse.Namespace) -> Result:
-    return ok(landbank.list_fields(store, args.status))
-
-
-def landbank_field_status(store: Store, args: argparse.Namespace) -> Result:
-    return ok(landbank.set_field_status(store, args.actor, args.code, args.status))
-
-
-def landbank_apply(store: Store, args: argparse.Namespace) -> Result:
-    return ok(
-        landbank.apply_to_field(
-            store,
-            args.actor,
-            args.code,
-            args.field,
-            args.batch,
-            args.on_date,
-            dry_tonnes=args.dry_tonnes,
-            nitrogen_pct=args.nitrogen_pct,
-            phosphorus_pct=args.phosphorus_pct,
-        )
-    )
-
-
-def landbank_applications(store: Store, args: argparse.Namespace) -> Result:
-    return ok(landbank.list_applications(store, args.field))
-
-
-def landbank_summary(store: Store, args: argparse.Namespace) -> Result:
-    result = landbank.landbank_summary(store, args.as_of)
-    return negative_if(result, result["partial"] or bool(result["near_ceiling_fields"]))
-
-
-def screenings_record(store: Store, args: argparse.Namespace) -> Result:
-    return ok(
-        screenings.record_load(
-            store,
-            args.actor,
-            args.code,
-            args.plant,
-            args.kind,
-            args.on_date,
-            args.wet_tonnes,
-            washed=args.washed,
-            destination=args.destination,
-            cost=args.cost,
-        )
-    )
-
-
-def screenings_list(store: Store, args: argparse.Namespace) -> Result:
-    return ok(screenings.list_loads(store, args.plant, args.kind, args.since, args.until))
-
-
-def screenings_summary(store: Store, args: argparse.Namespace) -> Result:
-    result = screenings.screenings_summary(store, args.plant, args.since, args.until)
-    return negative_if(result, result["partial"])
-
-
-def screenings_trend(store: Store, args: argparse.Namespace) -> Result:
-    result = screenings.screenings_trend(store, args.plant)
-    return negative_if(result, result["partial"])
-
-
-def septage_receive(store: Store, args: argparse.Namespace) -> Result:
-    return ok(
-        septage.record_load(
-            store,
-            args.actor,
-            args.code,
-            args.plant,
-            args.haulier,
-            args.source,
-            args.on_date,
-            args.volume_m3,
-            bod_mg_l=args.bod_mg_l,
-            charge=args.charge,
-        )
-    )
-
-
-def septage_list(store: Store, args: argparse.Namespace) -> Result:
-    return ok(septage.list_loads(store, args.plant, args.haulier, args.since, args.until))
-
-
-def septage_summary(store: Store, args: argparse.Namespace) -> Result:
-    result = septage.septage_summary(store, args.plant, args.since, args.until)
-    return negative_if(result, result["partial"])
-
-
 RESOURCE_HANDLERS: dict[str, Handler] = {
-    "sludge_add": sludge_add,
-    "sludge_list": sludge_list,
-    "sludge_show": sludge_show,
+    "sludge_add": call(
+        sludge.create_sludge_batch,
+        "actor",
+        "code",
+        "plant",
+        "produced_on",
+        "wet_tonnes",
+        "dry_solids_pct",
+        unit_code="unit",
+    ),
+    "sludge_list": call(sludge.list_sludge_batches, "plant", "status"),
+    "sludge_show": call(sludge.get_sludge_batch, "code"),
     "sludge_transition": sludge_transition,
-    "sludge_summary": sludge_summary,
-    "manifest_add": manifest_add,
-    "manifest_list": manifest_list,
-    "manifest_show": manifest_show,
-    "manifest_transition": manifest_transition,
-    "manifest_summary": manifest_summary,
+    "sludge_summary": call(sludge.sludge_summary, "plant", since="since", until="until"),
+    "manifest_add": call(
+        manifests.create_manifest, "actor", "code", "batch", "carrier", "destination", "vehicle"
+    ),
+    "manifest_list": call(manifests.list_manifests, "batch", "status"),
+    "manifest_show": call_negative(
+        manifests.get_manifest,
+        lambda r: r["variance_pct"] is not None and abs(float(r["variance_pct"])) > 5.0,
+        "code",
+    ),
+    "manifest_transition": call_negative(
+        manifests.transition_manifest,
+        lambda r: (
+            r["status"] == "rejected"
+            or (r["variance_pct"] is not None and abs(float(r["variance_pct"])) > 5.0)
+        ),
+        "actor",
+        "code",
+        "status",
+        at="at",
+        received_wet_tonnes="received_wet_tonnes",
+        note="note",
+    ),
+    "manifest_summary": call_negative(
+        manifests.manifest_summary,
+        lambda r: (
+            r["delivered_variance_pct"] is not None
+            and abs(float(r["delivered_variance_pct"])) > 5.0
+        ),
+        "plant",
+    ),
     "energy_meter_add": energy_meter_add,
-    "energy_meter_list": energy_meter_list,
-    "energy_record": energy_record,
-    "energy_readings": energy_readings,
-    "energy_summary": energy_summary,
+    "energy_meter_list": call(energy.list_meters, "plant", "kind"),
+    "energy_record": call(energy.record_reading, "actor", "meter", "date", "consumption"),
+    "energy_readings": call(energy.list_readings, "meter", since="since", until="until"),
+    "energy_summary": call_negative(
+        energy.energy_summary, lambda r: bool(r["partial"]), "plant", "since", "until"
+    ),
     "energy_tariff_add": energy_tariff_add,
-    "energy_tariffs": energy_tariffs,
-    "energy_balance": energy_balance,
-    "consent_add": consent_add,
-    "consent_list": consent_list,
-    "consent_show": consent_show,
-    "consent_status": consent_status,
-    "consent_limit_add": consent_limit_add,
-    "consent_limits": consent_limits,
-    "consent_discharge": consent_discharge,
-    "consent_discharges": consent_discharges,
-    "consent_result_add": consent_result_add,
-    "consent_compliance": consent_compliance,
+    "energy_tariffs": call(energy.list_tariff_periods, "meter"),
+    "energy_balance": call(energy.net_energy_balance, "plant", "since", "until"),
+    "consent_add": call(
+        trade.create_consent,
+        "actor",
+        "code",
+        "customer",
+        "plant",
+        "issued_on",
+        "expires_on",
+        "max_daily_flow_m3",
+    ),
+    "consent_list": call(trade.list_consents, "customer", "plant", "status"),
+    "consent_show": call(trade.get_consent, "code"),
+    "consent_status": call(trade.set_consent_status, "actor", "code", "status"),
+    "consent_limit_add": call(
+        trade.add_consent_limit, "actor", "consent", "parameter", "limit_value", "unit"
+    ),
+    "consent_limits": call(trade.list_consent_limits, "consent"),
+    "consent_discharge": call_negative(
+        trade.record_discharge,
+        lambda r: bool(r["over_limit"]),
+        "actor",
+        "consent",
+        "date",
+        "flow_m3",
+    ),
+    "consent_discharges": call_negative(
+        trade.list_discharges,
+        lambda rows: any(row["over_limit"] for row in rows),
+        "consent",
+        since="since",
+        until="until",
+    ),
+    "consent_result_add": call(
+        trade.add_discharge_result, "actor", "consent", "date", "parameter", "value", "unit"
+    ),
+    "consent_compliance": call_negative(
+        trade.consent_compliance,
+        lambda r: not r["compliant"],
+        "consent",
+        since="since",
+        until="until",
+    ),
     "consent_tariff_set": consent_tariff_set,
-    "consent_tariff": consent_tariff,
-    "consent_charge_estimate": consent_charge_estimate,
-    "consent_charge_create": consent_charge_create,
-    "consent_charges": consent_charges,
-    "consent_charge_invoice": consent_charge_invoice,
-    "consent_charge_void": consent_charge_void,
-    "consent_charge_summary": consent_charge_summary,
+    "consent_tariff": call(charging.get_tariff, "consent"),
+    "consent_charge_estimate": call_negative(
+        charging.estimate_charge,
+        lambda r: bool(r["partial"] or r["exceedance_days"]),
+        "consent",
+        "since",
+        "until",
+    ),
+    "consent_charge_create": call_negative(
+        charging.create_charge,
+        lambda r: bool(r["estimate"]["partial"]),
+        "actor",
+        "code",
+        "consent",
+        "since",
+        "until",
+    ),
+    "consent_charges": call(charging.list_charges, "consent", "status"),
+    "consent_charge_invoice": call(charging.invoice_charge, "actor", "code", "invoice"),
+    "consent_charge_void": call(charging.void_charge, "actor", "code"),
+    "consent_charge_summary": call(charging.charge_summary, "customer"),
     "po_create": po_create,
-    "po_list": po_list,
-    "po_show": po_show,
-    "po_transition": po_transition,
-    "po_receive": po_receive,
-    "po_late": po_late,
-    "tanker_add": tanker_add,
-    "tanker_list": tanker_list,
-    "tanker_status": tanker_status,
-    "tanker_schedule": tanker_schedule,
-    "tanker_jobs": tanker_jobs,
-    "tanker_transition": tanker_transition,
-    "tanker_day_plan": tanker_day_plan,
-    "tanker_summary": tanker_summary,
-    "landbank_field_add": landbank_field_add,
-    "landbank_fields": landbank_fields,
-    "landbank_field_status": landbank_field_status,
-    "landbank_apply": landbank_apply,
-    "landbank_applications": landbank_applications,
-    "landbank_summary": landbank_summary,
-    "screenings_record": screenings_record,
-    "screenings_list": screenings_list,
-    "screenings_summary": screenings_summary,
-    "screenings_trend": screenings_trend,
-    "septage_receive": septage_receive,
-    "septage_list": septage_list,
-    "septage_summary": septage_summary,
+    "po_list": call(purchasing.list_orders, "plant", "status"),
+    "po_show": call(purchasing.get_order, "code"),
+    "po_transition": call(purchasing.transition_order, "actor", "code", "status", "on_date"),
+    "po_receive": call(purchasing.receive_line, "actor", "code", "line", "quantity", "on_date"),
+    "po_late": call_negative(purchasing.late_orders, bool, "as_of"),
+    "tanker_add": call(
+        tankers.create_tanker,
+        "actor",
+        "code",
+        "name",
+        "capacity_m3",
+        compartment_count="compartments",
+        home_plant_code="plant",
+    ),
+    "tanker_list": call(tankers.list_tankers, "status"),
+    "tanker_status": call(tankers.set_tanker_status, "actor", "code", "status"),
+    "tanker_schedule": call(
+        tankers.schedule_job,
+        "actor",
+        "code",
+        "tanker",
+        "plant",
+        "kind",
+        "on_date",
+        "volume_m3",
+        window_start="window_start",
+        window_end="window_end",
+        sludge_batch_code="batch",
+        chemical_code="chemical",
+        destination="destination",
+        note="note",
+    ),
+    "tanker_jobs": call(tankers.list_jobs, "tanker", "plant", "status", "on_date"),
+    "tanker_transition": call(
+        tankers.transition_job,
+        "actor",
+        "code",
+        "status",
+        actual_volume_m3="actual_volume_m3",
+        completed_on="completed_on",
+    ),
+    "tanker_day_plan": call_negative(tankers.day_plan, "partial", "on_date"),
+    "tanker_summary": call_negative(
+        tankers.tanker_summary,
+        lambda r: r["overdue"] > 0 or r["partial"],
+        "since",
+        "until",
+        "as_of",
+    ),
+    "landbank_field_add": call(
+        landbank.create_field,
+        "actor",
+        "code",
+        "name",
+        "area_ha",
+        nitrogen_limit_kg_ha="nitrogen_limit_kg_ha",
+        phosphorus_limit_kg_ha="phosphorus_limit_kg_ha",
+    ),
+    "landbank_fields": call(landbank.list_fields, "status"),
+    "landbank_field_status": call(landbank.set_field_status, "actor", "code", "status"),
+    "landbank_apply": call(
+        landbank.apply_to_field,
+        "actor",
+        "code",
+        "field",
+        "batch",
+        "on_date",
+        dry_tonnes="dry_tonnes",
+        nitrogen_pct="nitrogen_pct",
+        phosphorus_pct="phosphorus_pct",
+    ),
+    "landbank_applications": call(landbank.list_applications, "field"),
+    "landbank_summary": call_negative(
+        landbank.landbank_summary, lambda r: r["partial"] or bool(r["near_ceiling_fields"]), "as_of"
+    ),
+    "screenings_record": call(
+        screenings.record_load,
+        "actor",
+        "code",
+        "plant",
+        "kind",
+        "on_date",
+        "wet_tonnes",
+        washed="washed",
+        destination="destination",
+        cost="cost",
+    ),
+    "screenings_list": call(screenings.list_loads, "plant", "kind", "since", "until"),
+    "screenings_summary": call_negative(
+        screenings.screenings_summary, "partial", "plant", "since", "until"
+    ),
+    "screenings_trend": call_negative(screenings.screenings_trend, "partial", "plant"),
+    "septage_receive": call(
+        septage.record_load,
+        "actor",
+        "code",
+        "plant",
+        "haulier",
+        "source",
+        "on_date",
+        "volume_m3",
+        bod_mg_l="bod_mg_l",
+        charge="charge",
+    ),
+    "septage_list": call(septage.list_loads, "plant", "haulier", "since", "until"),
+    "septage_summary": call_negative(septage.septage_summary, "partial", "plant", "since", "until"),
 }

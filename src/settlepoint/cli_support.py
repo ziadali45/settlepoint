@@ -24,3 +24,45 @@ def ok(payload: Any) -> Result:
 
 def negative_if(payload: Any, condition: bool) -> Result:
     return payload, 1 if condition else 0
+
+
+def call(fn: Callable[..., Any], *names: str, **kw_names: str) -> Handler:
+    """Handler that forwards named CLI arguments to a domain function.
+
+    Positional ``names`` and keyword ``kw_names`` (domain parameter =
+    argument name) are read off the parsed namespace; the store is
+    always first. This replaces the unpack-call-wrap body every
+    thin handler otherwise repeats verbatim.
+    """
+
+    def handler(store: Store, args: argparse.Namespace) -> Result:
+        return ok(
+            fn(
+                store,
+                *(getattr(args, name) for name in names),
+                **{param: getattr(args, name) for param, name in kw_names.items()},
+            )
+        )
+
+    return handler
+
+
+def call_negative(
+    fn: Callable[..., Any], negative: str | Callable[[Any], bool], *names: str, **kw_names: str
+) -> Handler:
+    """Like ``call``, but a negative answer exits 1.
+
+    ``negative`` is either a payload key whose truthiness decides
+    (``"partial"`` is the common case) or a predicate on the payload.
+    """
+
+    def handler(store: Store, args: argparse.Namespace) -> Result:
+        result = fn(
+            store,
+            *(getattr(args, name) for name in names),
+            **{param: getattr(args, name) for param, name in kw_names.items()},
+        )
+        condition = bool(result[negative]) if isinstance(negative, str) else negative(result)
+        return negative_if(result, condition)
+
+    return handler
