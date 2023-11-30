@@ -1,5 +1,9 @@
 """CLI handlers for the sewer network: catchments, manholes, pipes,
 inspections, overflow events, rehabilitation and growth forecasts.
+
+Most handlers are one ``call``/``call_negative`` registry entry;
+only handlers building a parameter object or parsing money keep a
+function body.
 """
 
 from __future__ import annotations
@@ -17,34 +21,8 @@ from settlepoint import (
     specs,
     spill_compliance,
 )
-from settlepoint.cli_support import Handler, Result, negative_if, ok
+from settlepoint.cli_support import Handler, Result, call, call_negative, negative_if
 from settlepoint.store import Store
-
-
-def catchment_add(store: Store, args: argparse.Namespace) -> Result:
-    return ok(
-        network.create_catchment(
-            store,
-            args.actor,
-            args.code,
-            args.plant,
-            args.name,
-            args.area_ha,
-            population_equivalent=args.population_equivalent,
-        )
-    )
-
-
-def catchment_list(store: Store, args: argparse.Namespace) -> Result:
-    return ok(network.list_catchments(store, args.plant, args.status))
-
-
-def catchment_show(store: Store, args: argparse.Namespace) -> Result:
-    return ok(network.get_catchment(store, args.code))
-
-
-def catchment_status(store: Store, args: argparse.Namespace) -> Result:
-    return ok(network.set_catchment_status(store, args.actor, args.code, args.status))
 
 
 def _assumptions(args: argparse.Namespace) -> growth.GrowthAssumptions:
@@ -63,78 +41,9 @@ def catchment_forecast(store: Store, args: argparse.Namespace) -> Result:
     )
 
 
-def catchment_scenarios(store: Store, args: argparse.Namespace) -> Result:
-    result = growth.scenario_comparison(
-        store, args.code, horizon_years=args.horizon_years, as_of=args.as_of
-    )
-    return negative_if(result, result["partial"])
-
-
 def plant_growth_forecast(store: Store, args: argparse.Namespace) -> Result:
     result = growth.plant_growth_forecast(store, args.plant, _assumptions(args), as_of=args.as_of)
     return negative_if(result, result["partial"] or result["design_flow_reached_year"] is not None)
-
-
-def manhole_add(store: Store, args: argparse.Namespace) -> Result:
-    return ok(
-        network_assets.create_manhole(
-            store,
-            args.actor,
-            args.code,
-            args.catchment,
-            args.depth_m,
-            args.cover_level_m,
-            args.invert_level_m,
-            location=args.location,
-        )
-    )
-
-
-def manhole_list(store: Store, args: argparse.Namespace) -> Result:
-    return ok(network_assets.list_manholes(store, args.catchment, args.status))
-
-
-def manhole_show(store: Store, args: argparse.Namespace) -> Result:
-    return ok(network_assets.get_manhole(store, args.code))
-
-
-def manhole_status(store: Store, args: argparse.Namespace) -> Result:
-    return ok(network_assets.set_manhole_status(store, args.actor, args.code, args.status))
-
-
-def pipe_add(store: Store, args: argparse.Namespace) -> Result:
-    return ok(
-        network_assets.create_pipe(
-            store,
-            args.actor,
-            args.code,
-            args.upstream,
-            args.downstream,
-            args.diameter_mm,
-            args.length_m,
-            args.material,
-            installed_on=args.installed_on,
-        )
-    )
-
-
-def pipe_list(store: Store, args: argparse.Namespace) -> Result:
-    return ok(network_assets.list_pipes(store, args.catchment, args.status, args.material))
-
-
-def pipe_show(store: Store, args: argparse.Namespace) -> Result:
-    return ok(network_assets.get_pipe(store, args.code))
-
-
-def pipe_status(store: Store, args: argparse.Namespace) -> Result:
-    return ok(network_assets.set_pipe_status(store, args.actor, args.code, args.status))
-
-
-def pipe_rehab_ranking(store: Store, args: argparse.Namespace) -> Result:
-    result = rehab.rehab_ranking(
-        store, args.catchment, args.as_of, min_score=args.min_score, limit=args.limit
-    )
-    return negative_if(result, result["partial"] or result["by_band"].get("critical", 0) > 0)
 
 
 def pipe_rehab_programme(store: Store, args: argparse.Namespace) -> Result:
@@ -143,166 +52,146 @@ def pipe_rehab_programme(store: Store, args: argparse.Namespace) -> Result:
     return negative_if(result, result["partial"] or result["deferred_count"] > 0)
 
 
-def inspection_add(store: Store, args: argparse.Namespace) -> Result:
-    return ok(
-        network_events.create_inspection(
-            store,
-            args.actor,
-            args.code,
-            args.pipe,
-            args.inspected_on,
-            args.method,
-            args.condition_grade,
-            args.inspector,
-            defects=args.defects,
-            next_due_on=args.next_due_on,
-        )
-    )
-
-
-def inspection_list(store: Store, args: argparse.Namespace) -> Result:
-    return ok(network_events.list_inspections(store, args.pipe, args.min_grade))
-
-
-def inspection_due(store: Store, args: argparse.Namespace) -> Result:
-    rows = network_events.inspections_due(store, args.as_of)
-    return negative_if(rows, bool(rows))
-
-
-def inspection_condition(store: Store, args: argparse.Namespace) -> Result:
-    result = network_events.condition_summary(store, args.catchment)
-    return negative_if(result, result["poor_condition_pipes"] > 0)
-
-
-def overflow_add(store: Store, args: argparse.Namespace) -> Result:
-    return ok(
-        network_overflows.create_overflow(
-            store,
-            args.actor,
-            args.code,
-            args.catchment,
-            args.started_at,
-            args.cause,
-            estimated_volume_m3=args.estimated_volume_m3,
-            manhole_code=args.manhole,
-            receiving_water=args.receiving_water,
-            ended_at=args.ended_at,
-        )
-    )
-
-
-def overflow_list(store: Store, args: argparse.Namespace) -> Result:
-    return ok(
-        network_overflows.list_overflows(
-            store, args.catchment, args.status, since=args.since, until=args.until
-        )
-    )
-
-
-def overflow_transition(store: Store, args: argparse.Namespace) -> Result:
-    return ok(
-        network_overflows.transition_overflow(
-            store,
-            args.actor,
-            args.code,
-            args.status,
-            ended_at=args.ended_at,
-            estimated_volume_m3=args.estimated_volume_m3,
-        )
-    )
-
-
-def overflow_summary(store: Store, args: argparse.Namespace) -> Result:
-    result = network_overflows.overflow_summary(
-        store, args.catchment, since=args.since, until=args.until
-    )
-    return negative_if(result, result["open_events"] > 0)
-
-
-def overflow_compliance(store: Store, args: argparse.Namespace) -> Result:
-    result = spill_compliance.spill_report(
-        store,
-        args.catchment,
-        args.since,
-        args.until,
-        max_spills=args.max_spills,
-        max_duration_hours=args.max_duration_hours,
-    )
-    return negative_if(result, result["assessment"] != "green")
-
-
-def overflow_network_compliance(store: Store, args: argparse.Namespace) -> Result:
-    result = spill_compliance.network_spill_summary(store, args.since, args.until)
-    return negative_if(result, result["red"] > 0 or result["amber"] > 0)
-
-
-def flood_add(store: Store, args: argparse.Namespace) -> Result:
-    result = flood.create_defence(
-        store,
-        args.actor,
-        args.code,
-        args.plant,
-        args.name,
-        args.kind,
-        args.crest_level_m,
-        args.design_flood_level_m,
-        condition_grade=args.condition_grade,
-        last_inspected_on=args.last_inspected_on,
-    )
-    return negative_if(result, result["at_risk"])
-
-
-def flood_list(store: Store, args: argparse.Namespace) -> Result:
-    return ok(flood.list_defences(store, args.plant, args.as_of))
-
-
-def flood_inspect(store: Store, args: argparse.Namespace) -> Result:
-    result = flood.inspect_defence(
-        store,
-        args.actor,
-        args.code,
-        args.on_date,
-        condition_grade=args.condition_grade,
-        crest_level_m=args.crest_level_m,
-    )
-    return negative_if(result, result["at_risk"])
-
-
-def flood_summary(store: Store, args: argparse.Namespace) -> Result:
-    result = flood.flood_summary(store, args.plant, args.as_of)
-    return negative_if(result, result["partial"] or bool(result["at_risk"]))
-
-
 NETWORK_HANDLERS: dict[str, Handler] = {
-    "catchment_add": catchment_add,
-    "catchment_list": catchment_list,
-    "catchment_show": catchment_show,
-    "catchment_status": catchment_status,
+    "catchment_add": call(
+        network.create_catchment,
+        "actor",
+        "code",
+        "plant",
+        "name",
+        "area_ha",
+        population_equivalent="population_equivalent",
+    ),
+    "catchment_list": call(network.list_catchments, "plant", "status"),
+    "catchment_show": call(network.get_catchment, "code"),
+    "catchment_status": call(network.set_catchment_status, "actor", "code", "status"),
     "catchment_forecast": catchment_forecast,
-    "catchment_scenarios": catchment_scenarios,
+    "catchment_scenarios": call_negative(
+        growth.scenario_comparison, "partial", "code", horizon_years="horizon_years", as_of="as_of"
+    ),
     "plant_growth_forecast": plant_growth_forecast,
-    "manhole_add": manhole_add,
-    "manhole_list": manhole_list,
-    "manhole_show": manhole_show,
-    "manhole_status": manhole_status,
-    "pipe_add": pipe_add,
-    "pipe_list": pipe_list,
-    "pipe_show": pipe_show,
-    "pipe_status": pipe_status,
-    "pipe_rehab_ranking": pipe_rehab_ranking,
+    "manhole_add": call(
+        network_assets.create_manhole,
+        "actor",
+        "code",
+        "catchment",
+        "depth_m",
+        "cover_level_m",
+        "invert_level_m",
+        location="location",
+    ),
+    "manhole_list": call(network_assets.list_manholes, "catchment", "status"),
+    "manhole_show": call(network_assets.get_manhole, "code"),
+    "manhole_status": call(network_assets.set_manhole_status, "actor", "code", "status"),
+    "pipe_add": call(
+        network_assets.create_pipe,
+        "actor",
+        "code",
+        "upstream",
+        "downstream",
+        "diameter_mm",
+        "length_m",
+        "material",
+        installed_on="installed_on",
+    ),
+    "pipe_list": call(network_assets.list_pipes, "catchment", "status", "material"),
+    "pipe_show": call(network_assets.get_pipe, "code"),
+    "pipe_status": call(network_assets.set_pipe_status, "actor", "code", "status"),
+    "pipe_rehab_ranking": call_negative(
+        rehab.rehab_ranking,
+        lambda r: r["partial"] or r["by_band"].get("critical", 0) > 0,
+        "catchment",
+        "as_of",
+        min_score="min_score",
+        limit="limit",
+    ),
     "pipe_rehab_programme": pipe_rehab_programme,
-    "inspection_add": inspection_add,
-    "inspection_list": inspection_list,
-    "inspection_due": inspection_due,
-    "inspection_condition": inspection_condition,
-    "overflow_add": overflow_add,
-    "overflow_list": overflow_list,
-    "overflow_transition": overflow_transition,
-    "overflow_summary": overflow_summary,
-    "overflow_compliance": overflow_compliance,
-    "overflow_network_compliance": overflow_network_compliance,
-    "flood_add": flood_add,
-    "flood_list": flood_list,
-    "flood_inspect": flood_inspect,
-    "flood_summary": flood_summary,
+    "inspection_add": call(
+        network_events.create_inspection,
+        "actor",
+        "code",
+        "pipe",
+        "inspected_on",
+        "method",
+        "condition_grade",
+        "inspector",
+        defects="defects",
+        next_due_on="next_due_on",
+    ),
+    "inspection_list": call(network_events.list_inspections, "pipe", "min_grade"),
+    "inspection_due": call_negative(network_events.inspections_due, bool, "as_of"),
+    "inspection_condition": call_negative(
+        network_events.condition_summary, lambda r: r["poor_condition_pipes"] > 0, "catchment"
+    ),
+    "overflow_add": call(
+        network_overflows.create_overflow,
+        "actor",
+        "code",
+        "catchment",
+        "started_at",
+        "cause",
+        estimated_volume_m3="estimated_volume_m3",
+        manhole_code="manhole",
+        receiving_water="receiving_water",
+        ended_at="ended_at",
+    ),
+    "overflow_list": call(
+        network_overflows.list_overflows, "catchment", "status", since="since", until="until"
+    ),
+    "overflow_transition": call(
+        network_overflows.transition_overflow,
+        "actor",
+        "code",
+        "status",
+        ended_at="ended_at",
+        estimated_volume_m3="estimated_volume_m3",
+    ),
+    "overflow_summary": call_negative(
+        network_overflows.overflow_summary,
+        lambda r: r["open_events"] > 0,
+        "catchment",
+        since="since",
+        until="until",
+    ),
+    "overflow_compliance": call_negative(
+        spill_compliance.spill_report,
+        lambda r: r["assessment"] != "green",
+        "catchment",
+        "since",
+        "until",
+        max_spills="max_spills",
+        max_duration_hours="max_duration_hours",
+    ),
+    "overflow_network_compliance": call_negative(
+        spill_compliance.network_spill_summary,
+        lambda r: r["red"] > 0 or r["amber"] > 0,
+        "since",
+        "until",
+    ),
+    "flood_add": call_negative(
+        flood.create_defence,
+        "at_risk",
+        "actor",
+        "code",
+        "plant",
+        "name",
+        "kind",
+        "crest_level_m",
+        "design_flood_level_m",
+        condition_grade="condition_grade",
+        last_inspected_on="last_inspected_on",
+    ),
+    "flood_list": call(flood.list_defences, "plant", "as_of"),
+    "flood_inspect": call_negative(
+        flood.inspect_defence,
+        "at_risk",
+        "actor",
+        "code",
+        "on_date",
+        condition_grade="condition_grade",
+        crest_level_m="crest_level_m",
+    ),
+    "flood_summary": call_negative(
+        flood.flood_summary, lambda r: r["partial"] or bool(r["at_risk"]), "plant", "as_of"
+    ),
 }
