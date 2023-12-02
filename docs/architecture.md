@@ -81,7 +81,8 @@ and `requirements-build.lock`.
      and aeration optimisation checks (`aeration`), UV dose
      compliance (`uv`), infiltration and inflow estimation
      (`infiltration`), digester gas yield and stability
-     (`digester`), recycled water reuse accounting (`recycled`).
+     (`digester`), recycled water reuse accounting (`recycled`),
+     chlorination CT compliance (`chlorination`).
    - Actor roles and write permissions (`permissions`).
    - Cross-entity reports and the operations digest (`reports`),
      JSON export/import and backup/restore (`transfer`), CSV dataset
