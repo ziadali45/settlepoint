@@ -251,6 +251,13 @@ production), `recycled days`, `recycled summary` (reuse rate and
 share of treated flow), `recycled trend` (monthly reuse rate),
 `recycled compare` (rank plants by reuse rate).
 
+Chlorination: `chlorination record` (exit 1 when CT is below the
+temperature/pH-adjusted requirement or dechlorinated residual is
+high), `chlorination readings`, `chlorination summary` (CT
+compliance, chlorine use, shortfall days), `chlorination trend`
+(monthly compliance), `chlorination compare` (rank plants by CT
+compliance).
+
 Carbon: `carbon report` (kg CO2e per m3 treated and per kg BOD
 removed, factors stated in the output; `--electricity-factor`
 overrides the grid factor; exit 1 when flow or BOD data is missing),

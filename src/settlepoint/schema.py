@@ -1173,8 +1173,27 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
         );
         """,
     ),
+    (
+        44,
+        """
+        CREATE TABLE chlorination_readings (
+            plant_code TEXT NOT NULL REFERENCES plants(code),
+            read_on TEXT NOT NULL,
+            dose_mg_l REAL NOT NULL CHECK (dose_mg_l >= 0),
+            residual_mg_l REAL NOT NULL CHECK (residual_mg_l >= 0),
+            contact_minutes REAL NOT NULL CHECK (contact_minutes > 0),
+            flow_m3d REAL NOT NULL CHECK (flow_m3d >= 0),
+            temperature_c REAL NOT NULL
+                CHECK (temperature_c >= 0 AND temperature_c <= 40),
+            ph REAL NOT NULL CHECK (ph >= 0 AND ph <= 14),
+            dechlor_residual_mg_l REAL CHECK (dechlor_residual_mg_l >= 0),
+            created_at TEXT NOT NULL,
+            PRIMARY KEY (plant_code, read_on)
+        );
+        """,
+    ),
 )
 
 # The version a fully migrated database reports; bump with each new
 # migration appended above.
-SCHEMA_VERSION = 43
+SCHEMA_VERSION = 44
