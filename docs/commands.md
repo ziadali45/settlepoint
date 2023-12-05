@@ -258,6 +258,12 @@ compliance, chlorine use, shortfall days), `chlorination trend`
 (monthly compliance), `chlorination compare` (rank plants by CT
 compliance).
 
+Dewatering: `dewatering record` (exit 1 on low capture, excess
+polymer or wet cake), `dewatering runs`, `dewatering summary`
+(feed-weighted capture, cake solids and polymer rate),
+`dewatering trend` (monthly capture), `dewatering compare` (rank
+plants by capture).
+
 Carbon: `carbon report` (kg CO2e per m3 treated and per kg BOD
 removed, factors stated in the output; `--electricity-factor`
 overrides the grid factor; exit 1 when flow or BOD data is missing),
