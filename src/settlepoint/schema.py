@@ -1210,8 +1210,26 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
         );
         """,
     ),
+    (
+        46,
+        """
+        CREATE TABLE chp_runs (
+            plant_code TEXT NOT NULL REFERENCES plants(code),
+            read_on TEXT NOT NULL,
+            gas_m3 REAL NOT NULL CHECK (gas_m3 >= 0),
+            methane_pct REAL NOT NULL
+                CHECK (methane_pct >= 0 AND methane_pct <= 100),
+            electricity_kwh REAL NOT NULL CHECK (electricity_kwh >= 0),
+            heat_kwh REAL NOT NULL DEFAULT 0 CHECK (heat_kwh >= 0),
+            run_hours REAL NOT NULL CHECK (run_hours > 0 AND run_hours <= 24),
+            flare_m3 REAL NOT NULL DEFAULT 0 CHECK (flare_m3 >= 0),
+            created_at TEXT NOT NULL,
+            PRIMARY KEY (plant_code, read_on)
+        );
+        """,
+    ),
 )
 
 # The version a fully migrated database reports; bump with each new
 # migration appended above.
-SCHEMA_VERSION = 45
+SCHEMA_VERSION = 46
