@@ -1192,8 +1192,26 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
         );
         """,
     ),
+    (
+        45,
+        """
+        CREATE TABLE dewatering_runs (
+            plant_code TEXT NOT NULL REFERENCES plants(code),
+            read_on TEXT NOT NULL,
+            feed_dry_tonnes REAL NOT NULL CHECK (feed_dry_tonnes > 0),
+            cake_dry_tonnes REAL NOT NULL CHECK (cake_dry_tonnes >= 0),
+            cake_solids_pct REAL NOT NULL
+                CHECK (cake_solids_pct > 0 AND cake_solids_pct <= 100),
+            polymer_kg REAL NOT NULL DEFAULT 0 CHECK (polymer_kg >= 0),
+            run_hours REAL NOT NULL CHECK (run_hours > 0 AND run_hours <= 24),
+            filtrate_solids_mg_l REAL CHECK (filtrate_solids_mg_l >= 0),
+            created_at TEXT NOT NULL,
+            PRIMARY KEY (plant_code, read_on)
+        );
+        """,
+    ),
 )
 
 # The version a fully migrated database reports; bump with each new
 # migration appended above.
-SCHEMA_VERSION = 44
+SCHEMA_VERSION = 45

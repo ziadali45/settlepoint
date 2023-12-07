@@ -12,7 +12,7 @@ and `requirements-build.lock`.
    exact USD cents, milli-cent energy tariffs, parameter units. Typed
    errors carry stable codes. Nothing here touches the database.
 2. **Store** (`store.py`, `schema.py`) — append-only migrations in
-   `schema` (currently version 44), applied by `store`; transactions
+   `schema` (currently version 45), applied by `store`; transactions
    (`BEGIN IMMEDIATE`; nested calls join the
    outer transaction), savepoints, the audit trail, and closed
    allowlists for code-keyed tables and readable pragmas. Values are
@@ -82,7 +82,8 @@ and `requirements-build.lock`.
      compliance (`uv`), infiltration and inflow estimation
      (`infiltration`), digester gas yield and stability
      (`digester`), recycled water reuse accounting (`recycled`),
-     chlorination CT compliance (`chlorination`).
+     chlorination CT compliance (`chlorination`), sludge
+     dewatering capture and polymer (`dewatering`).
    - Actor roles and write permissions (`permissions`).
    - Cross-entity reports and the operations digest (`reports`),
      JSON export/import and backup/restore (`transfer`), CSV dataset
