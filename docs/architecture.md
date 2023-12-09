@@ -83,7 +83,8 @@ and `requirements-build.lock`.
      (`infiltration`), digester gas yield and stability
      (`digester`), recycled water reuse accounting (`recycled`),
      chlorination CT compliance (`chlorination`), sludge
-     dewatering capture and polymer (`dewatering`).
+     dewatering capture and polymer (`dewatering`), biogas CHP
+     efficiency (`chp`).
    - Actor roles and write permissions (`permissions`).
    - Cross-entity reports and the operations digest (`reports`),
      JSON export/import and backup/restore (`transfer`), CSV dataset
