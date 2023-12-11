@@ -264,6 +264,12 @@ polymer or wet cake), `dewatering runs`, `dewatering summary`
 `dewatering trend` (monthly capture), `dewatering compare` (rank
 plants by capture).
 
+CHP: `chp record` (output beyond methane energy is refused; exit
+1 on low electrical efficiency or high flare share), `chp runs`,
+`chp summary` (energy-weighted efficiency, availability, flare),
+`chp trend` (monthly efficiency), `chp compare` (rank plants by
+electrical efficiency).
+
 Carbon: `carbon report` (kg CO2e per m3 treated and per kg BOD
 removed, factors stated in the output; `--electricity-factor`
 overrides the grid factor; exit 1 when flow or BOD data is missing),
