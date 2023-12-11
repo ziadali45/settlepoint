@@ -20,9 +20,13 @@
   vibration severity zones, fire alarm test rotation, digester gas
   yield and stability, chemical delivery acceptance, and recycled
   water reuse accounting.
+- Chlorination CT compliance against a stated temperature/pH
+  model, sludge dewatering capture/cake-solids/polymer
+  performance, and biogas CHP efficiency against methane energy.
 - Importing actor roles now requires an admin once roles exist;
   restore replaces the database atomically; the code-table
-  allowlist is derived from the live schema.
+  allowlist is derived from the live schema; thin CLI handlers
+  are registry entries over shared call factories.
 
 ## 0.4.0
 
