@@ -99,13 +99,7 @@ def record_run(
 def list_runs(
     store: Store, plant_code: str | None = None, since: str | None = None, until: str | None = None
 ) -> list[dict[str, Any]]:
-    plant = specs.optional_code(plant_code, "plant")
-    rows = store.query_all(
-        "SELECT * FROM chp_runs WHERE (? IS NULL OR plant_code = ?)"
-        " AND (? IS NULL OR read_on >= ?) AND (? IS NULL OR read_on <= ?)"
-        " ORDER BY read_on DESC, plant_code",
-        (plant, plant, *specs.optional_date_range(since, until)),
-    )
+    rows = store.list_daily("chp_runs", plant_code, since, until)
     return [{**row, **_verdict(row)} for row in rows]
 
 
