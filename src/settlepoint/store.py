@@ -19,7 +19,14 @@ from typing import Any
 
 from settlepoint.errors import DomainError, actor_required, duplicate, internal, not_found
 from settlepoint.schema import MIGRATIONS, SCHEMA_VERSION
-from settlepoint.specs import code_status_filters, format_datetime, now_utc, require_code
+from settlepoint.specs import (
+    code_status_filters,
+    format_datetime,
+    now_utc,
+    optional_code,
+    optional_date_range,
+    require_code,
+)
 
 __all__ = ["SCHEMA_VERSION", "Store", "require_actor"]
 
@@ -261,6 +268,24 @@ class Store:
         self.execute(
             f"INSERT INTO {table} ({names}) VALUES ({marks})",
             (plant_code, day, *values.values(), format_datetime(now_utc())),
+        )
+
+    def list_daily(
+        self,
+        table: str,
+        plant_code: str | None = None,
+        since: str | None = None,
+        until: str | None = None,
+    ) -> list[dict[str, Any]]:
+        """Plant-day readings newest first, optionally plant/date filtered."""
+        if not re.fullmatch(r"[a-z][a-z0-9_]*", table):
+            raise DomainError("schema_error", f"unknown table {table!r}")
+        plant = optional_code(plant_code, "plant")
+        return self.query_all(
+            f"SELECT * FROM {table} WHERE (? IS NULL OR plant_code = ?)"
+            " AND (? IS NULL OR read_on >= ?) AND (? IS NULL OR read_on <= ?)"
+            " ORDER BY read_on DESC, plant_code",
+            (plant, plant, *optional_date_range(since, until)),
         )
 
     def latest_row(
