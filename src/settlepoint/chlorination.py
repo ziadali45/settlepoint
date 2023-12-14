@@ -17,7 +17,7 @@ from __future__ import annotations
 import math
 from typing import Any
 
-from settlepoint import plants, specs
+from settlepoint import plants, ranking, specs
 from settlepoint.errors import invalid
 from settlepoint.store import Store, require_actor
 
@@ -119,8 +119,9 @@ def record_reading(
 def list_readings(
     store: Store, plant_code: str | None = None, since: str | None = None, until: str | None = None
 ) -> list[dict[str, Any]]:
-    rows = store.list_daily("chlorination_readings", plant_code, since, until)
-    return [{**row, **_verdict(row)} for row in rows]
+    return ranking.list_daily_verdicts(
+        store, "chlorination_readings", _verdict, plant_code, since, until
+    )
 
 
 def chlorination_summary(
@@ -129,27 +130,15 @@ def chlorination_summary(
     """CT compliance, chlorine use and worst day over a period."""
     plant = plants.get_plant(store, plant_code)
     days = list_readings(store, str(plant["code"]), since, until)
-    compliant = [day for day in days if day["compliant"]]
-    ratios = [float(day["ct_ratio"]) for day in days]
     return {
         "plant_code": plant["code"],
-        "days": len(days),
-        "compliant_days": len(compliant),
-        "compliance_pct": round(100.0 * len(compliant) / len(days), 1) if days else None,
-        "mean_ct_ratio": round(sum(ratios) / len(ratios), 3) if ratios else None,
+        **ranking.compliance_fields(days),
+        "mean_ct_ratio": ranking.mean(ranking.field_values(days, "ct_ratio")),
         "worst_day": min(days, key=lambda day: float(day["ct_ratio"]))["read_on"] if days else None,
-        "chlorine_kg": round(sum(float(day["chlorine_kg_per_day"]) for day in days), 2),
-        "mean_demand_mg_l": round(
-            sum(float(day["chlorine_demand_mg_l"]) for day in days) / len(days), 3
-        )
-        if days
-        else None,
-        "ct_shortfall_days": [
-            day["read_on"] for day in days if "ct_below_required" in day["problems"]
-        ],
-        "dechlor_breach_days": [
-            day["read_on"] for day in days if "dechlor_residual_high" in day["problems"]
-        ],
+        "chlorine_kg": ranking.total(days, "chlorine_kg_per_day"),
+        "mean_demand_mg_l": ranking.mean(ranking.field_values(days, "chlorine_demand_mg_l")),
+        "ct_shortfall_days": ranking.problem_days(days, "ct_below_required"),
+        "dechlor_breach_days": ranking.problem_days(days, "dechlor_residual_high"),
         "required_ct_model": (
             "30 mg.min/L at 20 C and pH 7.5, doubling per 10 C colder,"
             " scaled by HOCl fraction (pKa 7.5)"
@@ -162,48 +151,23 @@ def chlorination_trend(store: Store, plant_code: str) -> dict[str, Any]:
     """Monthly CT compliance and chlorine use."""
     plant = plants.get_plant(store, plant_code)
     days = list_readings(store, str(plant["code"]))
-    months: dict[str, list[dict[str, Any]]] = {}
-    for day in days:
-        months.setdefault(str(day["read_on"])[:7], []).append(day)
     entries = [
         {
             "month": month,
-            "days": len(rows),
-            "compliant_days": sum(1 for row in rows if row["compliant"]),
-            "compliance_pct": round(
-                100.0 * sum(1 for row in rows if row["compliant"]) / len(rows), 1
-            ),
-            "mean_ct_ratio": round(sum(float(row["ct_ratio"]) for row in rows) / len(rows), 3),
-            "chlorine_kg": round(sum(float(row["chlorine_kg_per_day"]) for row in rows), 2),
+            **ranking.compliance_fields(rows),
+            "mean_ct_ratio": ranking.mean(ranking.field_values(rows, "ct_ratio")),
+            "chlorine_kg": ranking.total(rows, "chlorine_kg_per_day"),
         }
-        for month, rows in sorted(months.items())
+        for month, rows in ranking.monthly_groups(days)
     ]
     return {"plant_code": plant["code"], "months": entries, "partial": not entries}
 
 
 def compare_plants(store: Store, since: str, until: str) -> dict[str, Any]:
     """Rank plants by CT compliance over a shared period."""
-    start, end = specs.require_date_range(since, until)
-    summaries = [
-        chlorination_summary(store, str(plant["code"]), start, end)
-        for plant in plants.list_plants(store)
-    ]
-    ranked = sorted(
-        summaries,
-        key=lambda summary: (
-            summary["compliance_pct"] is None,
-            -(summary["compliance_pct"] or 0.0),
-        ),
+    return ranking.compare_plants(
+        store, since, until, chlorination_summary, "compliance_pct", "best_compliance"
     )
-    return {
-        "since": start,
-        "until": end,
-        "plants": ranked,
-        "best_compliance": ranked[0]["plant_code"]
-        if ranked and ranked[0]["compliance_pct"] is not None
-        else None,
-        "partial": not ranked or any(summary["partial"] for summary in ranked),
-    }
 
 
 def dose_for_target(
