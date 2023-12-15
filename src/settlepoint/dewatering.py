@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import plants, specs
+from settlepoint import plants, ranking, specs
 from settlepoint.errors import invalid
 from settlepoint.store import Store, require_actor
 
@@ -99,8 +99,7 @@ def record_run(
 def list_runs(
     store: Store, plant_code: str | None = None, since: str | None = None, until: str | None = None
 ) -> list[dict[str, Any]]:
-    rows = store.list_daily("dewatering_runs", plant_code, since, until)
-    return [{**row, **_verdict(row)} for row in rows]
+    return ranking.list_daily_verdicts(store, "dewatering_runs", _verdict, plant_code, since, until)
 
 
 def dewatering_summary(
@@ -109,27 +108,23 @@ def dewatering_summary(
     """Capture, cake solids and polymer over a period, weighted."""
     plant = plants.get_plant(store, plant_code)
     days = list_runs(store, str(plant["code"]), since, until)
-    feed = sum(float(day["feed_dry_tonnes"]) for day in days)
-    cake = sum(float(day["cake_dry_tonnes"]) for day in days)
-    polymer = sum(float(day["polymer_kg"]) for day in days)
-    wet = sum(float(day["wet_cake_tonnes"]) for day in days)
+    feed = ranking.total(days, "feed_dry_tonnes", 6)
+    cake = ranking.total(days, "cake_dry_tonnes", 6)
+    polymer = ranking.total(days, "polymer_kg", 6)
+    wet = ranking.total(days, "wet_cake_tonnes", 6)
     return {
         "plant_code": plant["code"],
         "days": len(days),
         "feed_dry_tonnes": round(feed, 2),
         "cake_dry_tonnes": round(cake, 2),
         "wet_cake_tonnes": round(wet, 2),
-        "capture_pct": round(100.0 * cake / feed, 1) if feed else None,
-        "cake_solids_pct": round(100.0 * cake / wet, 1) if wet else None,
+        "capture_pct": ranking.pct(cake, feed),
+        "cake_solids_pct": ranking.pct(cake, wet),
         "polymer_kg": round(polymer, 1),
         "polymer_kg_per_tds": round(polymer / feed, 2) if feed else None,
         "performing_days": sum(1 for day in days if day["performing"]),
-        "capture_shortfall_days": [
-            day["read_on"] for day in days if "capture_below_floor" in day["problems"]
-        ],
-        "polymer_excess_days": [
-            day["read_on"] for day in days if "polymer_above_ceiling" in day["problems"]
-        ],
+        "capture_shortfall_days": ranking.problem_days(days, "capture_below_floor"),
+        "polymer_excess_days": ranking.problem_days(days, "polymer_above_ceiling"),
         "partial": not days,
     }
 
@@ -138,22 +133,18 @@ def dewatering_trend(store: Store, plant_code: str) -> dict[str, Any]:
     """Monthly capture and polymer rate, feed-weighted."""
     plant = plants.get_plant(store, plant_code)
     days = list_runs(store, str(plant["code"]))
-    months: dict[str, list[dict[str, Any]]] = {}
-    for day in days:
-        months.setdefault(str(day["read_on"])[:7], []).append(day)
     entries = []
-    for month, rows in sorted(months.items()):
-        feed = sum(float(row["feed_dry_tonnes"]) for row in rows)
-        cake = sum(float(row["cake_dry_tonnes"]) for row in rows)
+    for month, rows in ranking.monthly_groups(days):
+        feed = ranking.total(rows, "feed_dry_tonnes", 6)
         entries.append(
             {
                 "month": month,
                 "days": len(rows),
-                "capture_pct": round(100.0 * cake / feed, 1) if feed else None,
-                "polymer_kg_per_tds": round(sum(float(row["polymer_kg"]) for row in rows) / feed, 2)
+                "capture_pct": ranking.pct(ranking.total(rows, "cake_dry_tonnes", 6), feed),
+                "polymer_kg_per_tds": round(ranking.total(rows, "polymer_kg", 6) / feed, 2)
                 if feed
                 else None,
-                "wet_cake_tonnes": round(sum(float(row["wet_cake_tonnes"]) for row in rows), 2),
+                "wet_cake_tonnes": ranking.total(rows, "wet_cake_tonnes"),
             }
         )
     return {"plant_code": plant["code"], "months": entries, "partial": not entries}
@@ -161,21 +152,6 @@ def dewatering_trend(store: Store, plant_code: str) -> dict[str, Any]:
 
 def compare_plants(store: Store, since: str, until: str) -> dict[str, Any]:
     """Rank plants by solids capture over a shared period."""
-    start, end = specs.require_date_range(since, until)
-    summaries = [
-        dewatering_summary(store, str(plant["code"]), start, end)
-        for plant in plants.list_plants(store)
-    ]
-    ranked = sorted(
-        summaries,
-        key=lambda summary: (summary["capture_pct"] is None, -(summary["capture_pct"] or 0.0)),
+    return ranking.compare_plants(
+        store, since, until, dewatering_summary, "capture_pct", "best_capture"
     )
-    return {
-        "since": start,
-        "until": end,
-        "plants": ranked,
-        "best_capture": ranked[0]["plant_code"]
-        if ranked and ranked[0]["capture_pct"] is not None
-        else None,
-        "partial": not ranked or any(summary["partial"] for summary in ranked),
-    }
