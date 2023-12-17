@@ -78,13 +78,8 @@ def get_outlet(store: Store, code: str) -> dict[str, Any]:
 def list_outlets(
     store: Store, plant_code: str | None = None, status: str | None = None
 ) -> list[dict[str, Any]]:
-    return store.list_rows(
-        "water_outlets",
-        "plant_code, code",
-        {
-            "plant_code": specs.optional_code(plant_code, "plant"),
-            "status": specs.optional_choice(status, specs.OUTLET_STATUSES, "status"),
-        },
+    return store.list_plant_status(
+        "water_outlets", "plant_code, code", plant_code, status, specs.OUTLET_STATUSES
     )
 
 
