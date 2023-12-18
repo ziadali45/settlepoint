@@ -84,7 +84,10 @@ and `requirements-build.lock`.
      (`digester`), recycled water reuse accounting (`recycled`),
      chlorination CT compliance (`chlorination`), sludge
      dewatering capture and polymer (`dewatering`), biogas CHP
-     efficiency (`chp`).
+     efficiency (`chp`). Shared summary, monthly-trend and
+     plant-ranking shapes for the daily-reading modules live in
+     `ranking`, so league-table rules (unmeasured plants last,
+     stable ties) are defined once.
    - Actor roles and write permissions (`permissions`).
    - Cross-entity reports and the operations digest (`reports`),
      JSON export/import and backup/restore (`transfer`), CSV dataset
