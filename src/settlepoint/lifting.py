@@ -71,13 +71,8 @@ def get_equipment(store: Store, code: str) -> dict[str, Any]:
 def list_equipment(
     store: Store, plant_code: str | None = None, status: str | None = None
 ) -> list[dict[str, Any]]:
-    return store.list_rows(
-        "lifting_equipment",
-        "plant_code, code",
-        {
-            "plant_code": specs.optional_code(plant_code, "plant"),
-            "status": specs.optional_choice(status, specs.LIFTING_STATUSES, "status"),
-        },
+    return store.list_plant_status(
+        "lifting_equipment", "plant_code, code", plant_code, status, specs.LIFTING_STATUSES
     )
 
 

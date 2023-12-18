@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import plants, specs
+from settlepoint import plants, ranking, specs
 from settlepoint.errors import invalid
 from settlepoint.store import Store, require_actor
 
@@ -99,8 +99,7 @@ def record_run(
 def list_runs(
     store: Store, plant_code: str | None = None, since: str | None = None, until: str | None = None
 ) -> list[dict[str, Any]]:
-    rows = store.list_daily("chp_runs", plant_code, since, until)
-    return [{**row, **_verdict(row)} for row in rows]
+    return ranking.list_daily_verdicts(store, "chp_runs", _verdict, plant_code, since, until)
 
 
 def chp_summary(
@@ -109,32 +108,24 @@ def chp_summary(
     """Energy-weighted efficiency, availability and flare share."""
     plant = plants.get_plant(store, plant_code)
     days = list_runs(store, str(plant["code"]), since, until)
-    fuel = sum(float(day["fuel_kwh"]) for day in days)
-    electricity = sum(float(day["electricity_kwh"]) for day in days)
-    heat = sum(float(day["heat_kwh"]) for day in days)
-    gas = sum(float(day["gas_m3"]) for day in days)
-    flare = sum(float(day["flare_m3"]) for day in days)
+    fuel = ranking.total(days, "fuel_kwh", 6)
+    electricity = ranking.total(days, "electricity_kwh", 6)
+    heat = ranking.total(days, "heat_kwh", 6)
+    gas = ranking.total(days, "gas_m3", 6)
+    flare = ranking.total(days, "flare_m3", 6)
     return {
         "plant_code": plant["code"],
         "days": len(days),
         "gas_m3": round(gas, 1),
         "flare_m3": round(flare, 1),
-        "flare_share_pct": round(100.0 * flare / (gas + flare), 1) if gas + flare else None,
+        "flare_share_pct": ranking.pct(flare, gas + flare),
         "electricity_kwh": round(electricity, 1),
         "heat_kwh": round(heat, 1),
-        "electrical_efficiency_pct": round(100.0 * electricity / fuel, 1) if fuel else None,
-        "total_efficiency_pct": round(100.0 * (electricity + heat) / fuel, 1) if fuel else None,
-        "availability_pct": round(
-            100.0 * sum(float(day["run_hours"]) for day in days) / (24.0 * len(days)), 1
-        )
-        if days
-        else None,
-        "low_efficiency_days": [
-            day["read_on"] for day in days if "electrical_efficiency_low" in day["problems"]
-        ],
-        "high_flare_days": [
-            day["read_on"] for day in days if "flare_share_high" in day["problems"]
-        ],
+        "electrical_efficiency_pct": ranking.pct(electricity, fuel),
+        "total_efficiency_pct": ranking.pct(electricity + heat, fuel),
+        "availability_pct": ranking.pct(ranking.total(days, "run_hours", 6), 24.0 * len(days)),
+        "low_efficiency_days": ranking.problem_days(days, "electrical_efficiency_low"),
+        "high_flare_days": ranking.problem_days(days, "flare_share_high"),
         "methane_kwh_per_m3": METHANE_KWH_PER_M3,
         "partial": not days,
     }
@@ -144,46 +135,22 @@ def chp_trend(store: Store, plant_code: str) -> dict[str, Any]:
     """Monthly electrical efficiency and flare share."""
     plant = plants.get_plant(store, plant_code)
     days = list_runs(store, str(plant["code"]))
-    months: dict[str, list[dict[str, Any]]] = {}
-    for day in days:
-        months.setdefault(str(day["read_on"])[:7], []).append(day)
-    entries = []
-    for month, rows in sorted(months.items()):
-        fuel = sum(float(row["fuel_kwh"]) for row in rows)
-        entries.append(
-            {
-                "month": month,
-                "days": len(rows),
-                "electricity_kwh": round(sum(float(row["electricity_kwh"]) for row in rows), 1),
-                "electrical_efficiency_pct": round(
-                    100.0 * sum(float(row["electricity_kwh"]) for row in rows) / fuel, 1
-                )
-                if fuel
-                else None,
-            }
-        )
+    entries = [
+        {
+            "month": month,
+            "days": len(rows),
+            "electricity_kwh": ranking.total(rows, "electricity_kwh", 1),
+            "electrical_efficiency_pct": ranking.pct(
+                ranking.total(rows, "electricity_kwh", 6), ranking.total(rows, "fuel_kwh", 6)
+            ),
+        }
+        for month, rows in ranking.monthly_groups(days)
+    ]
     return {"plant_code": plant["code"], "months": entries, "partial": not entries}
 
 
 def compare_plants(store: Store, since: str, until: str) -> dict[str, Any]:
     """Rank plants by electrical efficiency over a shared period."""
-    start, end = specs.require_date_range(since, until)
-    summaries = [
-        chp_summary(store, str(plant["code"]), start, end) for plant in plants.list_plants(store)
-    ]
-    ranked = sorted(
-        summaries,
-        key=lambda summary: (
-            summary["electrical_efficiency_pct"] is None,
-            -(summary["electrical_efficiency_pct"] or 0.0),
-        ),
+    return ranking.compare_plants(
+        store, since, until, chp_summary, "electrical_efficiency_pct", "best_efficiency"
     )
-    return {
-        "since": start,
-        "until": end,
-        "plants": ranked,
-        "best_efficiency": ranked[0]["plant_code"]
-        if ranked and ranked[0]["electrical_efficiency_pct"] is not None
-        else None,
-        "partial": not ranked or any(summary["partial"] for summary in ranked),
-    }
