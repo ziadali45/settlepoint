@@ -108,13 +108,8 @@ def get_permit(store: Store, code: str) -> dict[str, Any]:
 def list_permits(
     store: Store, plant_code: str | None = None, status: str | None = None
 ) -> list[dict[str, Any]]:
-    return store.list_rows(
-        "entry_permits",
-        "valid_from DESC, code",
-        {
-            "plant_code": specs.optional_code(plant_code, "plant"),
-            "status": specs.optional_choice(status, specs.ENTRY_PERMIT_STATUSES, "status"),
-        },
+    return store.list_plant_status(
+        "entry_permits", "valid_from DESC, code", plant_code, status, specs.ENTRY_PERMIT_STATUSES
     )
 
 

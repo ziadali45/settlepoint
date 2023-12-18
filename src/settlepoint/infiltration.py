@@ -14,7 +14,7 @@ from __future__ import annotations
 import statistics
 from typing import Any
 
-from settlepoint import hydraulics, plants, specs
+from settlepoint import hydraulics, plants, ranking, specs
 from settlepoint.store import Store
 
 DRY_DAY_MAX_RAIN_MM = 1.0
@@ -92,22 +92,10 @@ def infiltration_report(store: Store, plant_code: str, since: str, until: str) -
 
 def compare_plants(store: Store, since: str, until: str) -> dict[str, Any]:
     """Rank plants by infiltration share and rainfall response."""
-    start, end = specs.require_date_range(since, until)
-    reports = [
-        infiltration_report(store, str(plant["code"]), start, end)
-        for plant in plants.list_plants(store)
-    ]
-    ranked = sorted(
-        reports,
-        key=lambda r: (r["infiltration_share_pct"] is None, -(r["infiltration_share_pct"] or 0.0)),
+    result = ranking.compare_plants(
+        store, since, until, infiltration_report, "infiltration_share_pct", "worst_infiltration"
     )
-    return {
-        "since": start,
-        "until": end,
-        "plants": ranked,
-        "worst_infiltration": ranked[0]["plant_code"]
-        if ranked and ranked[0]["infiltration_share_pct"] is not None
-        else None,
-        "high_response_plants": [r["plant_code"] for r in reports if r["high_rainfall_response"]],
-        "partial": not reports or any(r["partial"] for r in reports),
-    }
+    result["high_response_plants"] = [
+        row["plant_code"] for row in result["plants"] if row["high_rainfall_response"]
+    ]
+    return result

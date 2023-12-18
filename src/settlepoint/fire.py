@@ -46,13 +46,8 @@ def get_call_point(store: Store, code: str) -> dict[str, Any]:
 def list_call_points(
     store: Store, plant_code: str | None = None, status: str | None = None
 ) -> list[dict[str, Any]]:
-    return store.list_rows(
-        "fire_call_points",
-        "plant_code, zone, code",
-        {
-            "plant_code": specs.optional_code(plant_code, "plant"),
-            "status": specs.optional_choice(status, specs.CALL_POINT_STATUSES, "status"),
-        },
+    return store.list_plant_status(
+        "fire_call_points", "plant_code, zone, code", plant_code, status, specs.CALL_POINT_STATUSES
     )
 
 
