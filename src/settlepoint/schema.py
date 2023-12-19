@@ -1228,8 +1228,52 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
         );
         """,
     ),
+    (
+        47,
+        """
+        CREATE TABLE nutrient_targets (
+            code TEXT PRIMARY KEY,
+            plant_code TEXT NOT NULL REFERENCES plants(code),
+            effective_from TEXT NOT NULL,
+            tn_limit_mg_l REAL NOT NULL CHECK (tn_limit_mg_l > 0),
+            tp_limit_mg_l REAL NOT NULL CHECK (tp_limit_mg_l > 0),
+            ammonia_limit_mg_l REAL NOT NULL CHECK (ammonia_limit_mg_l > 0),
+            note TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX idx_nutrient_targets_plant
+            ON nutrient_targets(plant_code, effective_from);
+        CREATE TABLE nutrient_readings (
+            plant_code TEXT NOT NULL REFERENCES plants(code),
+            read_on TEXT NOT NULL,
+            flow_m3d REAL NOT NULL CHECK (flow_m3d >= 0),
+            influent_tn_mg_l REAL NOT NULL CHECK (influent_tn_mg_l >= 0),
+            effluent_tn_mg_l REAL NOT NULL CHECK (effluent_tn_mg_l >= 0),
+            influent_ammonia_mg_l REAL NOT NULL
+                CHECK (influent_ammonia_mg_l >= 0),
+            effluent_ammonia_mg_l REAL NOT NULL
+                CHECK (effluent_ammonia_mg_l >= 0),
+            influent_tp_mg_l REAL NOT NULL CHECK (influent_tp_mg_l >= 0),
+            effluent_tp_mg_l REAL NOT NULL CHECK (effluent_tp_mg_l >= 0),
+            influent_cod_mg_l REAL CHECK (influent_cod_mg_l >= 0),
+            temperature_c REAL NOT NULL DEFAULT 15
+                CHECK (temperature_c >= 0 AND temperature_c <= 40),
+            anoxic_do_mg_l REAL CHECK (anoxic_do_mg_l >= 0),
+            aerobic_do_mg_l REAL CHECK (aerobic_do_mg_l >= 0),
+            internal_recycle_ratio REAL
+                CHECK (internal_recycle_ratio >= 0),
+            carbon_dose_kg REAL NOT NULL DEFAULT 0
+                CHECK (carbon_dose_kg >= 0),
+            ferric_dose_kg REAL NOT NULL DEFAULT 0
+                CHECK (ferric_dose_kg >= 0),
+            alkalinity_mg_l REAL CHECK (alkalinity_mg_l >= 0),
+            created_at TEXT NOT NULL,
+            PRIMARY KEY (plant_code, read_on)
+        );
+        """,
+    ),
 )
 
 # The version a fully migrated database reports; bump with each new
 # migration appended above.
-SCHEMA_VERSION = 46
+SCHEMA_VERSION = 47
