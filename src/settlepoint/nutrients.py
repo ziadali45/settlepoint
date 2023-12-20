@@ -15,7 +15,7 @@ from __future__ import annotations
 from typing import Any
 
 from settlepoint import plants, ranking, specs
-from settlepoint.errors import duplicate
+from settlepoint.errors import duplicate, invalid
 from settlepoint.store import Store, require_actor
 
 ALKALINITY_PER_N_OXIDISED = 7.14
@@ -144,4 +144,117 @@ def _verdict(row: dict[str, Any], target: dict[str, Any] | None) -> dict[str, An
         "target_code": target["code"] if target else None,
         "problems": problems,
         "compliant": not problems,
+    }
+
+
+def record_reading(
+    store: Store,
+    actor: str | None,
+    plant_code: str,
+    read_on: str,
+    flow_m3d: float,
+    influent_tn_mg_l: float,
+    effluent_tn_mg_l: float,
+    influent_ammonia_mg_l: float,
+    effluent_ammonia_mg_l: float,
+    influent_tp_mg_l: float,
+    effluent_tp_mg_l: float,
+    *,
+    influent_cod_mg_l: float | None = None,
+    temperature_c: float = 15.0,
+    anoxic_do_mg_l: float | None = None,
+    aerobic_do_mg_l: float | None = None,
+    internal_recycle_ratio: float | None = None,
+    carbon_dose_kg: float = 0.0,
+    ferric_dose_kg: float = 0.0,
+    alkalinity_mg_l: float | None = None,
+) -> dict[str, Any]:
+    actor = require_actor(actor)
+    day = specs.parse_date(read_on, "read_on").isoformat()
+    required = {
+        "flow_m3d": flow_m3d,
+        "influent_tn_mg_l": influent_tn_mg_l,
+        "effluent_tn_mg_l": effluent_tn_mg_l,
+        "influent_ammonia_mg_l": influent_ammonia_mg_l,
+        "effluent_ammonia_mg_l": effluent_ammonia_mg_l,
+        "influent_tp_mg_l": influent_tp_mg_l,
+        "effluent_tp_mg_l": effluent_tp_mg_l,
+        "carbon_dose_kg": carbon_dose_kg,
+        "ferric_dose_kg": ferric_dose_kg,
+    }
+    values: dict[str, Any] = {
+        name: specs.require_non_negative(value, name) for name, value in required.items()
+    }
+    if values["influent_ammonia_mg_l"] > values["influent_tn_mg_l"]:
+        raise invalid("influent_ammonia_mg_l", "ammonia is part of total nitrogen")
+    temperature = specs.require_non_negative(temperature_c, "temperature_c")
+    if temperature > 40.0:
+        raise invalid("temperature_c", "must be between 0 and 40")
+    optional = {
+        "influent_cod_mg_l": influent_cod_mg_l,
+        "anoxic_do_mg_l": anoxic_do_mg_l,
+        "aerobic_do_mg_l": aerobic_do_mg_l,
+        "internal_recycle_ratio": internal_recycle_ratio,
+        "alkalinity_mg_l": alkalinity_mg_l,
+    }
+    for name, value in optional.items():
+        values[name] = None if value is None else specs.require_non_negative(value, name)
+    values["temperature_c"] = temperature
+    with store.transaction():
+        plant = plants.get_plant(store, plant_code)
+        store.insert_daily(
+            "nutrient_readings", "nutrient reading", str(plant["code"]), "read_on", day, values
+        )
+        store.audit(actor, "record", "nutrients", str(plant["code"]), day)
+        target = target_on(store, str(plant["code"]), day)
+    row = {"plant_code": plant["code"], "read_on": day, **values}
+    return {**row, **_verdict(row, target)}
+
+
+def list_readings(
+    store: Store, plant_code: str | None = None, since: str | None = None, until: str | None = None
+) -> list[dict[str, Any]]:
+    rows = store.list_daily("nutrient_readings", plant_code, since, until)
+    targets = list_targets(store)
+    enriched = []
+    for row in rows:
+        applicable = [
+            target
+            for target in targets
+            if target["plant_code"] == row["plant_code"]
+            and str(target["effective_from"]) <= str(row["read_on"])
+        ]
+        target = applicable[-1] if applicable else None
+        enriched.append({**row, **_verdict(row, target)})
+    return enriched
+
+
+def nutrient_summary(
+    store: Store, plant_code: str, since: str | None = None, until: str | None = None
+) -> dict[str, Any]:
+    """Load-weighted removal, target compliance and chemical use."""
+    plant = plants.get_plant(store, plant_code)
+    days = list_readings(store, str(plant["code"]), since, until)
+
+    def load(key: str) -> float:
+        return sum(_load_kg(float(day["flow_m3d"]), float(day[key])) for day in days)
+
+    tn_in, tn_out = load("influent_tn_mg_l"), load("effluent_tn_mg_l")
+    tp_in, tp_out = load("influent_tp_mg_l"), load("effluent_tp_mg_l")
+    return {
+        "plant_code": plant["code"],
+        **ranking.compliance_fields(days),
+        "tn_load_in_kg": round(tn_in, 1),
+        "tn_load_out_kg": round(tn_out, 1),
+        "tn_removal_pct": ranking.pct(tn_in - tn_out, tn_in),
+        "tp_removal_pct": ranking.pct(tp_in - tp_out, tp_in),
+        "mean_effluent_tn_mg_l": ranking.mean(ranking.field_values(days, "effluent_tn_mg_l"), 2),
+        "mean_effluent_tp_mg_l": ranking.mean(ranking.field_values(days, "effluent_tp_mg_l"), 3),
+        "carbon_dose_kg": ranking.total(days, "carbon_dose_kg", 1),
+        "ferric_dose_kg": ranking.total(days, "ferric_dose_kg", 1),
+        "tn_breach_days": ranking.problem_days(days, "effluent_tn_above_target"),
+        "tp_breach_days": ranking.problem_days(days, "effluent_tp_above_target"),
+        "carbon_limited_days": ranking.problem_days(days, "carbon_limited_denitrification"),
+        "alkalinity_low_days": ranking.problem_days(days, "residual_alkalinity_low"),
+        "partial": not days,
     }
