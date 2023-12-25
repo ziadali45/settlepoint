@@ -82,6 +82,24 @@ _DATASETS: dict[str, tuple[tuple[str, ...], str]] = {
         " AND (? IS NULL OR date(o.started_at) >= ?) AND (? IS NULL OR date(o.started_at) <= ?)"
         " ORDER BY o.started_at, o.code",
     ),
+    "nutrients": (
+        (
+            "plant_code",
+            "read_on",
+            "flow_m3d",
+            "influent_tn_mg_l",
+            "effluent_tn_mg_l",
+            "influent_tp_mg_l",
+            "effluent_tp_mg_l",
+            "effluent_ammonia_mg_l",
+        ),
+        "SELECT plant_code, read_on, flow_m3d, influent_tn_mg_l, effluent_tn_mg_l,"
+        " influent_tp_mg_l, effluent_tp_mg_l, effluent_ammonia_mg_l"
+        " FROM nutrient_readings"
+        " WHERE (? IS NULL OR plant_code = ?)"
+        " AND (? IS NULL OR read_on >= ?) AND (? IS NULL OR read_on <= ?)"
+        " ORDER BY plant_code, read_on",
+    ),
 }
 
 DATASETS = tuple(sorted(_DATASETS))
