@@ -30,7 +30,8 @@ carry a stable code (`invalid_input`, `not_found`, `duplicate`,
 Setup and data movement: `init`, `version`, `health`, `metrics`
 (operational gauges; `--format prometheus` for text exposition),
 `data-quality` (audit worklist; exit 1 with issues), `export`,
-`export-csv` (datasets: flow, lab_results, sludge, energy, overflows;
+`export-csv` (datasets: flow, lab_results, sludge, energy, overflows,
+nutrients;
 optional `--plant`/`--since`/`--until` filters), `import`, `backup`,
 `restore`, `audit`. Roles: `role set`, `role list`, `role remove`
 (assigning the first admin turns permission enforcement on; see
@@ -269,6 +270,18 @@ CHP: `chp record` (output beyond methane energy is refused; exit
 `chp summary` (energy-weighted efficiency, availability, flare),
 `chp trend` (monthly efficiency), `chp compare` (rank plants by
 electrical efficiency).
+
+Nutrients: `nutrients target-set` (effluent TN/TP/ammonia limits
+from a date), `nutrients targets`, `nutrients record` (exit 1 on
+target breach, carbon-limited denitrification, low residual
+alkalinity, cold nitrification risk or an aerated anoxic zone),
+`nutrients readings`, `nutrients summary` (load-weighted removal,
+breach days, chemical use), `nutrients trend` (monthly removal),
+`nutrients compare` (rank plants by nitrogen removal),
+`nutrients dosing-plan` (carbon, ferric and alkalinity estimates
+with constants stated), `nutrients cold-outlook` (recorded
+performance near a forecast temperature; exit 1 with no similar
+days).
 
 Carbon: `carbon report` (kg CO2e per m3 treated and per kg BOD
 removed, factors stated in the output; `--electricity-factor`

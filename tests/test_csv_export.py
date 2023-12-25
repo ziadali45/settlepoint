@@ -37,4 +37,11 @@ def test_lab_results_csv_and_bad_dataset(
     with pytest.raises(DomainError) as exc:
         csv_export.export_csv(store, "users; DROP TABLE plants", tmp_path / "x.csv")
     assert exc.value.code == "invalid_input"
-    assert set(csv_export.DATASETS) == {"energy", "flow", "lab_results", "overflows", "sludge"}
+    assert set(csv_export.DATASETS) == {
+        "energy",
+        "flow",
+        "lab_results",
+        "nutrients",
+        "overflows",
+        "sludge",
+    }
