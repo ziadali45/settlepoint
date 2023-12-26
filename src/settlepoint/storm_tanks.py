@@ -13,7 +13,7 @@ from __future__ import annotations
 from typing import Any
 
 from settlepoint import plants, ranking, specs
-from settlepoint.errors import duplicate
+from settlepoint.errors import conflict, duplicate, invalid
 from settlepoint.store import Store, require_actor
 
 TRANSITIONS: dict[str, tuple[str, ...]] = {
@@ -97,3 +97,97 @@ def list_tanks(
         "storm_tanks", "plant_code, code", plant_code, status, specs.STORM_TANK_STATUSES
     )
     return [get_tank(store, str(row["code"])) for row in rows]
+
+
+def set_status(store: Store, actor: str | None, code: str, status: str) -> dict[str, Any]:
+    actor = require_actor(actor)
+    target = specs.require_choice(status, specs.STORM_TANK_STATUSES, "status")
+    with store.transaction():
+        tank = store.fetch_code("storm_tanks", "storm tank", code)
+        specs.require_transition("storm tank", TRANSITIONS, str(tank["status"]), target)
+        if target != "in_service" and current_level(store, str(tank["code"])) > 0:
+            raise conflict("tank still holds stored flow; empty it before taking it out")
+        store.execute("UPDATE storm_tanks SET status = ? WHERE code = ?", (target, tank["code"]))
+        store.audit(actor, "status", "storm_tank", str(tank["code"]), target)
+    return get_tank(store, str(tank["code"]))
+
+
+def _level_after(kind: str, level: float, volume: float, capacity: float) -> float:
+    if kind == "fill":
+        if level + volume > capacity:
+            raise invalid(
+                "volume_m3", "fill exceeds remaining capacity; record the excess as a spill"
+            )
+        return level + volume
+    if kind in ("empty", "spill"):
+        if volume > level:
+            raise invalid("volume_m3", f"cannot {kind} more than the stored volume")
+        return level - volume
+    return level
+
+
+def record_event(
+    store: Store,
+    actor: str | None,
+    code: str,
+    tank_code: str,
+    kind: str,
+    started_at: str,
+    *,
+    ended_at: str | None = None,
+    volume_m3: float = 0.0,
+    rainfall_mm: float | None = None,
+    note: str = "",
+) -> dict[str, Any]:
+    actor = require_actor(actor)
+    code = specs.require_code(code)
+    kind = specs.require_choice(kind, specs.STORM_TANK_EVENT_KINDS, "kind")
+    start = specs.parse_datetime(started_at, "started_at")
+    end = specs.parse_datetime(ended_at, "ended_at") if ended_at else None
+    if end is not None and end < start:
+        raise invalid("ended_at", "must not precede started_at")
+    volume = specs.require_non_negative(volume_m3, "volume_m3")
+    if kind in ("fill", "empty", "spill") and volume == 0:
+        raise invalid("volume_m3", f"a {kind} event must move a positive volume")
+    rain = None if rainfall_mm is None else specs.require_non_negative(rainfall_mm, "rainfall_mm")
+    with store.transaction():
+        tank = store.fetch_code("storm_tanks", "storm tank", tank_code)
+        if kind == "fill" and tank["status"] != "in_service":
+            raise conflict(f"tank is {tank['status']}; it cannot accept storm flow")
+        if store.exists("storm_tank_events", code):
+            raise duplicate("storm tank event", code)
+        level = current_level(store, str(tank["code"]))
+        after = _level_after(kind, level, volume, float(tank["capacity_m3"]))
+        store.execute(
+            "INSERT INTO storm_tank_events (code, tank_code, kind, started_at,"
+            " ended_at, volume_m3, level_before_m3, level_after_m3, rainfall_mm,"
+            " note, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                code,
+                tank["code"],
+                kind,
+                specs.format_datetime(start),
+                specs.format_datetime(end) if end else None,
+                volume,
+                level,
+                after,
+                rain,
+                note.strip(),
+                specs.format_datetime(specs.now_utc()),
+            ),
+        )
+        store.audit(actor, "record", "storm_tank_event", code, kind)
+    return store.fetch_code("storm_tank_events", "storm tank event", code)
+
+
+def list_events(
+    store: Store, tank_code: str | None = None, kind: str | None = None
+) -> list[dict[str, Any]]:
+    tank = specs.optional_code(tank_code, "tank")
+    event_kind = specs.optional_choice(kind, specs.STORM_TANK_EVENT_KINDS, "kind")
+    return store.query_all(
+        "SELECT * FROM storm_tank_events"
+        " WHERE (? IS NULL OR tank_code = ?) AND (? IS NULL OR kind = ?)"
+        " ORDER BY started_at DESC, code",
+        (tank, tank, event_kind, event_kind),
+    )
