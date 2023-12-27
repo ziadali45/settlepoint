@@ -10,6 +10,7 @@ fill starts an emptying deadline the readiness report checks.
 
 from __future__ import annotations
 
+from datetime import timedelta
 from typing import Any
 
 from settlepoint import plants, ranking, specs
@@ -191,3 +192,119 @@ def list_events(
         " ORDER BY started_at DESC, code",
         (tank, tank, event_kind, event_kind),
     )
+
+
+def tank_summary(store: Store, tank_code: str) -> dict[str, Any]:
+    """Fill/spill history, emptying performance and current state."""
+    tank = get_tank(store, tank_code)
+    events = list(reversed(list_events(store, str(tank["code"]))))
+    fills = [event for event in events if event["kind"] == "fill"]
+    spills = [event for event in events if event["kind"] == "spill"]
+    empties = [event for event in events if event["kind"] == "empty"]
+    emptying_hours: list[float] = []
+    for fill in fills:
+        fill_end = specs.parse_datetime(str(fill["ended_at"] or fill["started_at"]), "ended_at")
+        later = [
+            event
+            for event in empties
+            if specs.parse_datetime(str(event["started_at"]), "started_at") >= fill_end
+            and float(event["level_after_m3"]) == 0
+        ]
+        if later:
+            done = specs.parse_datetime(str(later[0]["ended_at"] or later[0]["started_at"]), "x")
+            emptying_hours.append((done - fill_end).total_seconds() / 3600.0)
+    deadline = float(tank["empty_within_hours"])
+    return {
+        "tank_code": tank["code"],
+        "plant_code": tank["plant_code"],
+        "status": tank["status"],
+        "capacity_m3": tank["capacity_m3"],
+        "current_level_m3": tank["current_level_m3"],
+        "available_m3": tank["available_m3"],
+        "fills": len(fills),
+        "filled_m3": ranking.total(fills, "volume_m3", 1),
+        "spills": len(spills),
+        "spilled_m3": ranking.total(spills, "volume_m3", 1),
+        "empties": len(empties),
+        "mean_emptying_hours": ranking.mean(emptying_hours, 1),
+        "emptying_deadline_hours": deadline,
+        "late_emptyings": sum(1 for hours in emptying_hours if hours > deadline),
+        "partial": not events,
+    }
+
+
+def readiness(store: Store, plant_code: str, as_of: str | None = None) -> dict[str, Any]:
+    """Available storage and tanks past their emptying deadline."""
+    plant = plants.get_plant(store, plant_code)
+    moment = specs.parse_datetime(as_of, "as_of") if as_of else specs.now_utc()
+    tanks = list_tanks(store, str(plant["code"]))
+    overdue: list[dict[str, Any]] = []
+    for tank in tanks:
+        if float(tank["current_level_m3"]) <= 0:
+            continue
+        fills = list_events(store, str(tank["code"]), "fill")
+        if not fills:
+            continue
+        last_fill = fills[0]
+        fill_end = specs.parse_datetime(
+            str(last_fill["ended_at"] or last_fill["started_at"]), "ended_at"
+        )
+        due = fill_end + timedelta(hours=float(tank["empty_within_hours"]))
+        if moment > due:
+            overdue.append(
+                {
+                    "tank_code": tank["code"],
+                    "level_m3": tank["current_level_m3"],
+                    "empty_due_at": specs.format_datetime(due),
+                    "hours_overdue": round((moment - due).total_seconds() / 3600.0, 1),
+                }
+            )
+    in_service = [tank for tank in tanks if tank["status"] == "in_service"]
+    return {
+        "plant_code": plant["code"],
+        "as_of": specs.format_datetime(moment),
+        "tanks": len(tanks),
+        "in_service_tanks": len(in_service),
+        "total_capacity_m3": ranking.total(in_service, "capacity_m3", 1),
+        "available_m3": ranking.total(in_service, "available_m3", 1),
+        "stored_m3": ranking.total(in_service, "current_level_m3", 1),
+        "overdue_emptying": overdue,
+        "ready": not overdue and bool(in_service),
+        "partial": not tanks,
+    }
+
+
+def emptying_plan(store: Store, tank_code: str, available_rate_m3h: float) -> dict[str, Any]:
+    """Hours to empty at a stated rate, capped by the tank limit."""
+    tank = get_tank(store, tank_code)
+    rate = specs.require_positive(available_rate_m3h, "available_rate_m3h")
+    capped = min(rate, float(tank["max_emptying_rate_m3h"]))
+    level = float(tank["current_level_m3"])
+    return {
+        "tank_code": tank["code"],
+        "level_m3": level,
+        "requested_rate_m3h": rate,
+        "rate_used_m3h": capped,
+        "rate_capped": capped < rate,
+        "hours_to_empty": round(level / capped, 2) if level else 0.0,
+        "within_deadline": level / capped <= float(tank["empty_within_hours"]) if level else True,
+        "empty_within_hours": tank["empty_within_hours"],
+    }
+
+
+def storm_capacity_check(
+    store: Store, plant_code: str, forecast_runoff_m3: float
+) -> dict[str, Any]:
+    """Whether available storm storage covers a forecast runoff."""
+    runoff = specs.require_non_negative(forecast_runoff_m3, "forecast_runoff_m3")
+    state = readiness(store, plant_code)
+    available = float(state["available_m3"])
+    return {
+        "plant_code": state["plant_code"],
+        "forecast_runoff_m3": runoff,
+        "available_m3": available,
+        "headroom_m3": round(available - runoff, 1),
+        "covers_forecast": available >= runoff,
+        "overdue_emptying": state["overdue_emptying"],
+        "partial": state["partial"],
+    }
