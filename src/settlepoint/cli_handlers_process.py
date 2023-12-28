@@ -7,6 +7,53 @@ stated limits is a negative answer (exit 1), not an error.
 
 from __future__ import annotations
 
-from settlepoint.cli_support import Handler
+from settlepoint import storm_tanks
+from settlepoint.cli_support import Handler, call, call_negative
 
-PROCESS_HANDLERS: dict[str, Handler] = {}
+PROCESS_HANDLERS: dict[str, Handler] = {
+    "storm_tank_add": call(
+        storm_tanks.create_tank,
+        "actor",
+        "code",
+        "plant",
+        "name",
+        "capacity_m3",
+        "max_emptying_rate_m3h",
+        surface_area_m2="surface_area_m2",
+        empty_within_hours="empty_within_hours",
+    ),
+    "storm_tank_list": call(storm_tanks.list_tanks, "plant", "status"),
+    "storm_tank_show": call(storm_tanks.get_tank, "code"),
+    "storm_tank_status": call(storm_tanks.set_status, "actor", "code", "status"),
+    "storm_tank_event": call_negative(
+        storm_tanks.record_event,
+        lambda r: r["kind"] == "spill",
+        "actor",
+        "code",
+        "tank",
+        "kind",
+        "started_at",
+        ended_at="ended_at",
+        volume_m3="volume_m3",
+        rainfall_mm="rainfall_mm",
+        note="note",
+    ),
+    "storm_tank_events": call(storm_tanks.list_events, "tank", "kind"),
+    "storm_tank_summary": call_negative(
+        storm_tanks.tank_summary,
+        lambda r: r["partial"] or r["spills"] > 0 or r["late_emptyings"] > 0,
+        "code",
+    ),
+    "storm_tank_readiness": call_negative(
+        storm_tanks.readiness, lambda r: not r["ready"], "plant", "as_of"
+    ),
+    "storm_tank_emptying_plan": call_negative(
+        storm_tanks.emptying_plan, lambda r: not r["within_deadline"], "code", "available_rate_m3h"
+    ),
+    "storm_tank_capacity_check": call_negative(
+        storm_tanks.storm_capacity_check,
+        lambda r: not r["covers_forecast"] or r["partial"],
+        "plant",
+        "forecast_runoff_m3",
+    ),
+}

@@ -283,6 +283,17 @@ with constants stated), `nutrients cold-outlook` (recorded
 performance near a forecast temperature; exit 1 with no similar
 days).
 
+Storm tanks: `storm-tank add`, `storm-tank list`,
+`storm-tank show`, `storm-tank status` (a tank holding stored
+flow cannot leave service), `storm-tank event` (fill/empty/spill/
+inspect/clean with level accounting; fills past capacity are
+refused, spills exit 1), `storm-tank events`,
+`storm-tank summary` (fills, spills, emptying performance),
+`storm-tank readiness` (available storage, overdue emptying;
+exit 1 when not ready), `storm-tank emptying-plan`,
+`storm-tank capacity-check` (available storage against forecast
+runoff).
+
 Carbon: `carbon report` (kg CO2e per m3 treated and per kg BOD
 removed, factors stated in the output; `--electricity-factor`
 overrides the grid factor; exit 1 when flow or BOD data is missing),
