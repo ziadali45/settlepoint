@@ -1272,8 +1272,43 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
         );
         """,
     ),
+    (
+        48,
+        """
+        CREATE TABLE storm_tanks (
+            code TEXT PRIMARY KEY,
+            plant_code TEXT NOT NULL REFERENCES plants(code),
+            name TEXT NOT NULL,
+            capacity_m3 REAL NOT NULL CHECK (capacity_m3 > 0),
+            surface_area_m2 REAL CHECK (surface_area_m2 > 0),
+            max_emptying_rate_m3h REAL NOT NULL
+                CHECK (max_emptying_rate_m3h > 0),
+            empty_within_hours REAL NOT NULL DEFAULT 24
+                CHECK (empty_within_hours > 0),
+            status TEXT NOT NULL DEFAULT 'in_service',
+            created_at TEXT NOT NULL
+        );
+        CREATE TABLE storm_tank_events (
+            code TEXT PRIMARY KEY,
+            tank_code TEXT NOT NULL REFERENCES storm_tanks(code),
+            kind TEXT NOT NULL,
+            started_at TEXT NOT NULL,
+            ended_at TEXT,
+            volume_m3 REAL NOT NULL DEFAULT 0 CHECK (volume_m3 >= 0),
+            level_before_m3 REAL NOT NULL DEFAULT 0
+                CHECK (level_before_m3 >= 0),
+            level_after_m3 REAL NOT NULL DEFAULT 0
+                CHECK (level_after_m3 >= 0),
+            rainfall_mm REAL CHECK (rainfall_mm >= 0),
+            note TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX idx_storm_tank_events_tank
+            ON storm_tank_events(tank_code, started_at);
+        """,
+    ),
 )
 
 # The version a fully migrated database reports; bump with each new
 # migration appended above.
-SCHEMA_VERSION = 47
+SCHEMA_VERSION = 48

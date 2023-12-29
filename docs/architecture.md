@@ -86,7 +86,9 @@ and `requirements-build.lock`.
      dewatering capture and polymer (`dewatering`), biogas CHP
      efficiency (`chp`), nutrient removal process control with
      dated effluent targets, alkalinity accounting and dosing
-     estimates (`nutrients`). Shared summary, monthly-trend and
+     estimates (`nutrients`), storm-tank storage with level
+     accounting, emptying deadlines and readiness (`storm_tanks`).
+     Shared summary, monthly-trend and
      plant-ranking shapes for the daily-reading modules live in
      `ranking`, so league-table rules (unmeasured plants last,
      stable ties) are defined once.
