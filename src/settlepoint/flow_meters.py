@@ -10,6 +10,8 @@ quietly trusted.
 
 from __future__ import annotations
 
+import statistics
+from datetime import timedelta
 from typing import Any
 
 from settlepoint import plants, specs
@@ -127,3 +129,143 @@ def set_status(store: Store, actor: str | None, code: str, status: str) -> dict[
         store.execute("UPDATE flow_meters SET status = ? WHERE code = ?", (target, meter["code"]))
         store.audit(actor, "status", "flow_meter", str(meter["code"]), target)
     return get_meter(store, str(meter["code"]))
+
+
+def record_check(
+    store: Store,
+    actor: str | None,
+    code: str,
+    meter_code: str,
+    checked_on: str,
+    reference_m3h: float,
+    meter_m3h: float,
+    *,
+    check_kind: str = "verification",
+    technician: str = "",
+    note: str = "",
+) -> dict[str, Any]:
+    """Record a reference comparison; result derives from accuracy.
+
+    The result is computed, not asserted: within the meter's
+    stated accuracy is a pass, within twice it an adjustment is
+    recorded, beyond that a fail that marks the meter suspect.
+    """
+    actor = require_actor(actor)
+    code = specs.require_code(code)
+    day = specs.parse_date(checked_on, "checked_on")
+    kind = specs.require_choice(check_kind, CHECK_KINDS, "check_kind")
+    reference = specs.require_positive(reference_m3h, "reference_m3h")
+    reading = specs.require_non_negative(meter_m3h, "meter_m3h")
+    with store.transaction():
+        meter = store.fetch_code("flow_meters", "flow meter", meter_code)
+        if meter["status"] == "retired":
+            raise conflict("a retired meter cannot be checked back into service")
+        if reference > float(meter["range_max_m3h"]):
+            raise invalid("reference_m3h", "reference flow exceeds the meter range")
+        if store.exists("flow_meter_checks", code):
+            raise duplicate("flow meter check", code)
+        error = _error_pct(reference, reading)
+        accuracy = float(meter["accuracy_pct"])
+        result = (
+            "pass"
+            if abs(error) <= accuracy
+            else "adjusted"
+            if abs(error) <= 2 * accuracy
+            else "fail"
+        )
+        next_due = day + timedelta(days=int(meter["calibration_interval_days"]))
+        store.execute(
+            "INSERT INTO flow_meter_checks (code, meter_code, checked_on,"
+            " check_kind, reference_m3h, meter_m3h, result, technician,"
+            " next_due_on, note, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                code,
+                meter["code"],
+                day.isoformat(),
+                kind,
+                reference,
+                reading,
+                result,
+                technician.strip(),
+                next_due.isoformat() if kind == "calibration" else None,
+                note.strip(),
+                specs.format_datetime(specs.now_utc()),
+            ),
+        )
+        if result == "fail" and meter["status"] == "in_service":
+            store.execute(
+                "UPDATE flow_meters SET status = 'suspect' WHERE code = ?", (meter["code"],)
+            )
+        store.audit(actor, "check", "flow_meter", str(meter["code"]), f"{result} {error}%")
+    row = store.fetch_code("flow_meter_checks", "flow meter check", code)
+    return {**row, "error_pct": _error_pct(reference, reading)}
+
+
+def list_checks(
+    store: Store, meter_code: str | None = None, result: str | None = None
+) -> list[dict[str, Any]]:
+    meter = specs.optional_code(meter_code, "meter")
+    outcome = specs.optional_choice(result, specs.CALIBRATION_RESULTS, "result")
+    rows = store.query_all(
+        "SELECT * FROM flow_meter_checks"
+        " WHERE (? IS NULL OR meter_code = ?) AND (? IS NULL OR result = ?)"
+        " ORDER BY checked_on DESC, code",
+        (meter, meter, outcome, outcome),
+    )
+    return [
+        {**row, "error_pct": _error_pct(float(row["reference_m3h"]), float(row["meter_m3h"]))}
+        for row in rows
+    ]
+
+
+def due_meters(
+    store: Store, plant_code: str | None = None, as_of: str | None = None, within_days: int = 30
+) -> dict[str, Any]:
+    """Meters overdue or due soon, including never-calibrated ones."""
+    day = specs.as_of_day(as_of)
+    horizon = specs.require_within_days(within_days)
+    due: list[dict[str, Any]] = []
+    for meter in list_meters(store, plant_code):
+        if meter["status"] == "retired":
+            continue
+        next_due = meter["next_due_on"]
+        if next_due is None:
+            due.append({**meter, "due_state": "never_calibrated", "days_left": None})
+            continue
+        days_left = (specs.parse_date(str(next_due), "next_due_on") - day).days
+        if days_left <= horizon:
+            due.append(
+                {
+                    **meter,
+                    "due_state": "overdue" if days_left < 0 else "due_soon",
+                    "days_left": days_left,
+                }
+            )
+    return {
+        "as_of": day.isoformat(),
+        "within_days": horizon,
+        "due": due,
+        "overdue": sum(1 for item in due if item["due_state"] != "due_soon"),
+        "partial": False,
+    }
+
+
+def correction_factor(store: Store, meter_code: str) -> dict[str, Any]:
+    """Factor to correct recorded totals, from the latest checks.
+
+    Uses the median signed error of the last three checks so one
+    bad comparison does not rewrite history on its own.
+    """
+    meter = get_meter(store, meter_code)
+    checks = list_checks(store, str(meter["code"]))[:3]
+    errors = [float(check["error_pct"]) for check in checks]
+    median_error = statistics.median(errors) if errors else None
+    return {
+        "meter_code": meter["code"],
+        "checks_used": len(errors),
+        "median_error_pct": round(median_error, 3) if median_error is not None else None,
+        "correction_factor": round(100.0 / (100.0 + median_error), 6)
+        if median_error is not None
+        else None,
+        "partial": not errors,
+    }
