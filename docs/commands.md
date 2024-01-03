@@ -294,6 +294,16 @@ exit 1 when not ready), `storm-tank emptying-plan`,
 `storm-tank capacity-check` (available storage against forecast
 runoff).
 
+Flow meters: `flow-meter add`, `flow-meter list`,
+`flow-meter show`, `flow-meter status`, `flow-meter check`
+(reference comparison; result derives from stated accuracy and a
+fail marks the meter suspect), `flow-meter checks`,
+`flow-meter due` (overdue and never-calibrated meters),
+`flow-meter correction` (median-error correction factor),
+`flow-meter drift` (signed-error drift projection),
+`flow-meter summary`, `flow-meter corrected-total` (corrected
+total with uncertainty band).
+
 Carbon: `carbon report` (kg CO2e per m3 treated and per kg BOD
 removed, factors stated in the output; `--electricity-factor`
 overrides the grid factor; exit 1 when flow or BOD data is missing),
