@@ -1307,8 +1307,43 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
             ON storm_tank_events(tank_code, started_at);
         """,
     ),
+    (
+        49,
+        """
+        CREATE TABLE flow_meters (
+            code TEXT PRIMARY KEY,
+            plant_code TEXT NOT NULL REFERENCES plants(code),
+            name TEXT NOT NULL,
+            kind TEXT NOT NULL,
+            location TEXT NOT NULL DEFAULT '',
+            range_max_m3h REAL NOT NULL CHECK (range_max_m3h > 0),
+            accuracy_pct REAL NOT NULL DEFAULT 2
+                CHECK (accuracy_pct > 0 AND accuracy_pct <= 50),
+            calibration_interval_days INTEGER NOT NULL DEFAULT 365
+                CHECK (calibration_interval_days > 0),
+            installed_on TEXT,
+            status TEXT NOT NULL DEFAULT 'in_service',
+            created_at TEXT NOT NULL
+        );
+        CREATE TABLE flow_meter_checks (
+            code TEXT PRIMARY KEY,
+            meter_code TEXT NOT NULL REFERENCES flow_meters(code),
+            checked_on TEXT NOT NULL,
+            check_kind TEXT NOT NULL,
+            reference_m3h REAL NOT NULL CHECK (reference_m3h > 0),
+            meter_m3h REAL NOT NULL CHECK (meter_m3h >= 0),
+            result TEXT NOT NULL,
+            technician TEXT NOT NULL DEFAULT '',
+            next_due_on TEXT,
+            note TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX idx_flow_meter_checks_meter
+            ON flow_meter_checks(meter_code, checked_on);
+        """,
+    ),
 )
 
 # The version a fully migrated database reports; bump with each new
 # migration appended above.
-SCHEMA_VERSION = 48
+SCHEMA_VERSION = 49

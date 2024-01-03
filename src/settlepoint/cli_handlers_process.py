@@ -7,7 +7,7 @@ stated limits is a negative answer (exit 1), not an error.
 
 from __future__ import annotations
 
-from settlepoint import storm_tanks
+from settlepoint import flow_meters, storm_tanks
 from settlepoint.cli_support import Handler, call, call_negative
 
 PROCESS_HANDLERS: dict[str, Handler] = {
@@ -55,5 +55,52 @@ PROCESS_HANDLERS: dict[str, Handler] = {
         lambda r: not r["covers_forecast"] or r["partial"],
         "plant",
         "forecast_runoff_m3",
+    ),
+    "flow_meter_add": call(
+        flow_meters.create_meter,
+        "actor",
+        "code",
+        "plant",
+        "name",
+        "kind",
+        "range_max_m3h",
+        location="location",
+        accuracy_pct="accuracy_pct",
+        calibration_interval_days="calibration_interval_days",
+        installed_on="installed_on",
+    ),
+    "flow_meter_list": call(flow_meters.list_meters, "plant", "status"),
+    "flow_meter_show": call(flow_meters.get_meter, "code"),
+    "flow_meter_status": call(flow_meters.set_status, "actor", "code", "status"),
+    "flow_meter_check": call_negative(
+        flow_meters.record_check,
+        lambda r: r["result"] == "fail",
+        "actor",
+        "code",
+        "meter",
+        "checked_on",
+        "reference_m3h",
+        "meter_m3h",
+        check_kind="check_kind",
+        technician="technician",
+        note="note",
+    ),
+    "flow_meter_checks": call(flow_meters.list_checks, "meter", "result"),
+    "flow_meter_due": call_negative(
+        flow_meters.due_meters, lambda r: r["overdue"] > 0, "plant", "as_of", "within_days"
+    ),
+    "flow_meter_correction": call_negative(flow_meters.correction_factor, "partial", "code"),
+    "flow_meter_drift": call_negative(
+        flow_meters.drift_report,
+        lambda r: r["partial"] or r.get("already_beyond_accuracy", False),
+        "code",
+    ),
+    "flow_meter_summary": call_negative(
+        flow_meters.meter_summary,
+        lambda r: r["partial"] or bool(r["suspect"] or r["never_calibrated"]),
+        "plant",
+    ),
+    "flow_meter_corrected_total": call_negative(
+        flow_meters.corrected_total, "partial", "code", "recorded_m3", "days"
     ),
 }
