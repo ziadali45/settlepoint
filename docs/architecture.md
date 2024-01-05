@@ -88,7 +88,8 @@ and `requirements-build.lock`.
      dated effluent targets, alkalinity accounting and dosing
      estimates (`nutrients`), storm-tank storage with level
      accounting, emptying deadlines and readiness (`storm_tanks`),
-     flow-meter calibration, drift and correction (`flow_meters`).
+     flow-meter calibration, drift and correction (`flow_meters`),
+     membrane flux, permeability and fouling (`membrane`).
      Shared summary, monthly-trend and
      plant-ranking shapes for the daily-reading modules live in
      `ranking`, so league-table rules (unmeasured plants last,
