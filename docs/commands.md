@@ -304,6 +304,15 @@ fail marks the meter suspect), `flow-meter checks`,
 `flow-meter summary`, `flow-meter corrected-total` (corrected
 total with uncertainty band).
 
+Membrane: `membrane add`, `membrane list`, `membrane show`,
+`membrane status`, `membrane record` (temperature-corrected
+permeability; exit 1 on TMP, flux or turbidity problems),
+`membrane readings`, `membrane clean`, `membrane cleans`,
+`membrane summary`, `membrane fouling` (linear projection to a
+cleaning threshold since the last clean), `membrane compare`
+(rank trains by permeability), `membrane capacity` (design
+capacity against a requirement).
+
 Carbon: `carbon report` (kg CO2e per m3 treated and per kg BOD
 removed, factors stated in the output; `--electricity-factor`
 overrides the grid factor; exit 1 when flow or BOD data is missing),
