@@ -1385,8 +1385,50 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
             ON membrane_cleans(train_code, cleaned_on);
         """,
     ),
+    (
+        51,
+        """
+        CREATE TABLE grease_traps (
+            code TEXT PRIMARY KEY,
+            plant_code TEXT NOT NULL REFERENCES plants(code),
+            premises TEXT NOT NULL,
+            trap_capacity_litres REAL NOT NULL
+                CHECK (trap_capacity_litres > 0),
+            service_interval_days INTEGER NOT NULL DEFAULT 90
+                CHECK (service_interval_days > 0),
+            status TEXT NOT NULL DEFAULT 'in_service',
+            created_at TEXT NOT NULL
+        );
+        CREATE TABLE fog_inspections (
+            code TEXT PRIMARY KEY,
+            trap_code TEXT NOT NULL REFERENCES grease_traps(code),
+            inspected_on TEXT NOT NULL,
+            grease_depth_pct REAL NOT NULL
+                CHECK (grease_depth_pct >= 0 AND grease_depth_pct <= 100),
+            result TEXT NOT NULL,
+            inspector TEXT NOT NULL DEFAULT '',
+            note TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX idx_fog_inspections_trap
+            ON fog_inspections(trap_code, inspected_on);
+        CREATE TABLE fog_services (
+            code TEXT PRIMARY KEY,
+            trap_code TEXT NOT NULL REFERENCES grease_traps(code),
+            serviced_on TEXT NOT NULL,
+            volume_removed_litres REAL NOT NULL
+                CHECK (volume_removed_litres >= 0),
+            contractor TEXT NOT NULL DEFAULT '',
+            disposal_route TEXT NOT NULL DEFAULT '',
+            cost_cents INTEGER NOT NULL DEFAULT 0 CHECK (cost_cents >= 0),
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX idx_fog_services_trap
+            ON fog_services(trap_code, serviced_on);
+        """,
+    ),
 )
 
 # The version a fully migrated database reports; bump with each new
 # migration appended above.
-SCHEMA_VERSION = 50
+SCHEMA_VERSION = 51
