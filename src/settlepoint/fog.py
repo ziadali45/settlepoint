@@ -129,3 +129,118 @@ def inspection_result(grease_depth_pct: float) -> str:
     if grease_depth_pct > FULL_RULE_PCT:
         return "advisory"
     return "compliant"
+
+
+def record_inspection(
+    store: Store,
+    actor: str | None,
+    code: str,
+    trap_code: str,
+    inspected_on: str,
+    grease_depth_pct: float,
+    *,
+    inspector: str = "",
+    note: str = "",
+) -> dict[str, Any]:
+    actor = require_actor(actor)
+    code = specs.require_code(code)
+    day = specs.parse_date(inspected_on, "inspected_on").isoformat()
+    depth = specs.require_non_negative(grease_depth_pct, "grease_depth_pct")
+    if depth > 100.0:
+        raise invalid("grease_depth_pct", "must be between 0 and 100")
+    result = inspection_result(depth)
+    with store.transaction():
+        trap = store.fetch_code("grease_traps", "grease trap", trap_code)
+        if store.exists("fog_inspections", code):
+            raise duplicate("FOG inspection", code)
+        store.execute(
+            "INSERT INTO fog_inspections (code, trap_code, inspected_on,"
+            " grease_depth_pct, result, inspector, note, created_at)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                code,
+                trap["code"],
+                day,
+                depth,
+                result,
+                inspector.strip(),
+                note.strip(),
+                specs.format_datetime(specs.now_utc()),
+            ),
+        )
+        if result == "enforcement" and trap["status"] == "in_service":
+            store.execute(
+                "UPDATE grease_traps SET status = 'blocked' WHERE code = ?", (trap["code"],)
+            )
+        store.audit(actor, "inspect", "grease_trap", str(trap["code"]), result)
+    return store.fetch_code("fog_inspections", "FOG inspection", code)
+
+
+def record_service(
+    store: Store,
+    actor: str | None,
+    code: str,
+    trap_code: str,
+    serviced_on: str,
+    volume_removed_litres: float,
+    *,
+    contractor: str = "",
+    disposal_route: str = "",
+    cost: str = "0",
+) -> dict[str, Any]:
+    actor = require_actor(actor)
+    code = specs.require_code(code)
+    day = specs.parse_date(serviced_on, "serviced_on").isoformat()
+    volume = specs.require_non_negative(volume_removed_litres, "volume_removed_litres")
+    cost_cents = specs.parse_money_cents(cost, "cost")
+    with store.transaction():
+        trap = store.fetch_code("grease_traps", "grease trap", trap_code)
+        if volume > float(trap["trap_capacity_litres"]):
+            raise invalid("volume_removed_litres", "removed volume exceeds trap capacity")
+        if store.exists("fog_services", code):
+            raise duplicate("FOG service", code)
+        store.execute(
+            "INSERT INTO fog_services (code, trap_code, serviced_on,"
+            " volume_removed_litres, contractor, disposal_route, cost_cents,"
+            " created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                code,
+                trap["code"],
+                day,
+                volume,
+                contractor.strip(),
+                disposal_route.strip(),
+                cost_cents,
+                specs.format_datetime(specs.now_utc()),
+            ),
+        )
+        if trap["status"] == "blocked":
+            store.execute(
+                "UPDATE grease_traps SET status = 'in_service' WHERE code = ?", (trap["code"],)
+            )
+        store.audit(actor, "service", "grease_trap", str(trap["code"]), day)
+    row = store.fetch_code("fog_services", "FOG service", code)
+    return {**row, "cost": specs.format_money(int(row["cost_cents"]))}
+
+
+def list_inspections(
+    store: Store, trap_code: str | None = None, result: str | None = None
+) -> list[dict[str, Any]]:
+    trap = specs.optional_code(trap_code, "trap")
+    outcome = specs.optional_choice(result, specs.FOG_INSPECTION_RESULTS, "result")
+    return store.query_all(
+        "SELECT * FROM fog_inspections"
+        " WHERE (? IS NULL OR trap_code = ?) AND (? IS NULL OR result = ?)"
+        " ORDER BY inspected_on DESC, code",
+        (trap, trap, outcome, outcome),
+    )
+
+
+def list_services(store: Store, trap_code: str | None = None) -> list[dict[str, Any]]:
+    trap = specs.optional_code(trap_code, "trap")
+    rows = store.query_all(
+        "SELECT * FROM fog_services WHERE (? IS NULL OR trap_code = ?)"
+        " ORDER BY serviced_on DESC, code",
+        (trap, trap),
+    )
+    return [{**row, "cost": specs.format_money(int(row["cost_cents"]))} for row in rows]
