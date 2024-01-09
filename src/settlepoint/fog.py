@@ -14,7 +14,7 @@ from __future__ import annotations
 from datetime import timedelta
 from typing import Any
 
-from settlepoint import plants, ranking, specs
+from settlepoint import plants, specs
 from settlepoint.errors import duplicate, invalid
 from settlepoint.store import Store, require_actor
 
