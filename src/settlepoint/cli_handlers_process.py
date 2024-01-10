@@ -7,7 +7,7 @@ stated limits is a negative answer (exit 1), not an error.
 
 from __future__ import annotations
 
-from settlepoint import flow_meters, membrane, storm_tanks
+from settlepoint import flow_meters, fog, membrane, storm_tanks
 from settlepoint.cli_support import Handler, call, call_negative
 
 PROCESS_HANDLERS: dict[str, Handler] = {
@@ -162,5 +162,50 @@ PROCESS_HANDLERS: dict[str, Handler] = {
         lambda r: not r["covers_requirement"] or r["partial"],
         "plant",
         "required_m3d",
+    ),
+    "fog_trap_add": call(
+        fog.create_trap,
+        "actor",
+        "code",
+        "plant",
+        "premises",
+        "trap_capacity_litres",
+        service_interval_days="service_interval_days",
+    ),
+    "fog_traps": call(fog.list_traps, "plant", "status"),
+    "fog_trap_show": call(fog.get_trap, "code"),
+    "fog_trap_status": call(fog.set_status, "actor", "code", "status"),
+    "fog_inspect": call_negative(
+        fog.record_inspection,
+        lambda r: r["result"] != "compliant",
+        "actor",
+        "code",
+        "trap",
+        "inspected_on",
+        "grease_depth_pct",
+        inspector="inspector",
+        note="note",
+    ),
+    "fog_inspections": call(fog.list_inspections, "trap", "result"),
+    "fog_service": call(
+        fog.record_service,
+        "actor",
+        "code",
+        "trap",
+        "serviced_on",
+        "volume_removed_litres",
+        contractor="contractor",
+        disposal_route="disposal_route",
+        cost="cost",
+    ),
+    "fog_services": call(fog.list_services, "trap"),
+    "fog_due": call_negative(
+        fog.due_traps, lambda r: r["overdue"] > 0, "plant", "as_of", "within_days"
+    ),
+    "fog_fill_rate": call_negative(
+        fog.fill_rate, lambda r: r["partial"] or r.get("interval_too_long", False), "code"
+    ),
+    "fog_summary": call_negative(
+        fog.fog_summary, lambda r: r["partial"] or bool(r["blocked"]), "plant"
     ),
 }
