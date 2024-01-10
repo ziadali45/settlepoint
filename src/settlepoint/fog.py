@@ -11,10 +11,11 @@ that is wrong for both quiet and busy kitchens.
 
 from __future__ import annotations
 
+import itertools
 from datetime import timedelta
 from typing import Any
 
-from settlepoint import plants, specs
+from settlepoint import plants, ranking, specs
 from settlepoint.errors import duplicate, invalid
 from settlepoint.store import Store, require_actor
 
@@ -244,3 +245,103 @@ def list_services(store: Store, trap_code: str | None = None) -> list[dict[str, 
         (trap, trap),
     )
     return [{**row, "cost": specs.format_money(int(row["cost_cents"]))} for row in rows]
+
+
+def due_traps(
+    store: Store, plant_code: str | None = None, as_of: str | None = None, within_days: int = 30
+) -> dict[str, Any]:
+    """Traps overdue or due service, including never-serviced ones."""
+    day = specs.as_of_day(as_of)
+    horizon = specs.require_within_days(within_days)
+    due: list[dict[str, Any]] = []
+    for trap in list_traps(store, plant_code):
+        if trap["status"] == "removed":
+            continue
+        next_due = trap["next_service_due_on"]
+        if next_due is None:
+            due.append({**trap, "due_state": "never_serviced", "days_left": None})
+            continue
+        days_left = (specs.parse_date(str(next_due), "next_service_due_on") - day).days
+        if days_left <= horizon:
+            due.append(
+                {
+                    **trap,
+                    "due_state": "overdue" if days_left < 0 else "due_soon",
+                    "days_left": days_left,
+                }
+            )
+    return {
+        "as_of": day.isoformat(),
+        "within_days": horizon,
+        "due": due,
+        "overdue": sum(1 for item in due if item["due_state"] != "due_soon"),
+        "partial": False,
+    }
+
+
+def fill_rate(store: Store, trap_code: str) -> dict[str, Any]:
+    """Grease accumulation rate and evidence-based service interval.
+
+    From consecutive services: volume removed over days between
+    them. The recommended interval targets servicing at the
+    25%-full rule rather than when the trap is already passing
+    grease.
+    """
+    trap = get_trap(store, trap_code)
+    services = list(reversed(list_services(store, str(trap["code"]))))
+    if len(services) < 2:
+        return {
+            "trap_code": trap["code"],
+            "services": len(services),
+            "litres_per_day": None,
+            "recommended_interval_days": None,
+            "partial": True,
+        }
+    rates: list[float] = []
+    for previous, current in itertools.pairwise(services):
+        span = (
+            specs.parse_date(str(current["serviced_on"]), "serviced_on")
+            - specs.parse_date(str(previous["serviced_on"]), "serviced_on")
+        ).days
+        if span > 0:
+            rates.append(float(current["volume_removed_litres"]) / span)
+    rate = ranking.mean(rates, 3)
+    capacity = float(trap["trap_capacity_litres"])
+    recommended = int(capacity * FULL_RULE_PCT / 100.0 / rate) if rate else None
+    return {
+        "trap_code": trap["code"],
+        "services": len(services),
+        "litres_per_day": rate,
+        "recommended_interval_days": recommended,
+        "current_interval_days": trap["service_interval_days"],
+        "interval_too_long": bool(
+            recommended is not None and recommended < int(trap["service_interval_days"])
+        ),
+        "partial": not rates,
+    }
+
+
+def fog_summary(store: Store, plant_code: str) -> dict[str, Any]:
+    """Trap fleet state, enforcement cases and FOG removed."""
+    plant = plants.get_plant(store, plant_code)
+    traps = list_traps(store, str(plant["code"]))
+    inspections = [
+        inspection for trap in traps for inspection in list_inspections(store, str(trap["code"]))
+    ]
+    services = [service for trap in traps for service in list_services(store, str(trap["code"]))]
+    due = due_traps(store, str(plant["code"]))
+    return {
+        "plant_code": plant["code"],
+        "traps": len(traps),
+        "blocked": [trap["code"] for trap in traps if trap["status"] == "blocked"],
+        "inspections": len(inspections),
+        "enforcement_inspections": sum(
+            1 for item in inspections if item["result"] == "enforcement"
+        ),
+        "advisory_inspections": sum(1 for item in inspections if item["result"] == "advisory"),
+        "services": len(services),
+        "volume_removed_litres": ranking.total(services, "volume_removed_litres", 1),
+        "service_cost": specs.format_money(sum(int(service["cost_cents"]) for service in services)),
+        "overdue_or_due_soon": len(due["due"]),
+        "partial": not traps,
+    }
