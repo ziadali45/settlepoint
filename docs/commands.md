@@ -313,6 +313,13 @@ cleaning threshold since the last clean), `membrane compare`
 (rank trains by permeability), `membrane capacity` (design
 capacity against a requirement).
 
+FOG: `fog trap-add`, `fog traps`, `fog trap-show`,
+`fog trap-status`, `fog inspect` (25%-full rule; advisory past
+25%, enforcement and blocked past 50%), `fog inspections`,
+`fog service`, `fog services`, `fog due` (overdue and
+never-serviced traps), `fog fill-rate` (evidence-based service
+interval), `fog summary` (fleet, enforcement, volume removed).
+
 Carbon: `carbon report` (kg CO2e per m3 treated and per kg BOD
 removed, factors stated in the output; `--electricity-factor`
 overrides the grid factor; exit 1 when flow or BOD data is missing),
