@@ -1427,8 +1427,53 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
             ON fog_services(trap_code, serviced_on);
         """,
     ),
+    (
+        52,
+        """
+        CREATE TABLE lining_projects (
+            code TEXT PRIMARY KEY,
+            plant_code TEXT NOT NULL REFERENCES plants(code),
+            name TEXT NOT NULL,
+            contractor TEXT NOT NULL DEFAULT '',
+            budget_cents INTEGER NOT NULL DEFAULT 0
+                CHECK (budget_cents >= 0),
+            planned_start TEXT,
+            planned_end TEXT,
+            status TEXT NOT NULL DEFAULT 'planned',
+            created_at TEXT NOT NULL
+        );
+        CREATE TABLE lining_runs (
+            code TEXT PRIMARY KEY,
+            project_code TEXT NOT NULL REFERENCES lining_projects(code),
+            pipe_code TEXT NOT NULL REFERENCES pipe_segments(code),
+            method TEXT NOT NULL,
+            length_m REAL NOT NULL CHECK (length_m > 0),
+            liner_diameter_mm INTEGER NOT NULL
+                CHECK (liner_diameter_mm > 0),
+            installed_on TEXT,
+            cured_on TEXT,
+            cost_cents INTEGER NOT NULL DEFAULT 0 CHECK (cost_cents >= 0),
+            status TEXT NOT NULL DEFAULT 'planned',
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX idx_lining_runs_project
+            ON lining_runs(project_code, status);
+        CREATE TABLE lining_qa_tests (
+            code TEXT PRIMARY KEY,
+            run_code TEXT NOT NULL REFERENCES lining_runs(code),
+            tested_on TEXT NOT NULL,
+            test_kind TEXT NOT NULL,
+            result TEXT NOT NULL,
+            measured_value REAL,
+            note TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX idx_lining_qa_run
+            ON lining_qa_tests(run_code, tested_on);
+        """,
+    ),
 )
 
 # The version a fully migrated database reports; bump with each new
 # migration appended above.
-SCHEMA_VERSION = 51
+SCHEMA_VERSION = 52
