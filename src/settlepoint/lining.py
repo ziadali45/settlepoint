@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import plants, specs
+from settlepoint import plants, ranking, specs
 from settlepoint.errors import conflict, duplicate, invalid
 from settlepoint.store import Store, require_actor
 
@@ -240,3 +240,94 @@ def list_qa_tests(store: Store, run_code: str | None = None) -> list[dict[str, A
         " ORDER BY tested_on DESC, code",
         (run, run),
     )
+
+
+def advance_run(
+    store: Store, actor: str | None, code: str, status: str, *, on_date: str | None = None
+) -> dict[str, Any]:
+    """Move a run through install/cure/test/accept with QA gating."""
+    actor = require_actor(actor)
+    target = specs.require_choice(status, specs.LINING_RUN_STATUSES, "status")
+    day = specs.parse_date(on_date, "on_date").isoformat() if on_date else None
+    with store.transaction():
+        run = store.fetch_code("lining_runs", "lining run", code)
+        specs.require_transition("lining run", RUN_TRANSITIONS, str(run["status"]), target)
+        if target == "accepted":
+            passes = [
+                test
+                for test in list_qa_tests(store, str(run["code"]))
+                if test["result"] == "pass" and test["test_kind"] in ("cctv", "pressure")
+            ]
+            if not passes:
+                raise conflict("acceptance needs a passing CCTV or pressure test")
+        column = {"installed": "installed_on", "cured": "cured_on"}.get(target)
+        if column and day:
+            store.execute(
+                f"UPDATE lining_runs SET status = ?, {column} = ? WHERE code = ?",
+                (target, day, run["code"]),
+            )
+        else:
+            store.execute("UPDATE lining_runs SET status = ? WHERE code = ?", (target, run["code"]))
+        store.audit(actor, "status", "lining_run", str(run["code"]), target)
+    return get_run(store, str(run["code"]))
+
+
+def project_summary(store: Store, project_code: str) -> dict[str, Any]:
+    """Metres by stage, spend against budget, stuck runs named."""
+    project = get_project(store, project_code)
+    runs = list_runs(store, str(project["code"]))
+    by_status: dict[str, float] = {}
+    for run in runs:
+        by_status[str(run["status"])] = by_status.get(str(run["status"]), 0.0) + float(
+            run["length_m"]
+        )
+    planned = ranking.total(runs, "length_m", 1)
+    accepted = round(by_status.get("accepted", 0.0), 1)
+    spent_cents = sum(int(run["cost_cents"]) for run in runs)
+    budget_cents = int(project["budget_cents"])
+    return {
+        "project_code": project["code"],
+        "plant_code": project["plant_code"],
+        "status": project["status"],
+        "runs": len(runs),
+        "planned_metres": planned,
+        "metres_by_status": {key: round(value, 1) for key, value in sorted(by_status.items())},
+        "accepted_metres": accepted,
+        "accepted_pct": ranking.pct(accepted, planned),
+        "spent": specs.format_money(spent_cents),
+        "budget": project["budget"],
+        "budget_used_pct": ranking.pct(spent_cents, budget_cents),
+        "over_budget": bool(budget_cents and spent_cents > budget_cents),
+        "stuck_runs": [run["code"] for run in runs if run["status"] in ("installed", "cured")],
+        "partial": not runs,
+    }
+
+
+def delivery_forecast(store: Store, project_code: str, metres_per_week: float) -> dict[str, Any]:
+    """Weeks to finish remaining metres at a stated crew rate."""
+    rate = specs.require_positive(metres_per_week, "metres_per_week")
+    summary = project_summary(store, project_code)
+    remaining = float(summary["planned_metres"]) - float(summary["accepted_metres"])
+    return {
+        "project_code": summary["project_code"],
+        "remaining_metres": round(remaining, 1),
+        "metres_per_week": rate,
+        "weeks_to_finish": round(remaining / rate, 1) if remaining > 0 else 0.0,
+        "accepted_pct": summary["accepted_pct"],
+        "partial": summary["partial"],
+    }
+
+
+def rehab_summary(store: Store, plant_code: str) -> dict[str, Any]:
+    """All lining delivery at a plant: metres, spend, acceptance."""
+    plant = plants.get_plant(store, plant_code)
+    projects = list_projects(store, str(plant["code"]))
+    summaries = [project_summary(store, str(project["code"])) for project in projects]
+    return {
+        "plant_code": plant["code"],
+        "projects": len(projects),
+        "planned_metres": round(sum(float(item["planned_metres"]) for item in summaries), 1),
+        "accepted_metres": round(sum(float(item["accepted_metres"]) for item in summaries), 1),
+        "over_budget_projects": [item["project_code"] for item in summaries if item["over_budget"]],
+        "partial": not projects,
+    }
