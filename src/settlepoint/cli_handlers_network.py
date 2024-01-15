@@ -13,6 +13,7 @@ import argparse
 from settlepoint import (
     flood,
     growth,
+    lining,
     network,
     network_assets,
     network_events,
@@ -193,5 +194,55 @@ NETWORK_HANDLERS: dict[str, Handler] = {
     ),
     "flood_summary": call_negative(
         flood.flood_summary, lambda r: r["partial"] or bool(r["at_risk"]), "plant", "as_of"
+    ),
+    "lining_project_add": call(
+        lining.create_project,
+        "actor",
+        "code",
+        "plant",
+        "name",
+        contractor="contractor",
+        budget="budget",
+        planned_start="planned_start",
+        planned_end="planned_end",
+    ),
+    "lining_projects": call(lining.list_projects, "plant", "status"),
+    "lining_project_show": call(lining.get_project, "code"),
+    "lining_project_status": call(lining.set_project_status, "actor", "code", "status"),
+    "lining_run_add": call(
+        lining.add_run,
+        "actor",
+        "code",
+        "project",
+        "pipe",
+        "method",
+        "length_m",
+        "liner_diameter_mm",
+        cost="cost",
+    ),
+    "lining_runs": call(lining.list_runs, "project", "status"),
+    "lining_run_show": call(lining.get_run, "code"),
+    "lining_run_advance": call(lining.advance_run, "actor", "code", "status", on_date="on_date"),
+    "lining_qa": call_negative(
+        lining.record_qa_test,
+        lambda r: r["result"] == "fail",
+        "actor",
+        "code",
+        "run",
+        "tested_on",
+        "test_kind",
+        "result",
+        measured_value="measured_value",
+        note="note",
+    ),
+    "lining_qa_tests": call(lining.list_qa_tests, "run"),
+    "lining_summary": call_negative(
+        lining.project_summary, lambda r: r["partial"] or r["over_budget"], "code"
+    ),
+    "lining_forecast": call_negative(
+        lining.delivery_forecast, "partial", "code", "metres_per_week"
+    ),
+    "lining_rehab_summary": call_negative(
+        lining.rehab_summary, lambda r: r["partial"] or bool(r["over_budget_projects"]), "plant"
     ),
 }

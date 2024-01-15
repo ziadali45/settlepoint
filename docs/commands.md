@@ -320,6 +320,14 @@ FOG: `fog trap-add`, `fog traps`, `fog trap-show`,
 never-serviced traps), `fog fill-rate` (evidence-based service
 interval), `fog summary` (fleet, enforcement, volume removed).
 
+Lining: `lining project-add`, `lining projects`,
+`lining project-show`, `lining project-status`,
+`lining run-add`, `lining runs`, `lining run-show`,
+`lining run-advance` (install/cure/test/accept; acceptance needs
+a passing CCTV or pressure test), `lining qa`,
+`lining qa-tests`, `lining summary` (metres by stage, budget),
+`lining forecast`, `lining rehab-summary`.
+
 Carbon: `carbon report` (kg CO2e per m3 treated and per kg BOD
 removed, factors stated in the output; `--electricity-factor`
 overrides the grid factor; exit 1 when flow or BOD data is missing),
