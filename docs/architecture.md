@@ -90,7 +90,8 @@ and `requirements-build.lock`.
      accounting, emptying deadlines and readiness (`storm_tanks`),
      flow-meter calibration, drift and correction (`flow_meters`),
      membrane flux, permeability and fouling (`membrane`),
-     fats/oils/grease traps, inspections and servicing (`fog`).
+     fats/oils/grease traps, inspections and servicing (`fog`),
+     sewer lining delivery with QA-gated acceptance (`lining`).
      Shared summary, monthly-trend and
      plant-ranking shapes for the daily-reading modules live in
      `ranking`, so league-table rules (unmeasured plants last,
