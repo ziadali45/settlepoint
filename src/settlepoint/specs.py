@@ -175,6 +175,7 @@ FLOW_METER_KINDS = ("electromagnetic", "ultrasonic", "flume", "weir", "area_velo
 FLOW_METER_STATUSES = ("in_service", "suspect", "out_of_service", "retired")
 CALIBRATION_RESULTS = ("pass", "adjusted", "fail")
 LAB_JOB_STATUSES = ("received", "in_analysis", "reported", "cancelled")
+LAB_SLA_PRIORITIES = ("routine", "urgent", "critical")
 TRAINING_COURSE_KINDS = ("induction", "process", "safety", "laboratory", "maintenance", "other")
 ENROLMENT_STATUSES = ("booked", "attended", "passed", "failed", "cancelled")
 MEMBRANE_TRAIN_STATUSES = ("in_service", "standby", "cleaning", "out_of_service")
