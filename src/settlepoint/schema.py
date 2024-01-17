@@ -1342,8 +1342,43 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
             ON flow_meter_checks(meter_code, checked_on);
         """,
     ),
+    (
+        50,
+        """
+        CREATE TABLE lab_sla_policies (
+            code TEXT PRIMARY KEY,
+            plant_code TEXT NOT NULL REFERENCES plants(code),
+            name TEXT NOT NULL,
+            turnaround_hours REAL NOT NULL CHECK (turnaround_hours > 0),
+            priority TEXT NOT NULL,
+            effective_from TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX idx_lab_sla_policies_plant
+            ON lab_sla_policies(plant_code, priority, effective_from);
+        CREATE TABLE lab_jobs (
+            code TEXT PRIMARY KEY,
+            plant_code TEXT NOT NULL REFERENCES plants(code),
+            policy_code TEXT NOT NULL REFERENCES lab_sla_policies(code),
+            sample_ref TEXT NOT NULL,
+            parameter TEXT NOT NULL,
+            priority TEXT NOT NULL,
+            turnaround_hours REAL NOT NULL CHECK (turnaround_hours > 0),
+            received_at TEXT NOT NULL,
+            due_at TEXT NOT NULL,
+            started_at TEXT,
+            reported_at TEXT,
+            cancelled_at TEXT,
+            status TEXT NOT NULL DEFAULT 'received',
+            analyst TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX idx_lab_jobs_plant
+            ON lab_jobs(plant_code, status, due_at);
+        """,
+    ),
 )
 
 # The version a fully migrated database reports; bump with each new
 # migration appended above.
-SCHEMA_VERSION = 49
+SCHEMA_VERSION = 50
