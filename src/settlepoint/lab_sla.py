@@ -12,10 +12,11 @@ measured against the snapshotted due time.
 
 from __future__ import annotations
 
+from datetime import datetime, timedelta
 from typing import Any
 
 from settlepoint import plants, specs
-from settlepoint.errors import duplicate, invalid
+from settlepoint.errors import conflict, duplicate, invalid
 from settlepoint.store import Store, require_actor
 
 TRANSITIONS: dict[str, tuple[str, ...]] = {
@@ -92,3 +93,95 @@ def policy_in_force(
         " AND effective_from <= ? ORDER BY effective_from DESC, code DESC LIMIT 1",
         (plant["code"], level, day),
     )
+
+
+def receive_job(
+    store: Store,
+    actor: str | None,
+    code: str,
+    plant_code: str,
+    sample_ref: str,
+    parameter: str,
+    priority: str,
+    received_at: str,
+) -> dict[str, Any]:
+    """Receive a sample; due time snapshots the policy in force."""
+    actor = require_actor(actor)
+    code = specs.require_code(code)
+    sample_ref = specs.require_text(sample_ref, "sample_ref")
+    parameter = specs.require_choice(parameter, specs.PARAMETERS, "parameter")
+    level = specs.require_choice(priority, specs.LAB_SLA_PRIORITIES, "priority")
+    received = specs.parse_datetime(received_at, "received_at")
+    with store.transaction():
+        plant = plants.get_plant(store, plant_code)
+        if store.exists("lab_jobs", code):
+            raise duplicate("lab job", code)
+        policy = policy_in_force(store, str(plant["code"]), level, received.date().isoformat())
+        if policy is None:
+            raise conflict(f"no {level} lab SLA policy in force at {plant['code']}")
+        hours = float(policy["turnaround_hours"])
+        store.execute(
+            "INSERT INTO lab_jobs (code, plant_code, policy_code, sample_ref,"
+            " parameter, priority, turnaround_hours, received_at, due_at,"
+            " status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'received', ?)",
+            (
+                code,
+                plant["code"],
+                policy["code"],
+                sample_ref,
+                parameter,
+                level,
+                hours,
+                specs.format_datetime(received),
+                specs.format_datetime(received + timedelta(hours=hours)),
+                specs.format_datetime(specs.now_utc()),
+            ),
+        )
+        store.audit(actor, "receive", "lab_job", code, str(policy["code"]))
+    return get_job(store, code)
+
+
+def _hours_between(start: datetime, end: datetime) -> float:
+    return round((end - start).total_seconds() / 3600.0, 2)
+
+
+def _verdict(row: dict[str, Any], as_of: datetime) -> dict[str, Any]:
+    received = specs.parse_datetime(str(row["received_at"]), "received_at")
+    due = specs.parse_datetime(str(row["due_at"]), "due_at")
+    stamp = row["reported_at"] or row["cancelled_at"]
+    end = specs.parse_datetime(str(stamp), "reported_at") if stamp else as_of
+    breach = end > due and row["status"] != "cancelled"
+    return {
+        "elapsed_hours": _hours_between(received, end),
+        "remaining_hours": _hours_between(end, due),
+        "breach": breach,
+        "on_time": (not breach) if row["status"] == "reported" else None,
+        "overdue_hours": _hours_between(due, end) if breach else 0.0,
+    }
+
+
+def get_job(store: Store, code: str, as_of: str | None = None) -> dict[str, Any]:
+    row = store.fetch_code("lab_jobs", "lab job", code)
+    moment = specs.parse_datetime(as_of, "as_of") if as_of else specs.now_utc()
+    return {**row, **_verdict(row, moment)}
+
+
+def job_verdict(store: Store, code: str, as_of: str | None = None) -> dict[str, Any]:
+    job = get_job(store, code, as_of)
+    keys = (
+        "code",
+        "plant_code",
+        "status",
+        "priority",
+        "parameter",
+        "received_at",
+        "due_at",
+        "reported_at",
+        "turnaround_hours",
+        "elapsed_hours",
+        "remaining_hours",
+        "overdue_hours",
+        "breach",
+        "on_time",
+    )
+    return {**{key: job[key] for key in keys}, "partial": job["status"] in OPEN_STATUSES}
