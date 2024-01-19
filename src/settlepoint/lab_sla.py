@@ -185,3 +185,80 @@ def job_verdict(store: Store, code: str, as_of: str | None = None) -> dict[str, 
         "on_time",
     )
     return {**{key: job[key] for key in keys}, "partial": job["status"] in OPEN_STATUSES}
+
+
+_STAMP_COLUMN = {
+    "in_analysis": "started_at",
+    "reported": "reported_at",
+    "cancelled": "cancelled_at",
+}
+
+
+def _move(
+    store: Store, actor: str | None, code: str, target: str, at: str, analyst: str = ""
+) -> dict[str, Any]:
+    actor = require_actor(actor)
+    moment = specs.parse_datetime(at, _STAMP_COLUMN[target])
+    with store.transaction():
+        job = store.fetch_code("lab_jobs", "lab job", code)
+        specs.require_transition("lab job", TRANSITIONS, str(job["status"]), target)
+        received = specs.parse_datetime(str(job["received_at"]), "received_at")
+        if moment < received:
+            raise invalid(_STAMP_COLUMN[target], "must not precede received_at")
+        if target == "reported" and job["started_at"]:
+            started = specs.parse_datetime(str(job["started_at"]), "started_at")
+            if moment < started:
+                raise invalid("reported_at", "must not precede started_at")
+        column = _STAMP_COLUMN[target]
+        if target == "in_analysis":
+            store.execute(
+                f"UPDATE lab_jobs SET status = ?, {column} = ?, analyst = ? WHERE code = ?",
+                (target, specs.format_datetime(moment), analyst, job["code"]),
+            )
+        else:
+            store.execute(
+                f"UPDATE lab_jobs SET status = ?, {column} = ? WHERE code = ?",
+                (target, specs.format_datetime(moment), job["code"]),
+            )
+        store.audit(actor, target, "lab_job", str(job["code"]), analyst or target)
+    return get_job(store, str(job["code"]), at)
+
+
+def start_job(
+    store: Store, actor: str | None, code: str, started_at: str, analyst: str
+) -> dict[str, Any]:
+    """Start analysis; a named analyst owns the job from here."""
+    analyst = specs.require_text(analyst, "analyst")
+    return _move(store, actor, code, "in_analysis", started_at, analyst)
+
+
+def report_job(store: Store, actor: str | None, code: str, reported_at: str) -> dict[str, Any]:
+    """Report a result; only a job in analysis can be reported."""
+    return _move(store, actor, code, "reported", reported_at)
+
+
+def cancel_job(store: Store, actor: str | None, code: str, cancelled_at: str) -> dict[str, Any]:
+    """Cancel an open job; reported jobs are final and cannot cancel."""
+    return _move(store, actor, code, "cancelled", cancelled_at)
+
+
+def list_jobs(
+    store: Store,
+    plant_code: str | None = None,
+    status: str | None = None,
+    priority: str | None = None,
+    parameter: str | None = None,
+    as_of: str | None = None,
+) -> list[dict[str, Any]]:
+    plant = specs.optional_code(plant_code, "plant")
+    state = specs.optional_choice(status, specs.LAB_JOB_STATUSES, "status")
+    level = specs.optional_choice(priority, specs.LAB_SLA_PRIORITIES, "priority")
+    param = specs.optional_choice(parameter, specs.PARAMETERS, "parameter")
+    moment = specs.parse_datetime(as_of, "as_of") if as_of else specs.now_utc()
+    rows = store.query_all(
+        "SELECT * FROM lab_jobs WHERE (? IS NULL OR plant_code = ?)"
+        " AND (? IS NULL OR status = ?) AND (? IS NULL OR priority = ?)"
+        " AND (? IS NULL OR parameter = ?) ORDER BY due_at, code",
+        (plant, plant, state, state, level, level, param, param),
+    )
+    return [{**row, **_verdict(row, moment)} for row in rows]
