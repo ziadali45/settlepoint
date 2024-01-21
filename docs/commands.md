@@ -304,6 +304,19 @@ fail marks the meter suspect), `flow-meter checks`,
 `flow-meter summary`, `flow-meter corrected-total` (corrected
 total with uncertainty band).
 
+Lab turnaround SLAs: `lab-sla policy-add` (turnaround hours
+owed per plant and priority from an effective date),
+`lab-sla policies`, `lab-sla policy` (in force on a date; exit
+1 when none), `lab-sla receive` (due time snapshots the policy
+in force), `lab-sla start`, `lab-sla report` (exit 1 on
+breach), `lab-sla cancel`, `lab-sla jobs`, `lab-sla show`,
+`lab-sla verdict` (elapsed/remaining hours; exit 1 on breach),
+`lab-sla summary` (on-time %, mean/median turnaround, breaches
+by priority and parameter), `lab-sla trend` (monthly on-time
+rate), `lab-sla backlog` (open jobs by age; exit 1 when
+overdue), `lab-sla forecast` (breach risk within the horizon),
+`lab-sla compare` (rank plants by on-time rate).
+
 Carbon: `carbon report` (kg CO2e per m3 treated and per kg BOD
 removed, factors stated in the output; `--electricity-factor`
 overrides the grid factor; exit 1 when flow or BOD data is missing),
