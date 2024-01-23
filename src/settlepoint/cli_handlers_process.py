@@ -7,7 +7,7 @@ stated limits is a negative answer (exit 1), not an error.
 
 from __future__ import annotations
 
-from settlepoint import flow_meters, fog, membrane, storm_tanks
+from settlepoint import flow_meters, fog, lab_sla, membrane, storm_tanks
 from settlepoint.cli_support import Handler, call, call_negative
 
 PROCESS_HANDLERS: dict[str, Handler] = {
@@ -208,4 +208,45 @@ PROCESS_HANDLERS: dict[str, Handler] = {
     "fog_summary": call_negative(
         fog.fog_summary, lambda r: r["partial"] or bool(r["blocked"]), "plant"
     ),
+    "lab_sla_policy_add": call(
+        lab_sla.create_policy,
+        "actor",
+        "code",
+        "plant",
+        "name",
+        "priority",
+        "turnaround_hours",
+        "effective_from",
+    ),
+    "lab_sla_policies": call(lab_sla.list_policies, "plant", "priority"),
+    "lab_sla_policy": call_negative(
+        lab_sla.policy_in_force, lambda r: r is None, "plant", "priority", "on"
+    ),
+    "lab_sla_receive": call(
+        lab_sla.receive_job,
+        "actor",
+        "code",
+        "plant",
+        "sample_ref",
+        "parameter",
+        "priority",
+        "received_at",
+    ),
+    "lab_sla_start": call(lab_sla.start_job, "actor", "code", "started_at", "analyst"),
+    "lab_sla_report": call_negative(lab_sla.report_job, "breach", "actor", "code", "reported_at"),
+    "lab_sla_cancel": call(lab_sla.cancel_job, "actor", "code", "cancelled_at"),
+    "lab_sla_jobs": call(lab_sla.list_jobs, "plant", "status", "priority", "parameter", "as_of"),
+    "lab_sla_show": call(lab_sla.get_job, "code", "as_of"),
+    "lab_sla_verdict": call_negative(lab_sla.job_verdict, "breach", "code", "as_of"),
+    "lab_sla_summary": call_negative(
+        lab_sla.sla_summary, lambda r: r["partial"] or r["breaches"] > 0, "plant", "since", "until"
+    ),
+    "lab_sla_trend": call_negative(lab_sla.sla_trend, "partial", "plant"),
+    "lab_sla_backlog": call_negative(
+        lab_sla.backlog, lambda r: r["partial"] or r["overdue"] > 0, "plant", "as_of"
+    ),
+    "lab_sla_forecast": call_negative(
+        lab_sla.breach_forecast, lambda r: bool(r["at_risk"]), "plant", "as_of", "horizon_hours"
+    ),
+    "lab_sla_compare": call_negative(lab_sla.compare_plants, "partial", "since", "until"),
 }
