@@ -91,7 +91,10 @@ and `requirements-build.lock`.
      flow-meter calibration, drift and correction (`flow_meters`),
      membrane flux, permeability and fouling (`membrane`),
      fats/oils/grease traps, inspections and servicing (`fog`),
-     sewer lining delivery with QA-gated acceptance (`lining`).
+     sewer lining delivery with QA-gated acceptance (`lining`),
+     laboratory sample turnaround service levels with dated
+     policies, snapshotted due times, backlog ageing and
+     breach-risk forecasting (`lab_sla`).
      Shared summary, monthly-trend and
      plant-ranking shapes for the daily-reading modules live in
      `ranking`, so league-table rules (unmeasured plants last,
