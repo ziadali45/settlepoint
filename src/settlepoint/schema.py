@@ -1507,8 +1507,32 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
             ON lab_jobs(plant_code, status, due_at);
         """,
     ),
+    (
+        54,
+        """
+        CREATE TABLE sludge_age_readings (
+            plant_code TEXT NOT NULL REFERENCES plants(code),
+            read_on TEXT NOT NULL,
+            basin_volume_m3 REAL NOT NULL CHECK (basin_volume_m3 > 0),
+            mlss_mg_l REAL NOT NULL CHECK (mlss_mg_l >= 0),
+            mlvss_mg_l REAL CHECK (mlvss_mg_l >= 0),
+            waste_flow_m3d REAL NOT NULL CHECK (waste_flow_m3d >= 0),
+            waste_solids_mg_l REAL CHECK (waste_solids_mg_l >= 0),
+            effluent_flow_m3d REAL NOT NULL CHECK (effluent_flow_m3d >= 0),
+            effluent_tss_mg_l REAL CHECK (effluent_tss_mg_l >= 0),
+            influent_bod_kg REAL CHECK (influent_bod_kg >= 0),
+            ras_flow_m3d REAL CHECK (ras_flow_m3d >= 0),
+            ras_solids_mg_l REAL CHECK (ras_solids_mg_l >= 0),
+            svi_ml_g REAL CHECK (svi_ml_g >= 0),
+            temperature_c REAL NOT NULL DEFAULT 15
+                CHECK (temperature_c >= 0 AND temperature_c <= 40),
+            created_at TEXT NOT NULL,
+            PRIMARY KEY (plant_code, read_on)
+        );
+        """,
+    ),
 )
 
 # The version a fully migrated database reports; bump with each new
 # migration appended above.
-SCHEMA_VERSION = 53
+SCHEMA_VERSION = 54
