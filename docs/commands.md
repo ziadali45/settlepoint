@@ -341,6 +341,13 @@ rate), `lab-sla backlog` (open jobs by age; exit 1 when
 overdue), `lab-sla forecast` (breach risk within the horizon),
 `lab-sla compare` (rank plants by on-time rate).
 
+Sludge age: `sludge-age record` (SRT from inventory over all
+solids leaving, F:M, SVI; exit 1 on low/excessive SRT, bulking
+risk or F:M outside band), `sludge-age readings`,
+`sludge-age summary`, `sludge-age trend`,
+`sludge-age wasting-plan` (waste flow to hold a target SRT),
+`sludge-age compare` (rank plants by mean SRT).
+
 Carbon: `carbon report` (kg CO2e per m3 treated and per kg BOD
 removed, factors stated in the output; `--electricity-factor`
 overrides the grid factor; exit 1 when flow or BOD data is missing),
