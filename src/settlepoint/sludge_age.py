@@ -134,3 +134,82 @@ def list_readings(
     return ranking.list_daily_verdicts(
         store, "sludge_age_readings", _verdict, plant_code, since, until
     )
+
+
+def sludge_age_summary(
+    store: Store, plant_code: str, since: str | None = None, until: str | None = None
+) -> dict[str, Any]:
+    """Mean SRT, inventory trend and problem days over a period."""
+    plant = plants.get_plant(store, plant_code)
+    days = list_readings(store, str(plant["code"]), since, until)
+    srts = [float(day["srt_days"]) for day in days if day["srt_days"] is not None]
+    return {
+        "plant_code": plant["code"],
+        **ranking.compliance_fields([{**day, "compliant": day["performing"]} for day in days]),
+        "mean_srt_days": ranking.mean(srts, 2),
+        "latest_srt_days": srts[0] if srts else None,
+        "mean_mlss_mg_l": ranking.mean(ranking.field_values(days, "mlss_mg_l"), 0),
+        "mean_inventory_kg": ranking.mean(ranking.field_values(days, "solids_inventory_kg"), 1),
+        "total_wasted_kg": ranking.total(days, "wasted_solids_kg", 1),
+        "low_srt_days": ranking.problem_days(days, "srt_below_nitrification_minimum"),
+        "bulking_days": ranking.problem_days(days, "bulking_risk_svi_high"),
+        "partial": not days,
+    }
+
+
+def sludge_age_trend(store: Store, plant_code: str) -> dict[str, Any]:
+    """Monthly mean SRT and MLSS."""
+    plant = plants.get_plant(store, plant_code)
+    days = list_readings(store, str(plant["code"]))
+    entries = [
+        {
+            "month": month,
+            "days": len(rows),
+            "mean_srt_days": ranking.mean(
+                [float(row["srt_days"]) for row in rows if row["srt_days"] is not None], 2
+            ),
+            "mean_mlss_mg_l": ranking.mean(ranking.field_values(rows, "mlss_mg_l"), 0),
+            "wasted_kg": ranking.total(rows, "wasted_solids_kg", 1),
+        }
+        for month, rows in ranking.monthly_groups(days)
+    ]
+    return {"plant_code": plant["code"], "months": entries, "partial": not entries}
+
+
+def wasting_plan(store: Store, plant_code: str, target_srt_days: float) -> dict[str, Any]:
+    """Waste flow needed to hold a target SRT at today's inventory.
+
+    Solves inventory / target SRT for total solids leaving, then
+    subtracts measured effluent loss; the remainder must leave
+    as waste sludge at the measured waste concentration.
+    """
+    target = specs.require_positive(target_srt_days, "target_srt_days")
+    plant = plants.get_plant(store, plant_code)
+    days = list_readings(store, str(plant["code"]))
+    if not days:
+        return {"plant_code": plant["code"], "partial": True}
+    latest = days[0]
+    inventory = float(latest["solids_inventory_kg"])
+    required_leaving = inventory / target
+    waste_needed_kg = max(required_leaving - float(latest["effluent_solids_kg"]), 0.0)
+    concentration = latest["waste_solids_mg_l"] or latest["mlss_mg_l"]
+    waste_flow = waste_needed_kg * 1000.0 / float(concentration) if float(concentration) else None
+    return {
+        "plant_code": plant["code"],
+        "based_on": latest["read_on"],
+        "inventory_kg": inventory,
+        "current_srt_days": latest["srt_days"],
+        "target_srt_days": target,
+        "required_solids_leaving_kg_per_day": round(required_leaving, 1),
+        "waste_solids_needed_kg_per_day": round(waste_needed_kg, 1),
+        "waste_flow_m3d": round(waste_flow, 1) if waste_flow is not None else None,
+        "current_waste_flow_m3d": latest["waste_flow_m3d"],
+        "partial": waste_flow is None,
+    }
+
+
+def compare_plants(store: Store, since: str, until: str) -> dict[str, Any]:
+    """Rank plants by mean SRT over a shared period."""
+    return ranking.compare_plants(
+        store, since, until, sludge_age_summary, "mean_srt_days", "highest_srt"
+    )
