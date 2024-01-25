@@ -94,7 +94,8 @@ and `requirements-build.lock`.
      sewer lining delivery with QA-gated acceptance (`lining`),
      laboratory sample turnaround service levels with dated
      policies, snapshotted due times, backlog ageing and
-     breach-risk forecasting (`lab_sla`).
+     breach-risk forecasting (`lab_sla`), sludge age, MLSS
+     inventory and wasting control (`sludge_age`).
      Shared summary, monthly-trend and
      plant-ranking shapes for the daily-reading modules live in
      `ranking`, so league-table rules (unmeasured plants last,
