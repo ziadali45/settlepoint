@@ -7,7 +7,7 @@ stated limits is a negative answer (exit 1), not an error.
 
 from __future__ import annotations
 
-from settlepoint import flow_meters, fog, lab_sla, membrane, storm_tanks
+from settlepoint import flow_meters, fog, lab_sla, membrane, sludge_age, storm_tanks
 from settlepoint.cli_support import Handler, call, call_negative
 
 PROCESS_HANDLERS: dict[str, Handler] = {
@@ -249,4 +249,36 @@ PROCESS_HANDLERS: dict[str, Handler] = {
         lab_sla.breach_forecast, lambda r: bool(r["at_risk"]), "plant", "as_of", "horizon_hours"
     ),
     "lab_sla_compare": call_negative(lab_sla.compare_plants, "partial", "since", "until"),
+    "sludge_age_record": call_negative(
+        sludge_age.record_reading,
+        lambda r: not r["performing"],
+        "actor",
+        "plant",
+        "on_date",
+        "basin_volume_m3",
+        "mlss_mg_l",
+        "waste_flow_m3d",
+        "effluent_flow_m3d",
+        mlvss_mg_l="mlvss_mg_l",
+        waste_solids_mg_l="waste_solids_mg_l",
+        effluent_tss_mg_l="effluent_tss_mg_l",
+        influent_bod_kg="influent_bod_kg",
+        ras_flow_m3d="ras_flow_m3d",
+        ras_solids_mg_l="ras_solids_mg_l",
+        svi_ml_g="svi_ml_g",
+        temperature_c="temperature_c",
+    ),
+    "sludge_age_readings": call(sludge_age.list_readings, "plant", "since", "until"),
+    "sludge_age_summary": call_negative(
+        sludge_age.sludge_age_summary,
+        lambda r: r["partial"] or bool(r["low_srt_days"] or r["bulking_days"]),
+        "plant",
+        "since",
+        "until",
+    ),
+    "sludge_age_trend": call_negative(sludge_age.sludge_age_trend, "partial", "plant"),
+    "sludge_age_wasting_plan": call_negative(
+        sludge_age.wasting_plan, "partial", "plant", "target_srt_days"
+    ),
+    "sludge_age_compare": call_negative(sludge_age.compare_plants, "partial", "since", "until"),
 }
