@@ -7,7 +7,7 @@ stated limits is a negative answer (exit 1), not an error.
 
 from __future__ import annotations
 
-from settlepoint import flow_meters, fog, lab_sla, membrane, sludge_age, storm_tanks
+from settlepoint import clarifier, flow_meters, fog, lab_sla, membrane, sludge_age, storm_tanks
 from settlepoint.cli_support import Handler, call, call_negative
 
 PROCESS_HANDLERS: dict[str, Handler] = {
@@ -281,4 +281,45 @@ PROCESS_HANDLERS: dict[str, Handler] = {
         sludge_age.wasting_plan, "partial", "plant", "target_srt_days"
     ),
     "sludge_age_compare": call_negative(sludge_age.compare_plants, "partial", "since", "until"),
+    "clarifier_add": call(
+        clarifier.create_clarifier,
+        "actor",
+        "code",
+        "plant",
+        "name",
+        "surface_area_m2",
+        depth_m="depth_m",
+        max_sor_m_h="max_sor_m_h",
+        max_solids_loading_kg_m2_h="max_solids_loading_kg_m2_h",
+    ),
+    "clarifier_list": call(clarifier.list_clarifiers, "plant", "status"),
+    "clarifier_show": call(clarifier.get_clarifier, "code"),
+    "clarifier_status": call(clarifier.set_status, "actor", "code", "status"),
+    "clarifier_record": call_negative(
+        clarifier.record_reading,
+        lambda r: not r["performing"],
+        "actor",
+        "code",
+        "on_date",
+        "flow_m3d",
+        "mlss_mg_l",
+        ras_flow_m3d="ras_flow_m3d",
+        blanket_depth_m="blanket_depth_m",
+        effluent_tss_mg_l="effluent_tss_mg_l",
+        scraper_run_hours="scraper_run_hours",
+    ),
+    "clarifier_readings": call(clarifier.list_readings, "code", "since", "until"),
+    "clarifier_summary": call_negative(
+        clarifier.clarifier_summary,
+        lambda r: r["partial"] or bool(r["sor_breach_days"] or r["blanket_days"]),
+        "code",
+        "since",
+        "until",
+    ),
+    "clarifier_capacity": call_negative(
+        clarifier.capacity_check,
+        lambda r: not r["covers_peak"] or r["partial"],
+        "plant",
+        "peak_flow_m3d",
+    ),
 }

@@ -348,6 +348,13 @@ risk or F:M outside band), `sludge-age readings`,
 `sludge-age wasting-plan` (waste flow to hold a target SRT),
 `sludge-age compare` (rank plants by mean SRT).
 
+Clarifier: `clarifier add`, `clarifier list`,
+`clarifier show`, `clarifier status`, `clarifier record`
+(surface overflow and solids loading rates, blanket depth;
+exit 1 on overload), `clarifier readings`,
+`clarifier summary`, `clarifier capacity` (hydraulic capacity
+against peak flow).
+
 Carbon: `carbon report` (kg CO2e per m3 treated and per kg BOD
 removed, factors stated in the output; `--electricity-factor`
 overrides the grid factor; exit 1 when flow or BOD data is missing),
