@@ -1531,8 +1531,37 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
         );
         """,
     ),
+    (
+        55,
+        """
+        CREATE TABLE clarifiers (
+            code TEXT PRIMARY KEY,
+            plant_code TEXT NOT NULL REFERENCES plants(code),
+            name TEXT NOT NULL,
+            surface_area_m2 REAL NOT NULL CHECK (surface_area_m2 > 0),
+            depth_m REAL CHECK (depth_m > 0),
+            max_sor_m_h REAL NOT NULL DEFAULT 1.5 CHECK (max_sor_m_h > 0),
+            max_solids_loading_kg_m2_h REAL NOT NULL DEFAULT 6
+                CHECK (max_solids_loading_kg_m2_h > 0),
+            status TEXT NOT NULL DEFAULT 'in_service',
+            created_at TEXT NOT NULL
+        );
+        CREATE TABLE clarifier_readings (
+            clarifier_code TEXT NOT NULL REFERENCES clarifiers(code),
+            read_on TEXT NOT NULL,
+            flow_m3d REAL NOT NULL CHECK (flow_m3d >= 0),
+            ras_flow_m3d REAL NOT NULL DEFAULT 0 CHECK (ras_flow_m3d >= 0),
+            mlss_mg_l REAL NOT NULL CHECK (mlss_mg_l >= 0),
+            blanket_depth_m REAL CHECK (blanket_depth_m >= 0),
+            effluent_tss_mg_l REAL CHECK (effluent_tss_mg_l >= 0),
+            scraper_run_hours REAL CHECK (scraper_run_hours >= 0),
+            created_at TEXT NOT NULL,
+            PRIMARY KEY (clarifier_code, read_on)
+        );
+        """,
+    ),
 )
 
 # The version a fully migrated database reports; bump with each new
 # migration appended above.
-SCHEMA_VERSION = 54
+SCHEMA_VERSION = 55
