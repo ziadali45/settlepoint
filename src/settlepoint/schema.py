@@ -1560,8 +1560,50 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
         );
         """,
     ),
+    (
+        56,
+        """
+        CREATE TABLE tertiary_filters (
+            code TEXT PRIMARY KEY,
+            plant_code TEXT NOT NULL REFERENCES plants(code),
+            name TEXT NOT NULL,
+            kind TEXT NOT NULL DEFAULT 'sand',
+            media_area_m2 REAL NOT NULL CHECK (media_area_m2 > 0),
+            max_filtration_rate_m_h REAL NOT NULL DEFAULT 10
+                CHECK (max_filtration_rate_m_h > 0),
+            max_headloss_m REAL NOT NULL DEFAULT 2.5
+                CHECK (max_headloss_m > 0),
+            target_tss_mg_l REAL NOT NULL DEFAULT 10
+                CHECK (target_tss_mg_l > 0),
+            status TEXT NOT NULL DEFAULT 'in_service',
+            created_at TEXT NOT NULL
+        );
+        CREATE TABLE tertiary_filter_readings (
+            filter_code TEXT NOT NULL REFERENCES tertiary_filters(code),
+            read_on TEXT NOT NULL,
+            flow_m3d REAL NOT NULL CHECK (flow_m3d >= 0),
+            influent_tss_mg_l REAL CHECK (influent_tss_mg_l >= 0),
+            effluent_tss_mg_l REAL CHECK (effluent_tss_mg_l >= 0),
+            headloss_m REAL CHECK (headloss_m >= 0),
+            turbidity_ntu REAL CHECK (turbidity_ntu >= 0),
+            run_hours REAL CHECK (run_hours >= 0),
+            created_at TEXT NOT NULL,
+            PRIMARY KEY (filter_code, read_on)
+        );
+        CREATE TABLE tertiary_filter_backwashes (
+            code TEXT PRIMARY KEY,
+            filter_code TEXT NOT NULL REFERENCES tertiary_filters(code),
+            washed_at TEXT NOT NULL,
+            duration_min REAL NOT NULL CHECK (duration_min > 0),
+            water_used_m3 REAL NOT NULL CHECK (water_used_m3 >= 0),
+            headloss_before_m REAL CHECK (headloss_before_m >= 0),
+            headloss_after_m REAL CHECK (headloss_after_m >= 0),
+            created_at TEXT NOT NULL
+        );
+        """,
+    ),
 )
 
 # The version a fully migrated database reports; bump with each new
 # migration appended above.
-SCHEMA_VERSION = 55
+SCHEMA_VERSION = 56
