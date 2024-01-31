@@ -12,7 +12,7 @@ from __future__ import annotations
 from typing import Any
 
 from settlepoint import plants, ranking, specs
-from settlepoint.errors import duplicate
+from settlepoint.errors import conflict, duplicate, invalid
 from settlepoint.store import Store, require_actor
 
 FILTER_KINDS = ("sand", "cloth", "disc", "membrane_bioreactor_polish")
@@ -138,3 +138,146 @@ def _verdict(unit: dict[str, Any], row: dict[str, Any]) -> dict[str, Any]:
         "problems": problems,
         "performing": not problems,
     }
+
+
+def record_reading(
+    store: Store,
+    actor: str | None,
+    filter_code: str,
+    read_on: str,
+    flow_m3d: float,
+    *,
+    influent_tss_mg_l: float | None = None,
+    effluent_tss_mg_l: float | None = None,
+    headloss_m: float | None = None,
+    turbidity_ntu: float | None = None,
+    run_hours: float | None = None,
+) -> dict[str, Any]:
+    actor = require_actor(actor)
+    day = specs.parse_date(read_on, "read_on").isoformat()
+    values: dict[str, Any] = {"flow_m3d": specs.require_non_negative(flow_m3d, "flow_m3d")}
+    optional = {
+        "influent_tss_mg_l": influent_tss_mg_l,
+        "effluent_tss_mg_l": effluent_tss_mg_l,
+        "headloss_m": headloss_m,
+        "turbidity_ntu": turbidity_ntu,
+        "run_hours": run_hours,
+    }
+    for name, value in optional.items():
+        values[name] = None if value is None else specs.require_non_negative(value, name)
+    with store.transaction():
+        unit = store.fetch_code("tertiary_filters", "tertiary filter", filter_code)
+        if unit["status"] == "out_of_service":
+            raise conflict("an out-of-service filter cannot record flow")
+        existing = store.query_one(
+            "SELECT 1 AS x FROM tertiary_filter_readings WHERE filter_code = ? AND read_on = ?",
+            (unit["code"], day),
+        )
+        if existing is not None:
+            raise duplicate("filter reading", f"{unit['code']}/{day}")
+        store.execute(
+            "INSERT INTO tertiary_filter_readings (filter_code, read_on, flow_m3d,"
+            " influent_tss_mg_l, effluent_tss_mg_l, headloss_m, turbidity_ntu,"
+            " run_hours, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                unit["code"],
+                day,
+                values["flow_m3d"],
+                values["influent_tss_mg_l"],
+                values["effluent_tss_mg_l"],
+                values["headloss_m"],
+                values["turbidity_ntu"],
+                values["run_hours"],
+                specs.format_datetime(specs.now_utc()),
+            ),
+        )
+        store.audit(actor, "record", "tertiary_filter", str(unit["code"]), day)
+    row = {"filter_code": unit["code"], "read_on": day, **values}
+    return {**row, **_verdict(unit, row)}
+
+
+def list_readings(
+    store: Store, filter_code: str, since: str | None = None, until: str | None = None
+) -> list[dict[str, Any]]:
+    unit = store.fetch_code("tertiary_filters", "tertiary filter", filter_code)
+    rows = store.query_all(
+        "SELECT * FROM tertiary_filter_readings WHERE filter_code = ?"
+        " AND (? IS NULL OR read_on >= ?) AND (? IS NULL OR read_on <= ?)"
+        " ORDER BY read_on DESC",
+        (unit["code"], *specs.optional_date_range(since, until)),
+    )
+    return [{**row, **_verdict(unit, row)} for row in rows]
+
+
+def record_backwash(
+    store: Store,
+    actor: str | None,
+    code: str,
+    filter_code: str,
+    washed_at: str,
+    duration_min: float,
+    water_used_m3: float,
+    *,
+    headloss_before_m: float | None = None,
+    headloss_after_m: float | None = None,
+) -> dict[str, Any]:
+    actor = require_actor(actor)
+    code = specs.require_code(code)
+    when = specs.format_datetime(specs.parse_datetime(washed_at, "washed_at"))
+    duration = specs.require_positive(duration_min, "duration_min")
+    water = specs.require_non_negative(water_used_m3, "water_used_m3")
+    before = (
+        None
+        if headloss_before_m is None
+        else specs.require_non_negative(headloss_before_m, "headloss_before_m")
+    )
+    after = (
+        None
+        if headloss_after_m is None
+        else specs.require_non_negative(headloss_after_m, "headloss_after_m")
+    )
+    if before is not None and after is not None and after > before:
+        raise invalid("headloss_after_m", "backwash cannot raise headloss")
+    with store.transaction():
+        unit = store.fetch_code("tertiary_filters", "tertiary filter", filter_code)
+        if store.exists("tertiary_filter_backwashes", code):
+            raise duplicate("backwash", code)
+        store.execute(
+            "INSERT INTO tertiary_filter_backwashes (code, filter_code, washed_at,"
+            " duration_min, water_used_m3, headloss_before_m, headloss_after_m,"
+            " created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                code,
+                unit["code"],
+                when,
+                duration,
+                water,
+                before,
+                after,
+                specs.format_datetime(specs.now_utc()),
+            ),
+        )
+        store.audit(actor, "backwash", "tertiary_filter", str(unit["code"]), code)
+    recovery = (
+        ranking.pct(before - after, before)
+        if before is not None and after is not None and before > 0
+        else None
+    )
+    return {
+        "code": code,
+        "filter_code": unit["code"],
+        "washed_at": when,
+        "duration_min": duration,
+        "water_used_m3": water,
+        "headloss_before_m": before,
+        "headloss_after_m": after,
+        "headloss_recovery_pct": recovery,
+    }
+
+
+def list_backwashes(store: Store, filter_code: str) -> list[dict[str, Any]]:
+    unit = store.fetch_code("tertiary_filters", "tertiary filter", filter_code)
+    return store.query_all(
+        "SELECT * FROM tertiary_filter_backwashes WHERE filter_code = ? ORDER BY washed_at DESC",
+        (unit["code"],),
+    )
