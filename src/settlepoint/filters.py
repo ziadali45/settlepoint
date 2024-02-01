@@ -281,3 +281,100 @@ def list_backwashes(store: Store, filter_code: str) -> list[dict[str, Any]]:
         "SELECT * FROM tertiary_filter_backwashes WHERE filter_code = ? ORDER BY washed_at DESC",
         (unit["code"],),
     )
+
+
+def filter_summary(
+    store: Store, filter_code: str, since: str | None = None, until: str | None = None
+) -> dict[str, Any]:
+    """Removal, rate, headloss and backwash-water share."""
+    unit = get_filter(store, filter_code)
+    days = list_readings(store, str(unit["code"]), since, until)
+    washes = [
+        wash
+        for wash in list_backwashes(store, str(unit["code"]))
+        if (since is None or str(wash["washed_at"])[:10] >= since)
+        and (until is None or str(wash["washed_at"])[:10] <= until)
+    ]
+    treated = ranking.total(days, "flow_m3d", 1)
+    wash_water = ranking.total(washes, "water_used_m3", 1)
+    wash_pct = ranking.pct(wash_water, treated)
+    removals = [float(day["tss_removal_pct"]) for day in days if day["tss_removal_pct"] is not None]
+    return {
+        "filter_code": unit["code"],
+        "plant_code": unit["plant_code"],
+        "status": unit["status"],
+        "days": len(days),
+        "mean_filtration_rate_m_h": ranking.mean(
+            ranking.field_values(days, "filtration_rate_m_h"), 3
+        ),
+        "mean_tss_removal_pct": ranking.mean(removals, 1),
+        "mean_effluent_tss_mg_l": ranking.mean(
+            [
+                float(day["effluent_tss_mg_l"])
+                for day in days
+                if day["effluent_tss_mg_l"] is not None
+            ],
+            1,
+        ),
+        "treated_m3": treated,
+        "backwashes": len(washes),
+        "backwash_water_m3": wash_water,
+        "backwash_water_pct": wash_pct,
+        "backwash_water_high": wash_pct is not None and wash_pct > MAX_BACKWASH_WATER_PCT,
+        "headloss_days": ranking.problem_days(days, "headloss_high_backwash_due"),
+        "target_breach_days": ranking.problem_days(days, "effluent_tss_above_target"),
+        "partial": not days,
+    }
+
+
+def filter_trend(store: Store, filter_code: str) -> dict[str, Any]:
+    """Monthly removal and effluent quality."""
+    unit = get_filter(store, filter_code)
+    days = list_readings(store, str(unit["code"]))
+    entries = [
+        {
+            "month": month,
+            "days": len(rows),
+            "mean_tss_removal_pct": ranking.mean(
+                [
+                    float(row["tss_removal_pct"])
+                    for row in rows
+                    if row["tss_removal_pct"] is not None
+                ],
+                1,
+            ),
+            "mean_effluent_tss_mg_l": ranking.mean(
+                [
+                    float(row["effluent_tss_mg_l"])
+                    for row in rows
+                    if row["effluent_tss_mg_l"] is not None
+                ],
+                1,
+            ),
+            "treated_m3": ranking.total(rows, "flow_m3d", 1),
+        }
+        for month, rows in ranking.monthly_groups(days)
+    ]
+    return {"filter_code": unit["code"], "months": entries, "partial": not entries}
+
+
+def capacity_check(store: Store, plant_code: str, peak_flow_m3d: float) -> dict[str, Any]:
+    """Hydraulic capacity of in-service filters at peak flow."""
+    peak = specs.require_non_negative(peak_flow_m3d, "peak_flow_m3d")
+    plant = plants.get_plant(store, plant_code)
+    units = [
+        item for item in list_filters(store, str(plant["code"])) if item["status"] == "in_service"
+    ]
+    capacity = sum(
+        float(item["media_area_m2"]) * float(item["max_filtration_rate_m_h"]) * 24.0
+        for item in units
+    )
+    return {
+        "plant_code": plant["code"],
+        "in_service_filters": len(units),
+        "hydraulic_capacity_m3d": round(capacity, 1),
+        "peak_flow_m3d": peak,
+        "headroom_m3d": round(capacity - peak, 1),
+        "covers_peak": capacity >= peak,
+        "partial": not units,
+    }
