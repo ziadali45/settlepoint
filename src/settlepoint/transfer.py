@@ -130,6 +130,9 @@ _TABLE_ORDER: tuple[str, ...] = (
     "sludge_age_readings",
     "clarifiers",
     "clarifier_readings",
+    "tertiary_filters",
+    "tertiary_filter_readings",
+    "tertiary_filter_backwashes",
 )
 
 EXPORT_FORMAT = "settlepoint-export"
