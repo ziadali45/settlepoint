@@ -7,7 +7,16 @@ stated limits is a negative answer (exit 1), not an error.
 
 from __future__ import annotations
 
-from settlepoint import clarifier, flow_meters, fog, lab_sla, membrane, sludge_age, storm_tanks
+from settlepoint import (
+    clarifier,
+    filters,
+    flow_meters,
+    fog,
+    lab_sla,
+    membrane,
+    sludge_age,
+    storm_tanks,
+)
 from settlepoint.cli_support import Handler, call, call_negative
 
 PROCESS_HANDLERS: dict[str, Handler] = {
@@ -318,6 +327,65 @@ PROCESS_HANDLERS: dict[str, Handler] = {
     ),
     "clarifier_capacity": call_negative(
         clarifier.capacity_check,
+        lambda r: not r["covers_peak"] or r["partial"],
+        "plant",
+        "peak_flow_m3d",
+    ),
+    "filter_add": call(
+        filters.create_filter,
+        "actor",
+        "code",
+        "plant",
+        "name",
+        "media_area_m2",
+        kind="kind",
+        max_filtration_rate_m_h="max_filtration_rate_m_h",
+        max_headloss_m="max_headloss_m",
+        target_tss_mg_l="target_tss_mg_l",
+    ),
+    "filter_list": call(filters.list_filters, "plant", "status"),
+    "filter_show": call(filters.get_filter, "code"),
+    "filter_status": call(filters.set_status, "actor", "code", "status"),
+    "filter_record": call_negative(
+        filters.record_reading,
+        lambda r: not r["performing"],
+        "actor",
+        "code",
+        "on_date",
+        "flow_m3d",
+        influent_tss_mg_l="influent_tss_mg_l",
+        effluent_tss_mg_l="effluent_tss_mg_l",
+        headloss_m="headloss_m",
+        turbidity_ntu="turbidity_ntu",
+        run_hours="run_hours",
+    ),
+    "filter_readings": call(filters.list_readings, "code", "since", "until"),
+    "filter_backwash": call(
+        filters.record_backwash,
+        "actor",
+        "code",
+        "filter",
+        "washed_at",
+        "duration_min",
+        "water_used_m3",
+        headloss_before_m="headloss_before_m",
+        headloss_after_m="headloss_after_m",
+    ),
+    "filter_backwashes": call(filters.list_backwashes, "code"),
+    "filter_summary": call_negative(
+        filters.filter_summary,
+        lambda r: (
+            r["partial"]
+            or r["backwash_water_high"]
+            or bool(r["headloss_days"] or r["target_breach_days"])
+        ),
+        "code",
+        "since",
+        "until",
+    ),
+    "filter_trend": call_negative(filters.filter_trend, "partial", "code"),
+    "filter_capacity": call_negative(
+        filters.capacity_check,
         lambda r: not r["covers_peak"] or r["partial"],
         "plant",
         "peak_flow_m3d",
