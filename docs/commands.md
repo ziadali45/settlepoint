@@ -355,6 +355,14 @@ exit 1 on overload), `clarifier readings`,
 `clarifier summary`, `clarifier capacity` (hydraulic capacity
 against peak flow).
 
+Filter: `filter add`, `filter list`, `filter show`,
+`filter status`, `filter record` (filtration rate, TSS removal,
+headloss; exit 1 on overload or target breach),
+`filter readings`, `filter backwash`, `filter backwashes`,
+`filter summary` (including backwash-water share),
+`filter trend`, `filter capacity` (hydraulic capacity against
+peak flow).
+
 Carbon: `carbon report` (kg CO2e per m3 treated and per kg BOD
 removed, factors stated in the output; `--electricity-factor`
 overrides the grid factor; exit 1 when flow or BOD data is missing),
