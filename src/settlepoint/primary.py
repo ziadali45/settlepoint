@@ -11,7 +11,7 @@ from __future__ import annotations
 from typing import Any
 
 from settlepoint import plants, ranking, specs
-from settlepoint.errors import duplicate
+from settlepoint.errors import conflict, duplicate
 from settlepoint.store import Store, require_actor
 
 TANK_STATUSES = ("in_service", "standby", "out_of_service")
@@ -148,4 +148,137 @@ def _verdict(tank: dict[str, Any], row: dict[str, Any]) -> dict[str, Any]:
         "solids_withdrawn_kg": withdrawn_kg,
         "problems": problems,
         "performing": not problems,
+    }
+
+
+def record_reading(
+    store: Store,
+    actor: str | None,
+    tank_code: str,
+    read_on: str,
+    flow_m3d: float,
+    *,
+    influent_tss_mg_l: float | None = None,
+    effluent_tss_mg_l: float | None = None,
+    influent_bod_mg_l: float | None = None,
+    effluent_bod_mg_l: float | None = None,
+    sludge_withdrawn_m3: float = 0.0,
+    sludge_solids_pct: float | None = None,
+    blanket_depth_m: float | None = None,
+) -> dict[str, Any]:
+    actor = require_actor(actor)
+    day = specs.parse_date(read_on, "read_on").isoformat()
+    values: dict[str, Any] = {
+        "flow_m3d": specs.require_non_negative(flow_m3d, "flow_m3d"),
+        "sludge_withdrawn_m3": specs.require_non_negative(
+            sludge_withdrawn_m3, "sludge_withdrawn_m3"
+        ),
+    }
+    optional = {
+        "influent_tss_mg_l": influent_tss_mg_l,
+        "effluent_tss_mg_l": effluent_tss_mg_l,
+        "influent_bod_mg_l": influent_bod_mg_l,
+        "effluent_bod_mg_l": effluent_bod_mg_l,
+        "sludge_solids_pct": sludge_solids_pct,
+        "blanket_depth_m": blanket_depth_m,
+    }
+    for name, value in optional.items():
+        values[name] = None if value is None else specs.require_non_negative(value, name)
+    with store.transaction():
+        tank = store.fetch_code("primary_tanks", "primary tank", tank_code)
+        if tank["status"] == "out_of_service":
+            raise conflict("an out-of-service primary tank cannot record flow")
+        existing = store.query_one(
+            "SELECT 1 AS x FROM primary_tank_readings WHERE tank_code = ? AND read_on = ?",
+            (tank["code"], day),
+        )
+        if existing is not None:
+            raise duplicate("primary reading", f"{tank['code']}/{day}")
+        store.execute(
+            "INSERT INTO primary_tank_readings (tank_code, read_on, flow_m3d,"
+            " influent_tss_mg_l, effluent_tss_mg_l, influent_bod_mg_l,"
+            " effluent_bod_mg_l, sludge_withdrawn_m3, sludge_solids_pct,"
+            " blanket_depth_m, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                tank["code"],
+                day,
+                values["flow_m3d"],
+                values["influent_tss_mg_l"],
+                values["effluent_tss_mg_l"],
+                values["influent_bod_mg_l"],
+                values["effluent_bod_mg_l"],
+                values["sludge_withdrawn_m3"],
+                values["sludge_solids_pct"],
+                values["blanket_depth_m"],
+                specs.format_datetime(specs.now_utc()),
+            ),
+        )
+        store.audit(actor, "record", "primary_tank", str(tank["code"]), day)
+    row = {"tank_code": tank["code"], "read_on": day, **values}
+    return {**row, **_verdict(tank, row)}
+
+
+def list_readings(
+    store: Store, tank_code: str, since: str | None = None, until: str | None = None
+) -> list[dict[str, Any]]:
+    tank = store.fetch_code("primary_tanks", "primary tank", tank_code)
+    rows = store.query_all(
+        "SELECT * FROM primary_tank_readings WHERE tank_code = ?"
+        " AND (? IS NULL OR read_on >= ?) AND (? IS NULL OR read_on <= ?)"
+        " ORDER BY read_on DESC",
+        (tank["code"], *specs.optional_date_range(since, until)),
+    )
+    return [{**row, **_verdict(tank, row)} for row in rows]
+
+
+def tank_summary(
+    store: Store, tank_code: str, since: str | None = None, until: str | None = None
+) -> dict[str, Any]:
+    """Removal averages, solids captured/withdrawn, problem days."""
+    tank = get_tank(store, tank_code)
+    days = list_readings(store, str(tank["code"]), since, until)
+    return {
+        "tank_code": tank["code"],
+        "plant_code": tank["plant_code"],
+        "status": tank["status"],
+        "days": len(days),
+        "mean_sor_m_h": ranking.mean(ranking.field_values(days, "sor_m_h"), 3),
+        "mean_tss_removal_pct": ranking.mean(
+            [float(day["tss_removal_pct"]) for day in days if day["tss_removal_pct"] is not None], 1
+        ),
+        "mean_bod_removal_pct": ranking.mean(
+            [float(day["bod_removal_pct"]) for day in days if day["bod_removal_pct"] is not None], 1
+        ),
+        "solids_captured_kg": ranking.total(
+            [day for day in days if day["solids_captured_kg"] is not None], "solids_captured_kg", 1
+        ),
+        "solids_withdrawn_kg": ranking.total(
+            [day for day in days if day["solids_withdrawn_kg"] is not None],
+            "solids_withdrawn_kg",
+            1,
+        ),
+        "low_removal_days": ranking.problem_days(days, "tss_removal_low"),
+        "withdrawal_lag_days": ranking.problem_days(days, "sludge_withdrawal_lagging_capture"),
+        "partial": not days,
+    }
+
+
+def capacity_check(store: Store, plant_code: str, peak_flow_m3d: float) -> dict[str, Any]:
+    """Hydraulic capacity of in-service primary tanks at peak flow."""
+    peak = specs.require_non_negative(peak_flow_m3d, "peak_flow_m3d")
+    plant = plants.get_plant(store, plant_code)
+    tanks = [
+        item for item in list_tanks(store, str(plant["code"])) if item["status"] == "in_service"
+    ]
+    capacity = sum(
+        float(item["surface_area_m2"]) * float(item["max_sor_m_h"]) * 24.0 for item in tanks
+    )
+    return {
+        "plant_code": plant["code"],
+        "in_service_tanks": len(tanks),
+        "hydraulic_capacity_m3d": round(capacity, 1),
+        "peak_flow_m3d": peak,
+        "headroom_m3d": round(capacity - peak, 1),
+        "covers_peak": capacity >= peak,
+        "partial": not tanks,
     }
