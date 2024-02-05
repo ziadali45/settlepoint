@@ -363,6 +363,13 @@ headloss; exit 1 on overload or target breach),
 `filter trend`, `filter capacity` (hydraulic capacity against
 peak flow).
 
+Primary: `primary add`, `primary list`, `primary show`,
+`primary status`, `primary record` (overflow rate, retention,
+TSS/BOD removal, solids captured vs withdrawn; exit 1 on poor
+capture or lagging withdrawal), `primary readings`,
+`primary summary`, `primary capacity` (hydraulic capacity
+against peak flow).
+
 Carbon: `carbon report` (kg CO2e per m3 treated and per kg BOD
 removed, factors stated in the output; `--electricity-factor`
 overrides the grid factor; exit 1 when flow or BOD data is missing),
