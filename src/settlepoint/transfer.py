@@ -133,6 +133,8 @@ _TABLE_ORDER: tuple[str, ...] = (
     "tertiary_filters",
     "tertiary_filter_readings",
     "tertiary_filter_backwashes",
+    "primary_tanks",
+    "primary_tank_readings",
 )
 
 EXPORT_FORMAT = "settlepoint-export"
