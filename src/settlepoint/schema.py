@@ -1602,8 +1602,40 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
         );
         """,
     ),
+    (
+        57,
+        """
+        CREATE TABLE primary_tanks (
+            code TEXT PRIMARY KEY,
+            plant_code TEXT NOT NULL REFERENCES plants(code),
+            name TEXT NOT NULL,
+            surface_area_m2 REAL NOT NULL CHECK (surface_area_m2 > 0),
+            volume_m3 REAL CHECK (volume_m3 > 0),
+            max_sor_m_h REAL NOT NULL DEFAULT 2 CHECK (max_sor_m_h > 0),
+            min_tss_removal_pct REAL NOT NULL DEFAULT 50
+                CHECK (min_tss_removal_pct >= 0 AND min_tss_removal_pct <= 100),
+            status TEXT NOT NULL DEFAULT 'in_service',
+            created_at TEXT NOT NULL
+        );
+        CREATE TABLE primary_tank_readings (
+            tank_code TEXT NOT NULL REFERENCES primary_tanks(code),
+            read_on TEXT NOT NULL,
+            flow_m3d REAL NOT NULL CHECK (flow_m3d >= 0),
+            influent_tss_mg_l REAL CHECK (influent_tss_mg_l >= 0),
+            effluent_tss_mg_l REAL CHECK (effluent_tss_mg_l >= 0),
+            influent_bod_mg_l REAL CHECK (influent_bod_mg_l >= 0),
+            effluent_bod_mg_l REAL CHECK (effluent_bod_mg_l >= 0),
+            sludge_withdrawn_m3 REAL NOT NULL DEFAULT 0
+                CHECK (sludge_withdrawn_m3 >= 0),
+            sludge_solids_pct REAL CHECK (sludge_solids_pct >= 0),
+            blanket_depth_m REAL CHECK (blanket_depth_m >= 0),
+            created_at TEXT NOT NULL,
+            PRIMARY KEY (tank_code, read_on)
+        );
+        """,
+    ),
 )
 
 # The version a fully migrated database reports; bump with each new
 # migration appended above.
-SCHEMA_VERSION = 56
+SCHEMA_VERSION = 57
