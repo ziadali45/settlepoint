@@ -1634,8 +1634,38 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
         );
         """,
     ),
+    (
+        58,
+        """
+        CREATE TABLE thickeners (
+            code TEXT PRIMARY KEY,
+            plant_code TEXT NOT NULL REFERENCES plants(code),
+            name TEXT NOT NULL,
+            kind TEXT NOT NULL DEFAULT 'gravity',
+            surface_area_m2 REAL CHECK (surface_area_m2 > 0),
+            max_solids_loading_kg_m2_d REAL CHECK (max_solids_loading_kg_m2_d > 0),
+            target_thickened_pct REAL NOT NULL DEFAULT 5
+                CHECK (target_thickened_pct > 0 AND target_thickened_pct <= 100),
+            status TEXT NOT NULL DEFAULT 'in_service',
+            created_at TEXT NOT NULL
+        );
+        CREATE TABLE thickener_readings (
+            thickener_code TEXT NOT NULL REFERENCES thickeners(code),
+            read_on TEXT NOT NULL,
+            feed_flow_m3d REAL NOT NULL CHECK (feed_flow_m3d >= 0),
+            feed_solids_pct REAL NOT NULL CHECK (feed_solids_pct >= 0),
+            thickened_flow_m3d REAL CHECK (thickened_flow_m3d >= 0),
+            thickened_solids_pct REAL CHECK (thickened_solids_pct >= 0),
+            supernatant_tss_mg_l REAL CHECK (supernatant_tss_mg_l >= 0),
+            polymer_kg REAL NOT NULL DEFAULT 0 CHECK (polymer_kg >= 0),
+            run_hours REAL CHECK (run_hours >= 0),
+            created_at TEXT NOT NULL,
+            PRIMARY KEY (thickener_code, read_on)
+        );
+        """,
+    ),
 )
 
 # The version a fully migrated database reports; bump with each new
 # migration appended above.
-SCHEMA_VERSION = 57
+SCHEMA_VERSION = 58
