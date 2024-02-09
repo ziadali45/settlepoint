@@ -370,6 +370,12 @@ capture or lagging withdrawal), `primary readings`,
 `primary summary`, `primary capacity` (hydraulic capacity
 against peak flow).
 
+Thickener: `thickener add`, `thickener list`,
+`thickener show`, `thickener status`, `thickener record`
+(capture, thickened solids, supernatant quality and polymer
+per tonne dry solids; exit 1 below target), `thickener readings`,
+`thickener summary`, `thickener trend`.
+
 Carbon: `carbon report` (kg CO2e per m3 treated and per kg BOD
 removed, factors stated in the output; `--electricity-factor`
 overrides the grid factor; exit 1 when flow or BOD data is missing),

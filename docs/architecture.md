@@ -98,7 +98,8 @@ and `requirements-build.lock`.
      inventory and wasting control (`sludge_age`), secondary
      clarifier loading and blanket control (`clarifier`),
      tertiary filtration and backwash control (`filters`),
-     primary settlement capture and withdrawal (`primary`).
+     primary settlement capture and withdrawal (`primary`),
+     sludge thickening capture and polymer use (`thickening`).
      Shared summary, monthly-trend and
      plant-ranking shapes for the daily-reading modules live in
      `ranking`, so league-table rules (unmeasured plants last,
