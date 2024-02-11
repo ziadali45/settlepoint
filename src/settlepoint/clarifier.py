@@ -189,14 +189,17 @@ def record_reading(
 def list_readings(
     store: Store, clarifier_code: str, since: str | None = None, until: str | None = None
 ) -> list[dict[str, Any]]:
-    clarifier = store.fetch_code("clarifiers", "clarifier", clarifier_code)
-    rows = store.query_all(
-        "SELECT * FROM clarifier_readings WHERE clarifier_code = ?"
-        " AND (? IS NULL OR read_on >= ?) AND (? IS NULL OR read_on <= ?)"
-        " ORDER BY read_on DESC",
-        (clarifier["code"], *specs.optional_date_range(since, until)),
+    return ranking.list_entity_readings(
+        store,
+        "clarifiers",
+        "clarifier",
+        "clarifier_readings",
+        "clarifier_code",
+        _verdict,
+        clarifier_code,
+        since,
+        until,
     )
-    return [{**row, **_verdict(clarifier, row)} for row in rows]
 
 
 def clarifier_summary(
@@ -216,9 +219,7 @@ def clarifier_summary(
         "mean_solids_loading_kg_m2_h": ranking.mean(
             ranking.field_values(days, "solids_loading_kg_m2_h"), 3
         ),
-        "mean_blanket_depth_m": ranking.mean(
-            [float(day["blanket_depth_m"]) for day in days if day["blanket_depth_m"] is not None], 2
-        ),
+        "mean_blanket_depth_m": ranking.optional_mean(days, "blanket_depth_m", 2),
         "sor_breach_days": ranking.problem_days(days, "surface_overflow_rate_high"),
         "blanket_days": ranking.problem_days(days, "blanket_too_deep"),
         "partial": not days,
@@ -227,22 +228,12 @@ def clarifier_summary(
 
 def capacity_check(store: Store, plant_code: str, peak_flow_m3d: float) -> dict[str, Any]:
     """Hydraulic capacity of in-service clarifiers at peak flow."""
-    peak = specs.require_non_negative(peak_flow_m3d, "peak_flow_m3d")
-    plant = plants.get_plant(store, plant_code)
-    clarifiers = [
-        item
-        for item in list_clarifiers(store, str(plant["code"]))
-        if item["status"] == "in_service"
-    ]
-    capacity = sum(
-        float(item["surface_area_m2"]) * float(item["max_sor_m_h"]) * 24.0 for item in clarifiers
+    return ranking.hydraulic_capacity(
+        store,
+        plant_code,
+        peak_flow_m3d,
+        list_clarifiers,
+        "surface_area_m2",
+        "max_sor_m_h",
+        "in_service_clarifiers",
     )
-    return {
-        "plant_code": plant["code"],
-        "in_service_clarifiers": len(clarifiers),
-        "hydraulic_capacity_m3d": round(capacity, 1),
-        "peak_flow_m3d": peak,
-        "headroom_m3d": round(capacity - peak, 1),
-        "covers_peak": capacity >= peak,
-        "partial": not clarifiers,
-    }

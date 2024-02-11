@@ -134,3 +134,76 @@ def list_daily_verdicts(
     """Plant-day readings with the module's verdict merged into each row."""
     rows = store.list_daily(table, plant_code, since, until)
     return [{**row, **verdict(row)} for row in rows]
+
+
+def optional_values(rows: Iterable[Row], key: str) -> list[float]:
+    """Measured values of one nullable field, skipping unmeasured rows."""
+    return [float(row[key]) for row in rows if row[key] is not None]
+
+
+def optional_mean(rows: Iterable[Row], key: str, digits: int = 3) -> float | None:
+    """Mean of a nullable field over the rows that measured it."""
+    return mean(optional_values(rows, key), digits)
+
+
+def optional_total(rows: Iterable[Row], key: str, digits: int = 2) -> float:
+    """Sum of a nullable field over the rows that measured it."""
+    return round(sum(optional_values(rows, key)), digits)
+
+
+def list_entity_readings(
+    store: Store,
+    entity_table: str,
+    entity_label: str,
+    readings_table: str,
+    foreign_key: str,
+    verdict: Callable[[Row, Row], Row],
+    code: str,
+    since: str | None = None,
+    until: str | None = None,
+) -> list[Row]:
+    """One asset's daily readings, newest first, verdict merged in.
+
+    Asset modules (clarifiers, filters, thickeners and their
+    successors) all store readings keyed by asset code and date;
+    the lookup, date window and verdict merge live here once.
+    Table and column names are module constants, never user input.
+    """
+    entity = store.fetch_code(entity_table, entity_label, code)
+    rows = store.query_all(
+        f"SELECT * FROM {readings_table} WHERE {foreign_key} = ?"
+        " AND (? IS NULL OR read_on >= ?) AND (? IS NULL OR read_on <= ?)"
+        " ORDER BY read_on DESC",
+        (entity["code"], *specs.optional_date_range(since, until)),
+    )
+    return [{**row, **verdict(entity, row)} for row in rows]
+
+
+def hydraulic_capacity(
+    store: Store,
+    plant_code: str,
+    peak_flow_m3d: float,
+    list_fn: Callable[[Store, str], list[Row]],
+    area_key: str,
+    rate_key: str,
+    count_key: str,
+) -> dict[str, Any]:
+    """Peak-flow headroom of a plant's in-service hydraulic assets.
+
+    Capacity is area times design rate over a day, summed over
+    in-service units only; standby plant is resilience, not
+    duty capacity, so it is excluded on purpose.
+    """
+    peak = specs.require_non_negative(peak_flow_m3d, "peak_flow_m3d")
+    plant = plants.get_plant(store, plant_code)
+    units = [unit for unit in list_fn(store, str(plant["code"])) if unit["status"] == "in_service"]
+    capacity = sum(float(unit[area_key]) * float(unit[rate_key]) * 24.0 for unit in units)
+    return {
+        "plant_code": plant["code"],
+        count_key: len(units),
+        "hydraulic_capacity_m3d": round(capacity, 1),
+        "peak_flow_m3d": peak,
+        "headroom_m3d": round(capacity - peak, 1),
+        "covers_peak": capacity >= peak,
+        "partial": not units,
+    }
