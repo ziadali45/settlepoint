@@ -174,16 +174,18 @@ def record_reading(
             sludge_withdrawn_m3, "sludge_withdrawn_m3"
         ),
     }
-    optional = {
-        "influent_tss_mg_l": influent_tss_mg_l,
-        "effluent_tss_mg_l": effluent_tss_mg_l,
-        "influent_bod_mg_l": influent_bod_mg_l,
-        "effluent_bod_mg_l": effluent_bod_mg_l,
-        "sludge_solids_pct": sludge_solids_pct,
-        "blanket_depth_m": blanket_depth_m,
-    }
-    for name, value in optional.items():
-        values[name] = None if value is None else specs.require_non_negative(value, name)
+    values.update(
+        specs.optional_non_negative(
+            {
+                "influent_tss_mg_l": influent_tss_mg_l,
+                "effluent_tss_mg_l": effluent_tss_mg_l,
+                "influent_bod_mg_l": influent_bod_mg_l,
+                "effluent_bod_mg_l": effluent_bod_mg_l,
+                "sludge_solids_pct": sludge_solids_pct,
+                "blanket_depth_m": blanket_depth_m,
+            }
+        )
+    )
     with store.transaction():
         tank = store.fetch_code("primary_tanks", "primary tank", tank_code)
         if tank["status"] == "out_of_service":

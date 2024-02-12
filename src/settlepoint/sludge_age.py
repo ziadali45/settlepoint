@@ -106,17 +106,19 @@ def record_reading(
     temperature = specs.require_non_negative(temperature_c, "temperature_c")
     if temperature > 40.0:
         raise invalid("temperature_c", "must be between 0 and 40")
-    optional = {
-        "mlvss_mg_l": mlvss_mg_l,
-        "waste_solids_mg_l": waste_solids_mg_l,
-        "effluent_tss_mg_l": effluent_tss_mg_l,
-        "influent_bod_kg": influent_bod_kg,
-        "ras_flow_m3d": ras_flow_m3d,
-        "ras_solids_mg_l": ras_solids_mg_l,
-        "svi_ml_g": svi_ml_g,
-    }
-    for name, value in optional.items():
-        values[name] = None if value is None else specs.require_non_negative(value, name)
+    values.update(
+        specs.optional_non_negative(
+            {
+                "mlvss_mg_l": mlvss_mg_l,
+                "waste_solids_mg_l": waste_solids_mg_l,
+                "effluent_tss_mg_l": effluent_tss_mg_l,
+                "influent_bod_kg": influent_bod_kg,
+                "ras_flow_m3d": ras_flow_m3d,
+                "ras_solids_mg_l": ras_solids_mg_l,
+                "svi_ml_g": svi_ml_g,
+            }
+        )
+    )
     values["temperature_c"] = temperature
     with store.transaction():
         plant = plants.get_plant(store, plant_code)

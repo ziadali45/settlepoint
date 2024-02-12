@@ -170,14 +170,16 @@ def record_reading(
         "feed_solids_pct": specs.require_non_negative(feed_solids_pct, "feed_solids_pct"),
         "polymer_kg": specs.require_non_negative(polymer_kg, "polymer_kg"),
     }
-    optional = {
-        "thickened_flow_m3d": thickened_flow_m3d,
-        "thickened_solids_pct": thickened_solids_pct,
-        "supernatant_tss_mg_l": supernatant_tss_mg_l,
-        "run_hours": run_hours,
-    }
-    for name, value in optional.items():
-        values[name] = None if value is None else specs.require_non_negative(value, name)
+    values.update(
+        specs.optional_non_negative(
+            {
+                "thickened_flow_m3d": thickened_flow_m3d,
+                "thickened_solids_pct": thickened_solids_pct,
+                "supernatant_tss_mg_l": supernatant_tss_mg_l,
+                "run_hours": run_hours,
+            }
+        )
+    )
     with store.transaction():
         unit = store.fetch_code("thickeners", "thickener", thickener_code)
         if unit["status"] == "out_of_service":

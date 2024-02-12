@@ -148,13 +148,15 @@ def record_reading(
         "ras_flow_m3d": specs.require_non_negative(ras_flow_m3d, "ras_flow_m3d"),
         "mlss_mg_l": specs.require_non_negative(mlss_mg_l, "mlss_mg_l"),
     }
-    optional = {
-        "blanket_depth_m": blanket_depth_m,
-        "effluent_tss_mg_l": effluent_tss_mg_l,
-        "scraper_run_hours": scraper_run_hours,
-    }
-    for name, value in optional.items():
-        values[name] = None if value is None else specs.require_non_negative(value, name)
+    values.update(
+        specs.optional_non_negative(
+            {
+                "blanket_depth_m": blanket_depth_m,
+                "effluent_tss_mg_l": effluent_tss_mg_l,
+                "scraper_run_hours": scraper_run_hours,
+            }
+        )
+    )
     with store.transaction():
         clarifier = store.fetch_code("clarifiers", "clarifier", clarifier_code)
         if clarifier["status"] == "out_of_service":
