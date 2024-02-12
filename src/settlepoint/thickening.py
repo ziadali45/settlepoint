@@ -214,14 +214,17 @@ def record_reading(
 def list_readings(
     store: Store, thickener_code: str, since: str | None = None, until: str | None = None
 ) -> list[dict[str, Any]]:
-    unit = store.fetch_code("thickeners", "thickener", thickener_code)
-    rows = store.query_all(
-        "SELECT * FROM thickener_readings WHERE thickener_code = ?"
-        " AND (? IS NULL OR read_on >= ?) AND (? IS NULL OR read_on <= ?)"
-        " ORDER BY read_on DESC",
-        (unit["code"], *specs.optional_date_range(since, until)),
+    return ranking.list_entity_readings(
+        store,
+        "thickeners",
+        "thickener",
+        "thickener_readings",
+        "thickener_code",
+        _verdict,
+        thickener_code,
+        since,
+        until,
     )
-    return [{**row, **_verdict(unit, row)} for row in rows]
 
 
 def thickener_summary(
@@ -238,22 +241,9 @@ def thickener_summary(
         "status": unit["status"],
         "days": len(days),
         "feed_solids_kg": feed_kg,
-        "thickened_solids_kg": ranking.total(
-            [day for day in days if day["thickened_solids_kg"] is not None],
-            "thickened_solids_kg",
-            1,
-        ),
-        "mean_capture_pct": ranking.mean(
-            [float(day["capture_pct"]) for day in days if day["capture_pct"] is not None], 1
-        ),
-        "mean_thickened_pct": ranking.mean(
-            [
-                float(day["thickened_solids_pct"])
-                for day in days
-                if day["thickened_solids_pct"] is not None
-            ],
-            2,
-        ),
+        "thickened_solids_kg": ranking.optional_total(days, "thickened_solids_kg", 1),
+        "mean_capture_pct": ranking.optional_mean(days, "capture_pct", 1),
+        "mean_thickened_pct": ranking.optional_mean(days, "thickened_solids_pct", 2),
         "polymer_kg": polymer,
         "polymer_kg_per_tds": round(polymer / (feed_kg / 1000.0), 2) if feed_kg else None,
         "below_target_days": ranking.problem_days(days, "thickened_solids_below_target"),
@@ -270,17 +260,8 @@ def thickener_trend(store: Store, thickener_code: str) -> dict[str, Any]:
         {
             "month": month,
             "days": len(rows),
-            "mean_capture_pct": ranking.mean(
-                [float(row["capture_pct"]) for row in rows if row["capture_pct"] is not None], 1
-            ),
-            "mean_thickened_pct": ranking.mean(
-                [
-                    float(row["thickened_solids_pct"])
-                    for row in rows
-                    if row["thickened_solids_pct"] is not None
-                ],
-                2,
-            ),
+            "mean_capture_pct": ranking.optional_mean(rows, "capture_pct", 1),
+            "mean_thickened_pct": ranking.optional_mean(rows, "thickened_solids_pct", 2),
             "feed_solids_kg": ranking.total(rows, "feed_solids_kg", 1),
         }
         for month, rows in ranking.monthly_groups(days)
