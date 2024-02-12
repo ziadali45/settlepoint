@@ -156,15 +156,17 @@ def record_reading(
     actor = require_actor(actor)
     day = specs.parse_date(read_on, "read_on").isoformat()
     values: dict[str, Any] = {"flow_m3d": specs.require_non_negative(flow_m3d, "flow_m3d")}
-    optional = {
-        "influent_tss_mg_l": influent_tss_mg_l,
-        "effluent_tss_mg_l": effluent_tss_mg_l,
-        "headloss_m": headloss_m,
-        "turbidity_ntu": turbidity_ntu,
-        "run_hours": run_hours,
-    }
-    for name, value in optional.items():
-        values[name] = None if value is None else specs.require_non_negative(value, name)
+    values.update(
+        specs.optional_non_negative(
+            {
+                "influent_tss_mg_l": influent_tss_mg_l,
+                "effluent_tss_mg_l": effluent_tss_mg_l,
+                "headloss_m": headloss_m,
+                "turbidity_ntu": turbidity_ntu,
+                "run_hours": run_hours,
+            }
+        )
+    )
     with store.transaction():
         unit = store.fetch_code("tertiary_filters", "tertiary filter", filter_code)
         if unit["status"] == "out_of_service":
