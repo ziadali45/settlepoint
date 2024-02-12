@@ -282,6 +282,19 @@ def require_non_negative(value: float, field: str) -> float:
     return value
 
 
+def optional_non_negative(values: dict[str, float | None]) -> dict[str, float | None]:
+    """Validate a bundle of optional non-negative measurements.
+
+    Daily-reading recorders accept several optional quantities;
+    each is either unmeasured (``None``, kept distinct from a
+    measured zero) or a finite non-negative number.
+    """
+    return {
+        name: None if value is None else require_non_negative(value, name)
+        for name, value in values.items()
+    }
+
+
 def parse_date(value: str, field: str) -> date:
     try:
         return date.fromisoformat(value.strip())
