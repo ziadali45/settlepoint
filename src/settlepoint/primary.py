@@ -221,14 +221,17 @@ def record_reading(
 def list_readings(
     store: Store, tank_code: str, since: str | None = None, until: str | None = None
 ) -> list[dict[str, Any]]:
-    tank = store.fetch_code("primary_tanks", "primary tank", tank_code)
-    rows = store.query_all(
-        "SELECT * FROM primary_tank_readings WHERE tank_code = ?"
-        " AND (? IS NULL OR read_on >= ?) AND (? IS NULL OR read_on <= ?)"
-        " ORDER BY read_on DESC",
-        (tank["code"], *specs.optional_date_range(since, until)),
+    return ranking.list_entity_readings(
+        store,
+        "primary_tanks",
+        "primary tank",
+        "primary_tank_readings",
+        "tank_code",
+        _verdict,
+        tank_code,
+        since,
+        until,
     )
-    return [{**row, **_verdict(tank, row)} for row in rows]
 
 
 def tank_summary(
@@ -243,20 +246,10 @@ def tank_summary(
         "status": tank["status"],
         "days": len(days),
         "mean_sor_m_h": ranking.mean(ranking.field_values(days, "sor_m_h"), 3),
-        "mean_tss_removal_pct": ranking.mean(
-            [float(day["tss_removal_pct"]) for day in days if day["tss_removal_pct"] is not None], 1
-        ),
-        "mean_bod_removal_pct": ranking.mean(
-            [float(day["bod_removal_pct"]) for day in days if day["bod_removal_pct"] is not None], 1
-        ),
-        "solids_captured_kg": ranking.total(
-            [day for day in days if day["solids_captured_kg"] is not None], "solids_captured_kg", 1
-        ),
-        "solids_withdrawn_kg": ranking.total(
-            [day for day in days if day["solids_withdrawn_kg"] is not None],
-            "solids_withdrawn_kg",
-            1,
-        ),
+        "mean_tss_removal_pct": ranking.optional_mean(days, "tss_removal_pct", 1),
+        "mean_bod_removal_pct": ranking.optional_mean(days, "bod_removal_pct", 1),
+        "solids_captured_kg": ranking.optional_total(days, "solids_captured_kg", 1),
+        "solids_withdrawn_kg": ranking.optional_total(days, "solids_withdrawn_kg", 1),
         "low_removal_days": ranking.problem_days(days, "tss_removal_low"),
         "withdrawal_lag_days": ranking.problem_days(days, "sludge_withdrawal_lagging_capture"),
         "partial": not days,
@@ -265,20 +258,12 @@ def tank_summary(
 
 def capacity_check(store: Store, plant_code: str, peak_flow_m3d: float) -> dict[str, Any]:
     """Hydraulic capacity of in-service primary tanks at peak flow."""
-    peak = specs.require_non_negative(peak_flow_m3d, "peak_flow_m3d")
-    plant = plants.get_plant(store, plant_code)
-    tanks = [
-        item for item in list_tanks(store, str(plant["code"])) if item["status"] == "in_service"
-    ]
-    capacity = sum(
-        float(item["surface_area_m2"]) * float(item["max_sor_m_h"]) * 24.0 for item in tanks
+    return ranking.hydraulic_capacity(
+        store,
+        plant_code,
+        peak_flow_m3d,
+        list_tanks,
+        "surface_area_m2",
+        "max_sor_m_h",
+        "in_service_tanks",
     )
-    return {
-        "plant_code": plant["code"],
-        "in_service_tanks": len(tanks),
-        "hydraulic_capacity_m3d": round(capacity, 1),
-        "peak_flow_m3d": peak,
-        "headroom_m3d": round(capacity - peak, 1),
-        "covers_peak": capacity >= peak,
-        "partial": not tanks,
-    }
