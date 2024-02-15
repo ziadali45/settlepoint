@@ -1,10 +1,8 @@
 """Operator training records and the competency matrix.
 
-A course states how long a pass stays valid and which licence
-level must hold it; an enrolment is one operator booked onto one
-course. Attendance scored at or above the pass mark earns an
-expiry from the course validity, so who is current, expired or missing
-is answered from dates, not from memory."""
+A course states how long a pass stays valid and which licence level
+must hold it. Attendance scored at or above the pass mark earns an
+expiry from that validity, so current/expired/missing is dated."""
 
 from __future__ import annotations
 
@@ -12,9 +10,9 @@ import calendar
 from datetime import date
 from typing import Any
 
-from settlepoint import specs
+from settlepoint import plants, ranking, specs
 from settlepoint.errors import conflict, duplicate, invalid
-from settlepoint.people import get_operator
+from settlepoint.people import get_operator, list_operators
 from settlepoint.store import Store, require_actor
 
 PASS_MARK_PCT = 70.0
@@ -28,12 +26,6 @@ def _add_months(day: date, months: int) -> date:
     month += 1
     last = calendar.monthrange(year, month)[1]
     return date(year, month, min(day.day, last))
-
-
-def _whole(value: int, field: str, maximum: int) -> int:
-    if isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= maximum:
-        raise invalid(field, f"must be a whole number between 1 and {maximum}")
-    return value
 
 
 def create_course(
@@ -55,7 +47,13 @@ def create_course(
     duration = specs.require_positive(duration_hours, "duration_hours")
     if duration > 200.0:
         raise invalid("duration_hours", "must be at most 200")
-    validity = _whole(validity_months, "validity_months", 120)
+    if (
+        isinstance(validity_months, bool)
+        or not isinstance(validity_months, int)
+        or not 1 <= validity_months <= 120
+    ):
+        raise invalid("validity_months", "must be a whole number between 1 and 120")
+    validity = validity_months
     role = (
         specs.require_choice(required_for_role, REQUIRED_ROLES, "required_for_role")
         if required_for_role
@@ -90,16 +88,13 @@ def get_course(store: Store, code: str) -> dict[str, Any]:
 def list_courses(
     store: Store, kind: str | None = None, required_for_role: str | None = None
 ) -> list[dict[str, Any]]:
-    return store.list_rows(
-        "training_courses",
-        "code",
-        {
-            "kind": specs.optional_choice(kind, specs.TRAINING_COURSE_KINDS, "kind"),
-            "required_for_role": specs.optional_choice(
-                required_for_role, REQUIRED_ROLES, "required_for_role"
-            ),
-        },
-    )
+    filters = {
+        "kind": specs.optional_choice(kind, specs.TRAINING_COURSE_KINDS, "kind"),
+        "required_for_role": specs.optional_choice(
+            required_for_role, REQUIRED_ROLES, "required_for_role"
+        ),
+    }
+    return store.list_rows("training_courses", "code", filters)
 
 
 def get_enrolment(store: Store, code: str) -> dict[str, Any]:
@@ -109,11 +104,8 @@ def get_enrolment(store: Store, code: str) -> dict[str, Any]:
 def enrol(
     store: Store, actor: str | None, code: str, course_code: str, operator_code: str, booked_on: str
 ) -> dict[str, Any]:
-    """Book an operator; a live enrolment on the course refuses.
-
-    Live means booked or attended, or a pass still in date on the
-    booking day, so refresher bookings wait until the pass lapses.
-    """
+    """Book an operator; a live enrolment (booked, attended, or a
+    pass still in date) on the same course refuses."""
     actor = require_actor(actor)
     code = specs.require_code(code)
     booked = specs.parse_date(booked_on, "booked_on")
@@ -155,10 +147,8 @@ def record_attendance(
 ) -> dict[str, Any]:
     """Record attendance; a score decides pass or fail at 70%.
 
-    Without a score the enrolment is simply attended and earns no
-    expiry. A pass expires ``validity_months`` calendar months
-    after attendance; a fail may be rebooked straight away.
-    """
+    No score means attended with no expiry; a pass expires
+    ``validity_months`` calendar months after attendance."""
     actor = require_actor(actor)
     attended = specs.parse_date(attended_on, "attended_on")
     score = None
@@ -213,13 +203,109 @@ def list_enrolments(
     operator = specs.optional_code(operator_code, "operator")
     state = specs.optional_choice(status, specs.ENROLMENT_STATUSES, "status")
     return store.query_all(
-        "SELECT e.*, c.name AS course_name, o.name AS operator_name"
-        " FROM training_enrolments e"
+        "SELECT e.*, c.name AS course_name, o.name AS operator_name FROM training_enrolments e"
         " JOIN training_courses c ON c.code = e.course_code"
         " JOIN operators o ON o.code = e.operator_code"
-        " WHERE (? IS NULL OR e.course_code = ?)"
-        " AND (? IS NULL OR e.operator_code = ?)"
-        " AND (? IS NULL OR e.status = ?)"
-        " ORDER BY e.booked_on, e.code",
+        " WHERE (? IS NULL OR e.course_code = ?) AND (? IS NULL OR e.operator_code = ?)"
+        " AND (? IS NULL OR e.status = ?) ORDER BY e.booked_on, e.code",
         (course, course, operator, operator, state, state),
     )
+
+
+def _cell(store: Store, operator: str, course: dict[str, Any], day: date) -> dict[str, Any]:
+    row = store.query_one_required(
+        "SELECT MAX(CASE WHEN status = 'passed' THEN expires_on END) AS expires_on,"
+        " COALESCE(SUM(status = 'booked'), 0) AS booked FROM training_enrolments"
+        " WHERE operator_code = ? AND course_code = ?",
+        (operator, course["code"]),
+    )
+    expires = row["expires_on"]
+    state = (
+        "missing"
+        if expires is None
+        else "current"
+        if str(expires) >= day.isoformat()
+        else "expired"
+    )
+    return {
+        "course_code": course["code"],
+        "state": state,
+        "expires_on": expires,
+        "booked": bool(row["booked"]),
+    }
+
+
+def competency_matrix(
+    store: Store, plant_code: str | None = None, role: str | None = None, as_of: str | None = None
+) -> dict[str, Any]:
+    """Current / expired / missing per required course.
+
+    ``role`` is a licence level (``all`` courses count for everyone);
+    ``plant_code`` limits to operators rostered at that plant."""
+    day = specs.as_of_day(as_of)
+    level = specs.optional_choice(role, specs.LICENCE_LEVELS, "role")
+    plant = plants.get_plant(store, plant_code) if plant_code else None
+    rostered: set[str] | None = None
+    if plant is not None:
+        shifts = store.query_all(
+            "SELECT DISTINCT operator_code FROM shifts WHERE plant_code = ?", (plant["code"],)
+        )
+        rostered = {str(row["operator_code"]) for row in shifts}
+    courses = [c for c in list_courses(store) if c["required_for_role"]]
+    rows: list[dict[str, Any]] = []
+    counts = {"current": 0, "expired": 0, "missing": 0}
+    for operator in list_operators(store, active_only=True):
+        if level and operator["licence_level"] != level:
+            continue
+        if rostered is not None and operator["code"] not in rostered:
+            continue
+        licence = operator["licence_level"]
+        required = [c for c in courses if c["required_for_role"] in ("all", licence)]
+        cells = [_cell(store, str(operator["code"]), c, day) for c in required]
+        for cell in cells:
+            counts[str(cell["state"])] += 1
+        gaps = sum(1 for cell in cells if cell["state"] != "current")
+        rows.append(
+            {
+                "operator_code": operator["code"],
+                "name": operator["name"],
+                "licence_level": licence,
+                "cells": cells,
+                "gaps": gaps,
+            }
+        )
+    pairs = sum(counts.values())
+    return dict(
+        as_of=day.isoformat(),
+        plant_code=plant["code"] if plant else None,
+        role=level,
+        operators=rows,
+        required_pairs=pairs,
+        **counts,
+        gaps=counts["expired"] + counts["missing"],
+        coverage_pct=ranking.pct(counts["current"], pairs),
+        partial=not rows or pairs == 0,
+    )
+
+
+def expiring_soon(store: Store, within_days: int = 90, as_of: str | None = None) -> dict[str, Any]:
+    """Passes expired or expiring within the horizon, soonest first."""
+    day = specs.as_of_day(as_of)
+    horizon = specs.require_within_days(within_days)
+    rows = store.query_all(
+        "SELECT e.*, c.name AS course_name, o.name AS operator_name,"
+        " CAST(julianday(e.expires_on) - julianday(?) AS INTEGER) AS days_left"
+        " FROM training_enrolments e JOIN training_courses c ON c.code = e.course_code"
+        " JOIN operators o ON o.code = e.operator_code WHERE e.status = 'passed'"
+        " AND o.active = 1 AND e.expires_on <= date(?, '+' || ? || ' days')"
+        " ORDER BY e.expires_on, e.code",
+        (day.isoformat(), day.isoformat(), horizon),
+    )
+    expired = sum(1 for row in rows if int(row["days_left"]) < 0)
+    return {
+        "as_of": day.isoformat(),
+        "within_days": horizon,
+        "expiring": rows,
+        "expired": expired,
+        "partial": False,
+    }
