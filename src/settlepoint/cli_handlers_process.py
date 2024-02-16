@@ -7,7 +7,7 @@ stated limits is a negative answer (exit 1), not an error.
 
 from __future__ import annotations
 
-from settlepoint import flow_meters, storm_tanks
+from settlepoint import flow_meters, storm_tanks, training
 from settlepoint.cli_support import Handler, call, call_negative
 
 PROCESS_HANDLERS: dict[str, Handler] = {
@@ -102,5 +102,51 @@ PROCESS_HANDLERS: dict[str, Handler] = {
     ),
     "flow_meter_corrected_total": call_negative(
         flow_meters.corrected_total, "partial", "code", "recorded_m3", "days"
+    ),
+    "training_course_add": call(
+        training.create_course,
+        "actor",
+        "code",
+        "name",
+        "kind",
+        "duration_hours",
+        "validity_months",
+        provider="provider",
+        required_for_role="required_for_role",
+    ),
+    "training_courses": call(training.list_courses, "kind", "required_for_role"),
+    "training_course_show": call(training.get_course, "code"),
+    "training_enrol": call(training.enrol, "actor", "code", "course", "operator", "booked_on"),
+    "training_enrolments": call(training.list_enrolments, "course", "operator", "status"),
+    "training_record": call_negative(
+        training.record_attendance,
+        lambda r: r["status"] == "failed",
+        "actor",
+        "code",
+        "attended_on",
+        "score_pct",
+    ),
+    "training_cancel": call(training.cancel_enrolment, "actor", "code"),
+    "training_matrix": call_negative(
+        training.competency_matrix,
+        lambda r: r["partial"] or r["gaps"] > 0,
+        "plant",
+        "role",
+        "as_of",
+    ),
+    "training_expiring": call_negative(
+        training.expiring_soon, lambda r: r["expired"] > 0, "within_days", "as_of"
+    ),
+    "training_summary": call_negative(
+        training.training_summary, lambda r: r["partial"] or r["gaps"] > 0, "as_of"
+    ),
+    "training_transcript": call_negative(
+        training.operator_transcript, lambda r: r["gaps"] > 0, "code", "as_of"
+    ),
+    "training_forecast": call_negative(
+        training.training_needs_forecast,
+        lambda r: r["partial"] or r["total_seats"] > 0,
+        "within_days",
+        "as_of",
     ),
 }
