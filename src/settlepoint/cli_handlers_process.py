@@ -18,6 +18,7 @@ from settlepoint import (
     sludge_age,
     storm_tanks,
     thickening,
+    training,
 )
 from settlepoint.cli_support import Handler, call, call_negative
 
@@ -472,4 +473,50 @@ PROCESS_HANDLERS: dict[str, Handler] = {
         "until",
     ),
     "thickener_trend": call_negative(thickening.thickener_trend, "partial", "code"),
+    "training_course_add": call(
+        training.create_course,
+        "actor",
+        "code",
+        "name",
+        "kind",
+        "duration_hours",
+        "validity_months",
+        provider="provider",
+        required_for_role="required_for_role",
+    ),
+    "training_courses": call(training.list_courses, "kind", "required_for_role"),
+    "training_course_show": call(training.get_course, "code"),
+    "training_enrol": call(training.enrol, "actor", "code", "course", "operator", "booked_on"),
+    "training_enrolments": call(training.list_enrolments, "course", "operator", "status"),
+    "training_record": call_negative(
+        training.record_attendance,
+        lambda r: r["status"] == "failed",
+        "actor",
+        "code",
+        "attended_on",
+        "score_pct",
+    ),
+    "training_cancel": call(training.cancel_enrolment, "actor", "code"),
+    "training_matrix": call_negative(
+        training.competency_matrix,
+        lambda r: r["partial"] or r["gaps"] > 0,
+        "plant",
+        "role",
+        "as_of",
+    ),
+    "training_expiring": call_negative(
+        training.expiring_soon, lambda r: r["expired"] > 0, "within_days", "as_of"
+    ),
+    "training_summary": call_negative(
+        training.training_summary, lambda r: r["partial"] or r["gaps"] > 0, "as_of"
+    ),
+    "training_transcript": call_negative(
+        training.operator_transcript, lambda r: r["gaps"] > 0, "code", "as_of"
+    ),
+    "training_forecast": call_negative(
+        training.training_needs_forecast,
+        lambda r: r["partial"] or r["total_seats"] > 0,
+        "within_days",
+        "as_of",
+    ),
 }

@@ -99,7 +99,9 @@ and `requirements-build.lock`.
      clarifier loading and blanket control (`clarifier`),
      tertiary filtration and backwash control (`filters`),
      primary settlement capture and withdrawal (`primary`),
-     sludge thickening capture and polymer use (`thickening`).
+     sludge thickening capture and polymer use (`thickening`),
+     operator training records, pass expiry from course validity
+     and the competency matrix (`training`).
      Shared summary, monthly-trend and
      plant-ranking shapes for the daily-reading modules live in
      `ranking`, so league-table rules (unmeasured plants last,

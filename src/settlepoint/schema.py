@@ -1664,8 +1664,38 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
         );
         """,
     ),
+    (
+        59,
+        """
+        CREATE TABLE training_courses (
+            code TEXT PRIMARY KEY,
+            name TEXT NOT NULL,
+            kind TEXT NOT NULL,
+            provider TEXT NOT NULL DEFAULT '',
+            duration_hours REAL NOT NULL CHECK (duration_hours > 0),
+            validity_months INTEGER NOT NULL CHECK (validity_months > 0),
+            required_for_role TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL
+        );
+        CREATE TABLE training_enrolments (
+            code TEXT PRIMARY KEY,
+            course_code TEXT NOT NULL REFERENCES training_courses(code),
+            operator_code TEXT NOT NULL REFERENCES operators(code),
+            booked_on TEXT NOT NULL,
+            attended_on TEXT,
+            score_pct REAL CHECK (score_pct >= 0 AND score_pct <= 100),
+            status TEXT NOT NULL DEFAULT 'booked',
+            expires_on TEXT,
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX idx_training_enrolments_operator
+            ON training_enrolments(operator_code, course_code, status);
+        CREATE INDEX idx_training_enrolments_expiry
+            ON training_enrolments(status, expires_on);
+        """,
+    ),
 )
 
 # The version a fully migrated database reports; bump with each new
 # migration appended above.
-SCHEMA_VERSION = 58
+SCHEMA_VERSION = 59
