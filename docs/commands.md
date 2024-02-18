@@ -376,6 +376,22 @@ Thickener: `thickener add`, `thickener list`,
 per tonne dry solids; exit 1 below target), `thickener readings`,
 `thickener summary`, `thickener trend`.
 
+Training: `training course-add` (kind, duration, validity in
+months, optional `--required-for-role` licence level or `all`),
+`training courses`, `training course-show`, `training enrol`
+(a live enrolment on the same course is refused),
+`training enrolments`, `training record` (attendance; a score
+passes at 70% and expiry is computed from course validity, a
+fail exits 1), `training cancel`, `training matrix`
+(current/expired/missing per required course, by `--plant`
+roster or `--role`; exit 1 on gaps), `training expiring`
+(exit 1 when a pass has already expired), `training summary`
+(pass rate, mean score, coverage; exit 1 on gaps or partial),
+`training transcript` (one operator's enrolments, hours and
+gaps), `training forecast` (seats and hours needed for gaps
+plus passes expiring in the horizon; exit 1 when seats are
+needed).
+
 Carbon: `carbon report` (kg CO2e per m3 treated and per kg BOD
 removed, factors stated in the output; `--electricity-factor`
 overrides the grid factor; exit 1 when flow or BOD data is missing),
