@@ -1560,8 +1560,48 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
         );
         """,
     ),
+    (
+        56,
+        """
+        CREATE TABLE grit_units (
+            code TEXT PRIMARY KEY,
+            plant_code TEXT NOT NULL REFERENCES plants(code),
+            name TEXT NOT NULL,
+            kind TEXT NOT NULL,
+            design_flow_m3d REAL NOT NULL CHECK (design_flow_m3d > 0),
+            status TEXT NOT NULL DEFAULT 'in_service',
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX idx_grit_units_plant
+            ON grit_units(plant_code, status);
+        CREATE TABLE grit_readings (
+            unit_code TEXT NOT NULL REFERENCES grit_units(code),
+            read_on TEXT NOT NULL,
+            flow_m3d REAL NOT NULL CHECK (flow_m3d >= 0),
+            grit_captured_kg REAL NOT NULL CHECK (grit_captured_kg >= 0),
+            volatile_pct REAL NOT NULL
+                CHECK (volatile_pct >= 0 AND volatile_pct <= 100),
+            washwater_m3 REAL NOT NULL DEFAULT 0 CHECK (washwater_m3 >= 0),
+            run_hours REAL NOT NULL DEFAULT 0
+                CHECK (run_hours >= 0 AND run_hours <= 24),
+            created_at TEXT NOT NULL,
+            PRIMARY KEY (unit_code, read_on)
+        );
+        CREATE TABLE grit_removals (
+            code TEXT PRIMARY KEY,
+            unit_code TEXT NOT NULL REFERENCES grit_units(code),
+            removed_on TEXT NOT NULL,
+            wet_tonnes REAL NOT NULL CHECK (wet_tonnes > 0),
+            disposal_route TEXT NOT NULL DEFAULT '',
+            cost_cents INTEGER NOT NULL DEFAULT 0 CHECK (cost_cents >= 0),
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX idx_grit_removals_unit
+            ON grit_removals(unit_code, removed_on);
+        """,
+    ),
 )
 
 # The version a fully migrated database reports; bump with each new
 # migration appended above.
-SCHEMA_VERSION = 55
+SCHEMA_VERSION = 56
