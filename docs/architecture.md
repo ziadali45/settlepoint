@@ -96,7 +96,9 @@ and `requirements-build.lock`.
      policies, snapshotted due times, backlog ageing and
      breach-risk forecasting (`lab_sla`), sludge age, MLSS
      inventory and wasting control (`sludge_age`), secondary
-     clarifier loading and blanket control (`clarifier`).
+     clarifier loading and blanket control (`clarifier`), grit
+     channel/classifier/washer capture and washing quality
+     (`grit`).
      Shared summary, monthly-trend and
      plant-ranking shapes for the daily-reading modules live in
      `ranking`, so league-table rules (unmeasured plants last,
