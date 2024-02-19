@@ -15,7 +15,7 @@ from __future__ import annotations
 from typing import Any
 
 from settlepoint import plants, ranking, specs
-from settlepoint.errors import duplicate
+from settlepoint.errors import conflict, duplicate, invalid
 from settlepoint.store import Store, require_actor
 
 GRIT_KINDS = ("aerated_channel", "vortex", "detritor", "classifier", "washer")
@@ -129,3 +129,136 @@ def set_status(store: Store, actor: str | None, code: str, status: str) -> dict[
         store.execute("UPDATE grit_units SET status = ? WHERE code = ?", (target, unit["code"]))
         store.audit(actor, "status", "grit_unit", str(unit["code"]), target)
     return get_unit(store, str(unit["code"]))
+
+
+def record_reading(
+    store: Store,
+    actor: str | None,
+    unit_code: str,
+    read_on: str,
+    flow_m3d: float,
+    grit_captured_kg: float,
+    volatile_pct: float,
+    *,
+    washwater_m3: float = 0.0,
+    run_hours: float = 0.0,
+) -> dict[str, Any]:
+    actor = require_actor(actor)
+    day = specs.parse_date(read_on, "read_on").isoformat()
+    flow = specs.require_non_negative(flow_m3d, "flow_m3d")
+    captured = specs.require_non_negative(grit_captured_kg, "grit_captured_kg")
+    volatile = specs.require_non_negative(volatile_pct, "volatile_pct")
+    if volatile > 100.0:
+        raise invalid("volatile_pct", "must be between 0 and 100")
+    washwater = specs.require_non_negative(washwater_m3, "washwater_m3")
+    hours = specs.require_non_negative(run_hours, "run_hours")
+    if hours > 24.0:
+        raise invalid("run_hours", "must be between 0 and 24")
+    if flow == 0 and captured > 0:
+        raise invalid("grit_captured_kg", "grit cannot be captured with no flow")
+    with store.transaction():
+        unit = store.fetch_code("grit_units", "grit unit", unit_code)
+        if unit["status"] in ("maintenance", "out_of_service"):
+            raise conflict(f"a {unit['status']} grit unit cannot record flow")
+        existing = store.query_one(
+            "SELECT 1 AS x FROM grit_readings WHERE unit_code = ? AND read_on = ?",
+            (unit["code"], day),
+        )
+        if existing is not None:
+            raise duplicate("grit reading", f"{unit['code']}/{day}")
+        store.execute(
+            "INSERT INTO grit_readings (unit_code, read_on, flow_m3d,"
+            " grit_captured_kg, volatile_pct, washwater_m3, run_hours,"
+            " created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                unit["code"],
+                day,
+                flow,
+                captured,
+                volatile,
+                washwater,
+                hours,
+                specs.format_datetime(specs.now_utc()),
+            ),
+        )
+        store.audit(actor, "record", "grit_unit", str(unit["code"]), day)
+    row = {
+        "unit_code": unit["code"],
+        "read_on": day,
+        "flow_m3d": flow,
+        "grit_captured_kg": captured,
+        "volatile_pct": volatile,
+        "washwater_m3": washwater,
+        "run_hours": hours,
+    }
+    return {**row, **_verdict(unit, row)}
+
+
+def list_readings(
+    store: Store, unit_code: str, since: str | None = None, until: str | None = None
+) -> list[dict[str, Any]]:
+    unit = store.fetch_code("grit_units", "grit unit", unit_code)
+    rows = store.query_all(
+        "SELECT * FROM grit_readings WHERE unit_code = ?"
+        " AND (? IS NULL OR read_on >= ?) AND (? IS NULL OR read_on <= ?)"
+        " ORDER BY read_on DESC",
+        (unit["code"], *specs.optional_date_range(since, until)),
+    )
+    return [{**row, **_verdict(unit, row)} for row in rows]
+
+
+def record_removal(
+    store: Store,
+    actor: str | None,
+    code: str,
+    unit_code: str,
+    removed_on: str,
+    wet_tonnes: float,
+    *,
+    disposal_route: str = "",
+    cost: str = "0",
+) -> dict[str, Any]:
+    actor = require_actor(actor)
+    code = specs.require_code(code)
+    day = specs.parse_date(removed_on, "removed_on").isoformat()
+    tonnes = specs.require_positive(wet_tonnes, "wet_tonnes")
+    cost_cents = specs.parse_money_cents(cost, "cost")
+    with store.transaction():
+        unit = store.fetch_code("grit_units", "grit unit", unit_code)
+        if store.exists("grit_removals", code):
+            raise duplicate("grit removal", code)
+        store.execute(
+            "INSERT INTO grit_removals (code, unit_code, removed_on,"
+            " wet_tonnes, disposal_route, cost_cents, created_at)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (
+                code,
+                unit["code"],
+                day,
+                tonnes,
+                disposal_route.strip(),
+                cost_cents,
+                specs.format_datetime(specs.now_utc()),
+            ),
+        )
+        store.audit(actor, "removal", "grit_unit", str(unit["code"]), code)
+    return _removal_row(store.fetch_code("grit_removals", "grit removal", code))
+
+
+def _removal_row(row: dict[str, Any]) -> dict[str, Any]:
+    tonnes = float(row["wet_tonnes"])
+    return {
+        **row,
+        "cost": specs.format_money(int(row["cost_cents"])),
+        "cost_per_tonne": specs.format_money(round(int(row["cost_cents"]) / tonnes)),
+    }
+
+
+def list_removals(store: Store, unit_code: str | None = None) -> list[dict[str, Any]]:
+    unit = specs.optional_code(unit_code, "unit")
+    rows = store.query_all(
+        "SELECT * FROM grit_removals WHERE (? IS NULL OR unit_code = ?)"
+        " ORDER BY removed_on DESC, code",
+        (unit, unit),
+    )
+    return [_removal_row(row) for row in rows]
