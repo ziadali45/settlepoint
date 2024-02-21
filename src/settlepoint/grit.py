@@ -1,13 +1,11 @@
 """Grit channel, classifier and washer performance.
 
 Grit that passes the inlet works wears pumps and fills digesters,
-while grit washed badly carries organics to disposal and smells.
-Each unit therefore records flow, grit captured and the volatile
-(organic) share of that grit: past the stated 15% volatile limit
-the grit is poorly washed, whatever the tonnage says. Capture is
-judged per megalitre treated against a stated benchmark, so a
-quiet day and a storm day are comparable. This is the asset and
-its performance; disposal loads by kind stay in ``screenings``.
+while badly washed grit carries organics to disposal. Each unit
+records flow, grit captured and its volatile (organic) share:
+past the stated 15% volatile limit the grit is poorly washed.
+Capture is judged per megalitre treated against a stated
+benchmark. Disposal loads by kind stay in ``screenings``.
 """
 
 from __future__ import annotations
@@ -267,12 +265,8 @@ def list_removals(store: Store, unit_code: str | None = None) -> list[dict[str, 
 def unit_summary(
     store: Store, unit_code: str, since: str | None = None, until: str | None = None
 ) -> dict[str, Any]:
-    """Capture, washing quality and removals over a period.
-
-    Capture and volatile share are weighted by flow and captured
-    mass respectively, so one storm day cannot be averaged away
-    by quiet days either side of it.
-    """
+    """Capture, washing quality and removals; capture is flow-weighted
+    and volatile share mass-weighted, so storm days are not averaged away."""
     unit = get_unit(store, unit_code)
     days = list_readings(store, str(unit["code"]), since, until)
     start, _, end, _ = specs.optional_date_range(since, until)
@@ -358,12 +352,8 @@ def compare_units(store: Store, plant_code: str) -> dict[str, Any]:
 
 
 def capacity_check(store: Store, plant_code: str, peak_flow_m3d: float) -> dict[str, Any]:
-    """Primary grit capacity against peak flow.
-
-    Only aerated channels, vortex units and detritors see the full
-    flow; classifiers and washers treat the grit stream and are
-    named as excluded rather than double-counted in series.
-    """
+    """Primary grit capacity against peak flow. Classifiers and washers
+    treat the grit stream, so they are excluded, not double-counted."""
     peak = specs.require_non_negative(peak_flow_m3d, "peak_flow_m3d")
     plant = plants.get_plant(store, plant_code)
     in_service = [
