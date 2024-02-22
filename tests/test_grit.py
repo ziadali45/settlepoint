@@ -5,8 +5,9 @@ from __future__ import annotations
 import pytest
 
 from settlepoint import grit
+from settlepoint.errors import DomainError
 from settlepoint.store import Store
-from tests.conftest import ACTOR
+from tests.conftest import ACTOR, CliRunner
 
 
 @pytest.fixture()
@@ -101,3 +102,88 @@ def test_compare_and_capacity(unit: Store) -> None:
     assert capacity["utilisation_pct"] == 87.5
     assert capacity["covers_peak"] is True
     assert grit.capacity_check(unit, "NORTH", 45000.0)["covers_peak"] is False
+
+
+def test_grit_errors_and_status(unit: Store) -> None:
+    with pytest.raises(DomainError):
+        grit.create_unit(unit, None, "GR9", "NORTH", "Bad", "vortex", 1000.0)
+    with pytest.raises(DomainError):
+        grit.create_unit(unit, ACTOR, "GR9", "NORTH", "Bad", "sieve", 1000.0)
+    grit.record_reading(unit, ACTOR, "GR1", "2026-03-01", 20000.0, 500.0, 10.0)
+    with pytest.raises(DomainError):
+        grit.record_reading(unit, ACTOR, "GR1", "2026-03-01", 20000.0, 500.0, 10.0)
+    with pytest.raises(DomainError):
+        grit.record_reading(unit, ACTOR, "GR1", "2026-03-02", 20000.0, 500.0, 101.0)
+    with pytest.raises(DomainError):
+        grit.set_status(unit, ACTOR, "GR1", "in_service")
+    assert grit.set_status(unit, ACTOR, "GR1", "maintenance")["status"] == "maintenance"
+    with pytest.raises(DomainError):
+        grit.record_reading(unit, ACTOR, "GR1", "2026-03-03", 20000.0, 500.0, 10.0)
+
+
+def test_grit_cli(cli_ok: CliRunner, cli: CliRunner) -> None:
+    cli_ok(
+        "grit", "add", "GR1", "--plant", "NORTH", "Vortex 1", "vortex", "--design-flow-m3d", "30000"
+    )
+    day = cli_ok(
+        "grit",
+        "record",
+        "GR1",
+        "--on-date",
+        "2026-03-01",
+        "--flow-m3d",
+        "20000",
+        "--grit-captured-kg",
+        "500",
+        "--volatile-pct",
+        "10",
+        "--washwater-m3",
+        "400",
+        "--run-hours",
+        "20",
+    )
+    assert day["capture_kg_per_ml"] == 25.0
+    code, bad = cli(
+        "grit",
+        "record",
+        "GR1",
+        "--on-date",
+        "2026-03-02",
+        "--flow-m3d",
+        "10000",
+        "--grit-captured-kg",
+        "100",
+        "--volatile-pct",
+        "20",
+        "--run-hours",
+        "10",
+    )
+    assert code == 1
+    assert bad["wash_quality"] == "poorly_washed"
+    assert cli_ok("grit", "show", "GR1")["latest_volatile_pct"] == 20.0
+    assert len(cli_ok("grit", "list", "--plant", "NORTH")) == 1
+    assert len(cli_ok("grit", "readings", "GR1")) == 2
+    removal = cli_ok(
+        "grit",
+        "removal-add",
+        "REM1",
+        "GR1",
+        "--removed-on",
+        "2026-03-03",
+        "--wet-tonnes",
+        "2.5",
+        "--disposal-route",
+        "landfill",
+        "--cost",
+        "125.00",
+    )
+    assert removal["cost_per_tonne"] == "50.00"
+    assert len(cli_ok("grit", "removals", "--unit", "GR1")) == 1
+    code, summary = cli("grit", "summary", "GR1")
+    assert code == 1
+    assert summary["capture_kg_per_ml"] == 20.0
+    assert cli_ok("grit", "trend", "GR1")["best_capture_month"] == "2026-03"
+    assert cli_ok("grit", "compare", "--plant", "NORTH")["best_capture"] == "GR1"
+    capacity = cli_ok("grit", "capacity", "--plant", "NORTH", "--peak-flow-m3d", "25000")
+    assert capacity["covers_peak"] is True
+    assert cli_ok("grit", "status", "GR1", "standby")["status"] == "standby"
