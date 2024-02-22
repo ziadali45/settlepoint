@@ -7,7 +7,16 @@ stated limits is a negative answer (exit 1), not an error.
 
 from __future__ import annotations
 
-from settlepoint import clarifier, flow_meters, fog, lab_sla, membrane, sludge_age, storm_tanks
+from settlepoint import (
+    clarifier,
+    flow_meters,
+    fog,
+    grit,
+    lab_sla,
+    membrane,
+    sludge_age,
+    storm_tanks,
+)
 from settlepoint.cli_support import Handler, call, call_negative
 
 PROCESS_HANDLERS: dict[str, Handler] = {
@@ -318,6 +327,49 @@ PROCESS_HANDLERS: dict[str, Handler] = {
     ),
     "clarifier_capacity": call_negative(
         clarifier.capacity_check,
+        lambda r: not r["covers_peak"] or r["partial"],
+        "plant",
+        "peak_flow_m3d",
+    ),
+    "grit_add": call(grit.create_unit, "actor", "code", "plant", "name", "kind", "design_flow_m3d"),
+    "grit_list": call(grit.list_units, "plant", "status"),
+    "grit_show": call(grit.get_unit, "code"),
+    "grit_status": call(grit.set_status, "actor", "code", "status"),
+    "grit_record": call_negative(
+        grit.record_reading,
+        lambda r: not r["performing"],
+        "actor",
+        "code",
+        "on_date",
+        "flow_m3d",
+        "grit_captured_kg",
+        "volatile_pct",
+        washwater_m3="washwater_m3",
+        run_hours="run_hours",
+    ),
+    "grit_readings": call(grit.list_readings, "code", "since", "until"),
+    "grit_removal_add": call(
+        grit.record_removal,
+        "actor",
+        "code",
+        "unit",
+        "removed_on",
+        "wet_tonnes",
+        disposal_route="disposal_route",
+        cost="cost",
+    ),
+    "grit_removals": call(grit.list_removals, "unit"),
+    "grit_summary": call_negative(
+        grit.unit_summary,
+        lambda r: r["partial"] or bool(r["poorly_washed_days"]),
+        "code",
+        "since",
+        "until",
+    ),
+    "grit_trend": call_negative(grit.grit_trend, "partial", "code"),
+    "grit_compare": call_negative(grit.compare_units, "partial", "plant"),
+    "grit_capacity": call_negative(
+        grit.capacity_check,
         lambda r: not r["covers_peak"] or r["partial"],
         "plant",
         "peak_flow_m3d",
