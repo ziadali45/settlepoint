@@ -76,23 +76,24 @@ def get_train(store: Store, code: str) -> dict[str, Any]:
 def list_trains(
     store: Store, plant_code: str | None = None, status: str | None = None
 ) -> list[dict[str, Any]]:
-    rows = store.list_plant_status(
-        "membrane_trains", "plant_code, code", plant_code, status, specs.MEMBRANE_TRAIN_STATUSES
+    return ranking.list_plant_entities(
+        store, "membrane_trains", specs.MEMBRANE_TRAIN_STATUSES, get_train, plant_code, status
     )
-    return [get_train(store, str(row["code"])) for row in rows]
 
 
 def set_status(store: Store, actor: str | None, code: str, status: str) -> dict[str, Any]:
-    actor = require_actor(actor)
-    target = specs.require_choice(status, specs.MEMBRANE_TRAIN_STATUSES, "status")
-    with store.transaction():
-        train = store.fetch_code("membrane_trains", "membrane train", code)
-        specs.require_transition("membrane train", TRANSITIONS, str(train["status"]), target)
-        store.execute(
-            "UPDATE membrane_trains SET status = ? WHERE code = ?", (target, train["code"])
-        )
-        store.audit(actor, "status", "membrane_train", str(train["code"]), target)
-    return get_train(store, str(train["code"]))
+    return ranking.set_entity_status(
+        store,
+        require_actor(actor),
+        "membrane_trains",
+        "membrane train",
+        "membrane_train",
+        TRANSITIONS,
+        specs.MEMBRANE_TRAIN_STATUSES,
+        get_train,
+        code,
+        status,
+    )
 
 
 def _verdict(train: dict[str, Any], row: dict[str, Any]) -> dict[str, Any]:
