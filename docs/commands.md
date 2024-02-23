@@ -392,6 +392,16 @@ gaps), `training forecast` (seats and hours needed for gaps
 plus passes expiring in the horizon; exit 1 when seats are
 needed).
 
+Grit: `grit add`, `grit list`, `grit show`, `grit status`,
+`grit record` (capture kg per megalitre against the stated
+benchmark, volatile share past 15% is poorly washed; exit 1 on
+problems), `grit readings`, `grit removal-add`, `grit removals`,
+`grit summary` (flow-weighted capture, poorly washed days;
+exit 1 when partial or poorly washed), `grit trend` (monthly
+capture and volatile share), `grit compare` (rank units by
+capture rate), `grit capacity` (primary channel/vortex/detritor
+design flow against peak flow; classifiers and washers excluded).
+
 Carbon: `carbon report` (kg CO2e per m3 treated and per kg BOD
 removed, factors stated in the output; `--electricity-factor`
 overrides the grid factor; exit 1 when flow or BOD data is missing),
