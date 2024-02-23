@@ -83,21 +83,24 @@ def get_tank(store: Store, code: str) -> dict[str, Any]:
 def list_tanks(
     store: Store, plant_code: str | None = None, status: str | None = None
 ) -> list[dict[str, Any]]:
-    rows = store.list_plant_status(
-        "primary_tanks", "plant_code, code", plant_code, status, TANK_STATUSES
+    return ranking.list_plant_entities(
+        store, "primary_tanks", TANK_STATUSES, get_tank, plant_code, status
     )
-    return [get_tank(store, str(row["code"])) for row in rows]
 
 
 def set_status(store: Store, actor: str | None, code: str, status: str) -> dict[str, Any]:
-    actor = require_actor(actor)
-    target = specs.require_choice(status, TANK_STATUSES, "status")
-    with store.transaction():
-        tank = store.fetch_code("primary_tanks", "primary tank", code)
-        specs.require_transition("primary tank", TRANSITIONS, str(tank["status"]), target)
-        store.execute("UPDATE primary_tanks SET status = ? WHERE code = ?", (target, tank["code"]))
-        store.audit(actor, "status", "primary_tank", str(tank["code"]), target)
-    return get_tank(store, str(tank["code"]))
+    return ranking.set_entity_status(
+        store,
+        require_actor(actor),
+        "primary_tanks",
+        "primary tank",
+        "primary_tank",
+        TRANSITIONS,
+        TANK_STATUSES,
+        get_tank,
+        code,
+        status,
+    )
 
 
 def _removal(influent: Any, effluent: Any) -> float | None:

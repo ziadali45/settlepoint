@@ -94,10 +94,9 @@ def get_tank(store: Store, code: str) -> dict[str, Any]:
 def list_tanks(
     store: Store, plant_code: str | None = None, status: str | None = None
 ) -> list[dict[str, Any]]:
-    rows = store.list_plant_status(
-        "storm_tanks", "plant_code, code", plant_code, status, specs.STORM_TANK_STATUSES
+    return ranking.list_plant_entities(
+        store, "storm_tanks", specs.STORM_TANK_STATUSES, get_tank, plant_code, status
     )
-    return [get_tank(store, str(row["code"])) for row in rows]
 
 
 def set_status(store: Store, actor: str | None, code: str, status: str) -> dict[str, Any]:
