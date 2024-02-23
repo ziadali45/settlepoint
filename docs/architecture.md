@@ -101,7 +101,9 @@ and `requirements-build.lock`.
      primary settlement capture and withdrawal (`primary`),
      sludge thickening capture and polymer use (`thickening`),
      operator training records, pass expiry from course validity
-     and the competency matrix (`training`).
+     and the competency matrix (`training`), grit
+     channel/classifier/washer capture and washing quality
+     (`grit`).
      Shared summary, monthly-trend and
      plant-ranking shapes for the daily-reading modules live in
      `ranking`, so league-table rules (unmeasured plants last,
