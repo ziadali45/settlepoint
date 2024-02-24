@@ -82,23 +82,24 @@ def get_clarifier(store: Store, code: str) -> dict[str, Any]:
 def list_clarifiers(
     store: Store, plant_code: str | None = None, status: str | None = None
 ) -> list[dict[str, Any]]:
-    rows = store.list_plant_status(
-        "clarifiers", "plant_code, code", plant_code, status, CLARIFIER_STATUSES
+    return ranking.list_plant_entities(
+        store, "clarifiers", CLARIFIER_STATUSES, get_clarifier, plant_code, status
     )
-    return [get_clarifier(store, str(row["code"])) for row in rows]
 
 
 def set_status(store: Store, actor: str | None, code: str, status: str) -> dict[str, Any]:
-    actor = require_actor(actor)
-    target = specs.require_choice(status, CLARIFIER_STATUSES, "status")
-    with store.transaction():
-        clarifier = store.fetch_code("clarifiers", "clarifier", code)
-        specs.require_transition("clarifier", TRANSITIONS, str(clarifier["status"]), target)
-        store.execute(
-            "UPDATE clarifiers SET status = ? WHERE code = ?", (target, clarifier["code"])
-        )
-        store.audit(actor, "status", "clarifier", str(clarifier["code"]), target)
-    return get_clarifier(store, str(clarifier["code"]))
+    return ranking.set_entity_status(
+        store,
+        require_actor(actor),
+        "clarifiers",
+        "clarifier",
+        "clarifier",
+        TRANSITIONS,
+        CLARIFIER_STATUSES,
+        get_clarifier,
+        code,
+        status,
+    )
 
 
 def _verdict(clarifier: dict[str, Any], row: dict[str, Any]) -> dict[str, Any]:

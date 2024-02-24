@@ -92,21 +92,24 @@ def get_thickener(store: Store, code: str) -> dict[str, Any]:
 def list_thickeners(
     store: Store, plant_code: str | None = None, status: str | None = None
 ) -> list[dict[str, Any]]:
-    rows = store.list_plant_status(
-        "thickeners", "plant_code, code", plant_code, status, THICKENER_STATUSES
+    return ranking.list_plant_entities(
+        store, "thickeners", THICKENER_STATUSES, get_thickener, plant_code, status
     )
-    return [get_thickener(store, str(row["code"])) for row in rows]
 
 
 def set_status(store: Store, actor: str | None, code: str, status: str) -> dict[str, Any]:
-    actor = require_actor(actor)
-    target = specs.require_choice(status, THICKENER_STATUSES, "status")
-    with store.transaction():
-        unit = store.fetch_code("thickeners", "thickener", code)
-        specs.require_transition("thickener", TRANSITIONS, str(unit["status"]), target)
-        store.execute("UPDATE thickeners SET status = ? WHERE code = ?", (target, unit["code"]))
-        store.audit(actor, "status", "thickener", str(unit["code"]), target)
-    return get_thickener(store, str(unit["code"]))
+    return ranking.set_entity_status(
+        store,
+        require_actor(actor),
+        "thickeners",
+        "thickener",
+        "thickener",
+        TRANSITIONS,
+        THICKENER_STATUSES,
+        get_thickener,
+        code,
+        status,
+    )
 
 
 def _solids_kg(flow_m3d: float, solids_pct: float) -> float:

@@ -106,21 +106,24 @@ def get_trap(store: Store, code: str) -> dict[str, Any]:
 def list_traps(
     store: Store, plant_code: str | None = None, status: str | None = None
 ) -> list[dict[str, Any]]:
-    rows = store.list_plant_status(
-        "grease_traps", "plant_code, code", plant_code, status, specs.GREASE_TRAP_STATUSES
+    return ranking.list_plant_entities(
+        store, "grease_traps", specs.GREASE_TRAP_STATUSES, get_trap, plant_code, status
     )
-    return [get_trap(store, str(row["code"])) for row in rows]
 
 
 def set_status(store: Store, actor: str | None, code: str, status: str) -> dict[str, Any]:
-    actor = require_actor(actor)
-    target = specs.require_choice(status, specs.GREASE_TRAP_STATUSES, "status")
-    with store.transaction():
-        trap = store.fetch_code("grease_traps", "grease trap", code)
-        specs.require_transition("grease trap", TRANSITIONS, str(trap["status"]), target)
-        store.execute("UPDATE grease_traps SET status = ? WHERE code = ?", (target, trap["code"]))
-        store.audit(actor, "status", "grease_trap", str(trap["code"]), target)
-    return get_trap(store, str(trap["code"]))
+    return ranking.set_entity_status(
+        store,
+        require_actor(actor),
+        "grease_traps",
+        "grease trap",
+        "grease_trap",
+        TRANSITIONS,
+        specs.GREASE_TRAP_STATUSES,
+        get_trap,
+        code,
+        status,
+    )
 
 
 def inspection_result(grease_depth_pct: float) -> str:

@@ -86,10 +86,9 @@ def get_project(store: Store, code: str) -> dict[str, Any]:
 def list_projects(
     store: Store, plant_code: str | None = None, status: str | None = None
 ) -> list[dict[str, Any]]:
-    rows = store.list_plant_status(
-        "lining_projects", "plant_code, code", plant_code, status, specs.LINING_PROJECT_STATUSES
+    return ranking.list_plant_entities(
+        store, "lining_projects", specs.LINING_PROJECT_STATUSES, get_project, plant_code, status
     )
-    return [get_project(store, str(row["code"])) for row in rows]
 
 
 def set_project_status(store: Store, actor: str | None, code: str, status: str) -> dict[str, Any]:
