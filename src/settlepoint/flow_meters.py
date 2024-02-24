@@ -110,10 +110,9 @@ def get_meter(store: Store, code: str) -> dict[str, Any]:
 def list_meters(
     store: Store, plant_code: str | None = None, status: str | None = None
 ) -> list[dict[str, Any]]:
-    rows = store.list_plant_status(
-        "flow_meters", "plant_code, code", plant_code, status, specs.FLOW_METER_STATUSES
+    return ranking.list_plant_entities(
+        store, "flow_meters", specs.FLOW_METER_STATUSES, get_meter, plant_code, status
     )
-    return [get_meter(store, str(row["code"])) for row in rows]
 
 
 def set_status(store: Store, actor: str | None, code: str, status: str) -> dict[str, Any]:

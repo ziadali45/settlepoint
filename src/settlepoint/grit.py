@@ -112,21 +112,24 @@ def get_unit(store: Store, code: str) -> dict[str, Any]:
 def list_units(
     store: Store, plant_code: str | None = None, status: str | None = None
 ) -> list[dict[str, Any]]:
-    rows = store.list_plant_status(
-        "grit_units", "plant_code, code", plant_code, status, GRIT_STATUSES
+    return ranking.list_plant_entities(
+        store, "grit_units", GRIT_STATUSES, get_unit, plant_code, status
     )
-    return [get_unit(store, str(row["code"])) for row in rows]
 
 
 def set_status(store: Store, actor: str | None, code: str, status: str) -> dict[str, Any]:
-    actor = require_actor(actor)
-    target = specs.require_choice(status, GRIT_STATUSES, "status")
-    with store.transaction():
-        unit = store.fetch_code("grit_units", "grit unit", code)
-        specs.require_transition("grit unit", TRANSITIONS, str(unit["status"]), target)
-        store.execute("UPDATE grit_units SET status = ? WHERE code = ?", (target, unit["code"]))
-        store.audit(actor, "status", "grit_unit", str(unit["code"]), target)
-    return get_unit(store, str(unit["code"]))
+    return ranking.set_entity_status(
+        store,
+        require_actor(actor),
+        "grit_units",
+        "grit unit",
+        "grit_unit",
+        TRANSITIONS,
+        GRIT_STATUSES,
+        get_unit,
+        code,
+        status,
+    )
 
 
 def record_reading(
