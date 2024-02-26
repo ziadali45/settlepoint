@@ -38,10 +38,42 @@ def test_lab_results_csv_and_bad_dataset(
         csv_export.export_csv(store, "users; DROP TABLE plants", tmp_path / "x.csv")
     assert exc.value.code == "invalid_input"
     assert set(csv_export.DATASETS) == {
+        "clarifiers",
         "energy",
+        "filters",
         "flow",
+        "grit",
         "lab_results",
+        "lab_sla",
         "nutrients",
         "overflows",
+        "primary",
         "sludge",
+        "sludge_age",
+        "thickeners",
     }
+
+
+def test_process_datasets_export_joined_rows(
+    store: Store, plant: dict[str, object], tmp_path: Path
+) -> None:
+    from settlepoint import clarifier, grit, sludge_age
+
+    sludge_age.record_reading(store, ACTOR, "NORTH", "2026-03-01", 10000.0, 3000.0, 200.0, 20000.0)
+    clarifier.create_clarifier(store, ACTOR, "CL1", "NORTH", "Clarifier 1", 800.0)
+    clarifier.record_reading(store, ACTOR, "CL1", "2026-03-01", 19200.0, 3000.0)
+    grit.create_unit(store, ACTOR, "G1", "NORTH", "Grit 1", "aerated_channel", 30000.0)
+    grit.record_reading(store, ACTOR, "G1", "2026-03-01", 20000.0, 400.0, 10.0)
+    for dataset, marker in (
+        ("sludge_age", "NORTH,2026-03-01,10000.0,3000.0"),
+        ("clarifiers", "NORTH,CL1,2026-03-01,19200.0"),
+        ("grit", "NORTH,G1,2026-03-01,20000.0,400.0,10.0"),
+    ):
+        target = tmp_path / f"{dataset}.csv"
+        result = csv_export.export_csv(
+            store, dataset, target, plant_code="NORTH", since="2026-03-01"
+        )
+        assert result["rows"] == 1
+        assert marker in target.read_text(encoding="utf-8")
+    empty = csv_export.export_csv(store, "filters", tmp_path / "filters.csv", plant_code="NORTH")
+    assert empty["rows"] == 0
