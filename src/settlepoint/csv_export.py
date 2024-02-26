@@ -100,6 +100,134 @@ _DATASETS: dict[str, tuple[tuple[str, ...], str]] = {
         " AND (? IS NULL OR read_on >= ?) AND (? IS NULL OR read_on <= ?)"
         " ORDER BY plant_code, read_on",
     ),
+    "sludge_age": (
+        (
+            "plant_code",
+            "read_on",
+            "basin_volume_m3",
+            "mlss_mg_l",
+            "mlvss_mg_l",
+            "waste_flow_m3d",
+            "effluent_flow_m3d",
+            "svi_ml_g",
+        ),
+        "SELECT plant_code, read_on, basin_volume_m3, mlss_mg_l, mlvss_mg_l,"
+        " waste_flow_m3d, effluent_flow_m3d, svi_ml_g FROM sludge_age_readings"
+        " WHERE (? IS NULL OR plant_code = ?)"
+        " AND (? IS NULL OR read_on >= ?) AND (? IS NULL OR read_on <= ?)"
+        " ORDER BY plant_code, read_on",
+    ),
+    "clarifiers": (
+        (
+            "plant_code",
+            "clarifier_code",
+            "read_on",
+            "flow_m3d",
+            "ras_flow_m3d",
+            "mlss_mg_l",
+            "blanket_depth_m",
+            "effluent_tss_mg_l",
+        ),
+        "SELECT c.plant_code, r.clarifier_code, r.read_on, r.flow_m3d,"
+        " r.ras_flow_m3d, r.mlss_mg_l, r.blanket_depth_m, r.effluent_tss_mg_l"
+        " FROM clarifier_readings r JOIN clarifiers c ON c.code = r.clarifier_code"
+        " WHERE (? IS NULL OR c.plant_code = ?)"
+        " AND (? IS NULL OR r.read_on >= ?) AND (? IS NULL OR r.read_on <= ?)"
+        " ORDER BY r.read_on, r.clarifier_code",
+    ),
+    "filters": (
+        (
+            "plant_code",
+            "filter_code",
+            "read_on",
+            "flow_m3d",
+            "influent_tss_mg_l",
+            "effluent_tss_mg_l",
+            "headloss_m",
+            "turbidity_ntu",
+        ),
+        "SELECT f.plant_code, r.filter_code, r.read_on, r.flow_m3d,"
+        " r.influent_tss_mg_l, r.effluent_tss_mg_l, r.headloss_m, r.turbidity_ntu"
+        " FROM tertiary_filter_readings r"
+        " JOIN tertiary_filters f ON f.code = r.filter_code"
+        " WHERE (? IS NULL OR f.plant_code = ?)"
+        " AND (? IS NULL OR r.read_on >= ?) AND (? IS NULL OR r.read_on <= ?)"
+        " ORDER BY r.read_on, r.filter_code",
+    ),
+    "primary": (
+        (
+            "plant_code",
+            "tank_code",
+            "read_on",
+            "flow_m3d",
+            "influent_tss_mg_l",
+            "effluent_tss_mg_l",
+            "sludge_withdrawn_m3",
+            "sludge_solids_pct",
+        ),
+        "SELECT t.plant_code, r.tank_code, r.read_on, r.flow_m3d,"
+        " r.influent_tss_mg_l, r.effluent_tss_mg_l, r.sludge_withdrawn_m3,"
+        " r.sludge_solids_pct FROM primary_tank_readings r"
+        " JOIN primary_tanks t ON t.code = r.tank_code"
+        " WHERE (? IS NULL OR t.plant_code = ?)"
+        " AND (? IS NULL OR r.read_on >= ?) AND (? IS NULL OR r.read_on <= ?)"
+        " ORDER BY r.read_on, r.tank_code",
+    ),
+    "thickeners": (
+        (
+            "plant_code",
+            "thickener_code",
+            "read_on",
+            "feed_flow_m3d",
+            "feed_solids_pct",
+            "thickened_flow_m3d",
+            "thickened_solids_pct",
+            "polymer_kg",
+        ),
+        "SELECT t.plant_code, r.thickener_code, r.read_on, r.feed_flow_m3d,"
+        " r.feed_solids_pct, r.thickened_flow_m3d, r.thickened_solids_pct,"
+        " r.polymer_kg FROM thickener_readings r"
+        " JOIN thickeners t ON t.code = r.thickener_code"
+        " WHERE (? IS NULL OR t.plant_code = ?)"
+        " AND (? IS NULL OR r.read_on >= ?) AND (? IS NULL OR r.read_on <= ?)"
+        " ORDER BY r.read_on, r.thickener_code",
+    ),
+    "grit": (
+        (
+            "plant_code",
+            "unit_code",
+            "read_on",
+            "flow_m3d",
+            "grit_captured_kg",
+            "volatile_pct",
+            "washwater_m3",
+            "run_hours",
+        ),
+        "SELECT u.plant_code, r.unit_code, r.read_on, r.flow_m3d,"
+        " r.grit_captured_kg, r.volatile_pct, r.washwater_m3, r.run_hours"
+        " FROM grit_readings r JOIN grit_units u ON u.code = r.unit_code"
+        " WHERE (? IS NULL OR u.plant_code = ?)"
+        " AND (? IS NULL OR r.read_on >= ?) AND (? IS NULL OR r.read_on <= ?)"
+        " ORDER BY r.read_on, r.unit_code",
+    ),
+    "lab_sla": (
+        (
+            "plant_code",
+            "code",
+            "parameter",
+            "priority",
+            "received_at",
+            "due_at",
+            "reported_at",
+            "status",
+        ),
+        "SELECT plant_code, code, parameter, priority, received_at, due_at,"
+        " reported_at, status FROM lab_jobs"
+        " WHERE (? IS NULL OR plant_code = ?)"
+        " AND (? IS NULL OR date(received_at) >= ?)"
+        " AND (? IS NULL OR date(received_at) <= ?)"
+        " ORDER BY received_at, code",
+    ),
 }
 
 DATASETS = tuple(sorted(_DATASETS))
