@@ -252,3 +252,18 @@ def set_entity_status(
         store.execute(f"UPDATE {table} SET status = ? WHERE code = ?", (target, entity["code"]))
         store.audit(actor, "status", audit_entity, str(entity["code"]), target)
     return get_fn(store, str(entity["code"]))
+
+
+def monthly_trend(
+    code_key: str, code: Any, days: Iterable[Row], metrics: Callable[[list[Row]], Row]
+) -> dict[str, Any]:
+    """Monthly trend payload shared by the daily-reading modules.
+
+    Each module supplies only its per-month metric definitions;
+    grouping, month/day keys and the partial flag (no measured
+    months) are defined once.
+    """
+    entries = [
+        {"month": month, "days": len(rows), **metrics(rows)} for month, rows in monthly_groups(days)
+    ]
+    return {code_key: code, "months": entries, "partial": not entries}
