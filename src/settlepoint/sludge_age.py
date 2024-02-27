@@ -162,20 +162,16 @@ def sludge_age_summary(
 def sludge_age_trend(store: Store, plant_code: str) -> dict[str, Any]:
     """Monthly mean SRT and MLSS."""
     plant = plants.get_plant(store, plant_code)
-    days = list_readings(store, str(plant["code"]))
-    entries = [
-        {
-            "month": month,
-            "days": len(rows),
-            "mean_srt_days": ranking.mean(
-                [float(row["srt_days"]) for row in rows if row["srt_days"] is not None], 2
-            ),
+    return ranking.monthly_trend(
+        "plant_code",
+        plant["code"],
+        list_readings(store, str(plant["code"])),
+        lambda rows: {
+            "mean_srt_days": ranking.optional_mean(rows, "srt_days", 2),
             "mean_mlss_mg_l": ranking.mean(ranking.field_values(rows, "mlss_mg_l"), 0),
             "wasted_kg": ranking.total(rows, "wasted_solids_kg", 1),
-        }
-        for month, rows in ranking.monthly_groups(days)
-    ]
-    return {"plant_code": plant["code"], "months": entries, "partial": not entries}
+        },
+    )
 
 
 def wasting_plan(store: Store, plant_code: str, target_srt_days: float) -> dict[str, Any]:
