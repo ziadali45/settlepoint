@@ -150,17 +150,16 @@ def chlorination_summary(
 def chlorination_trend(store: Store, plant_code: str) -> dict[str, Any]:
     """Monthly CT compliance and chlorine use."""
     plant = plants.get_plant(store, plant_code)
-    days = list_readings(store, str(plant["code"]))
-    entries = [
-        {
-            "month": month,
+    return ranking.monthly_trend(
+        "plant_code",
+        plant["code"],
+        list_readings(store, str(plant["code"])),
+        lambda rows: {
             **ranking.compliance_fields(rows),
             "mean_ct_ratio": ranking.mean(ranking.field_values(rows, "ct_ratio")),
             "chlorine_kg": ranking.total(rows, "chlorine_kg_per_day"),
-        }
-        for month, rows in ranking.monthly_groups(days)
-    ]
-    return {"plant_code": plant["code"], "months": entries, "partial": not entries}
+        },
+    )
 
 
 def compare_plants(store: Store, since: str, until: str) -> dict[str, Any]:

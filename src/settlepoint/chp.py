@@ -134,19 +134,17 @@ def chp_summary(
 def chp_trend(store: Store, plant_code: str) -> dict[str, Any]:
     """Monthly electrical efficiency and flare share."""
     plant = plants.get_plant(store, plant_code)
-    days = list_runs(store, str(plant["code"]))
-    entries = [
-        {
-            "month": month,
-            "days": len(rows),
+    return ranking.monthly_trend(
+        "plant_code",
+        plant["code"],
+        list_runs(store, str(plant["code"])),
+        lambda rows: {
             "electricity_kwh": ranking.total(rows, "electricity_kwh", 1),
             "electrical_efficiency_pct": ranking.pct(
                 ranking.total(rows, "electricity_kwh", 6), ranking.total(rows, "fuel_kwh", 6)
             ),
-        }
-        for month, rows in ranking.monthly_groups(days)
-    ]
-    return {"plant_code": plant["code"], "months": entries, "partial": not entries}
+        },
+    )
 
 
 def compare_plants(store: Store, since: str, until: str) -> dict[str, Any]:

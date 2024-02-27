@@ -328,18 +328,16 @@ def filter_summary(
 def filter_trend(store: Store, filter_code: str) -> dict[str, Any]:
     """Monthly removal and effluent quality."""
     unit = get_filter(store, filter_code)
-    days = list_readings(store, str(unit["code"]))
-    entries = [
-        {
-            "month": month,
-            "days": len(rows),
+    return ranking.monthly_trend(
+        "filter_code",
+        unit["code"],
+        list_readings(store, str(unit["code"])),
+        lambda rows: {
             "mean_tss_removal_pct": ranking.optional_mean(rows, "tss_removal_pct", 1),
             "mean_effluent_tss_mg_l": ranking.optional_mean(rows, "effluent_tss_mg_l", 1),
             "treated_m3": ranking.total(rows, "flow_m3d", 1),
-        }
-        for month, rows in ranking.monthly_groups(days)
-    ]
-    return {"filter_code": unit["code"], "months": entries, "partial": not entries}
+        },
+    )
 
 
 def capacity_check(store: Store, plant_code: str, peak_flow_m3d: float) -> dict[str, Any]:
