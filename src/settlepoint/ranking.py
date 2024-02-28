@@ -267,3 +267,46 @@ def monthly_trend(
         {"month": month, "days": len(rows), **metrics(rows)} for month, rows in monthly_groups(days)
     ]
     return {code_key: code, "months": entries, "partial": not entries}
+
+
+def due_list(
+    items: Iterable[Row],
+    *,
+    skip_status: str,
+    due_key: str,
+    never_state: str,
+    as_of: str | None = None,
+    within_days: int = 30,
+) -> dict[str, Any]:
+    """Assets overdue or due soon, including never-done ones.
+
+    Calibration and servicing share the shape: a missing due
+    date is its own state (never done), a past date is overdue,
+    and the horizon bounds how far ahead counts as due soon.
+    """
+    day = specs.as_of_day(as_of)
+    horizon = specs.require_within_days(within_days)
+    due: list[Row] = []
+    for item in items:
+        if item["status"] == skip_status:
+            continue
+        next_due = item[due_key]
+        if next_due is None:
+            due.append({**item, "due_state": never_state, "days_left": None})
+            continue
+        days_left = (specs.parse_date(str(next_due), due_key) - day).days
+        if days_left <= horizon:
+            due.append(
+                {
+                    **item,
+                    "due_state": "overdue" if days_left < 0 else "due_soon",
+                    "days_left": days_left,
+                }
+            )
+    return {
+        "as_of": day.isoformat(),
+        "within_days": horizon,
+        "due": due,
+        "overdue": sum(1 for item in due if item["due_state"] != "due_soon"),
+        "partial": False,
+    }
