@@ -254,32 +254,14 @@ def due_traps(
     store: Store, plant_code: str | None = None, as_of: str | None = None, within_days: int = 30
 ) -> dict[str, Any]:
     """Traps overdue or due service, including never-serviced ones."""
-    day = specs.as_of_day(as_of)
-    horizon = specs.require_within_days(within_days)
-    due: list[dict[str, Any]] = []
-    for trap in list_traps(store, plant_code):
-        if trap["status"] == "removed":
-            continue
-        next_due = trap["next_service_due_on"]
-        if next_due is None:
-            due.append({**trap, "due_state": "never_serviced", "days_left": None})
-            continue
-        days_left = (specs.parse_date(str(next_due), "next_service_due_on") - day).days
-        if days_left <= horizon:
-            due.append(
-                {
-                    **trap,
-                    "due_state": "overdue" if days_left < 0 else "due_soon",
-                    "days_left": days_left,
-                }
-            )
-    return {
-        "as_of": day.isoformat(),
-        "within_days": horizon,
-        "due": due,
-        "overdue": sum(1 for item in due if item["due_state"] != "due_soon"),
-        "partial": False,
-    }
+    return ranking.due_list(
+        list_traps(store, plant_code),
+        skip_status="removed",
+        due_key="next_service_due_on",
+        never_state="never_serviced",
+        as_of=as_of,
+        within_days=within_days,
+    )
 
 
 def fill_rate(store: Store, trap_code: str) -> dict[str, Any]:
