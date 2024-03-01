@@ -136,3 +136,98 @@ def list_readings(
     return ranking.list_daily_verdicts(
         store, "return_liquor_readings", _verdict, plant_code, since, until
     )
+
+
+def return_liquor_summary(
+    store: Store, plant_code: str, since: str | None = None, until: str | None = None
+) -> dict[str, Any]:
+    """Return load, share of influent load and problem days."""
+    plant = plants.get_plant(store, plant_code)
+    days = list_readings(store, str(plant["code"]), since, until)
+    return_load = ranking.optional_total(days, "return_ammonia_kg", 1)
+    influent_load = ranking.optional_total(days, "influent_ammonia_kg", 1)
+    return {
+        "plant_code": plant["code"],
+        "days": len(days),
+        "return_ammonia_kg": return_load,
+        "influent_ammonia_kg": influent_load,
+        "return_share_pct": ranking.pct(return_load, influent_load),
+        "mean_return_flow_m3d": ranking.mean(ranking.field_values(days, "return_flow_m3d"), 1),
+        "peak_return_share_pct": (
+            round(max(ranking.optional_values(days, "return_share_pct")), 1)
+            if ranking.optional_values(days, "return_share_pct")
+            else None
+        ),
+        "high_share_days": ranking.problem_days(days, "return_ammonia_share_high"),
+        "balance_full_days": ranking.problem_days(days, "balance_tank_near_full"),
+        "partial": not days,
+    }
+
+
+def return_liquor_trend(store: Store, plant_code: str) -> dict[str, Any]:
+    """Monthly return ammonia load and share."""
+    plant = plants.get_plant(store, plant_code)
+    return ranking.monthly_trend(
+        "plant_code",
+        plant["code"],
+        list_readings(store, str(plant["code"])),
+        lambda rows: {
+            "return_ammonia_kg": ranking.optional_total(rows, "return_ammonia_kg", 1),
+            "mean_return_share_pct": ranking.optional_mean(rows, "return_share_pct", 1),
+            "return_flow_m3": ranking.total(rows, "return_flow_m3d", 1),
+        },
+    )
+
+
+def balancing_plan(
+    store: Store, plant_code: str, balance_tank_volume_m3: float, return_hours: float = 24.0
+) -> dict[str, Any]:
+    """Metering rate to spread today's return load over chosen hours.
+
+    Uses the latest measured day: stored volume at the recorded
+    level plus today's return flow, released evenly over
+    ``return_hours`` so the ammonia arrives as a trickle the
+    biology can absorb rather than a dewatering-shift slug.
+    """
+    volume = specs.require_positive(balance_tank_volume_m3, "balance_tank_volume_m3")
+    hours = specs.require_positive(return_hours, "return_hours")
+    if hours > 24.0:
+        raise invalid("return_hours", "must be at most 24")
+    plant = plants.get_plant(store, plant_code)
+    days = list_readings(store, str(plant["code"]))
+    if not days:
+        return {"plant_code": plant["code"], "partial": True}
+    latest = days[0]
+    level = latest["balance_tank_level_pct"]
+    stored = volume * float(level) / 100.0 if level is not None else 0.0
+    total_volume = stored + float(latest["return_flow_m3d"])
+    return {
+        "plant_code": plant["code"],
+        "based_on": latest["read_on"],
+        "stored_m3": round(stored, 1),
+        "return_flow_m3d": latest["return_flow_m3d"],
+        "total_to_return_m3": round(total_volume, 1),
+        "return_hours": hours,
+        "metering_rate_m3h": round(total_volume / hours, 2),
+        "return_ammonia_kg": latest["return_ammonia_kg"],
+        "ammonia_rate_kg_h": (
+            round(float(latest["return_ammonia_kg"]) / hours, 2)
+            if latest["return_ammonia_kg"] is not None
+            else None
+        ),
+        "fits_tank": total_volume <= volume,
+        "partial": level is None or latest["return_ammonia_kg"] is None,
+    }
+
+
+def compare_plants(store: Store, since: str, until: str) -> dict[str, Any]:
+    """Rank plants by return ammonia share; lowest share is best."""
+    return ranking.compare_plants(
+        store,
+        since,
+        until,
+        return_liquor_summary,
+        "return_share_pct",
+        "lowest_return_share",
+        higher_is_better=False,
+    )
