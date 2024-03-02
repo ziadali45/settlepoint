@@ -103,7 +103,8 @@ and `requirements-build.lock`.
      operator training records, pass expiry from course validity
      and the competency matrix (`training`), grit
      channel/classifier/washer capture and washing quality
-     (`grit`).
+     (`grit`), return liquor ammonia load and balancing
+     (`return_liquors`).
      Shared summary, monthly-trend and
      plant-ranking shapes for the daily-reading modules live in
      `ranking`, so league-table rules (unmeasured plants last,
