@@ -142,6 +142,7 @@ _TABLE_ORDER: tuple[str, ...] = (
     "grit_units",
     "grit_readings",
     "grit_removals",
+    "return_liquor_readings",
 )
 
 EXPORT_FORMAT = "settlepoint-export"

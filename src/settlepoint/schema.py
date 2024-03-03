@@ -1734,8 +1734,35 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
             ON grit_removals(unit_code, removed_on);
         """,
     ),
+    (
+        61,
+        """
+        CREATE TABLE return_liquor_readings (
+            plant_code TEXT NOT NULL REFERENCES plants(code),
+            read_on TEXT NOT NULL,
+            centrate_flow_m3d REAL NOT NULL DEFAULT 0
+                CHECK (centrate_flow_m3d >= 0),
+            centrate_ammonia_mg_l REAL CHECK (centrate_ammonia_mg_l >= 0),
+            supernatant_flow_m3d REAL NOT NULL DEFAULT 0
+                CHECK (supernatant_flow_m3d >= 0),
+            supernatant_ammonia_mg_l REAL
+                CHECK (supernatant_ammonia_mg_l >= 0),
+            thickener_liquor_flow_m3d REAL NOT NULL DEFAULT 0
+                CHECK (thickener_liquor_flow_m3d >= 0),
+            thickener_liquor_tss_mg_l REAL
+                CHECK (thickener_liquor_tss_mg_l >= 0),
+            influent_flow_m3d REAL CHECK (influent_flow_m3d >= 0),
+            influent_ammonia_mg_l REAL CHECK (influent_ammonia_mg_l >= 0),
+            balance_tank_level_pct REAL
+                CHECK (balance_tank_level_pct >= 0
+                    AND balance_tank_level_pct <= 100),
+            created_at TEXT NOT NULL,
+            PRIMARY KEY (plant_code, read_on)
+        );
+        """,
+    ),
 )
 
 # The version a fully migrated database reports; bump with each new
 # migration appended above.
-SCHEMA_VERSION = 60
+SCHEMA_VERSION = 61
