@@ -403,6 +403,14 @@ capture and volatile share), `grit compare` (rank units by
 capture rate), `grit capacity` (primary channel/vortex/detritor
 design flow against peak flow; classifiers and washers excluded).
 
+Return liquors: `return-liquors record` (centrate and
+supernatant ammonia load as a share of influent load; exit 1
+past 25% share or a near-full balance tank),
+`return-liquors readings`, `return-liquors summary`,
+`return-liquors trend`, `return-liquors balancing-plan`
+(metering rate to spread returns over chosen hours),
+`return-liquors compare` (rank plants by return share).
+
 Carbon: `carbon report` (kg CO2e per m3 treated and per kg BOD
 removed, factors stated in the output; `--electricity-factor`
 overrides the grid factor; exit 1 when flow or BOD data is missing),
