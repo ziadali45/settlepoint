@@ -32,7 +32,9 @@ Setup and data movement: `init`, `version`, `health`, `metrics`
 `data-quality` (audit worklist; exit 1 with issues), `export`,
 `export-csv` (datasets: flow, lab_results, sludge, energy, overflows,
 nutrients, sludge_age, clarifiers, filters, primary, thickeners,
-grit, lab_sla; optional `--plant`/`--since`/`--until` filters),
+grit, lab_sla, return_liquors, membrane, storm_events,
+flow_meter_checks, fog_services; optional
+`--plant`/`--since`/`--until` filters),
 `import`, `backup`,
 `restore`, `audit`. Roles: `role set`, `role list`, `role remove`
 (assigning the first admin turns permission enforcement on; see
