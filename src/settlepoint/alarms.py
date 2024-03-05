@@ -115,20 +115,41 @@ def _require_not_before_raise(alarm: dict[str, Any], moment: datetime, field: st
         raise invalid(field, "must not precede raised_at")
 
 
+def _stamped_transition(
+    store: Store,
+    actor: str | None,
+    code: str,
+    at: str | None,
+    *,
+    field: str,
+    action: str,
+    allowed: tuple[str, ...],
+    assignments: str,
+) -> dict[str, Any]:
+    """Acknowledge/clear shape: stamp who and when, unshelve."""
+    actor = require_actor(actor)
+    moment = _parse_moment(at, field)
+    _require_not_before_raise(get_alarm(store, code), moment, field)
+    return _transition(
+        store, actor, code, action, allowed, assignments, (specs.format_datetime(moment), actor)
+    )
+
+
 def acknowledge_alarm(
     store: Store, actor: str | None, code: str, at: str | None = None
 ) -> dict[str, Any]:
-    actor = require_actor(actor)
-    moment = _parse_moment(at, "acknowledged_at")
-    _require_not_before_raise(get_alarm(store, code), moment, "acknowledged_at")
-    return _transition(
+    return _stamped_transition(
         store,
         actor,
         code,
-        "acknowledge",
-        ("active", "shelved"),
-        "status = 'acknowledged', acknowledged_at = ?, acknowledged_by = ?, shelved_until = NULL",
-        (specs.format_datetime(moment), actor),
+        at,
+        field="acknowledged_at",
+        action="acknowledge",
+        allowed=("active", "shelved"),
+        assignments=(
+            "status = 'acknowledged', acknowledged_at = ?,"
+            " acknowledged_by = ?, shelved_until = NULL"
+        ),
     )
 
 
@@ -156,17 +177,15 @@ def shelve_alarm(
 def clear_alarm(
     store: Store, actor: str | None, code: str, at: str | None = None
 ) -> dict[str, Any]:
-    actor = require_actor(actor)
-    moment = _parse_moment(at, "cleared_at")
-    _require_not_before_raise(get_alarm(store, code), moment, "cleared_at")
-    return _transition(
+    return _stamped_transition(
         store,
         actor,
         code,
-        "clear",
-        ("active", "acknowledged", "shelved"),
-        "status = 'cleared', cleared_at = ?, cleared_by = ?, shelved_until = NULL",
-        (specs.format_datetime(moment), actor),
+        at,
+        field="cleared_at",
+        action="clear",
+        allowed=("active", "acknowledged", "shelved"),
+        assignments=("status = 'cleared', cleared_at = ?, cleared_by = ?, shelved_until = NULL"),
     )
 
 
