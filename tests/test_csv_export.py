@@ -38,7 +38,10 @@ def test_lab_results_csv_and_bad_dataset(
         csv_export.export_csv(store, "users; DROP TABLE plants", tmp_path / "x.csv")
     assert exc.value.code == "invalid_input"
     assert set(csv_export.DATASETS) == {
+        "chlorination",
+        "chp",
         "clarifiers",
+        "dewatering",
         "energy",
         "filters",
         "flow",
@@ -47,6 +50,7 @@ def test_lab_results_csv_and_bad_dataset(
         "grit",
         "lab_results",
         "lab_sla",
+        "lining",
         "membrane",
         "nutrients",
         "overflows",

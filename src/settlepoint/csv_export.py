@@ -319,6 +319,77 @@ _DATASETS: dict[str, tuple[tuple[str, ...], str]] = {
         " AND (? IS NULL OR s.serviced_on >= ?) AND (? IS NULL OR s.serviced_on <= ?)"
         " ORDER BY s.serviced_on, s.code",
     ),
+    "lining": (
+        (
+            "plant_code",
+            "project_code",
+            "code",
+            "pipe_code",
+            "method",
+            "length_m",
+            "installed_on",
+            "status",
+        ),
+        "SELECT p.plant_code, r.project_code, r.code, r.pipe_code, r.method,"
+        " r.length_m, r.installed_on, r.status FROM lining_runs r"
+        " JOIN lining_projects p ON p.code = r.project_code"
+        " WHERE (? IS NULL OR p.plant_code = ?)"
+        " AND (? IS NULL OR r.installed_on >= ?)"
+        " AND (? IS NULL OR r.installed_on <= ?)"
+        " ORDER BY r.installed_on, r.code",
+    ),
+    "chlorination": (
+        (
+            "plant_code",
+            "read_on",
+            "dose_mg_l",
+            "residual_mg_l",
+            "contact_minutes",
+            "flow_m3d",
+            "temperature_c",
+            "ph",
+        ),
+        "SELECT plant_code, read_on, dose_mg_l, residual_mg_l, contact_minutes,"
+        " flow_m3d, temperature_c, ph FROM chlorination_readings"
+        " WHERE (? IS NULL OR plant_code = ?)"
+        " AND (? IS NULL OR read_on >= ?) AND (? IS NULL OR read_on <= ?)"
+        " ORDER BY plant_code, read_on",
+    ),
+    "dewatering": (
+        (
+            "plant_code",
+            "read_on",
+            "feed_dry_tonnes",
+            "cake_dry_tonnes",
+            "cake_solids_pct",
+            "polymer_kg",
+            "run_hours",
+            "filtrate_solids_mg_l",
+        ),
+        "SELECT plant_code, read_on, feed_dry_tonnes, cake_dry_tonnes,"
+        " cake_solids_pct, polymer_kg, run_hours, filtrate_solids_mg_l"
+        " FROM dewatering_runs"
+        " WHERE (? IS NULL OR plant_code = ?)"
+        " AND (? IS NULL OR read_on >= ?) AND (? IS NULL OR read_on <= ?)"
+        " ORDER BY plant_code, read_on",
+    ),
+    "chp": (
+        (
+            "plant_code",
+            "read_on",
+            "gas_m3",
+            "methane_pct",
+            "electricity_kwh",
+            "heat_kwh",
+            "run_hours",
+            "flare_m3",
+        ),
+        "SELECT plant_code, read_on, gas_m3, methane_pct, electricity_kwh,"
+        " heat_kwh, run_hours, flare_m3 FROM chp_runs"
+        " WHERE (? IS NULL OR plant_code = ?)"
+        " AND (? IS NULL OR read_on >= ?) AND (? IS NULL OR read_on <= ?)"
+        " ORDER BY plant_code, read_on",
+    ),
 }
 
 DATASETS = tuple(sorted(_DATASETS))
