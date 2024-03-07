@@ -390,6 +390,39 @@ _DATASETS: dict[str, tuple[tuple[str, ...], str]] = {
         " AND (? IS NULL OR read_on >= ?) AND (? IS NULL OR read_on <= ?)"
         " ORDER BY plant_code, read_on",
     ),
+    "digester": (
+        (
+            "plant_code",
+            "read_on",
+            "feed_vs_kg",
+            "gas_m3",
+            "methane_pct",
+            "temperature_c",
+            "volatile_acids_mg_l",
+            "alkalinity_mg_l",
+        ),
+        "SELECT plant_code, read_on, feed_vs_kg, gas_m3, methane_pct,"
+        " temperature_c, volatile_acids_mg_l, alkalinity_mg_l"
+        " FROM digester_readings"
+        " WHERE (? IS NULL OR plant_code = ?)"
+        " AND (? IS NULL OR read_on >= ?) AND (? IS NULL OR read_on <= ?)"
+        " ORDER BY plant_code, read_on",
+    ),
+    "recycled": (
+        (
+            "plant_code",
+            "read_on",
+            "produced_m3",
+            "used_process_m3",
+            "used_irrigation_m3",
+            "used_other_m3",
+        ),
+        "SELECT plant_code, read_on, produced_m3, used_process_m3,"
+        " used_irrigation_m3, used_other_m3 FROM recycled_water"
+        " WHERE (? IS NULL OR plant_code = ?)"
+        " AND (? IS NULL OR read_on >= ?) AND (? IS NULL OR read_on <= ?)"
+        " ORDER BY plant_code, read_on",
+    ),
 }
 
 DATASETS = tuple(sorted(_DATASETS))
