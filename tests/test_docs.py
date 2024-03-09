@@ -21,6 +21,15 @@ def test_version_matches_pyproject() -> None:
     assert settlepoint.__version__ == match.group(1)
 
 
+def test_architecture_schema_version_matches_code() -> None:
+    from settlepoint.schema import SCHEMA_VERSION
+
+    architecture = (ROOT / "docs" / "architecture.md").read_text(encoding="utf-8")
+    match = re.search(r"`schema` \(currently version (\d+)\)", architecture)
+    assert match is not None
+    assert int(match.group(1)) == SCHEMA_VERSION
+
+
 def test_every_leaf_command_documented() -> None:
     commands_doc = (ROOT / "docs" / "commands.md").read_text(encoding="utf-8")
     missing = [
