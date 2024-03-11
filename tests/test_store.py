@@ -199,3 +199,24 @@ def test_latest_row_picks_newest_and_validates(store: Store) -> None:
         store.latest_row("fire_tests", "call_point_code; DROP", "CP1", "tested_on")
     with pytest.raises(DomainError):
         store.latest_row("not_a_table", "call_point_code", "CP1", "tested_on")
+
+
+def test_daily_tables_must_exist_in_schema(store: Store) -> None:
+    # A well-formed but nonexistent table name is refused by the
+    # schema allowlist, not merely by identifier shape.
+    with pytest.raises(DomainError):
+        store.list_daily("not_a_real_table")
+    with pytest.raises(DomainError):
+        store.insert_daily("not_a_real_table", "day", "NORTH", "read_on", "2026-03-01", {"x": 1.0})
+    with pytest.raises(DomainError):
+        store.table_columns("not_a_real_table")
+    assert "plant_code" in store.table_columns("recycled_water")
+
+
+def test_order_by_rejects_operators_and_parentheses(store: Store) -> None:
+    plants.create_plant(store, ACTOR, "NORTH", "North Works", 42000.0)
+    for ordering in ("code = 'x'", "(code)", "code DESC; SELECT 1", "code <> 'x'"):
+        with pytest.raises(DomainError):
+            store.list_rows("plants", ordering)
+    ranked = store.list_rows("plants", "CASE status WHEN 'active' THEN 0 ELSE 1 END, code")
+    assert [row["code"] for row in ranked] == ["NORTH"]

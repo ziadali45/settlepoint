@@ -32,9 +32,16 @@ __all__ = ["SCHEMA_VERSION", "Store", "require_actor"]
 
 _SAVEPOINT_NAME = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
 _COLUMN_NAME = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
-# Ordering fragments are internal literals; allow column lists and the
-# CASE severity ranking, nothing else.
-_ORDER_BY = re.compile(r"^[A-Za-z0-9_ ,.'()=<>]+$")
+# Ordering fragments are internal literals. Allow only a column list
+# (each column optionally DESC/ASC/IS NULL), optionally led by one
+# CASE ranking over quoted word literals; no operators, parentheses
+# or free text can reach the ORDER BY clause.
+_ORDER_COLUMN = r"[a-z][a-z0-9_]*(?: DESC| ASC| IS NULL)?"
+_ORDER_CASE = (
+    r"CASE [a-z][a-z0-9_]*(?: WHEN '[a-z][a-z0-9_]*' THEN [0-9]+)+"
+    r" ELSE [0-9]+ END, "
+)
+_ORDER_BY = re.compile(rf"^(?:{_ORDER_CASE})?{_ORDER_COLUMN}(?:, {_ORDER_COLUMN})*$")
 
 
 def require_actor(actor: str | None) -> str:
@@ -158,6 +165,22 @@ class Store:
         return row
 
     @property
+    def _KNOWN_TABLES(self) -> frozenset[str]:
+        """Every table in the migrated schema, from sqlite_master.
+
+        Identifiers interpolated into SQL come only from this
+        closed set (or the code-keyed subset below); values are
+        always bound parameters.
+        """
+        return frozenset(
+            str(row[0])
+            for row in self._conn.execute(
+                "SELECT name FROM sqlite_master WHERE type = 'table'"
+            ).fetchall()
+            if re.fullmatch(r"[a-z][a-z0-9_]*", str(row[0]))
+        )
+
+    @property
     def _CODE_TABLES(self) -> frozenset[str]:
         """Tables keyed by a caller-visible code, derived from the schema.
 
@@ -166,17 +189,10 @@ class Store:
         only ever come from this closed set, values are bound.
         """
         if self._code_tables is None:
-            tables = [
-                str(row[0])
-                for row in self._conn.execute(
-                    "SELECT name FROM sqlite_master WHERE type = 'table'"
-                ).fetchall()
-            ]
             self._code_tables = frozenset(
                 table
-                for table in tables
-                if re.fullmatch(r"[a-z][a-z0-9_]*", table)
-                and any(
+                for table in self._KNOWN_TABLES
+                if any(
                     str(col[1]) == "code"
                     for col in self._conn.execute(f"PRAGMA table_info({table})").fetchall()
                 )
@@ -185,6 +201,12 @@ class Store:
 
     def _check_table(self, table: str) -> str:
         if table not in self._CODE_TABLES:
+            raise DomainError("schema_error", f"unknown table {table!r}")
+        return table
+
+    def _check_known_table(self, table: str) -> str:
+        """Allowlist for tables without a code column (daily readings)."""
+        if table not in self._KNOWN_TABLES:
             raise DomainError("schema_error", f"unknown table {table!r}")
         return table
 
@@ -248,11 +270,11 @@ class Store:
     ) -> None:
         """Insert one plant-day reading, refusing a duplicate day.
 
-        Caller owns the transaction and plant lookup; column names
-        are validated against the strict identifier pattern.
+        Caller owns the transaction and plant lookup; the table
+        must be in the schema allowlist and column names are
+        validated against the strict identifier pattern.
         """
-        if not re.fullmatch(r"[a-z][a-z0-9_]*", table):
-            raise DomainError("schema_error", f"unknown table {table!r}")
+        table = self._check_known_table(table)
         columns = [date_column, *values]
         for column in columns:
             if not _COLUMN_NAME.match(column):
@@ -278,8 +300,7 @@ class Store:
         until: str | None = None,
     ) -> list[dict[str, Any]]:
         """Plant-day readings newest first, optionally plant/date filtered."""
-        if not re.fullmatch(r"[a-z][a-z0-9_]*", table):
-            raise DomainError("schema_error", f"unknown table {table!r}")
+        table = self._check_known_table(table)
         plant = optional_code(plant_code, "plant")
         return self.query_all(
             f"SELECT * FROM {table} WHERE (? IS NULL OR plant_code = ?)"
@@ -313,8 +334,7 @@ class Store:
 
     def table_columns(self, table: str) -> tuple[str, ...]:
         """Column names in definition order for an existing table."""
-        if not re.fullmatch(r"[a-z][a-z0-9_]*", table):
-            raise DomainError("schema_error", f"unknown table {table!r}")
+        table = self._check_known_table(table)
         rows = self._conn.execute(f"PRAGMA table_info({table})").fetchall()
         if not rows:
             raise DomainError("schema_error", f"unknown table {table!r}")
