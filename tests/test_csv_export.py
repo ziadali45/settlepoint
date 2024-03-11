@@ -88,3 +88,22 @@ def test_process_datasets_export_joined_rows(
         assert marker in target.read_text(encoding="utf-8")
     empty = csv_export.export_csv(store, "filters", tmp_path / "filters.csv", plant_code="NORTH")
     assert empty["rows"] == 0
+
+
+def test_return_liquors_dataset(store: Store, plant: dict[str, object], tmp_path: Path) -> None:
+    from settlepoint import return_liquors
+
+    return_liquors.record_reading(
+        store,
+        ACTOR,
+        "NORTH",
+        "2026-03-01",
+        centrate_flow_m3d=200.0,
+        centrate_ammonia_mg_l=800.0,
+        influent_flow_m3d=20000.0,
+        influent_ammonia_mg_l=40.0,
+    )
+    target = tmp_path / "return_liquors.csv"
+    result = csv_export.export_csv(store, "return_liquors", target, plant_code="NORTH")
+    assert result["rows"] == 1
+    assert "NORTH,2026-03-01,200.0,800.0" in target.read_text(encoding="utf-8")
