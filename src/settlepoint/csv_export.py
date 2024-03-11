@@ -17,6 +17,42 @@ from settlepoint import specs
 from settlepoint.errors import invalid
 from settlepoint.store import Store
 
+
+def _plant_day(table: str, columns: tuple[str, ...]) -> tuple[tuple[str, ...], str]:
+    """Dataset over one plant-day table, filtered by plant and date.
+
+    Table and column names are registry literals defined in this
+    module, never caller input; filter values stay bound.
+    """
+    selected = ", ".join(columns)
+    return columns, (
+        f"SELECT {selected} FROM {table}"
+        " WHERE (? IS NULL OR plant_code = ?)"
+        " AND (? IS NULL OR read_on >= ?) AND (? IS NULL OR read_on <= ?)"
+        " ORDER BY plant_code, read_on"
+    )
+
+
+def _asset_day(
+    readings: str, assets: str, foreign_key: str, columns: tuple[str, ...]
+) -> tuple[tuple[str, ...], str]:
+    """Dataset over asset daily readings joined to their plant.
+
+    ``columns`` are reading columns; plant_code and the asset
+    code lead the export. Names are registry literals only.
+    """
+    selected = ", ".join(
+        ["a.plant_code", f"r.{foreign_key}"] + [f"r.{column}" for column in columns]
+    )
+    return ("plant_code", foreign_key, *columns), (
+        f"SELECT {selected} FROM {readings} r"
+        f" JOIN {assets} a ON a.code = r.{foreign_key}"
+        " WHERE (? IS NULL OR a.plant_code = ?)"
+        " AND (? IS NULL OR r.read_on >= ?) AND (? IS NULL OR r.read_on <= ?)"
+        f" ORDER BY r.read_on, r.{foreign_key}"
+    )
+
+
 # dataset -> (columns, query with plant/since/until nullable parameters)
 _DATASETS: dict[str, tuple[tuple[str, ...], str]] = {
     "flow": (
@@ -82,7 +118,8 @@ _DATASETS: dict[str, tuple[tuple[str, ...], str]] = {
         " AND (? IS NULL OR date(o.started_at) >= ?) AND (? IS NULL OR date(o.started_at) <= ?)"
         " ORDER BY o.started_at, o.code",
     ),
-    "nutrients": (
+    "nutrients": _plant_day(
+        "nutrient_readings",
         (
             "plant_code",
             "read_on",
@@ -93,14 +130,9 @@ _DATASETS: dict[str, tuple[tuple[str, ...], str]] = {
             "effluent_tp_mg_l",
             "effluent_ammonia_mg_l",
         ),
-        "SELECT plant_code, read_on, flow_m3d, influent_tn_mg_l, effluent_tn_mg_l,"
-        " influent_tp_mg_l, effluent_tp_mg_l, effluent_ammonia_mg_l"
-        " FROM nutrient_readings"
-        " WHERE (? IS NULL OR plant_code = ?)"
-        " AND (? IS NULL OR read_on >= ?) AND (? IS NULL OR read_on <= ?)"
-        " ORDER BY plant_code, read_on",
     ),
-    "sludge_age": (
+    "sludge_age": _plant_day(
+        "sludge_age_readings",
         (
             "plant_code",
             "read_on",
@@ -111,16 +143,12 @@ _DATASETS: dict[str, tuple[tuple[str, ...], str]] = {
             "effluent_flow_m3d",
             "svi_ml_g",
         ),
-        "SELECT plant_code, read_on, basin_volume_m3, mlss_mg_l, mlvss_mg_l,"
-        " waste_flow_m3d, effluent_flow_m3d, svi_ml_g FROM sludge_age_readings"
-        " WHERE (? IS NULL OR plant_code = ?)"
-        " AND (? IS NULL OR read_on >= ?) AND (? IS NULL OR read_on <= ?)"
-        " ORDER BY plant_code, read_on",
     ),
-    "clarifiers": (
+    "clarifiers": _asset_day(
+        "clarifier_readings",
+        "clarifiers",
+        "clarifier_code",
         (
-            "plant_code",
-            "clarifier_code",
             "read_on",
             "flow_m3d",
             "ras_flow_m3d",
@@ -128,17 +156,12 @@ _DATASETS: dict[str, tuple[tuple[str, ...], str]] = {
             "blanket_depth_m",
             "effluent_tss_mg_l",
         ),
-        "SELECT c.plant_code, r.clarifier_code, r.read_on, r.flow_m3d,"
-        " r.ras_flow_m3d, r.mlss_mg_l, r.blanket_depth_m, r.effluent_tss_mg_l"
-        " FROM clarifier_readings r JOIN clarifiers c ON c.code = r.clarifier_code"
-        " WHERE (? IS NULL OR c.plant_code = ?)"
-        " AND (? IS NULL OR r.read_on >= ?) AND (? IS NULL OR r.read_on <= ?)"
-        " ORDER BY r.read_on, r.clarifier_code",
     ),
-    "filters": (
+    "filters": _asset_day(
+        "tertiary_filter_readings",
+        "tertiary_filters",
+        "filter_code",
         (
-            "plant_code",
-            "filter_code",
             "read_on",
             "flow_m3d",
             "influent_tss_mg_l",
@@ -146,18 +169,12 @@ _DATASETS: dict[str, tuple[tuple[str, ...], str]] = {
             "headloss_m",
             "turbidity_ntu",
         ),
-        "SELECT f.plant_code, r.filter_code, r.read_on, r.flow_m3d,"
-        " r.influent_tss_mg_l, r.effluent_tss_mg_l, r.headloss_m, r.turbidity_ntu"
-        " FROM tertiary_filter_readings r"
-        " JOIN tertiary_filters f ON f.code = r.filter_code"
-        " WHERE (? IS NULL OR f.plant_code = ?)"
-        " AND (? IS NULL OR r.read_on >= ?) AND (? IS NULL OR r.read_on <= ?)"
-        " ORDER BY r.read_on, r.filter_code",
     ),
-    "primary": (
+    "primary": _asset_day(
+        "primary_tank_readings",
+        "primary_tanks",
+        "tank_code",
         (
-            "plant_code",
-            "tank_code",
             "read_on",
             "flow_m3d",
             "influent_tss_mg_l",
@@ -165,18 +182,12 @@ _DATASETS: dict[str, tuple[tuple[str, ...], str]] = {
             "sludge_withdrawn_m3",
             "sludge_solids_pct",
         ),
-        "SELECT t.plant_code, r.tank_code, r.read_on, r.flow_m3d,"
-        " r.influent_tss_mg_l, r.effluent_tss_mg_l, r.sludge_withdrawn_m3,"
-        " r.sludge_solids_pct FROM primary_tank_readings r"
-        " JOIN primary_tanks t ON t.code = r.tank_code"
-        " WHERE (? IS NULL OR t.plant_code = ?)"
-        " AND (? IS NULL OR r.read_on >= ?) AND (? IS NULL OR r.read_on <= ?)"
-        " ORDER BY r.read_on, r.tank_code",
     ),
-    "thickeners": (
+    "thickeners": _asset_day(
+        "thickener_readings",
+        "thickeners",
+        "thickener_code",
         (
-            "plant_code",
-            "thickener_code",
             "read_on",
             "feed_flow_m3d",
             "feed_solids_pct",
@@ -184,31 +195,12 @@ _DATASETS: dict[str, tuple[tuple[str, ...], str]] = {
             "thickened_solids_pct",
             "polymer_kg",
         ),
-        "SELECT t.plant_code, r.thickener_code, r.read_on, r.feed_flow_m3d,"
-        " r.feed_solids_pct, r.thickened_flow_m3d, r.thickened_solids_pct,"
-        " r.polymer_kg FROM thickener_readings r"
-        " JOIN thickeners t ON t.code = r.thickener_code"
-        " WHERE (? IS NULL OR t.plant_code = ?)"
-        " AND (? IS NULL OR r.read_on >= ?) AND (? IS NULL OR r.read_on <= ?)"
-        " ORDER BY r.read_on, r.thickener_code",
     ),
-    "grit": (
-        (
-            "plant_code",
-            "unit_code",
-            "read_on",
-            "flow_m3d",
-            "grit_captured_kg",
-            "volatile_pct",
-            "washwater_m3",
-            "run_hours",
-        ),
-        "SELECT u.plant_code, r.unit_code, r.read_on, r.flow_m3d,"
-        " r.grit_captured_kg, r.volatile_pct, r.washwater_m3, r.run_hours"
-        " FROM grit_readings r JOIN grit_units u ON u.code = r.unit_code"
-        " WHERE (? IS NULL OR u.plant_code = ?)"
-        " AND (? IS NULL OR r.read_on >= ?) AND (? IS NULL OR r.read_on <= ?)"
-        " ORDER BY r.read_on, r.unit_code",
+    "grit": _asset_day(
+        "grit_readings",
+        "grit_units",
+        "unit_code",
+        ("read_on", "flow_m3d", "grit_captured_kg", "volatile_pct", "washwater_m3", "run_hours"),
     ),
     "lab_sla": (
         (
@@ -228,7 +220,8 @@ _DATASETS: dict[str, tuple[tuple[str, ...], str]] = {
         " AND (? IS NULL OR date(received_at) <= ?)"
         " ORDER BY received_at, code",
     ),
-    "return_liquors": (
+    "return_liquors": _plant_day(
+        "return_liquor_readings",
         (
             "plant_code",
             "read_on",
@@ -239,30 +232,12 @@ _DATASETS: dict[str, tuple[tuple[str, ...], str]] = {
             "influent_flow_m3d",
             "influent_ammonia_mg_l",
         ),
-        "SELECT plant_code, read_on, centrate_flow_m3d, centrate_ammonia_mg_l,"
-        " supernatant_flow_m3d, supernatant_ammonia_mg_l, influent_flow_m3d,"
-        " influent_ammonia_mg_l FROM return_liquor_readings"
-        " WHERE (? IS NULL OR plant_code = ?)"
-        " AND (? IS NULL OR read_on >= ?) AND (? IS NULL OR read_on <= ?)"
-        " ORDER BY plant_code, read_on",
     ),
-    "membrane": (
-        (
-            "plant_code",
-            "train_code",
-            "read_on",
-            "permeate_m3",
-            "feed_m3",
-            "tmp_kpa",
-            "temperature_c",
-            "turbidity_ntu",
-        ),
-        "SELECT t.plant_code, r.train_code, r.read_on, r.permeate_m3, r.feed_m3,"
-        " r.tmp_kpa, r.temperature_c, r.turbidity_ntu FROM membrane_readings r"
-        " JOIN membrane_trains t ON t.code = r.train_code"
-        " WHERE (? IS NULL OR t.plant_code = ?)"
-        " AND (? IS NULL OR r.read_on >= ?) AND (? IS NULL OR r.read_on <= ?)"
-        " ORDER BY r.read_on, r.train_code",
+    "membrane": _asset_day(
+        "membrane_readings",
+        "membrane_trains",
+        "train_code",
+        ("read_on", "permeate_m3", "feed_m3", "tmp_kpa", "temperature_c", "turbidity_ntu"),
     ),
     "storm_events": (
         (
@@ -338,7 +313,8 @@ _DATASETS: dict[str, tuple[tuple[str, ...], str]] = {
         " AND (? IS NULL OR r.installed_on <= ?)"
         " ORDER BY r.installed_on, r.code",
     ),
-    "chlorination": (
+    "chlorination": _plant_day(
+        "chlorination_readings",
         (
             "plant_code",
             "read_on",
@@ -349,13 +325,9 @@ _DATASETS: dict[str, tuple[tuple[str, ...], str]] = {
             "temperature_c",
             "ph",
         ),
-        "SELECT plant_code, read_on, dose_mg_l, residual_mg_l, contact_minutes,"
-        " flow_m3d, temperature_c, ph FROM chlorination_readings"
-        " WHERE (? IS NULL OR plant_code = ?)"
-        " AND (? IS NULL OR read_on >= ?) AND (? IS NULL OR read_on <= ?)"
-        " ORDER BY plant_code, read_on",
     ),
-    "dewatering": (
+    "dewatering": _plant_day(
+        "dewatering_runs",
         (
             "plant_code",
             "read_on",
@@ -366,14 +338,9 @@ _DATASETS: dict[str, tuple[tuple[str, ...], str]] = {
             "run_hours",
             "filtrate_solids_mg_l",
         ),
-        "SELECT plant_code, read_on, feed_dry_tonnes, cake_dry_tonnes,"
-        " cake_solids_pct, polymer_kg, run_hours, filtrate_solids_mg_l"
-        " FROM dewatering_runs"
-        " WHERE (? IS NULL OR plant_code = ?)"
-        " AND (? IS NULL OR read_on >= ?) AND (? IS NULL OR read_on <= ?)"
-        " ORDER BY plant_code, read_on",
     ),
-    "chp": (
+    "chp": _plant_day(
+        "chp_runs",
         (
             "plant_code",
             "read_on",
@@ -384,13 +351,9 @@ _DATASETS: dict[str, tuple[tuple[str, ...], str]] = {
             "run_hours",
             "flare_m3",
         ),
-        "SELECT plant_code, read_on, gas_m3, methane_pct, electricity_kwh,"
-        " heat_kwh, run_hours, flare_m3 FROM chp_runs"
-        " WHERE (? IS NULL OR plant_code = ?)"
-        " AND (? IS NULL OR read_on >= ?) AND (? IS NULL OR read_on <= ?)"
-        " ORDER BY plant_code, read_on",
     ),
-    "digester": (
+    "digester": _plant_day(
+        "digester_readings",
         (
             "plant_code",
             "read_on",
@@ -401,14 +364,9 @@ _DATASETS: dict[str, tuple[tuple[str, ...], str]] = {
             "volatile_acids_mg_l",
             "alkalinity_mg_l",
         ),
-        "SELECT plant_code, read_on, feed_vs_kg, gas_m3, methane_pct,"
-        " temperature_c, volatile_acids_mg_l, alkalinity_mg_l"
-        " FROM digester_readings"
-        " WHERE (? IS NULL OR plant_code = ?)"
-        " AND (? IS NULL OR read_on >= ?) AND (? IS NULL OR read_on <= ?)"
-        " ORDER BY plant_code, read_on",
     ),
-    "recycled": (
+    "recycled": _plant_day(
+        "recycled_water",
         (
             "plant_code",
             "read_on",
@@ -417,11 +375,6 @@ _DATASETS: dict[str, tuple[tuple[str, ...], str]] = {
             "used_irrigation_m3",
             "used_other_m3",
         ),
-        "SELECT plant_code, read_on, produced_m3, used_process_m3,"
-        " used_irrigation_m3, used_other_m3 FROM recycled_water"
-        " WHERE (? IS NULL OR plant_code = ?)"
-        " AND (? IS NULL OR read_on >= ?) AND (? IS NULL OR read_on <= ?)"
-        " ORDER BY plant_code, read_on",
     ),
 }
 
