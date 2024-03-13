@@ -1560,8 +1560,47 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
         );
         """,
     ),
+    (
+        57,
+        """
+        CREATE TABLE receiving_sites (
+            code TEXT PRIMARY KEY,
+            plant_code TEXT NOT NULL REFERENCES plants(code),
+            name TEXT NOT NULL,
+            watercourse TEXT NOT NULL,
+            distance_downstream_m REAL NOT NULL,
+            status TEXT NOT NULL DEFAULT 'active',
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX idx_receiving_sites_plant
+            ON receiving_sites(plant_code, status, distance_downstream_m);
+        CREATE TABLE receiving_limits (
+            code TEXT PRIMARY KEY,
+            site_code TEXT NOT NULL REFERENCES receiving_sites(code),
+            parameter TEXT NOT NULL,
+            limit_value REAL NOT NULL CHECK (limit_value >= 0),
+            direction TEXT NOT NULL,
+            effective_from TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX idx_receiving_limits_site
+            ON receiving_limits(site_code, parameter, effective_from);
+        CREATE TABLE receiving_readings (
+            code TEXT PRIMARY KEY,
+            site_code TEXT NOT NULL REFERENCES receiving_sites(code),
+            sampled_at TEXT NOT NULL,
+            parameter TEXT NOT NULL,
+            value REAL NOT NULL CHECK (value >= 0),
+            unit TEXT NOT NULL,
+            method TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX idx_receiving_readings_site
+            ON receiving_readings(site_code, parameter, sampled_at);
+        """,
+    ),
 )
 
 # The version a fully migrated database reports; bump with each new
 # migration appended above.
-SCHEMA_VERSION = 55
+SCHEMA_VERSION = 57
