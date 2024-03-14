@@ -17,7 +17,7 @@ import math
 from typing import Any
 
 from settlepoint import plants, specs
-from settlepoint.errors import duplicate, invalid
+from settlepoint.errors import conflict, duplicate, invalid
 from settlepoint.store import Store, require_actor
 
 SITE_STATUSES = ("active", "inactive")
@@ -199,3 +199,84 @@ def _verdict(row: dict[str, Any], limit: dict[str, Any] | None) -> dict[str, Any
         "problems": problems,
         "compliant": not problems,
     }
+
+
+def record_reading(
+    store: Store,
+    actor: str | None,
+    code: str,
+    site_code: str,
+    sampled_at: str,
+    parameter: str,
+    value: float,
+    unit: str,
+    *,
+    method: str = "",
+) -> dict[str, Any]:
+    actor = require_actor(actor)
+    code = specs.require_code(code)
+    parameter, unit = specs.check_parameter_unit(parameter, unit)
+    value = specs.require_non_negative(value, "value")
+    _check_ph(parameter, value, "value")
+    sampled = specs.format_datetime(specs.parse_datetime(sampled_at, "sampled_at"))
+    method = method.strip()
+    if len(method) > 200:
+        raise invalid("method", "must be at most 200 characters")
+    with store.transaction():
+        site = store.fetch_code("receiving_sites", "receiving site", site_code)
+        if site["status"] != "active":
+            raise conflict("an inactive receiving site cannot record readings")
+        if store.exists("receiving_readings", code):
+            raise duplicate("receiving reading", code)
+        store.execute(
+            "INSERT INTO receiving_readings (code, site_code, sampled_at, parameter,"
+            " value, unit, method, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                code,
+                site["code"],
+                sampled,
+                parameter,
+                value,
+                unit,
+                method,
+                specs.format_datetime(specs.now_utc()),
+            ),
+        )
+        store.audit(actor, "record", "receiving_site", str(site["code"]), code)
+        limits = list_limits(store, str(site["code"]))
+    row = {
+        "code": code,
+        "site_code": site["code"],
+        "sampled_at": sampled,
+        "parameter": parameter,
+        "value": value,
+        "unit": unit,
+        "method": method,
+    }
+    return {**row, **_verdict(row, _limit_in_force(limits, parameter, sampled))}
+
+
+def list_readings(
+    store: Store,
+    site_code: str,
+    parameter: str | None = None,
+    since: str | None = None,
+    until: str | None = None,
+) -> list[dict[str, Any]]:
+    site = store.fetch_code("receiving_sites", "receiving site", site_code)
+    param = specs.optional_choice(parameter, specs.PARAMETERS, "parameter")
+    rows = store.query_all(
+        "SELECT * FROM receiving_readings WHERE site_code = ?"
+        " AND (? IS NULL OR parameter = ?)"
+        " AND (? IS NULL OR sampled_at >= ?) AND (? IS NULL OR sampled_at <= ?)"
+        " ORDER BY sampled_at DESC, code DESC",
+        (site["code"], param, param, *specs.optional_datetime_range(since, until)),
+    )
+    limits = list_limits(store, str(site["code"]))
+    return [
+        {
+            **row,
+            **_verdict(row, _limit_in_force(limits, str(row["parameter"]), str(row["sampled_at"]))),
+        }
+        for row in rows
+    ]
