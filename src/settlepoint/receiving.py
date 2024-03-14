@@ -115,3 +115,87 @@ def set_status(store: Store, actor: str | None, code: str, status: str) -> dict[
         )
         store.audit(actor, "status", "receiving_site", str(site["code"]), target)
     return get_site(store, str(site["code"]))
+
+
+def set_limit(
+    store: Store,
+    actor: str | None,
+    code: str,
+    site_code: str,
+    parameter: str,
+    limit_value: float,
+    direction: str,
+    effective_from: str,
+) -> dict[str, Any]:
+    """Record the limit for one parameter in force from a date."""
+    actor = require_actor(actor)
+    code = specs.require_code(code)
+    parameter = specs.require_choice(parameter, specs.PARAMETERS, "parameter")
+    direction = specs.require_choice(direction, LIMIT_DIRECTIONS, "direction")
+    limit_value = specs.require_non_negative(limit_value, "limit_value")
+    _check_ph(parameter, limit_value, "limit_value")
+    day = specs.parse_date(effective_from, "effective_from").isoformat()
+    with store.transaction():
+        site = store.fetch_code("receiving_sites", "receiving site", site_code)
+        if store.exists("receiving_limits", code):
+            raise duplicate("receiving limit", code)
+        store.execute(
+            "INSERT INTO receiving_limits (code, site_code, parameter, limit_value,"
+            " direction, effective_from, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (
+                code,
+                site["code"],
+                parameter,
+                limit_value,
+                direction,
+                day,
+                specs.format_datetime(specs.now_utc()),
+            ),
+        )
+        store.audit(actor, "create", "receiving_limit", code, str(site["code"]))
+    return store.fetch_code("receiving_limits", "receiving limit", code)
+
+
+def list_limits(
+    store: Store, site_code: str | None = None, parameter: str | None = None
+) -> list[dict[str, Any]]:
+    site = specs.optional_code(site_code, "site")
+    param = specs.optional_choice(parameter, specs.PARAMETERS, "parameter")
+    return store.query_all(
+        "SELECT * FROM receiving_limits WHERE (? IS NULL OR site_code = ?)"
+        " AND (? IS NULL OR parameter = ?)"
+        " ORDER BY site_code, parameter, effective_from, code",
+        (site, site, param, param),
+    )
+
+
+def _limit_in_force(
+    limits: list[dict[str, Any]], parameter: str, sampled_at: str
+) -> dict[str, Any] | None:
+    """Latest limit for the parameter effective on or before sampling."""
+    day = sampled_at[:10]
+    applicable = [
+        limit
+        for limit in limits
+        if limit["parameter"] == parameter and str(limit["effective_from"]) <= day
+    ]
+    return applicable[-1] if applicable else None
+
+
+def _verdict(row: dict[str, Any], limit: dict[str, Any] | None) -> dict[str, Any]:
+    value = float(row["value"])
+    problems: list[str] = []
+    if limit is not None:
+        bound = float(limit["limit_value"])
+        if limit["direction"] == "max" and value > bound:
+            problems.append("above_limit")
+        if limit["direction"] == "min" and value < bound:
+            problems.append("below_limit")
+    return {
+        "limit_code": limit["code"] if limit else None,
+        "limit_value": float(limit["limit_value"]) if limit else None,
+        "direction": limit["direction"] if limit else None,
+        "exceedance": bool(problems),
+        "problems": problems,
+        "compliant": not problems,
+    }
