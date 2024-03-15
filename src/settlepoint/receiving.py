@@ -16,7 +16,7 @@ from __future__ import annotations
 import math
 from typing import Any
 
-from settlepoint import plants, specs
+from settlepoint import plants, ranking, specs
 from settlepoint.errors import conflict, duplicate, invalid
 from settlepoint.store import Store, require_actor
 
@@ -280,3 +280,97 @@ def list_readings(
         }
         for row in rows
     ]
+
+
+def _parameter_stats(rows: list[dict[str, Any]]) -> dict[str, Any]:
+    values = ranking.field_values(rows, "value")
+    exceedances = sum(1 for row in rows if row["exceedance"])
+    return {
+        "readings": len(rows),
+        "unit": rows[0]["unit"] if rows else None,
+        "mean": ranking.mean(values, 3),
+        "max": round(max(values), 3) if values else None,
+        "min": round(min(values), 3) if values else None,
+        "exceedances": exceedances,
+        "exceedance_pct": ranking.pct(exceedances, len(rows)),
+    }
+
+
+def site_summary(
+    store: Store, site_code: str, since: str | None = None, until: str | None = None
+) -> dict[str, Any]:
+    """Exceedances and mean/max per parameter at one site."""
+    site = get_site(store, site_code)
+    rows = list_readings(store, str(site["code"]), since=since, until=until)
+    parameters = {
+        parameter: _parameter_stats([row for row in rows if row["parameter"] == parameter])
+        for parameter in sorted({str(row["parameter"]) for row in rows})
+    }
+    exceedances = [str(row["code"]) for row in rows if row["exceedance"]]
+    return {
+        "site_code": site["code"],
+        "plant_code": site["plant_code"],
+        "position": site["position"],
+        "distance_downstream_m": site["distance_downstream_m"],
+        "readings": len(rows),
+        "exceedances": len(exceedances),
+        "exceedance_codes": exceedances,
+        "exceedance_pct": ranking.pct(len(exceedances), len(rows)),
+        "parameters": parameters,
+        "partial": not rows,
+    }
+
+
+def impact(
+    store: Store,
+    plant_code: str,
+    parameter: str,
+    since: str | None = None,
+    until: str | None = None,
+) -> dict[str, Any]:
+    """Paired upstream/downstream means for one parameter.
+
+    Deterioration is a downstream rise for pollutants and a
+    downstream fall for dissolved oxygen; pH counts any shift of
+    half a unit or more. Sites at the outfall join neither side.
+    """
+    parameter = specs.require_choice(parameter, specs.PARAMETERS, "parameter")
+    plant = plants.get_plant(store, plant_code)
+    sides: dict[str, list[dict[str, Any]]] = {"upstream": [], "downstream": []}
+    site_counts = {"upstream": 0, "downstream": 0}
+    for site in list_sites(store, str(plant["code"])):
+        position = str(site["position"])
+        if position not in sides:
+            continue
+        site_counts[position] += 1
+        sides[position].extend(list_readings(store, str(site["code"]), parameter, since, until))
+    upstream = ranking.mean(ranking.field_values(sides["upstream"], "value"), 3)
+    downstream = ranking.mean(ranking.field_values(sides["downstream"], "value"), 3)
+    delta = (
+        round(downstream - upstream, 3) if upstream is not None and downstream is not None else None
+    )
+    if delta is None:
+        deterioration = False
+    elif parameter in LOWER_IS_WORSE:
+        deterioration = delta < 0
+    elif parameter == "ph":
+        deterioration = abs(delta) >= 0.5
+    else:
+        deterioration = delta > 0
+    return {
+        "plant_code": plant["code"],
+        "parameter": parameter,
+        "unit": specs.PARAMETER_UNITS[parameter][0],
+        "upstream_sites": site_counts["upstream"],
+        "downstream_sites": site_counts["downstream"],
+        "upstream_readings": len(sides["upstream"]),
+        "downstream_readings": len(sides["downstream"]),
+        "upstream_mean": upstream,
+        "downstream_mean": downstream,
+        "delta": delta,
+        "delta_pct": ranking.pct(delta, upstream)
+        if delta is not None and upstream is not None
+        else None,
+        "deterioration": deterioration,
+        "partial": upstream is None or downstream is None,
+    }
