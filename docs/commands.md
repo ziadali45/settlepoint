@@ -355,6 +355,18 @@ exit 1 on overload), `clarifier readings`,
 `clarifier summary`, `clarifier capacity` (hydraulic capacity
 against peak flow).
 
+Receiving water: `receiving add` (signed distance from the
+outfall, negative upstream), `receiving list`, `receiving show`,
+`receiving status`, `receiving limit-add` (dated maximum or
+minimum per parameter), `receiving limits`, `receiving record`
+(unit checked per parameter; exit 1 on exceedance of the limit
+in force), `receiving readings`, `receiving summary`
+(exceedances and mean/max per parameter; exit 1 when partial or
+exceeding), `receiving impact` (paired upstream/downstream
+means, delta and deterioration flag; exit 1 on deterioration or
+partial), `receiving trend` (monthly means and exceedances),
+`receiving compare` (rank sites by exceedance rate).
+
 Carbon: `carbon report` (kg CO2e per m3 treated and per kg BOD
 removed, factors stated in the output; `--electricity-factor`
 overrides the grid factor; exit 1 when flow or BOD data is missing),

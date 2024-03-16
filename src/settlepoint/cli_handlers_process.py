@@ -7,7 +7,16 @@ stated limits is a negative answer (exit 1), not an error.
 
 from __future__ import annotations
 
-from settlepoint import clarifier, flow_meters, fog, lab_sla, membrane, sludge_age, storm_tanks
+from settlepoint import (
+    clarifier,
+    flow_meters,
+    fog,
+    lab_sla,
+    membrane,
+    receiving,
+    sludge_age,
+    storm_tanks,
+)
 from settlepoint.cli_support import Handler, call, call_negative
 
 PROCESS_HANDLERS: dict[str, Handler] = {
@@ -321,5 +330,60 @@ PROCESS_HANDLERS: dict[str, Handler] = {
         lambda r: not r["covers_peak"] or r["partial"],
         "plant",
         "peak_flow_m3d",
+    ),
+    "receiving_add": call(
+        receiving.create_site,
+        "actor",
+        "code",
+        "plant",
+        "name",
+        "watercourse",
+        "distance_downstream_m",
+    ),
+    "receiving_list": call(receiving.list_sites, "plant", "status"),
+    "receiving_show": call(receiving.get_site, "code"),
+    "receiving_status": call(receiving.set_status, "actor", "code", "status"),
+    "receiving_limit_add": call(
+        receiving.set_limit,
+        "actor",
+        "code",
+        "site",
+        "parameter",
+        "limit_value",
+        "direction",
+        "effective_from",
+    ),
+    "receiving_limits": call(receiving.list_limits, "site", "parameter"),
+    "receiving_record": call_negative(
+        receiving.record_reading,
+        "exceedance",
+        "actor",
+        "code",
+        "site",
+        "sampled_at",
+        "parameter",
+        "value",
+        "unit",
+        method="method",
+    ),
+    "receiving_readings": call(receiving.list_readings, "code", "parameter", "since", "until"),
+    "receiving_summary": call_negative(
+        receiving.site_summary,
+        lambda r: r["partial"] or r["exceedances"] > 0,
+        "code",
+        "since",
+        "until",
+    ),
+    "receiving_impact": call_negative(
+        receiving.impact,
+        lambda r: r["partial"] or r["deterioration"],
+        "plant",
+        "parameter",
+        "since",
+        "until",
+    ),
+    "receiving_trend": call_negative(receiving.trend, "partial", "code", "parameter"),
+    "receiving_compare": call_negative(
+        receiving.compare_sites, "partial", "parameter", "plant", "since", "until"
     ),
 }
