@@ -1,0 +1,103 @@
+"""Receiving-water sites, limits, readings and impact."""
+
+from __future__ import annotations
+
+import pytest
+
+from settlepoint import receiving
+from settlepoint.errors import DomainError
+from settlepoint.store import Store
+from tests.conftest import ACTOR
+
+
+@pytest.fixture()
+def river(store: Store, plant: dict[str, object]) -> Store:
+    receiving.create_site(store, ACTOR, "UP1", "NORTH", "Upstream", "River Test", -500.0)
+    receiving.create_site(store, ACTOR, "DN1", "NORTH", "Near downstream", "River Test", 1000.0)
+    receiving.create_site(store, ACTOR, "DN2", "NORTH", "Far downstream", "River Test", 3000.0)
+    receiving.set_limit(store, ACTOR, "LIM1", "DN1", "bod5", 6.0, "max", "2026-01-01")
+    receiving.set_limit(store, ACTOR, "LIM2", "DN1", "bod5", 4.0, "max", "2026-03-01")
+    receiving.set_limit(store, ACTOR, "LIM3", "DN1", "dissolved_oxygen", 5.0, "min", "2026-01-01")
+    receiving.record_reading(store, ACTOR, "R1", "UP1", "2026-03-01T09:00:00Z", "bod5", 2.0, "mg/L")
+    receiving.record_reading(store, ACTOR, "R2", "UP1", "2026-04-01T09:00:00Z", "bod5", 4.0, "mg/L")
+    receiving.record_reading(store, ACTOR, "R3", "DN1", "2026-02-01T09:00:00Z", "bod5", 5.0, "mg/L")
+    receiving.record_reading(store, ACTOR, "R4", "DN1", "2026-03-01T09:00:00Z", "bod5", 5.0, "mg/L")
+    receiving.record_reading(store, ACTOR, "R5", "DN1", "2026-04-01T09:00:00Z", "bod5", 7.0, "mg/L")
+    receiving.record_reading(
+        store,
+        ACTOR,
+        "R6",
+        "DN1",
+        "2026-03-01T10:00:00Z",
+        "dissolved_oxygen",
+        4.0,
+        "mg/L",
+        method="probe",
+    )
+    receiving.record_reading(store, ACTOR, "R7", "DN2", "2026-03-01T09:00:00Z", "bod5", 3.0, "mg/L")
+    return store
+
+
+def test_sites_positions_and_status(river: Store) -> None:
+    sites = receiving.list_sites(river, "NORTH")
+    assert [site["code"] for site in sites] == ["UP1", "DN1", "DN2"]
+    assert [site["position"] for site in sites] == ["upstream", "downstream", "downstream"]
+    assert receiving.get_site(river, "DN1")["readings"] == 4
+    assert receiving.get_site(river, "DN1")["latest_sampled_at"] == "2026-04-01T09:00:00Z"
+    assert receiving.set_status(river, ACTOR, "DN2", "inactive")["status"] == "inactive"
+    with pytest.raises(DomainError):
+        receiving.set_status(river, ACTOR, "DN2", "inactive")
+    with pytest.raises(DomainError):
+        receiving.record_reading(
+            river, ACTOR, "R8", "DN2", "2026-05-01T09:00:00Z", "bod5", 1.0, "mg/L"
+        )
+
+
+def test_limit_in_force_and_verdicts(river: Store) -> None:
+    readings = {row["code"]: row for row in receiving.list_readings(river, "DN1")}
+    assert readings["R3"]["limit_code"] == "LIM1"
+    assert readings["R3"]["compliant"] is True
+    assert readings["R4"]["limit_code"] == "LIM2"
+    assert readings["R4"]["problems"] == ["above_limit"]
+    assert readings["R6"]["direction"] == "min"
+    assert readings["R6"]["problems"] == ["below_limit"]
+    assert [limit["code"] for limit in receiving.list_limits(river, "DN1", "bod5")] == [
+        "LIM1",
+        "LIM2",
+    ]
+
+
+def test_site_summary_exact(river: Store) -> None:
+    summary = receiving.site_summary(river, "DN1")
+    assert summary["readings"] == 4
+    assert summary["exceedances"] == 3
+    assert summary["exceedance_pct"] == pytest.approx(75.0)
+    assert sorted(summary["exceedance_codes"]) == ["R4", "R5", "R6"]
+    bod = summary["parameters"]["bod5"]
+    assert bod["mean"] == pytest.approx(5.667)
+    assert bod["max"] == pytest.approx(7.0)
+    assert bod["exceedances"] == 2
+    assert bod["exceedance_pct"] == pytest.approx(66.7)
+    assert summary["parameters"]["dissolved_oxygen"]["mean"] == pytest.approx(4.0)
+    assert summary["partial"] is False
+
+
+def test_impact_trend_and_compare(river: Store) -> None:
+    impact = receiving.impact(river, "NORTH", "bod5")
+    assert impact["upstream_mean"] == pytest.approx(3.0)
+    assert impact["downstream_mean"] == pytest.approx(5.0)
+    assert impact["delta"] == pytest.approx(2.0)
+    assert impact["delta_pct"] == pytest.approx(66.7)
+    assert impact["deterioration"] is True
+    assert impact["partial"] is False
+    trend = receiving.trend(river, "DN1")
+    assert [(m["month"], m["readings"], m["exceedances"]) for m in trend["months"]] == [
+        ("2026-02", 1, 0),
+        ("2026-03", 2, 2),
+        ("2026-04", 1, 1),
+    ]
+    assert trend["months"][0]["parameters"]["bod5"]["mean"] == pytest.approx(5.0)
+    compared = receiving.compare_sites(river, "bod5", "NORTH")
+    assert [site["site_code"] for site in compared["sites"]] == ["DN2", "UP1", "DN1"]
+    assert compared["best_site"] == "DN2"
+    assert compared["partial"] is False
