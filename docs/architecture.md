@@ -12,7 +12,7 @@ and `requirements-build.lock`.
    exact USD cents, milli-cent energy tariffs, parameter units. Typed
    errors carry stable codes. Nothing here touches the database.
 2. **Store** (`store.py`, `schema.py`) — append-only migrations in
-   `schema` (currently version 61), applied by `store`; transactions
+   `schema` (currently version 62), applied by `store`; transactions
    (`BEGIN IMMEDIATE`; nested calls join the
    outer transaction), savepoints, the audit trail, and closed
    allowlists for code-keyed tables and readable pragmas. Values are
@@ -104,7 +104,9 @@ and `requirements-build.lock`.
      and the competency matrix (`training`), grit
      channel/classifier/washer capture and washing quality
      (`grit`), return liquor ammonia load and balancing
-     (`return_liquors`).
+     (`return_liquors`), receiving-water quality monitoring with
+     dated site limits, exceedance verdicts and
+     upstream/downstream impact (`receiving`).
      Shared summary, monthly-trend and
      plant-ranking shapes for the daily-reading modules live in
      `ranking`, so league-table rules (unmeasured plants last,
