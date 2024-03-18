@@ -7,7 +7,7 @@ import pytest
 from settlepoint import receiving
 from settlepoint.errors import DomainError
 from settlepoint.store import Store
-from tests.conftest import ACTOR
+from tests.conftest import ACTOR, CliRunner
 
 
 @pytest.fixture()
@@ -101,3 +101,103 @@ def test_impact_trend_and_compare(river: Store) -> None:
     assert [site["site_code"] for site in compared["sites"]] == ["DN2", "UP1", "DN1"]
     assert compared["best_site"] == "DN2"
     assert compared["partial"] is False
+
+
+def test_validation_errors(river: Store) -> None:
+    with pytest.raises(DomainError):
+        receiving.create_site(river, ACTOR, "UP1", "NORTH", "Again", "River Test", 0.0)
+    with pytest.raises(DomainError):
+        receiving.create_site(river, None, "XX1", "NORTH", "No actor", "River Test", 0.0)
+    with pytest.raises(DomainError):
+        receiving.record_reading(
+            river, ACTOR, "R9", "DN1", "2026-05-01T09:00:00Z", "bod5", 1.0, "NTU"
+        )
+    with pytest.raises(DomainError):
+        receiving.record_reading(
+            river, ACTOR, "R9", "DN1", "2026-05-01T09:00:00Z", "ph", 15.0, "pH"
+        )
+    with pytest.raises(DomainError):
+        receiving.set_limit(river, ACTOR, "LIM9", "DN1", "bod5", 1.0, "sideways", "2026-01-01")
+    empty = receiving.site_summary(river, "DN2", since="2027-01-01T00:00:00Z")
+    assert empty["partial"] is True
+    assert empty["exceedance_pct"] is None
+
+
+def test_receiving_cli(cli_ok: CliRunner, cli: CliRunner) -> None:
+    cli_ok(
+        "receiving",
+        "add",
+        "UP1",
+        "--plant",
+        "NORTH",
+        "Upstream",
+        "River Test",
+        "--distance-downstream-m",
+        "-500",
+    )
+    cli_ok(
+        "receiving",
+        "add",
+        "DN1",
+        "--plant",
+        "NORTH",
+        "Downstream",
+        "River Test",
+        "--distance-downstream-m",
+        "1000",
+    )
+    assert cli_ok("receiving", "show", "UP1")["position"] == "upstream"
+    assert len(cli_ok("receiving", "list", "--plant", "NORTH")) == 2
+    cli_ok(
+        "receiving",
+        "limit-add",
+        "LIM1",
+        "DN1",
+        "bod5",
+        "--limit-value",
+        "4",
+        "--effective-from",
+        "2026-01-01",
+    )
+    assert len(cli_ok("receiving", "limits", "--site", "DN1")) == 1
+    cli_ok(
+        "receiving",
+        "record",
+        "R1",
+        "UP1",
+        "--sampled-at",
+        "2026-03-01T09:00:00Z",
+        "bod5",
+        "--value",
+        "2",
+        "--unit",
+        "mg/L",
+    )
+    code, reading = cli(
+        "receiving",
+        "record",
+        "R2",
+        "DN1",
+        "--sampled-at",
+        "2026-03-01T09:00:00Z",
+        "bod5",
+        "--value",
+        "6",
+        "--unit",
+        "mg/L",
+    )
+    assert code == 1
+    assert reading["exceedance"] is True
+    assert len(cli_ok("receiving", "readings", "DN1")) == 1
+    code, summary = cli("receiving", "summary", "DN1")
+    assert code == 1
+    assert summary["exceedances"] == 1
+    code, impact = cli("receiving", "impact", "--plant", "NORTH", "bod5")
+    assert code == 1
+    assert impact["delta"] == 4.0
+    assert impact["deterioration"] is True
+    trend = cli_ok("receiving", "trend", "DN1")
+    assert trend["months"][0]["month"] == "2026-03"
+    compared = cli_ok("receiving", "compare", "--parameter", "bod5", "--plant", "NORTH")
+    assert compared["best_site"] == "UP1"
+    assert cli_ok("receiving", "status", "DN1", "inactive")["status"] == "inactive"
