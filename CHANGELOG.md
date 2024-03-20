@@ -2,6 +2,27 @@
 
 ## Unreleased
 
+## 0.6.0
+
+- Nutrient removal process control with dated TN/TP/ammonia
+  targets, load-weighted summaries and dosing plans; storm-tank
+  storage, emptying deadlines and readiness; flow-meter
+  calibration, drift projection and corrected totals; membrane
+  flux/permeability and fouling forecasts; fats/oils/grease trap
+  inspections and servicing; sewer lining delivery with QA-gated
+  acceptance; laboratory turnaround service levels with dated
+  policies and backlog ageing; sludge-age/SRT wasting control;
+  secondary clarifier, tertiary filter, primary settlement and
+  sludge thickening performance; operator training records and
+  the competency matrix; grit capture and washing quality;
+  return-liquor ammonia load balancing; receiving-water quality
+  monitoring with dated site limits and upstream/downstream
+  impact.
+- CSV datasets for the new process areas; shared summary,
+  trend, due-list and dataset-builder shapes replacing repeated
+  module skeletons; daily-table identifiers now come from the
+  schema allowlist and ordering fragments are strictly shaped.
+
 ## 0.5.0
 
 - Tanker scheduling against daily capacity and time windows;
