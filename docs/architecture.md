@@ -110,7 +110,9 @@ and `requirements-build.lock`.
      Shared summary, monthly-trend and
      plant-ranking shapes for the daily-reading modules live in
      `ranking`, so league-table rules (unmeasured plants last,
-     stable ties) are defined once.
+     stable ties) are defined once; the shared registry-creation
+     sequence (plant check, duplicate refusal, stamped insert,
+     audit) lives in `entities`.
    - Actor roles and write permissions (`permissions`).
    - Cross-entity reports and the operations digest (`reports`),
      JSON export/import and backup/restore (`transfer`), CSV dataset
