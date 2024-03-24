@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import plants, ranking, specs
+from settlepoint import entities, ranking, specs
 from settlepoint.errors import conflict, duplicate
 from settlepoint.store import Store, require_actor
 
@@ -36,34 +36,26 @@ def create_clarifier(
     max_sor_m_h: float = 1.5,
     max_solids_loading_kg_m2_h: float = 6.0,
 ) -> dict[str, Any]:
-    actor = require_actor(actor)
-    code = specs.require_code(code)
-    name = specs.require_text(name, "name")
-    area = specs.require_positive(surface_area_m2, "surface_area_m2")
-    depth = None if depth_m is None else specs.require_positive(depth_m, "depth_m")
-    sor = specs.require_positive(max_sor_m_h, "max_sor_m_h")
-    loading = specs.require_positive(max_solids_loading_kg_m2_h, "max_solids_loading_kg_m2_h")
-    with store.transaction():
-        plant = plants.get_plant(store, plant_code)
-        if store.exists("clarifiers", code):
-            raise duplicate("clarifier", code)
-        store.execute(
-            "INSERT INTO clarifiers (code, plant_code, name, surface_area_m2,"
-            " depth_m, max_sor_m_h, max_solids_loading_kg_m2_h, status, created_at)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, 'in_service', ?)",
-            (
-                code,
-                plant["code"],
-                name,
-                area,
-                depth,
-                sor,
-                loading,
-                specs.format_datetime(specs.now_utc()),
+    return entities.create_plant_entity(
+        store,
+        require_actor(actor),
+        "clarifiers",
+        "clarifier",
+        "clarifier",
+        specs.require_code(code),
+        plant_code,
+        {
+            "name": specs.require_text(name, "name"),
+            "surface_area_m2": specs.require_positive(surface_area_m2, "surface_area_m2"),
+            "depth_m": None if depth_m is None else specs.require_positive(depth_m, "depth_m"),
+            "max_sor_m_h": specs.require_positive(max_sor_m_h, "max_sor_m_h"),
+            "max_solids_loading_kg_m2_h": specs.require_positive(
+                max_solids_loading_kg_m2_h, "max_solids_loading_kg_m2_h"
             ),
-        )
-        store.audit(actor, "create", "clarifier", code, str(plant["code"]))
-    return get_clarifier(store, code)
+            "status": "in_service",
+        },
+        get_clarifier,
+    )
 
 
 def get_clarifier(store: Store, code: str) -> dict[str, Any]:
