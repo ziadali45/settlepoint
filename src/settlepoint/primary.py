@@ -46,9 +46,7 @@ def create_tank(
         {
             "name": specs.require_text(name, "name"),
             "surface_area_m2": specs.require_positive(surface_area_m2, "surface_area_m2"),
-            "volume_m3": None
-            if volume_m3 is None
-            else specs.require_positive(volume_m3, "volume_m3"),
+            "volume_m3": specs.optional_positive(volume_m3, "volume_m3"),
             "max_sor_m_h": specs.require_positive(max_sor_m_h, "max_sor_m_h"),
             "min_tss_removal_pct": min(
                 100.0, specs.require_non_negative(min_tss_removal_pct, "min_tss_removal_pct")

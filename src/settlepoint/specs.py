@@ -232,6 +232,16 @@ def optional_code(value: str | None, field: str) -> str | None:
     return require_code(value, field) if value else None
 
 
+def optional_positive(value: float | None, field: str) -> float | None:
+    """Validate an optional dimension; unmeasured stays ``None``.
+
+    Registry entities carry optional physical dimensions (depth,
+    area, volume) where ``None`` means "not recorded", which must
+    stay distinct from a measured zero the positive check refuses.
+    """
+    return require_positive(value, field) if value is not None else None
+
+
 def code_status_filters(
     column: str, code_value: str | None, field: str, status: str | None, statuses: tuple[str, ...]
 ) -> dict[str, str | None]:

@@ -47,7 +47,7 @@ def create_clarifier(
         {
             "name": specs.require_text(name, "name"),
             "surface_area_m2": specs.require_positive(surface_area_m2, "surface_area_m2"),
-            "depth_m": None if depth_m is None else specs.require_positive(depth_m, "depth_m"),
+            "depth_m": specs.optional_positive(depth_m, "depth_m"),
             "max_sor_m_h": specs.require_positive(max_sor_m_h, "max_sor_m_h"),
             "max_solids_loading_kg_m2_h": specs.require_positive(
                 max_solids_loading_kg_m2_h, "max_solids_loading_kg_m2_h"
