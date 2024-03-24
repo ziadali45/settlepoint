@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import plants, ranking, specs
+from settlepoint import entities, ranking, specs
 from settlepoint.errors import conflict, duplicate
 from settlepoint.store import Store, require_actor
 
@@ -35,36 +35,28 @@ def create_tank(
     max_sor_m_h: float = 2.0,
     min_tss_removal_pct: float = 50.0,
 ) -> dict[str, Any]:
-    actor = require_actor(actor)
-    code = specs.require_code(code)
-    name = specs.require_text(name, "name")
-    area = specs.require_positive(surface_area_m2, "surface_area_m2")
-    volume = None if volume_m3 is None else specs.require_positive(volume_m3, "volume_m3")
-    sor = specs.require_positive(max_sor_m_h, "max_sor_m_h")
-    removal = specs.require_non_negative(min_tss_removal_pct, "min_tss_removal_pct")
-    if removal > 100.0:
-        removal = 100.0
-    with store.transaction():
-        plant = plants.get_plant(store, plant_code)
-        if store.exists("primary_tanks", code):
-            raise duplicate("primary tank", code)
-        store.execute(
-            "INSERT INTO primary_tanks (code, plant_code, name, surface_area_m2,"
-            " volume_m3, max_sor_m_h, min_tss_removal_pct, status, created_at)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, 'in_service', ?)",
-            (
-                code,
-                plant["code"],
-                name,
-                area,
-                volume,
-                sor,
-                removal,
-                specs.format_datetime(specs.now_utc()),
+    return entities.create_plant_entity(
+        store,
+        require_actor(actor),
+        "primary_tanks",
+        "primary tank",
+        "primary_tank",
+        specs.require_code(code),
+        plant_code,
+        {
+            "name": specs.require_text(name, "name"),
+            "surface_area_m2": specs.require_positive(surface_area_m2, "surface_area_m2"),
+            "volume_m3": None
+            if volume_m3 is None
+            else specs.require_positive(volume_m3, "volume_m3"),
+            "max_sor_m_h": specs.require_positive(max_sor_m_h, "max_sor_m_h"),
+            "min_tss_removal_pct": min(
+                100.0, specs.require_non_negative(min_tss_removal_pct, "min_tss_removal_pct")
             ),
-        )
-        store.audit(actor, "create", "primary_tank", code, str(plant["code"]))
-    return get_tank(store, code)
+            "status": "in_service",
+        },
+        get_tank,
+    )
 
 
 def get_tank(store: Store, code: str) -> dict[str, Any]:
