@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import plants, ranking, specs
+from settlepoint import entities, ranking, specs
 from settlepoint.errors import conflict, duplicate
 from settlepoint.store import Store, require_actor
 
@@ -38,42 +38,28 @@ def create_thickener(
     max_solids_loading_kg_m2_d: float | None = None,
     target_thickened_pct: float = 5.0,
 ) -> dict[str, Any]:
-    actor = require_actor(actor)
-    code = specs.require_code(code)
-    name = specs.require_text(name, "name")
-    kind = specs.require_choice(kind, THICKENER_KINDS, "kind")
-    area = (
-        None
-        if surface_area_m2 is None
-        else specs.require_positive(surface_area_m2, "surface_area_m2")
-    )
-    loading = (
-        None
-        if max_solids_loading_kg_m2_d is None
-        else specs.require_positive(max_solids_loading_kg_m2_d, "max_solids_loading_kg_m2_d")
-    )
-    target = specs.require_positive(target_thickened_pct, "target_thickened_pct")
-    with store.transaction():
-        plant = plants.get_plant(store, plant_code)
-        if store.exists("thickeners", code):
-            raise duplicate("thickener", code)
-        store.execute(
-            "INSERT INTO thickeners (code, plant_code, name, kind, surface_area_m2,"
-            " max_solids_loading_kg_m2_d, target_thickened_pct, status, created_at)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, 'in_service', ?)",
-            (
-                code,
-                plant["code"],
-                name,
-                kind,
-                area,
-                loading,
-                target,
-                specs.format_datetime(specs.now_utc()),
+    return entities.create_plant_entity(
+        store,
+        require_actor(actor),
+        "thickeners",
+        "thickener",
+        "thickener",
+        specs.require_code(code),
+        plant_code,
+        {
+            "name": specs.require_text(name, "name"),
+            "kind": specs.require_choice(kind, THICKENER_KINDS, "kind"),
+            "surface_area_m2": specs.optional_positive(surface_area_m2, "surface_area_m2"),
+            "max_solids_loading_kg_m2_d": specs.optional_positive(
+                max_solids_loading_kg_m2_d, "max_solids_loading_kg_m2_d"
             ),
-        )
-        store.audit(actor, "create", "thickener", code, str(plant["code"]))
-    return get_thickener(store, code)
+            "target_thickened_pct": specs.require_positive(
+                target_thickened_pct, "target_thickened_pct"
+            ),
+            "status": "in_service",
+        },
+        get_thickener,
+    )
 
 
 def get_thickener(store: Store, code: str) -> dict[str, Any]:
