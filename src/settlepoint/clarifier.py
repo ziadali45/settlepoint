@@ -116,8 +116,7 @@ def _verdict(clarifier: dict[str, Any], row: dict[str, Any]) -> dict[str, Any]:
         "sor_m_h": round(sor, 3),
         "solids_loading_kg_m2_h": round(loading, 3),
         "ras_ratio_pct": ranking.pct(float(row["ras_flow_m3d"]), float(row["flow_m3d"])),
-        "problems": problems,
-        "performing": not problems,
+        **entities.verdict_fields(problems, "performing"),
     }
 
 

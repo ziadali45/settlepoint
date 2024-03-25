@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import plants, specs
+from settlepoint import entities, plants, specs
 from settlepoint.errors import invalid
 from settlepoint.store import Store, require_actor
 
@@ -43,8 +43,7 @@ def _assess(row: dict[str, Any]) -> dict[str, Any]:
         "methane_m3": round(methane_m3, 1),
         "energy_kwh": round(methane_m3 * METHANE_KWH_PER_M3, 1),
         "va_alkalinity_ratio": round(ratio, 3) if ratio is not None else None,
-        "problems": problems,
-        "stable": not problems,
+        **entities.verdict_fields(problems, "stable"),
     }
 
 
