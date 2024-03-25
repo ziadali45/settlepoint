@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import plants, ranking, specs
+from settlepoint import entities, plants, ranking, specs
 from settlepoint.errors import duplicate, invalid
 from settlepoint.store import Store, require_actor
 
@@ -142,8 +142,7 @@ def _verdict(row: dict[str, Any], target: dict[str, Any] | None) -> dict[str, An
         if residual_alkalinity is not None
         else None,
         "target_code": target["code"] if target else None,
-        "problems": problems,
-        "compliant": not problems,
+        **entities.verdict_fields(problems),
     }
 
 

@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import plants, ranking, specs
+from settlepoint import entities, plants, ranking, specs
 from settlepoint.errors import invalid
 from settlepoint.store import Store, require_actor
 
@@ -68,8 +68,7 @@ def _verdict(row: dict[str, Any]) -> dict[str, Any]:
         "return_flow_m3d": round(return_flow, 1),
         "influent_ammonia_kg": (round(influent_load, 1) if influent_load is not None else None),
         "return_share_pct": share,
-        "problems": problems,
-        "performing": not problems,
+        **entities.verdict_fields(problems, "performing"),
     }
 
 
