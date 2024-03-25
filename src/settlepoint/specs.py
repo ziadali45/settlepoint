@@ -284,6 +284,17 @@ def require_positive(value: float, field: str) -> float:
     return value
 
 
+def require_positive_int(value: int, field: str) -> int:
+    """A whole-number count or interval of at least one.
+
+    Booleans are refused even though ``bool`` subclasses ``int``:
+    ``True`` as a service interval is a caller bug, not one day.
+    """
+    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+        raise invalid(field, "must be a positive whole number")
+    return value
+
+
 def require_non_negative(value: float, field: str) -> float:
     if value != value or value in (float("inf"), float("-inf")):
         raise invalid(field, "must be a finite number")

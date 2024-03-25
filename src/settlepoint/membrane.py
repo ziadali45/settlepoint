@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import plants, ranking, specs
+from settlepoint import entities, plants, ranking, specs
 from settlepoint.errors import conflict, duplicate, invalid
 from settlepoint.store import Store, require_actor
 
@@ -38,24 +38,23 @@ def create_train(
     design_flux_lmh: float,
     max_tmp_kpa: float,
 ) -> dict[str, Any]:
-    actor = require_actor(actor)
-    code = specs.require_code(code)
-    name = specs.require_text(name, "name")
-    area = specs.require_positive(membrane_area_m2, "membrane_area_m2")
-    flux = specs.require_positive(design_flux_lmh, "design_flux_lmh")
-    tmp = specs.require_positive(max_tmp_kpa, "max_tmp_kpa")
-    with store.transaction():
-        plant = plants.get_plant(store, plant_code)
-        if store.exists("membrane_trains", code):
-            raise duplicate("membrane train", code)
-        store.execute(
-            "INSERT INTO membrane_trains (code, plant_code, name,"
-            " membrane_area_m2, design_flux_lmh, max_tmp_kpa, status, created_at)"
-            " VALUES (?, ?, ?, ?, ?, ?, 'in_service', ?)",
-            (code, plant["code"], name, area, flux, tmp, specs.format_datetime(specs.now_utc())),
-        )
-        store.audit(actor, "create", "membrane_train", code, str(plant["code"]))
-    return get_train(store, code)
+    return entities.create_plant_entity(
+        store,
+        require_actor(actor),
+        "membrane_trains",
+        "membrane train",
+        "membrane_train",
+        specs.require_code(code),
+        plant_code,
+        {
+            "name": specs.require_text(name, "name"),
+            "membrane_area_m2": specs.require_positive(membrane_area_m2, "membrane_area_m2"),
+            "design_flux_lmh": specs.require_positive(design_flux_lmh, "design_flux_lmh"),
+            "max_tmp_kpa": specs.require_positive(max_tmp_kpa, "max_tmp_kpa"),
+            "status": "in_service",
+        },
+        get_train,
+    )
 
 
 def get_train(store: Store, code: str) -> dict[str, Any]:
