@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import plants, ranking, specs
+from settlepoint import entities, plants, ranking, specs
 from settlepoint.errors import invalid
 from settlepoint.store import Store, require_actor
 
@@ -47,8 +47,7 @@ def _verdict(row: dict[str, Any]) -> dict[str, Any]:
         else None,
         "availability_pct": round(100.0 * float(row["run_hours"]) / 24.0, 1),
         "flare_share_pct": round(flare_pct, 1) if flare_pct is not None else None,
-        "problems": problems,
-        "performing": not problems,
+        **entities.verdict_fields(problems, "performing"),
     }
 
 

@@ -139,8 +139,7 @@ def _verdict(tank: dict[str, Any], row: dict[str, Any]) -> dict[str, Any]:
         "bod_removal_pct": _removal(row["influent_bod_mg_l"], row["effluent_bod_mg_l"]),
         "solids_captured_kg": captured_kg,
         "solids_withdrawn_kg": withdrawn_kg,
-        "problems": problems,
-        "performing": not problems,
+        **entities.verdict_fields(problems, "performing"),
     }
 
 

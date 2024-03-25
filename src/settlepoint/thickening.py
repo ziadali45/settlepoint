@@ -133,8 +133,7 @@ def _verdict(unit: dict[str, Any], row: dict[str, Any]) -> dict[str, Any]:
         "capture_pct": capture,
         "polymer_kg_per_tds": polymer_rate,
         "solids_loading_kg_m2_d": loading,
-        "problems": problems,
-        "performing": not problems,
+        **entities.verdict_fields(problems, "performing"),
     }
 
 

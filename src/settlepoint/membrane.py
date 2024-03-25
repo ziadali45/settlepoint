@@ -116,8 +116,7 @@ def _verdict(train: dict[str, Any], row: dict[str, Any]) -> dict[str, Any]:
         "corrected_flux_lmh": round(corrected_flux, 2),
         "permeability_lmh_per_kpa": round(permeability, 4) if permeability is not None else None,
         "recovery_pct": ranking.pct(float(row["permeate_m3"]), feed),
-        "problems": problems,
-        "performing": not problems,
+        **entities.verdict_fields(problems, "performing"),
     }
 
 

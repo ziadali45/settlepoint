@@ -126,8 +126,7 @@ def _verdict(unit: dict[str, Any], row: dict[str, Any]) -> dict[str, Any]:
     return {
         "filtration_rate_m_h": round(rate, 3),
         "tss_removal_pct": removal,
-        "problems": problems,
-        "performing": not problems,
+        **entities.verdict_fields(problems, "performing"),
     }
 
 
