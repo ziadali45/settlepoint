@@ -82,13 +82,17 @@ def create_plant_entity(
     plant_code: str,
     values: dict[str, Any],
     get_fn: GetFn,
+    *,
+    audit_detail: str | None = None,
 ) -> Row:
     """Create one plant-owned entity, audited against its plant.
 
     The plant lookup, duplicate check and insert share one
     transaction, so a plant deleted mid-create cannot leave an
     orphan row. ``values`` excludes ``code``, ``plant_code`` and
-    ``created_at``.
+    ``created_at``. The audit detail defaults to the plant code;
+    registries that historically audited another field pass it
+    explicitly.
     """
     actor = require_actor(actor)
     code = specs.require_code(code)
@@ -103,7 +107,7 @@ def create_plant_entity(
             code,
             {"plant_code": plant["code"], **values},
             get_fn,
-            str(plant["code"]),
+            str(plant["code"]) if audit_detail is None else audit_detail,
         )
 
 
