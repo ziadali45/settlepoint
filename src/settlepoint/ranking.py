@@ -269,6 +269,39 @@ def monthly_trend(
     return {code_key: code, "months": entries, "partial": not entries}
 
 
+def plant_days(
+    store: Store,
+    plant_code: str,
+    list_fn: Callable[[Store, str, str | None, str | None], list[Row]],
+    since: str | None = None,
+    until: str | None = None,
+) -> tuple[Row, list[Row]]:
+    """The canonical plant row plus its daily readings over a window.
+
+    Summaries all start by resolving the plant code (refusing an
+    unknown plant rather than reporting an empty period) and listing
+    that plant's verdict-dressed days; the pair is returned together
+    so the summary can stamp the canonical code it actually read.
+    """
+    plant = plants.get_plant(store, plant_code)
+    return plant, list_fn(store, str(plant["code"]), since, until)
+
+
+def plant_trend(
+    store: Store,
+    plant_code: str,
+    list_fn: Callable[[Store, str], list[Row]],
+    metrics: Callable[[list[Row]], Row],
+) -> dict[str, Any]:
+    """Monthly trend for one plant's daily readings.
+
+    The plant resolution and trend payload are shared; each module
+    supplies only its listing function and per-month metrics.
+    """
+    plant = plants.get_plant(store, plant_code)
+    return monthly_trend("plant_code", plant["code"], list_fn(store, str(plant["code"])), metrics)
+
+
 def due_list(
     items: Iterable[Row],
     *,

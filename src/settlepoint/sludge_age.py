@@ -141,8 +141,7 @@ def sludge_age_summary(
     store: Store, plant_code: str, since: str | None = None, until: str | None = None
 ) -> dict[str, Any]:
     """Mean SRT, inventory trend and problem days over a period."""
-    plant = plants.get_plant(store, plant_code)
-    days = list_readings(store, str(plant["code"]), since, until)
+    plant, days = ranking.plant_days(store, plant_code, list_readings, since, until)
     srts = [float(day["srt_days"]) for day in days if day["srt_days"] is not None]
     return {
         "plant_code": plant["code"],
@@ -160,11 +159,10 @@ def sludge_age_summary(
 
 def sludge_age_trend(store: Store, plant_code: str) -> dict[str, Any]:
     """Monthly mean SRT and MLSS."""
-    plant = plants.get_plant(store, plant_code)
-    return ranking.monthly_trend(
-        "plant_code",
-        plant["code"],
-        list_readings(store, str(plant["code"])),
+    return ranking.plant_trend(
+        store,
+        plant_code,
+        list_readings,
         lambda rows: {
             "mean_srt_days": ranking.optional_mean(rows, "srt_days", 2),
             "mean_mlss_mg_l": ranking.mean(ranking.field_values(rows, "mlss_mg_l"), 0),
