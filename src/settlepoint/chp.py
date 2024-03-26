@@ -105,8 +105,7 @@ def chp_summary(
     store: Store, plant_code: str, since: str | None = None, until: str | None = None
 ) -> dict[str, Any]:
     """Energy-weighted efficiency, availability and flare share."""
-    plant = plants.get_plant(store, plant_code)
-    days = list_runs(store, str(plant["code"]), since, until)
+    plant, days = ranking.plant_days(store, plant_code, list_runs, since, until)
     fuel = ranking.total(days, "fuel_kwh", 6)
     electricity = ranking.total(days, "electricity_kwh", 6)
     heat = ranking.total(days, "heat_kwh", 6)
@@ -132,11 +131,10 @@ def chp_summary(
 
 def chp_trend(store: Store, plant_code: str) -> dict[str, Any]:
     """Monthly electrical efficiency and flare share."""
-    plant = plants.get_plant(store, plant_code)
-    return ranking.monthly_trend(
-        "plant_code",
-        plant["code"],
-        list_runs(store, str(plant["code"])),
+    return ranking.plant_trend(
+        store,
+        plant_code,
+        list_runs,
         lambda rows: {
             "electricity_kwh": ranking.total(rows, "electricity_kwh", 1),
             "electrical_efficiency_pct": ranking.pct(
