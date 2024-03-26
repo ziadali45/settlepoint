@@ -284,6 +284,14 @@ def require_positive(value: float, field: str) -> float:
     return value
 
 
+def require_positive_at_most(value: float, field: str, maximum: float) -> float:
+    """A positive quantity with a stated ceiling (accuracy, share)."""
+    checked = require_positive(value, field)
+    if checked > maximum:
+        raise invalid(field, f"must be at most {maximum:g}")
+    return checked
+
+
 def require_positive_int(value: int, field: str) -> int:
     """A whole-number count or interval of at least one.
 
@@ -292,6 +300,15 @@ def require_positive_int(value: int, field: str) -> int:
     """
     if isinstance(value, bool) or not isinstance(value, int) or value < 1:
         raise invalid(field, "must be a positive whole number")
+    return value
+
+
+def require_condition_grade(value: int, field: str = "condition_grade") -> int:
+    """A 1-5 condition grade, whole numbers only (booleans refused)."""
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise invalid(field, "must be a whole number from 1 to 5")
+    if value < 1 or value > 5:
+        raise invalid(field, "must be between 1 and 5")
     return value
 
 
