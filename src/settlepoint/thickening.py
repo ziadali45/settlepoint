@@ -82,12 +82,10 @@ def list_thickeners(
 
 
 def set_status(store: Store, actor: str | None, code: str, status: str) -> dict[str, Any]:
-    return ranking.set_entity_status(
+    return entities.set_status(
         store,
         require_actor(actor),
-        "thickeners",
-        "thickener",
-        "thickener",
+        entities.Registry("thickeners", "thickener", "thickener"),
         TRANSITIONS,
         THICKENER_STATUSES,
         get_thickener,

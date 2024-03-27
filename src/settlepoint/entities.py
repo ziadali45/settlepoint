@@ -122,6 +122,34 @@ def create_plant_entity(
         )
 
 
+def set_status(
+    store: Store,
+    actor: str,
+    registry: Registry,
+    transitions: dict[str, tuple[str, ...]],
+    statuses: tuple[str, ...],
+    get_fn: GetFn,
+    code: str,
+    status: str,
+) -> Row:
+    """Move one registry entity through its status lifecycle, audited.
+
+    Transition rules stay with each module (its ``TRANSITIONS``
+    table); the validate-update-audit-return sequence is shared
+    so no registry can forget the audit row. The table name comes
+    from the module's own :class:`Registry` constant, never input.
+    """
+    target = specs.require_choice(status, statuses, "status")
+    with store.transaction():
+        entity = store.fetch_code(registry.table, registry.label, code)
+        specs.require_transition(registry.label, transitions, str(entity["status"]), target)
+        store.execute(
+            f"UPDATE {registry.table} SET status = ? WHERE code = ?", (target, entity["code"])
+        )
+        store.audit(actor, "status", registry.audit_entity, str(entity["code"]), target)
+    return get_fn(store, str(entity["code"]))
+
+
 def verdict_fields(problems: list[str], ok_key: str = "compliant") -> dict[str, Any]:
     """The problems list plus its boolean mirror, as verdicts report it.
 

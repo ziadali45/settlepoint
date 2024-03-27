@@ -90,12 +90,10 @@ def list_filters(
 
 
 def set_status(store: Store, actor: str | None, code: str, status: str) -> dict[str, Any]:
-    return ranking.set_entity_status(
+    return entities.set_status(
         store,
         require_actor(actor),
-        "tertiary_filters",
-        "tertiary filter",
-        "tertiary_filter",
+        entities.Registry("tertiary_filters", "tertiary filter", "tertiary_filter"),
         TRANSITIONS,
         FILTER_STATUSES,
         get_filter,
