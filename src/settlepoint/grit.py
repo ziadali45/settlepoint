@@ -114,12 +114,10 @@ def list_units(
 
 
 def set_status(store: Store, actor: str | None, code: str, status: str) -> dict[str, Any]:
-    return ranking.set_entity_status(
+    return entities.set_status(
         store,
         require_actor(actor),
-        "grit_units",
-        "grit unit",
-        "grit_unit",
+        entities.Registry("grit_units", "grit unit", "grit_unit"),
         TRANSITIONS,
         GRIT_STATUSES,
         get_unit,

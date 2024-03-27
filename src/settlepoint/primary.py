@@ -77,12 +77,10 @@ def list_tanks(
 
 
 def set_status(store: Store, actor: str | None, code: str, status: str) -> dict[str, Any]:
-    return ranking.set_entity_status(
+    return entities.set_status(
         store,
         require_actor(actor),
-        "primary_tanks",
-        "primary tank",
-        "primary_tank",
+        entities.Registry("primary_tanks", "primary tank", "primary_tank"),
         TRANSITIONS,
         TANK_STATUSES,
         get_tank,

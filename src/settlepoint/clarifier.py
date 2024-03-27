@@ -78,12 +78,10 @@ def list_clarifiers(
 
 
 def set_status(store: Store, actor: str | None, code: str, status: str) -> dict[str, Any]:
-    return ranking.set_entity_status(
+    return entities.set_status(
         store,
         require_actor(actor),
-        "clarifiers",
-        "clarifier",
-        "clarifier",
+        entities.Registry("clarifiers", "clarifier", "clarifier"),
         TRANSITIONS,
         CLARIFIER_STATUSES,
         get_clarifier,

@@ -227,33 +227,6 @@ def list_plant_entities(
     return [get_fn(store, str(row["code"])) for row in rows]
 
 
-def set_entity_status(
-    store: Store,
-    actor: str,
-    table: str,
-    entity_label: str,
-    audit_entity: str,
-    transitions: dict[str, tuple[str, ...]],
-    statuses: tuple[str, ...],
-    get_fn: Callable[[Store, str], Row],
-    code: str,
-    status: str,
-) -> Row:
-    """Move one asset through its status lifecycle, audited.
-
-    Transition rules stay with each module (its ``TRANSITIONS``
-    table); the validate-update-audit-return sequence is shared
-    so no registry can forget the audit row.
-    """
-    target = specs.require_choice(status, statuses, "status")
-    with store.transaction():
-        entity = store.fetch_code(table, entity_label, code)
-        specs.require_transition(entity_label, transitions, str(entity["status"]), target)
-        store.execute(f"UPDATE {table} SET status = ? WHERE code = ?", (target, entity["code"]))
-        store.audit(actor, "status", audit_entity, str(entity["code"]), target)
-    return get_fn(store, str(entity["code"]))
-
-
 def monthly_trend(
     code_key: str, code: Any, days: Iterable[Row], metrics: Callable[[list[Row]], Row]
 ) -> dict[str, Any]:
