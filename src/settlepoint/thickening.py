@@ -41,9 +41,7 @@ def create_thickener(
     return entities.create_plant_entity(
         store,
         require_actor(actor),
-        "thickeners",
-        "thickener",
-        "thickener",
+        entities.Registry("thickeners", "thickener", "thickener"),
         specs.require_code(code),
         plant_code,
         {

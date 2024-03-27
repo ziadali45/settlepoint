@@ -61,9 +61,7 @@ def create_defence(
     return entities.create_plant_entity(
         store,
         require_actor(actor),
-        "flood_defences",
-        "flood defence",
-        "flood_defence",
+        entities.Registry("flood_defences", "flood defence", "flood_defence"),
         specs.require_code(code),
         plant_code,
         {

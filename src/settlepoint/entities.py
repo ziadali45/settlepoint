@@ -6,7 +6,8 @@ check the owning plant exists, refuse a duplicate code, insert with
 a creation stamp, audit the creation, and return the module's own
 dressed-up getter. That sequence lives here once so no registry can
 forget the audit row or the duplicate check; each module keeps only
-its field validation and its column values.
+its field validation and its column values, and names its registry
+once as a :class:`Registry` constant.
 
 Callers pass ``require_actor(actor)`` and ``specs.require_code(code)``
 as arguments ahead of the values mapping, so Python's left-to-right
@@ -19,6 +20,7 @@ transaction.
 from __future__ import annotations
 
 from collections.abc import Callable
+from dataclasses import dataclass
 from typing import Any
 
 from settlepoint import plants, specs
@@ -29,12 +31,26 @@ Row = dict[str, Any]
 GetFn = Callable[[Store, str], Row]
 
 
+@dataclass(frozen=True)
+class Registry:
+    """One code-keyed registry: its table and how errors/audit name it.
+
+    ``label`` is the human name in duplicate/not-found errors
+    (``"grease trap"``); ``audit_entity`` is the snake-case name the
+    audit trail records (``"grease_trap"``). Keeping the three
+    spellings together stops them drifting apart between the
+    create, list and status paths of one module.
+    """
+
+    table: str
+    label: str
+    audit_entity: str
+
+
 def _create(
+    registry: Registry,
     store: Store,
     actor: str,
-    table: str,
-    label: str,
-    audit_entity: str,
     code: str,
     values: dict[str, Any],
     get_fn: GetFn,
@@ -43,21 +59,20 @@ def _create(
     actor = require_actor(actor)
     code = specs.require_code(code)
     with store.transaction():
-        if store.exists(table, code):
-            raise duplicate(label, code)
+        if store.exists(registry.table, code):
+            raise duplicate(registry.label, code)
         store.insert_row(
-            table, {"code": code, **values, "created_at": specs.format_datetime(specs.now_utc())}
+            registry.table,
+            {"code": code, **values, "created_at": specs.format_datetime(specs.now_utc())},
         )
-        store.audit(actor, "create", audit_entity, code, audit_detail)
+        store.audit(actor, "create", registry.audit_entity, code, audit_detail)
     return get_fn(store, code)
 
 
 def create_entity(
     store: Store,
     actor: str,
-    table: str,
-    label: str,
-    audit_entity: str,
+    registry: Registry,
     code: str,
     values: dict[str, Any],
     get_fn: GetFn,
@@ -69,15 +84,13 @@ def create_entity(
     ``values`` holds the module's already-validated columns other
     than ``code`` and ``created_at``, which are stamped here.
     """
-    return _create(store, actor, table, label, audit_entity, code, values, get_fn, audit_detail)
+    return _create(registry, store, actor, code, values, get_fn, audit_detail)
 
 
 def create_plant_entity(
     store: Store,
     actor: str,
-    table: str,
-    label: str,
-    audit_entity: str,
+    registry: Registry,
     code: str,
     plant_code: str,
     values: dict[str, Any],
@@ -99,11 +112,9 @@ def create_plant_entity(
     with store.transaction():
         plant = plants.get_plant(store, plant_code)
         return _create(
+            registry,
             store,
             actor,
-            table,
-            label,
-            audit_entity,
             code,
             {"plant_code": plant["code"], **values},
             get_fn,

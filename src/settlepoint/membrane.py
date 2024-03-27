@@ -41,9 +41,7 @@ def create_train(
     return entities.create_plant_entity(
         store,
         require_actor(actor),
-        "membrane_trains",
-        "membrane train",
-        "membrane_train",
+        entities.Registry("membrane_trains", "membrane train", "membrane_train"),
         specs.require_code(code),
         plant_code,
         {

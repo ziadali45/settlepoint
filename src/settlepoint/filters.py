@@ -41,9 +41,7 @@ def create_filter(
     return entities.create_plant_entity(
         store,
         require_actor(actor),
-        "tertiary_filters",
-        "tertiary filter",
-        "tertiary_filter",
+        entities.Registry("tertiary_filters", "tertiary filter", "tertiary_filter"),
         specs.require_code(code),
         plant_code,
         {
