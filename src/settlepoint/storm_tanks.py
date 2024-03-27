@@ -39,9 +39,7 @@ def create_tank(
     return entities.create_plant_entity(
         store,
         require_actor(actor),
-        "storm_tanks",
-        "storm tank",
-        "storm_tank",
+        entities.Registry("storm_tanks", "storm tank", "storm_tank"),
         specs.require_code(code),
         plant_code,
         {

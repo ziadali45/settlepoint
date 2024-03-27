@@ -44,9 +44,7 @@ def create_meter(
     return entities.create_plant_entity(
         store,
         require_actor(actor),
-        "flow_meters",
-        "flow meter",
-        "flow_meter",
+        entities.Registry("flow_meters", "flow meter", "flow_meter"),
         specs.require_code(code),
         plant_code,
         {

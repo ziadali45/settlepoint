@@ -39,9 +39,7 @@ def create_clarifier(
     return entities.create_plant_entity(
         store,
         require_actor(actor),
-        "clarifiers",
-        "clarifier",
-        "clarifier",
+        entities.Registry("clarifiers", "clarifier", "clarifier"),
         specs.require_code(code),
         plant_code,
         {

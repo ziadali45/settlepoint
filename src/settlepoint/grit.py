@@ -44,9 +44,7 @@ def create_unit(
     return entities.create_plant_entity(
         store,
         require_actor(actor),
-        "grit_units",
-        "grit unit",
-        "grit_unit",
+        entities.Registry("grit_units", "grit unit", "grit_unit"),
         specs.require_code(code),
         plant_code,
         {

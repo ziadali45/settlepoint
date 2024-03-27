@@ -40,9 +40,7 @@ def create_trap(
     return entities.create_plant_entity(
         store,
         require_actor(actor),
-        "grease_traps",
-        "grease trap",
-        "grease_trap",
+        entities.Registry("grease_traps", "grease trap", "grease_trap"),
         specs.require_code(code),
         plant_code,
         {
