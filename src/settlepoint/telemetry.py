@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import plants, specs
+from settlepoint import entities, specs
 from settlepoint.errors import duplicate, invalid
 from settlepoint.store import Store, require_actor
 
@@ -30,34 +30,23 @@ def create_sensor(
     low_threshold: float | None = None,
     high_threshold: float | None = None,
 ) -> dict[str, Any]:
-    actor = require_actor(actor)
-    code = specs.require_code(code)
-    name = specs.require_text(name, "name")
-    parameter = specs.require_text(parameter, "parameter")
-    unit = specs.require_text(unit, "unit")
-    if low_threshold is not None and high_threshold is not None and low_threshold >= high_threshold:
-        raise invalid("low_threshold", "must be below high_threshold")
-    with store.transaction():
-        plant = plants.get_plant(store, plant_code)
-        if store.exists("sensors", code):
-            raise duplicate("sensor", code)
-        store.execute(
-            "INSERT INTO sensors (code, plant_code, name, parameter, unit,"
-            " low_threshold, high_threshold, status, created_at)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, 'active', ?)",
-            (
-                code,
-                plant["code"],
-                name,
-                parameter,
-                unit,
-                low_threshold,
-                high_threshold,
-                specs.format_datetime(specs.now_utc()),
-            ),
-        )
-        store.audit(actor, "create", "sensor", code, parameter)
-    return get_sensor(store, code)
+    return entities.create_plant_entity(
+        store,
+        require_actor(actor),
+        entities.Registry("sensors", "sensor", "sensor"),
+        specs.require_code(code),
+        plant_code,
+        {
+            "name": specs.require_text(name, "name"),
+            "parameter": specs.require_text(parameter, "parameter"),
+            "unit": specs.require_text(unit, "unit"),
+            "low_threshold": specs.require_low_below_high(low_threshold, high_threshold),
+            "high_threshold": high_threshold,
+            "status": "active",
+        },
+        get_sensor,
+        audit_detail=specs.require_text(parameter, "parameter"),
+    )
 
 
 def get_sensor(store: Store, code: str) -> dict[str, Any]:
