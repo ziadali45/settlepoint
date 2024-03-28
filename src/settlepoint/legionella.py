@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import plants, specs
+from settlepoint import entities, specs
 from settlepoint.errors import conflict, duplicate, invalid
 from settlepoint.store import Store, require_actor
 
@@ -40,35 +40,23 @@ def create_outlet(
     *,
     flush_interval_days: int = 7,
 ) -> dict[str, Any]:
-    actor = require_actor(actor)
-    code = specs.require_code(code)
-    location = specs.require_text(location, "location")
-    kind = specs.require_choice(kind, specs.OUTLET_KINDS, "kind")
-    if (
-        isinstance(flush_interval_days, bool)
-        or not isinstance(flush_interval_days, int)
-        or flush_interval_days < 1
-    ):
-        raise invalid("flush_interval_days", "must be a positive whole number")
-    with store.transaction():
-        plant = plants.get_plant(store, plant_code)
-        if store.exists("water_outlets", code):
-            raise duplicate("water outlet", code)
-        store.execute(
-            "INSERT INTO water_outlets (code, plant_code, location, kind,"
-            " flush_interval_days, status, created_at)"
-            " VALUES (?, ?, ?, ?, ?, 'active', ?)",
-            (
-                code,
-                plant["code"],
-                location,
-                kind,
-                flush_interval_days,
-                specs.format_datetime(specs.now_utc()),
+    return entities.create_plant_entity(
+        store,
+        require_actor(actor),
+        entities.Registry("water_outlets", "water outlet", "water_outlet"),
+        specs.require_code(code),
+        plant_code,
+        {
+            "location": specs.require_text(location, "location"),
+            "kind": specs.require_choice(kind, specs.OUTLET_KINDS, "kind"),
+            "flush_interval_days": specs.require_positive_int(
+                flush_interval_days, "flush_interval_days"
             ),
-        )
-        store.audit(actor, "create", "water_outlet", code, location)
-    return get_outlet(store, code)
+            "status": "active",
+        },
+        get_outlet,
+        audit_detail=specs.require_text(location, "location"),
+    )
 
 
 def get_outlet(store: Store, code: str) -> dict[str, Any]:

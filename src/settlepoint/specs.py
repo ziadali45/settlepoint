@@ -303,6 +303,17 @@ def require_positive_int(value: int, field: str) -> int:
     return value
 
 
+def require_low_below_high(low: float | None, high: float | None) -> float | None:
+    """A low alarm threshold, checked against its high partner.
+
+    Either threshold may be unset; when both are set the band must
+    have positive width or every reading breaches one side.
+    """
+    if low is not None and high is not None and low >= high:
+        raise invalid("low_threshold", "must be below high_threshold")
+    return low
+
+
 def require_condition_grade(value: int, field: str = "condition_grade") -> int:
     """A 1-5 condition grade, whole numbers only (booleans refused)."""
     if isinstance(value, bool) or not isinstance(value, int):
