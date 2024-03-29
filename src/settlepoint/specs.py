@@ -303,6 +303,13 @@ def require_positive_int(value: int, field: str) -> int:
     return value
 
 
+def require_finite(value: float, field: str) -> float:
+    """A signed quantity that must be a real number (distance, level)."""
+    if value != value or value in (float("inf"), float("-inf")):
+        raise invalid(field, "must be a finite number")
+    return value
+
+
 def require_low_below_high(low: float | None, high: float | None) -> float | None:
     """A low alarm threshold, checked against its high partner.
 

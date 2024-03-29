@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import plants, ranking, specs
+from settlepoint import entities, plants, ranking, specs
 from settlepoint.errors import conflict, duplicate, invalid
 from settlepoint.store import Store, require_actor
 
@@ -55,27 +55,22 @@ def create_project(
     end = specs.parse_date(planned_end, "planned_end") if planned_end else None
     if start and end and end < start:
         raise invalid("planned_end", "must not precede planned_start")
-    with store.transaction():
-        plant = plants.get_plant(store, plant_code)
-        if store.exists("lining_projects", code):
-            raise duplicate("lining project", code)
-        store.execute(
-            "INSERT INTO lining_projects (code, plant_code, name, contractor,"
-            " budget_cents, planned_start, planned_end, status, created_at)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, 'planned', ?)",
-            (
-                code,
-                plant["code"],
-                name,
-                contractor.strip(),
-                budget_cents,
-                start.isoformat() if start else None,
-                end.isoformat() if end else None,
-                specs.format_datetime(specs.now_utc()),
-            ),
-        )
-        store.audit(actor, "create", "lining_project", code, str(plant["code"]))
-    return get_project(store, code)
+    return entities.create_plant_entity(
+        store,
+        actor,
+        entities.Registry("lining_projects", "lining project", "lining_project"),
+        code,
+        plant_code,
+        {
+            "name": name,
+            "contractor": contractor.strip(),
+            "budget_cents": budget_cents,
+            "planned_start": start.isoformat() if start else None,
+            "planned_end": end.isoformat() if end else None,
+            "status": "planned",
+        },
+        get_project,
+    )
 
 
 def get_project(store: Store, code: str) -> dict[str, Any]:
