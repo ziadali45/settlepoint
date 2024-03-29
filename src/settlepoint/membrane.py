@@ -14,7 +14,7 @@ from __future__ import annotations
 from typing import Any
 
 from settlepoint import entities, plants, ranking, specs
-from settlepoint.errors import conflict, duplicate, invalid
+from settlepoint.errors import duplicate, invalid
 from settlepoint.store import Store, require_actor
 
 TEMP_CORRECTION_PER_C = 1.03
@@ -147,44 +147,26 @@ def record_reading(
         if turbidity_ntu is None
         else specs.require_non_negative(turbidity_ntu, "turbidity_ntu")
     )
-    with store.transaction():
-        train = store.fetch_code("membrane_trains", "membrane train", train_code)
-        if train["status"] == "out_of_service":
-            raise conflict("an out-of-service train cannot record production")
-        existing = store.query_one(
-            "SELECT 1 AS x FROM membrane_readings WHERE train_code = ? AND read_on = ?",
-            (train["code"], day),
-        )
-        if existing is not None:
-            raise duplicate("membrane reading", f"{train['code']}/{day}")
-        store.execute(
-            "INSERT INTO membrane_readings (train_code, read_on, permeate_m3,"
-            " feed_m3, tmp_kpa, temperature_c, run_hours, turbidity_ntu, created_at)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (
-                train["code"],
-                day,
-                permeate,
-                feed,
-                tmp,
-                temperature,
-                hours,
-                turbidity,
-                specs.format_datetime(specs.now_utc()),
-            ),
-        )
-        store.audit(actor, "record", "membrane", str(train["code"]), day)
-    row = {
-        "train_code": train["code"],
-        "read_on": day,
-        "permeate_m3": permeate,
-        "feed_m3": feed,
-        "tmp_kpa": tmp,
-        "temperature_c": temperature,
-        "run_hours": hours,
-        "turbidity_ntu": turbidity,
-    }
-    return {**row, **_verdict(train, row)}
+    return entities.record_reading(
+        store,
+        actor,
+        entities.Registry("membrane_trains", "membrane train", "membrane"),
+        "membrane_readings",
+        "train_code",
+        train_code,
+        day,
+        {
+            "permeate_m3": permeate,
+            "feed_m3": feed,
+            "tmp_kpa": tmp,
+            "temperature_c": temperature,
+            "run_hours": hours,
+            "turbidity_ntu": turbidity,
+        },
+        _verdict,
+        reading_label="membrane reading",
+        refused_message="an out-of-service train cannot record production",
+    )
 
 
 def list_readings(
