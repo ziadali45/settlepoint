@@ -8,7 +8,6 @@ the sampled day. Distance is signed metres from the outfall, negative upstream.
 
 from __future__ import annotations
 
-import math
 from typing import Any
 
 from settlepoint import entities, plants, ranking, specs
@@ -47,23 +46,22 @@ def create_site(
     watercourse: str,
     distance_downstream_m: float,
 ) -> dict[str, Any]:
-    actor, code = require_actor(actor), specs.require_code(code)
-    name = specs.require_text(name, "name")
-    watercourse = specs.require_text(watercourse, "watercourse")
-    if not math.isfinite(distance_downstream_m):
-        raise invalid("distance_downstream_m", "must be a finite number")
-    with store.transaction():
-        plant = plants.get_plant(store, plant_code)
-        if store.exists("receiving_sites", code):
-            raise duplicate("receiving site", code)
-        _insert(
-            store,
-            "receiving_sites",
-            "code, plant_code, name, watercourse, distance_downstream_m, status",
-            (code, plant["code"], name, watercourse, distance_downstream_m, "active"),
-        )
-        store.audit(actor, "create", "receiving_site", code, str(plant["code"]))
-    return get_site(store, code)
+    return entities.create_plant_entity(
+        store,
+        require_actor(actor),
+        entities.Registry("receiving_sites", "receiving site", "receiving_site"),
+        specs.require_code(code),
+        plant_code,
+        {
+            "name": specs.require_text(name, "name"),
+            "watercourse": specs.require_text(watercourse, "watercourse"),
+            "distance_downstream_m": specs.require_finite(
+                distance_downstream_m, "distance_downstream_m"
+            ),
+            "status": "active",
+        },
+        get_site,
+    )
 
 
 def get_site(store: Store, code: str) -> dict[str, Any]:
@@ -95,16 +93,16 @@ def list_sites(
 
 
 def set_status(store: Store, actor: str | None, code: str, status: str) -> dict[str, Any]:
-    actor = require_actor(actor)
-    target = specs.require_choice(status, SITE_STATUSES, "status")
-    with store.transaction():
-        site = store.fetch_code("receiving_sites", "receiving site", code)
-        specs.require_transition("receiving site", TRANSITIONS, str(site["status"]), target)
-        store.execute(
-            "UPDATE receiving_sites SET status = ? WHERE code = ?", (target, site["code"])
-        )
-        store.audit(actor, "status", "receiving_site", str(site["code"]), target)
-    return get_site(store, str(site["code"]))
+    return entities.set_status(
+        store,
+        require_actor(actor),
+        entities.Registry("receiving_sites", "receiving site", "receiving_site"),
+        TRANSITIONS,
+        SITE_STATUSES,
+        get_site,
+        code,
+        status,
+    )
 
 
 def set_limit(
