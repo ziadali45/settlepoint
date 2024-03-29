@@ -12,7 +12,6 @@ from __future__ import annotations
 from typing import Any
 
 from settlepoint import entities, ranking, specs
-from settlepoint.errors import conflict, duplicate
 from settlepoint.store import Store, require_actor
 
 THICKENER_KINDS = ("gravity", "gravity_belt", "rotary_drum", "daf")
@@ -164,37 +163,19 @@ def record_reading(
             }
         )
     )
-    with store.transaction():
-        unit = store.fetch_code("thickeners", "thickener", thickener_code)
-        if unit["status"] == "out_of_service":
-            raise conflict("an out-of-service thickener cannot record feed")
-        existing = store.query_one(
-            "SELECT 1 AS x FROM thickener_readings WHERE thickener_code = ? AND read_on = ?",
-            (unit["code"], day),
-        )
-        if existing is not None:
-            raise duplicate("thickener reading", f"{unit['code']}/{day}")
-        store.execute(
-            "INSERT INTO thickener_readings (thickener_code, read_on, feed_flow_m3d,"
-            " feed_solids_pct, thickened_flow_m3d, thickened_solids_pct,"
-            " supernatant_tss_mg_l, polymer_kg, run_hours, created_at)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (
-                unit["code"],
-                day,
-                values["feed_flow_m3d"],
-                values["feed_solids_pct"],
-                values["thickened_flow_m3d"],
-                values["thickened_solids_pct"],
-                values["supernatant_tss_mg_l"],
-                values["polymer_kg"],
-                values["run_hours"],
-                specs.format_datetime(specs.now_utc()),
-            ),
-        )
-        store.audit(actor, "record", "thickener", str(unit["code"]), day)
-    row = {"thickener_code": unit["code"], "read_on": day, **values}
-    return {**row, **_verdict(unit, row)}
+    return entities.record_reading(
+        store,
+        actor,
+        entities.Registry("thickeners", "thickener", "thickener"),
+        "thickener_readings",
+        "thickener_code",
+        thickener_code,
+        day,
+        values,
+        _verdict,
+        reading_label="thickener reading",
+        refused_message="an out-of-service thickener cannot record feed",
+    )
 
 
 def list_readings(
