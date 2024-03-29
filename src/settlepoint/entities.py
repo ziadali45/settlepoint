@@ -24,7 +24,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from settlepoint import plants, specs
-from settlepoint.errors import duplicate
+from settlepoint.errors import conflict, duplicate
 from settlepoint.store import Store, require_actor
 
 Row = dict[str, Any]
@@ -148,6 +148,53 @@ def set_status(
         )
         store.audit(actor, "status", registry.audit_entity, str(entity["code"]), target)
     return get_fn(store, str(entity["code"]))
+
+
+def record_reading(
+    store: Store,
+    actor: str,
+    registry: Registry,
+    readings_table: str,
+    foreign_key: str,
+    code: str,
+    day: str,
+    values: dict[str, Any],
+    verdict: Callable[[Row, Row], Row],
+    *,
+    reading_label: str,
+    refused_status: str = "out_of_service",
+    refused_message: str,
+) -> Row:
+    """Record one asset's daily reading, verdict merged into the result.
+
+    Asset modules (clarifiers, filters, thickeners and their
+    successors) share the guard sequence: the asset must exist and
+    not be in the refused status, one reading per asset per day,
+    insert and audit in one transaction. Field validation and the
+    verdict rules stay with each module.
+    """
+    with store.transaction():
+        unit = store.fetch_code(registry.table, registry.label, code)
+        if unit["status"] == refused_status:
+            raise conflict(refused_message)
+        existing = store.query_one(
+            f"SELECT 1 AS x FROM {readings_table} WHERE {foreign_key} = ? AND read_on = ?",
+            (unit["code"], day),
+        )
+        if existing is not None:
+            raise duplicate(reading_label, f"{unit['code']}/{day}")
+        store.insert_reading(
+            readings_table,
+            {
+                foreign_key: unit["code"],
+                "read_on": day,
+                **values,
+                "created_at": specs.format_datetime(specs.now_utc()),
+            },
+        )
+        store.audit(actor, "record", registry.audit_entity, str(unit["code"]), day)
+    row = {foreign_key: unit["code"], "read_on": day, **values}
+    return {**row, **verdict(unit, row)}
 
 
 def verdict_fields(problems: list[str], ok_key: str = "compliant") -> dict[str, Any]:

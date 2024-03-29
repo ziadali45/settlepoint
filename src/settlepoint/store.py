@@ -326,6 +326,22 @@ class Store:
         marks = ", ".join("?" for _ in values)
         self.execute(f"INSERT INTO {table} ({names}) VALUES ({marks})", tuple(values.values()))
 
+    def insert_reading(self, table: str, values: dict[str, Any]) -> None:
+        """Insert one reading row into a known (non-code-keyed) table.
+
+        Same identifier discipline as :meth:`insert_row`, but the
+        table only has to exist in the migrated schema: daily and
+        per-asset reading tables are keyed by parent plus date, not
+        by a caller-visible code.
+        """
+        table = self._check_known_table(table)
+        for column in values:
+            if not _COLUMN_NAME.match(column):
+                raise DomainError("schema_error", f"invalid column {column!r}")
+        names = ", ".join(values)
+        marks = ", ".join("?" for _ in values)
+        self.execute(f"INSERT INTO {table} ({names}) VALUES ({marks})", tuple(values.values()))
+
     def latest_row(
         self, table: str, key_column: str, key_value: str, date_column: str
     ) -> dict[str, Any] | None:
