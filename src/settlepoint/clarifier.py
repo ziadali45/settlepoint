@@ -12,7 +12,6 @@ from __future__ import annotations
 from typing import Any
 
 from settlepoint import entities, ranking, specs
-from settlepoint.errors import conflict, duplicate
 from settlepoint.store import Store, require_actor
 
 CLARIFIER_STATUSES = ("in_service", "standby", "out_of_service")
@@ -145,35 +144,19 @@ def record_reading(
             }
         )
     )
-    with store.transaction():
-        clarifier = store.fetch_code("clarifiers", "clarifier", clarifier_code)
-        if clarifier["status"] == "out_of_service":
-            raise conflict("an out-of-service clarifier cannot record flow")
-        existing = store.query_one(
-            "SELECT 1 AS x FROM clarifier_readings WHERE clarifier_code = ? AND read_on = ?",
-            (clarifier["code"], day),
-        )
-        if existing is not None:
-            raise duplicate("clarifier reading", f"{clarifier['code']}/{day}")
-        store.execute(
-            "INSERT INTO clarifier_readings (clarifier_code, read_on, flow_m3d,"
-            " ras_flow_m3d, mlss_mg_l, blanket_depth_m, effluent_tss_mg_l,"
-            " scraper_run_hours, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (
-                clarifier["code"],
-                day,
-                values["flow_m3d"],
-                values["ras_flow_m3d"],
-                values["mlss_mg_l"],
-                values["blanket_depth_m"],
-                values["effluent_tss_mg_l"],
-                values["scraper_run_hours"],
-                specs.format_datetime(specs.now_utc()),
-            ),
-        )
-        store.audit(actor, "record", "clarifier", str(clarifier["code"]), day)
-    row = {"clarifier_code": clarifier["code"], "read_on": day, **values}
-    return {**row, **_verdict(clarifier, row)}
+    return entities.record_reading(
+        store,
+        actor,
+        entities.Registry("clarifiers", "clarifier", "clarifier"),
+        "clarifier_readings",
+        "clarifier_code",
+        clarifier_code,
+        day,
+        values,
+        _verdict,
+        reading_label="clarifier reading",
+        refused_message="an out-of-service clarifier cannot record flow",
+    )
 
 
 def list_readings(

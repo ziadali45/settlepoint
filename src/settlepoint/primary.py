@@ -11,7 +11,6 @@ from __future__ import annotations
 from typing import Any
 
 from settlepoint import entities, ranking, specs
-from settlepoint.errors import conflict, duplicate
 from settlepoint.store import Store, require_actor
 
 TANK_STATUSES = ("in_service", "standby", "out_of_service")
@@ -174,38 +173,19 @@ def record_reading(
             }
         )
     )
-    with store.transaction():
-        tank = store.fetch_code("primary_tanks", "primary tank", tank_code)
-        if tank["status"] == "out_of_service":
-            raise conflict("an out-of-service primary tank cannot record flow")
-        existing = store.query_one(
-            "SELECT 1 AS x FROM primary_tank_readings WHERE tank_code = ? AND read_on = ?",
-            (tank["code"], day),
-        )
-        if existing is not None:
-            raise duplicate("primary reading", f"{tank['code']}/{day}")
-        store.execute(
-            "INSERT INTO primary_tank_readings (tank_code, read_on, flow_m3d,"
-            " influent_tss_mg_l, effluent_tss_mg_l, influent_bod_mg_l,"
-            " effluent_bod_mg_l, sludge_withdrawn_m3, sludge_solids_pct,"
-            " blanket_depth_m, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (
-                tank["code"],
-                day,
-                values["flow_m3d"],
-                values["influent_tss_mg_l"],
-                values["effluent_tss_mg_l"],
-                values["influent_bod_mg_l"],
-                values["effluent_bod_mg_l"],
-                values["sludge_withdrawn_m3"],
-                values["sludge_solids_pct"],
-                values["blanket_depth_m"],
-                specs.format_datetime(specs.now_utc()),
-            ),
-        )
-        store.audit(actor, "record", "primary_tank", str(tank["code"]), day)
-    row = {"tank_code": tank["code"], "read_on": day, **values}
-    return {**row, **_verdict(tank, row)}
+    return entities.record_reading(
+        store,
+        actor,
+        entities.Registry("primary_tanks", "primary tank", "primary_tank"),
+        "primary_tank_readings",
+        "tank_code",
+        tank_code,
+        day,
+        values,
+        _verdict,
+        reading_label="primary reading",
+        refused_message="an out-of-service primary tank cannot record flow",
+    )
 
 
 def list_readings(
