@@ -124,10 +124,12 @@ def receive_stock(
     actor: str | None,
     plant_code: str,
     chemical_code: str,
-    quantity: float,
+    quantity_received: float,
     note: str = "",
 ) -> dict[str, Any]:
-    return _quantity_move(store, actor, plant_code, chemical_code, quantity, "delivery", note)
+    return _quantity_move(
+        store, actor, plant_code, chemical_code, quantity_received, "delivery", note
+    )
 
 
 def dose_chemical(
@@ -135,10 +137,10 @@ def dose_chemical(
     actor: str | None,
     plant_code: str,
     chemical_code: str,
-    quantity: float,
+    quantity_dosed: float,
     note: str = "",
 ) -> dict[str, Any]:
-    return _quantity_move(store, actor, plant_code, chemical_code, quantity, "dosing", note)
+    return _quantity_move(store, actor, plant_code, chemical_code, quantity_dosed, "dosing", note)
 
 
 def adjust_stock(
