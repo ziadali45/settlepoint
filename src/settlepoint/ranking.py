@@ -275,6 +275,36 @@ def plant_trend(
     return monthly_trend("plant_code", plant["code"], list_fn(store, str(plant["code"])), metrics)
 
 
+def plant_monthly_rows(store: Store, plant_code: str, aggregate_sql: str) -> tuple[Row, list[Row]]:
+    """One plant's monthly aggregate rows from a module's own SQL.
+
+    The SQL is a literal in the calling module with one bound
+    parameter for the canonical plant code; resolving the plant
+    (refusing an unknown code rather than reporting no months)
+    and running the aggregate are shared.
+    """
+    plant = plants.get_plant(store, plant_code)
+    return plant, store.query_all(aggregate_sql, (plant["code"],))
+
+
+def best_worst_months(months: Sequence[Row], metric: str) -> dict[str, Any]:
+    """Best and worst month names by one metric, unrated months aside.
+
+    A month whose metric is ``None`` (no feed, no production) is
+    not evidence for either extreme, so it cannot win or lose.
+    """
+    rated = [month for month in months if month[metric] is not None]
+    return {
+        "best_month": max(rated, key=lambda month: float(month[metric]))["month"]
+        if rated
+        else None,
+        "worst_month": min(rated, key=lambda month: float(month[metric]))["month"]
+        if rated
+        else None,
+        "partial": not months,
+    }
+
+
 def due_list(
     items: Iterable[Row],
     *,
