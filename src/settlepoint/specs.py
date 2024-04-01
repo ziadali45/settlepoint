@@ -215,6 +215,14 @@ def require_text(value: str, field: str, *, max_length: int = 500) -> str:
     return text
 
 
+def optional_text(value: str, field: str, *, max_length: int = 500) -> str:
+    """Optional free text: stripped, blank allowed, length capped."""
+    text = value.strip()
+    if len(text) > max_length:
+        raise invalid(field, f"must be at most {max_length} characters")
+    return text
+
+
 def require_choice(value: str, choices: tuple[str, ...], field: str) -> str:
     normalised = value.strip().lower()
     if normalised not in choices:
@@ -327,6 +335,13 @@ def require_non_negative_int(value: int, field: str) -> int:
         raise invalid(field, "must be a whole number")
     if value < 0:
         raise invalid(field, "must not be negative")
+    return value
+
+
+def require_int_between(value: int, field: str, low: int, high: int) -> int:
+    """A whole number inside a stated inclusive range."""
+    if isinstance(value, bool) or not isinstance(value, int) or not low <= value <= high:
+        raise invalid(field, f"must be a whole number between {low} and {high}")
     return value
 
 

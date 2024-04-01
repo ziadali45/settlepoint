@@ -12,10 +12,9 @@ from __future__ import annotations
 from datetime import timedelta
 from typing import Any
 
-from settlepoint import specs
+from settlepoint import entities, specs
 from settlepoint.compliance import get_sample
-from settlepoint.errors import conflict, duplicate, invalid
-from settlepoint.plants import get_plant
+from settlepoint.errors import conflict, invalid
 from settlepoint.store import Store, require_actor
 
 
@@ -38,27 +37,23 @@ def create_schedule(
     if frequency_days < 1 or frequency_days > 366:
         raise invalid("frequency_days", "must be between 1 and 366")
     starts = specs.parse_date(starts_on, "starts_on")
-    with store.transaction():
-        plant = get_plant(store, plant_code)
-        if store.exists("sampling_schedules", code):
-            raise duplicate("sampling schedule", code)
-        store.execute(
-            "INSERT INTO sampling_schedules (code, plant_code, point, parameter,"
-            " frequency_days, starts_on, next_due_on, active, created_at)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?)",
-            (
-                code,
-                plant["code"],
-                point,
-                parameter,
-                frequency_days,
-                starts.isoformat(),
-                starts.isoformat(),
-                specs.format_datetime(specs.now_utc()),
-            ),
-        )
-        store.audit(actor, "create", "sampling_schedule", code, f"{point}/{parameter}")
-    return get_schedule(store, code)
+    return entities.create_plant_entity(
+        store,
+        actor,
+        entities.Registry("sampling_schedules", "sampling schedule", "sampling_schedule"),
+        code,
+        plant_code,
+        {
+            "point": point,
+            "parameter": parameter,
+            "frequency_days": frequency_days,
+            "starts_on": starts.isoformat(),
+            "next_due_on": starts.isoformat(),
+            "active": 1,
+        },
+        get_schedule,
+        audit_detail=f"{point}/{parameter}",
+    )
 
 
 def get_schedule(store: Store, code: str) -> dict[str, Any]:

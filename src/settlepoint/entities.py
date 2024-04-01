@@ -150,6 +150,44 @@ def set_status(
     return get_fn(store, str(entity["code"]))
 
 
+def create_child_entity(
+    store: Store,
+    actor: str,
+    registry: Registry,
+    code: str,
+    parent_getter: GetFn,
+    parent_code: str,
+    parent_column: str,
+    values: dict[str, Any],
+    get_fn: GetFn,
+    *,
+    audit_prefix: str,
+    check: Callable[[Row], None] | None = None,
+) -> Row:
+    """Create one entity owned by a non-plant parent (operator, permit).
+
+    The parent lookup, the caller's extra ``check`` against the
+    parent row, the duplicate refusal and the insert share one
+    transaction, so the check cannot race the write it guards.
+    The audit detail names the parent as ``prefix=CODE``.
+    """
+    actor = require_actor(actor)
+    code = specs.require_code(code)
+    with store.transaction():
+        parent = parent_getter(store, parent_code)
+        if check is not None:
+            check(parent)
+        return _create(
+            registry,
+            store,
+            actor,
+            code,
+            {parent_column: parent["code"], **values},
+            get_fn,
+            f"{audit_prefix}={parent['code']}",
+        )
+
+
 def record_reading(
     store: Store,
     actor: str,
