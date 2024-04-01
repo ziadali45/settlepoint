@@ -97,6 +97,7 @@ def create_plant_entity(
     get_fn: GetFn,
     *,
     audit_detail: str | None = None,
+    check: Callable[[Row], dict[str, Any] | None] | None = None,
 ) -> Row:
     """Create one plant-owned entity, audited against its plant.
 
@@ -105,18 +106,21 @@ def create_plant_entity(
     orphan row. ``values`` excludes ``code``, ``plant_code`` and
     ``created_at``. The audit detail defaults to the plant code;
     registries that historically audited another field pass it
-    explicitly.
+    explicitly. ``check`` runs against the plant row inside the
+    transaction and may return extra column values (for example a
+    validated unit code) to merge into the insert.
     """
     actor = require_actor(actor)
     code = specs.require_code(code)
     with store.transaction():
         plant = plants.get_plant(store, plant_code)
+        extra = check(plant) if check is not None else None
         return _create(
             registry,
             store,
             actor,
             code,
-            {"plant_code": plant["code"], **values},
+            {"plant_code": plant["code"], **values, **(extra or {})},
             get_fn,
             str(plant["code"]) if audit_detail is None else audit_detail,
         )
