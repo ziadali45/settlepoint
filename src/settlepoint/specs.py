@@ -321,6 +321,15 @@ def require_low_below_high(low: float | None, high: float | None) -> float | Non
     return low
 
 
+def require_non_negative_int(value: int, field: str) -> int:
+    """A whole-number count or cent amount that may be zero."""
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise invalid(field, "must be a whole number")
+    if value < 0:
+        raise invalid(field, "must not be negative")
+    return value
+
+
 def require_condition_grade(value: int, field: str = "condition_grade") -> int:
     """A 1-5 condition grade, whole numbers only (booleans refused)."""
     if isinstance(value, bool) or not isinstance(value, int):
