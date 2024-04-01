@@ -9,8 +9,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import specs
-from settlepoint.errors import duplicate, invalid
+from settlepoint import entities, specs
+from settlepoint.errors import invalid
 from settlepoint.people import get_operator
 from settlepoint.store import Store, require_actor
 
@@ -32,28 +32,24 @@ def create_certification(
     expires = specs.parse_date(expires_on, "expires_on")
     if expires <= issued:
         raise invalid("expires_on", "must be after issued_on")
-    issuer = issuer.strip()
-    if len(issuer) > 200:
-        raise invalid("issuer", "must be at most 200 characters")
-    with store.transaction():
-        operator = get_operator(store, operator_code)
-        if store.exists("operator_certifications", code):
-            raise duplicate("certification", code)
-        store.execute(
-            "INSERT INTO operator_certifications (code, operator_code, kind, issuer,"
-            " issued_on, expires_on, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-            (
-                code,
-                operator["code"],
-                kind,
-                issuer,
-                issued.isoformat(),
-                expires.isoformat(),
-                specs.format_datetime(specs.now_utc()),
-            ),
-        )
-        store.audit(actor, "create", "certification", code, f"operator={operator['code']}")
-    return get_certification(store, code)
+    issuer = specs.optional_text(issuer, "issuer", max_length=200)
+    return entities.create_child_entity(
+        store,
+        actor,
+        entities.Registry("operator_certifications", "certification", "certification"),
+        code,
+        get_operator,
+        operator_code,
+        "operator_code",
+        {
+            "kind": kind,
+            "issuer": issuer,
+            "issued_on": issued.isoformat(),
+            "expires_on": expires.isoformat(),
+        },
+        get_certification,
+        audit_prefix="operator",
+    )
 
 
 def get_certification(store: Store, code: str) -> dict[str, Any]:

@@ -10,7 +10,7 @@ import calendar
 from datetime import date, timedelta
 from typing import Any
 
-from settlepoint import plants, ranking, specs
+from settlepoint import entities, plants, ranking, specs
 from settlepoint.errors import conflict, duplicate, invalid
 from settlepoint.people import get_operator, list_operators
 from settlepoint.store import Store, require_actor
@@ -40,45 +40,30 @@ def create_course(
     provider: str = "",
     required_for_role: str = "",
 ) -> dict[str, Any]:
-    actor = require_actor(actor)
-    code = specs.require_code(code)
-    name = specs.require_text(name, "name")
-    kind = specs.require_choice(kind, specs.TRAINING_COURSE_KINDS, "kind")
-    duration = specs.require_positive(duration_hours, "duration_hours")
-    if duration > 200.0:
-        raise invalid("duration_hours", "must be at most 200")
-    if (
-        isinstance(validity_months, bool)
-        or not isinstance(validity_months, int)
-        or not 1 <= validity_months <= 120
-    ):
-        raise invalid("validity_months", "must be a whole number between 1 and 120")
-    validity = validity_months
-    role = (
-        specs.require_choice(required_for_role, REQUIRED_ROLES, "required_for_role")
-        if required_for_role
-        else ""
-    )
-    with store.transaction():
-        if store.exists("training_courses", code):
-            raise duplicate("training course", code)
-        store.execute(
-            "INSERT INTO training_courses (code, name, kind, provider,"
-            " duration_hours, validity_months, required_for_role, created_at)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-            (
-                code,
-                name,
-                kind,
-                provider.strip(),
-                duration,
-                validity,
-                role,
-                specs.format_datetime(specs.now_utc()),
+    return entities.create_entity(
+        store,
+        require_actor(actor),
+        entities.Registry("training_courses", "training course", "training_course"),
+        specs.require_code(code),
+        {
+            "name": specs.require_text(name, "name"),
+            "kind": specs.require_choice(kind, specs.TRAINING_COURSE_KINDS, "kind"),
+            "provider": provider.strip(),
+            "duration_hours": specs.require_positive_at_most(
+                duration_hours, "duration_hours", 200.0
             ),
-        )
-        store.audit(actor, "create", "training_course", code, kind)
-    return get_course(store, code)
+            "validity_months": specs.require_int_between(
+                validity_months, "validity_months", 1, 120
+            ),
+            "required_for_role": (
+                specs.require_choice(required_for_role, REQUIRED_ROLES, "required_for_role")
+                if required_for_role
+                else ""
+            ),
+        },
+        get_course,
+        audit_detail=specs.require_choice(kind, specs.TRAINING_COURSE_KINDS, "kind"),
+    )
 
 
 def get_course(store: Store, code: str) -> dict[str, Any]:

@@ -10,9 +10,9 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import specs
+from settlepoint import entities, specs
 from settlepoint.compliance import get_permit
-from settlepoint.errors import conflict, duplicate, invalid
+from settlepoint.errors import conflict, invalid
 from settlepoint.store import Store, require_actor
 
 _RENEWAL_TRANSITIONS: dict[str, tuple[str, ...]] = {
@@ -30,8 +30,8 @@ def create_renewal(
     actor = require_actor(actor)
     code = specs.require_code(code)
     requested = specs.parse_date(requested_expires_on, "requested_expires_on")
-    with store.transaction():
-        permit = get_permit(store, permit_code)
+
+    def check(permit: dict[str, Any]) -> None:
         if requested.isoformat() <= str(permit["expires_on"]):
             raise invalid("requested_expires_on", "must extend beyond the current expiry")
         open_renewal = store.query_one(
@@ -43,15 +43,20 @@ def create_renewal(
             raise conflict(
                 f"permit {permit['code']} already has open renewal {open_renewal['code']}"
             )
-        if store.exists("permit_renewals", code):
-            raise duplicate("permit renewal", code)
-        store.execute(
-            "INSERT INTO permit_renewals (code, permit_code, status, requested_expires_on,"
-            " created_at) VALUES (?, ?, 'draft', ?, ?)",
-            (code, permit["code"], requested.isoformat(), specs.format_datetime(specs.now_utc())),
-        )
-        store.audit(actor, "create", "permit_renewal", code, f"permit={permit['code']}")
-    return get_renewal(store, code)
+
+    return entities.create_child_entity(
+        store,
+        actor,
+        entities.Registry("permit_renewals", "permit renewal", "permit_renewal"),
+        code,
+        get_permit,
+        permit_code,
+        "permit_code",
+        {"status": "draft", "requested_expires_on": requested.isoformat()},
+        get_renewal,
+        audit_prefix="permit",
+        check=check,
+    )
 
 
 def get_renewal(store: Store, code: str) -> dict[str, Any]:
