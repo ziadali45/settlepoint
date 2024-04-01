@@ -11,7 +11,7 @@ from __future__ import annotations
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
-from settlepoint import specs
+from settlepoint import entities, specs
 from settlepoint.errors import conflict, duplicate, invalid
 from settlepoint.plants import get_plant
 from settlepoint.store import Store, require_actor
@@ -22,40 +22,35 @@ def create_meter(
     actor: str | None,
     code: str,
     plant_code: str,
-    name: str,
-    kind: str,
+    meter_name: str,
+    meter_kind: str,
     tariff_millicents_per_unit: int = 0,
 ) -> dict[str, Any]:
     actor = require_actor(actor)
     code = specs.require_code(code)
-    name = specs.require_text(name, "name")
-    kind = specs.require_choice(kind, specs.ENERGY_KINDS, "kind")
+    meter_name = specs.require_text(meter_name, "name")
+    meter_kind = specs.require_choice(meter_kind, specs.ENERGY_KINDS, "kind")
     if isinstance(tariff_millicents_per_unit, bool) or not isinstance(
         tariff_millicents_per_unit, int
     ):
         raise invalid("tariff", "must be a whole number of milli-cents")
     if tariff_millicents_per_unit < 0:
         raise invalid("tariff", "must not be negative")
-    with store.transaction():
-        plant = get_plant(store, plant_code)
-        if store.exists("energy_meters", code):
-            raise duplicate("energy meter", code)
-        store.execute(
-            "INSERT INTO energy_meters"
-            " (code, plant_code, name, kind, unit, tariff_millicents_per_unit, created_at)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?)",
-            (
-                code,
-                plant["code"],
-                name,
-                kind,
-                specs.ENERGY_KIND_UNITS[kind],
-                tariff_millicents_per_unit,
-                specs.format_datetime(specs.now_utc()),
-            ),
-        )
-        store.audit(actor, "create", "energy_meter", code, f"plant={plant['code']} kind={kind}")
-    return get_meter(store, code)
+    return entities.create_plant_entity(
+        store,
+        actor,
+        entities.Registry("energy_meters", "energy meter", "energy_meter"),
+        code,
+        plant_code,
+        {
+            "name": meter_name,
+            "kind": meter_kind,
+            "unit": specs.ENERGY_KIND_UNITS[meter_kind],
+            "tariff_millicents_per_unit": tariff_millicents_per_unit,
+        },
+        get_meter,
+        audit_detail=f"plant={specs.require_code(plant_code, 'plant')} kind={meter_kind}",
+    )
 
 
 def get_meter(store: Store, code: str) -> dict[str, Any]:
