@@ -33,7 +33,7 @@ def create_meter(
     code: str,
     plant_code: str,
     name: str,
-    kind: str,
+    meter_kind: str,
     range_max_m3h: float,
     *,
     location: str = "",
@@ -49,7 +49,7 @@ def create_meter(
         plant_code,
         {
             "name": specs.require_text(name, "name"),
-            "kind": specs.require_choice(kind, specs.FLOW_METER_KINDS, "kind"),
+            "kind": specs.require_choice(meter_kind, specs.FLOW_METER_KINDS, "kind"),
             "location": location.strip(),
             "range_max_m3h": specs.require_positive(range_max_m3h, "range_max_m3h"),
             "accuracy_pct": specs.require_positive_at_most(accuracy_pct, "accuracy_pct", 50.0),
