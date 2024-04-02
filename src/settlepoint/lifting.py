@@ -32,7 +32,7 @@ def create_equipment(
     code: str,
     plant_code: str,
     name: str,
-    kind: str,
+    equipment_kind: str,
     safe_working_load_kg: float,
     *,
     lifts_people: bool = False,
@@ -45,7 +45,7 @@ def create_equipment(
         plant_code,
         {
             "name": specs.require_text(name, "name"),
-            "kind": specs.require_choice(kind, specs.LIFTING_KINDS, "kind"),
+            "kind": specs.require_choice(equipment_kind, specs.LIFTING_KINDS, "kind"),
             "safe_working_load_kg": specs.require_positive(
                 safe_working_load_kg, "safe_working_load_kg"
             ),

@@ -51,7 +51,7 @@ def create_defence(
     code: str,
     plant_code: str,
     name: str,
-    kind: str,
+    defence_kind: str,
     crest_level_m: float,
     design_flood_level_m: float,
     *,
@@ -66,7 +66,7 @@ def create_defence(
         plant_code,
         {
             "name": specs.require_text(name, "name"),
-            "kind": specs.require_choice(kind, specs.FLOOD_DEFENCE_KINDS, "kind"),
+            "kind": specs.require_choice(defence_kind, specs.FLOOD_DEFENCE_KINDS, "kind"),
             "crest_level_m": crest_level_m,
             "design_flood_level_m": design_flood_level_m,
             "condition_grade": specs.require_condition_grade(condition_grade),

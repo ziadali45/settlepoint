@@ -37,8 +37,8 @@ def create_unit(
     actor: str | None,
     code: str,
     plant_code: str,
-    name: str,
-    kind: str,
+    unit_name: str,
+    unit_kind: str,
     design_flow_m3d: float,
 ) -> dict[str, Any]:
     return entities.create_plant_entity(
@@ -48,8 +48,8 @@ def create_unit(
         specs.require_code(code),
         plant_code,
         {
-            "name": specs.require_text(name, "name"),
-            "kind": specs.require_choice(kind, GRIT_KINDS, "kind"),
+            "name": specs.require_text(unit_name, "name"),
+            "kind": specs.require_choice(unit_kind, GRIT_KINDS, "kind"),
             "design_flow_m3d": specs.require_positive(design_flow_m3d, "design_flow_m3d"),
             "status": "in_service",
         },
