@@ -318,13 +318,7 @@ class Store:
         can reach the statement. Values are bound parameters. The
         caller owns the transaction boundary.
         """
-        table = self._check_table(table)
-        for column in values:
-            if not _COLUMN_NAME.match(column):
-                raise DomainError("schema_error", f"invalid column {column!r}")
-        names = ", ".join(values)
-        marks = ", ".join("?" for _ in values)
-        self.execute(f"INSERT INTO {table} ({names}) VALUES ({marks})", tuple(values.values()))
+        self._insert_mapping(self._check_table(table), values)
 
     def insert_reading(self, table: str, values: dict[str, Any]) -> None:
         """Insert one reading row into a known (non-code-keyed) table.
@@ -334,7 +328,10 @@ class Store:
         per-asset reading tables are keyed by parent plus date, not
         by a caller-visible code.
         """
-        table = self._check_known_table(table)
+        self._insert_mapping(self._check_known_table(table), values)
+
+    def _insert_mapping(self, table: str, values: dict[str, Any]) -> None:
+        """Insert ``values`` into an already-allowlisted ``table``."""
         for column in values:
             if not _COLUMN_NAME.match(column):
                 raise DomainError("schema_error", f"invalid column {column!r}")
