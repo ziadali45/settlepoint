@@ -150,7 +150,7 @@ def record_reading(
     store: Store,
     actor: str | None,
     plant_code: str,
-    read_on: str,
+    reading_date: str,
     flow_m3d: float,
     influent_tn_mg_l: float,
     effluent_tn_mg_l: float,
@@ -169,7 +169,7 @@ def record_reading(
     alkalinity_mg_l: float | None = None,
 ) -> dict[str, Any]:
     actor = require_actor(actor)
-    day = specs.parse_date(read_on, "read_on").isoformat()
+    day = specs.parse_date(reading_date, "read_on").isoformat()
     required = {
         "flow_m3d": flow_m3d,
         "influent_tn_mg_l": influent_tn_mg_l,
