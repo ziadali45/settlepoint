@@ -50,7 +50,7 @@ def record_run(
     store: Store,
     actor: str | None,
     plant_code: str,
-    read_on: str,
+    reading_date: str,
     feed_dry_tonnes: float,
     cake_dry_tonnes: float,
     cake_solids_pct: float,
@@ -60,7 +60,7 @@ def record_run(
     filtrate_solids_mg_l: float | None = None,
 ) -> dict[str, Any]:
     actor = require_actor(actor)
-    day = specs.parse_date(read_on, "read_on").isoformat()
+    day = specs.parse_date(reading_date, "read_on").isoformat()
     feed = specs.require_positive(feed_dry_tonnes, "feed_dry_tonnes")
     cake = specs.require_non_negative(cake_dry_tonnes, "cake_dry_tonnes")
     if cake > feed:

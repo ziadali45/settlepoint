@@ -12,8 +12,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import plants, specs
-from settlepoint.errors import duplicate, invalid
+from settlepoint import entities, specs
+from settlepoint.errors import invalid
 from settlepoint.store import Store, require_actor
 
 _TRANSITIONS: dict[str, tuple[str, ...]] = {
@@ -29,7 +29,7 @@ def create_action(
     actor: str | None,
     code: str,
     plant_code: str,
-    title: str,
+    action_title: str,
     *,
     owner: str = "",
     due_on: str | None = None,
@@ -37,33 +37,33 @@ def create_action(
 ) -> dict[str, Any]:
     actor = require_actor(actor)
     code = specs.require_code(code)
-    title = specs.require_text(title, "title")
+    action_title = specs.require_text(action_title, "title")
     due = specs.parse_date(due_on, "due_on") if due_on else None
-    with store.transaction():
-        plant = plants.get_plant(store, plant_code)
+
+    def check(plant: dict[str, Any]) -> dict[str, Any]:
         incident = None
         if incident_code:
             incident = store.fetch_code("incidents", "incident", incident_code)
             if incident["plant_code"] != plant["code"]:
                 raise invalid("incident", "incident belongs to a different plant")
-        if store.exists("corrective_actions", code):
-            raise duplicate("corrective action", code)
-        store.execute(
-            "INSERT INTO corrective_actions (code, plant_code, incident_code, title,"
-            " owner, due_on, status, created_at)"
-            " VALUES (?, ?, ?, ?, ?, ?, 'open', ?)",
-            (
-                code,
-                plant["code"],
-                incident["code"] if incident else None,
-                title,
-                owner.strip(),
-                due.isoformat() if due else None,
-                specs.format_datetime(specs.now_utc()),
-            ),
-        )
-        store.audit(actor, "create", "corrective_action", code, title)
-    return get_action(store, code)
+        return {"incident_code": incident["code"] if incident else None}
+
+    return entities.create_plant_entity(
+        store,
+        actor,
+        entities.Registry("corrective_actions", "corrective action", "corrective_action"),
+        code,
+        plant_code,
+        {
+            "title": action_title,
+            "owner": owner.strip(),
+            "due_on": due.isoformat() if due else None,
+            "status": "open",
+        },
+        get_action,
+        audit_detail=action_title,
+        check=check,
+    )
 
 
 def get_action(store: Store, code: str) -> dict[str, Any]:

@@ -40,7 +40,7 @@ def create_project(
     actor: str | None,
     code: str,
     plant_code: str,
-    name: str,
+    project_name: str,
     *,
     contractor: str = "",
     budget: str = "0",
@@ -49,7 +49,7 @@ def create_project(
 ) -> dict[str, Any]:
     actor = require_actor(actor)
     code = specs.require_code(code)
-    name = specs.require_text(name, "name")
+    project_name = specs.require_text(project_name, "name")
     budget_cents = specs.parse_money_cents(budget, "budget")
     start = specs.parse_date(planned_start, "planned_start") if planned_start else None
     end = specs.parse_date(planned_end, "planned_end") if planned_end else None
@@ -62,7 +62,7 @@ def create_project(
         code,
         plant_code,
         {
-            "name": name,
+            "name": project_name,
             "contractor": contractor.strip(),
             "budget_cents": budget_cents,
             "planned_start": start.isoformat() if start else None,
