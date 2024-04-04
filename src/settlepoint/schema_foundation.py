@@ -101,3 +101,90 @@ _PLANT_OPERATIONS_TABLES = """
         );
         CREATE INDEX idx_movements_plant ON chemical_movements(plant_code, chemical_code);
         """
+
+_WORK_AND_BILLING_TABLES = """CREATE TABLE work_orders (
+            code TEXT PRIMARY KEY,
+            plant_code TEXT NOT NULL REFERENCES plants(code),
+            asset_code TEXT REFERENCES assets(code),
+            title TEXT NOT NULL,
+            priority TEXT NOT NULL DEFAULT 'normal',
+            status TEXT NOT NULL DEFAULT 'open',
+            due_on TEXT,
+            assignee TEXT NOT NULL DEFAULT '',
+            cost_cents INTEGER NOT NULL DEFAULT 0 CHECK (cost_cents >= 0),
+            created_at TEXT NOT NULL,
+            completed_at TEXT
+        );
+        CREATE INDEX idx_work_orders_status ON work_orders(status, due_on);
+        CREATE TABLE incidents (
+            code TEXT PRIMARY KEY,
+            plant_code TEXT NOT NULL REFERENCES plants(code),
+            title TEXT NOT NULL,
+            severity TEXT NOT NULL DEFAULT 'minor',
+            status TEXT NOT NULL DEFAULT 'open',
+            description TEXT NOT NULL DEFAULT '',
+            resolution TEXT NOT NULL DEFAULT '',
+            opened_at TEXT NOT NULL,
+            closed_at TEXT
+        );
+        CREATE INDEX idx_incidents_plant ON incidents(plant_code, status);
+        CREATE TABLE operators (
+            code TEXT PRIMARY KEY,
+            name TEXT NOT NULL,
+            licence_level TEXT NOT NULL DEFAULT 'operator',
+            active INTEGER NOT NULL DEFAULT 1,
+            created_at TEXT NOT NULL
+        );
+        CREATE TABLE shifts (
+            code TEXT PRIMARY KEY,
+            plant_code TEXT NOT NULL REFERENCES plants(code),
+            operator_code TEXT NOT NULL REFERENCES operators(code),
+            role TEXT NOT NULL DEFAULT 'operator',
+            starts_at TEXT NOT NULL,
+            ends_at TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX idx_shifts_operator ON shifts(operator_code, starts_at);
+        CREATE INDEX idx_shifts_plant ON shifts(plant_code, starts_at);
+        CREATE TABLE flow_readings (
+            plant_code TEXT NOT NULL REFERENCES plants(code),
+            reading_date TEXT NOT NULL,
+            flow_m3 REAL NOT NULL CHECK (flow_m3 >= 0),
+            rainfall_mm REAL NOT NULL DEFAULT 0 CHECK (rainfall_mm >= 0),
+            PRIMARY KEY (plant_code, reading_date)
+        );
+        CREATE TABLE customers (
+            code TEXT PRIMARY KEY,
+            name TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        );
+        CREATE TABLE invoices (
+            code TEXT PRIMARY KEY,
+            customer_code TEXT NOT NULL REFERENCES customers(code),
+            period_start TEXT NOT NULL,
+            period_end TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'draft',
+            total_cents INTEGER NOT NULL DEFAULT 0 CHECK (total_cents >= 0),
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX idx_invoices_customer ON invoices(customer_code, status);
+        CREATE TABLE invoice_lines (
+            invoice_code TEXT NOT NULL REFERENCES invoices(code),
+            line_no INTEGER NOT NULL,
+            description TEXT NOT NULL,
+            quantity REAL NOT NULL CHECK (quantity >= 0),
+            unit_price_cents INTEGER NOT NULL CHECK (unit_price_cents >= 0),
+            amount_cents INTEGER NOT NULL CHECK (amount_cents >= 0),
+            PRIMARY KEY (invoice_code, line_no)
+        );
+        CREATE TABLE audit_log (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            created_at TEXT NOT NULL,
+            actor TEXT NOT NULL,
+            action TEXT NOT NULL,
+            entity TEXT NOT NULL,
+            entity_code TEXT NOT NULL,
+            detail TEXT NOT NULL DEFAULT ''
+        );
+        CREATE INDEX idx_audit_entity ON audit_log(entity, entity_code);
+        """
