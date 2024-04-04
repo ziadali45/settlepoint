@@ -12,7 +12,9 @@ and `requirements-build.lock`.
    exact USD cents, milli-cent energy tariffs, parameter units. Typed
    errors carry stable codes. Nothing here touches the database.
 2. **Store** (`store.py`, `schema.py`) — append-only migrations in
-   `schema` (currently version 62), applied by `store`; transactions
+   `schema` (currently version 62), applied by `store`. Migration SQL
+   is being split into era modules aggregated by `schema`, starting
+   with `schema_foundation` (versions 1-2); transactions
    (`BEGIN IMMEDIATE`; nested calls join the
    outer transaction), savepoints, the audit trail, and closed
    allowlists for code-keyed tables and readable pragmas. Values are
