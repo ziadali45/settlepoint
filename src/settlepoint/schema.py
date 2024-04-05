@@ -7,83 +7,10 @@ add the next version instead, so existing databases upgrade cleanly.
 
 from __future__ import annotations
 
-from settlepoint.schema_foundation import _PLANT_OPERATIONS_TABLES, _WORK_AND_BILLING_TABLES
+from settlepoint.schema_foundation import MIGRATIONS as FOUNDATION_MIGRATIONS
 
 MIGRATIONS: tuple[tuple[int, str], ...] = (
-    (1, _PLANT_OPERATIONS_TABLES + _WORK_AND_BILLING_TABLES),
-    (
-        2,
-        """
-        CREATE TABLE catchments (
-            code TEXT PRIMARY KEY,
-            plant_code TEXT NOT NULL REFERENCES plants(code),
-            name TEXT NOT NULL,
-            area_ha REAL NOT NULL CHECK (area_ha > 0),
-            population_equivalent INTEGER NOT NULL DEFAULT 0
-                CHECK (population_equivalent >= 0),
-            status TEXT NOT NULL DEFAULT 'active',
-            created_at TEXT NOT NULL
-        );
-        CREATE INDEX idx_catchments_plant ON catchments(plant_code);
-        CREATE TABLE manholes (
-            code TEXT PRIMARY KEY,
-            catchment_code TEXT NOT NULL REFERENCES catchments(code),
-            location TEXT NOT NULL DEFAULT '',
-            depth_m REAL NOT NULL CHECK (depth_m > 0),
-            cover_level_m REAL NOT NULL,
-            invert_level_m REAL NOT NULL,
-            status TEXT NOT NULL DEFAULT 'operational',
-            created_at TEXT NOT NULL,
-            CHECK (cover_level_m > invert_level_m)
-        );
-        CREATE INDEX idx_manholes_catchment ON manholes(catchment_code);
-        CREATE TABLE pipe_segments (
-            code TEXT PRIMARY KEY,
-            catchment_code TEXT NOT NULL REFERENCES catchments(code),
-            upstream_manhole_code TEXT NOT NULL REFERENCES manholes(code),
-            downstream_manhole_code TEXT NOT NULL REFERENCES manholes(code),
-            diameter_mm INTEGER NOT NULL CHECK (diameter_mm > 0),
-            length_m REAL NOT NULL CHECK (length_m > 0),
-            material TEXT NOT NULL,
-            status TEXT NOT NULL DEFAULT 'in_service',
-            installed_on TEXT,
-            created_at TEXT NOT NULL,
-            UNIQUE (upstream_manhole_code, downstream_manhole_code),
-            CHECK (upstream_manhole_code != downstream_manhole_code)
-        );
-        CREATE INDEX idx_pipes_catchment ON pipe_segments(catchment_code);
-        CREATE INDEX idx_pipes_upstream ON pipe_segments(upstream_manhole_code);
-        CREATE INDEX idx_pipes_downstream ON pipe_segments(downstream_manhole_code);
-        CREATE TABLE pipe_inspections (
-            code TEXT PRIMARY KEY,
-            pipe_code TEXT NOT NULL REFERENCES pipe_segments(code),
-            inspected_on TEXT NOT NULL,
-            method TEXT NOT NULL,
-            condition_grade INTEGER NOT NULL CHECK (condition_grade BETWEEN 1 AND 5),
-            defects TEXT NOT NULL DEFAULT '',
-            inspector TEXT NOT NULL,
-            next_due_on TEXT,
-            created_at TEXT NOT NULL
-        );
-        CREATE INDEX idx_inspections_pipe ON pipe_inspections(pipe_code, inspected_on);
-        CREATE INDEX idx_inspections_due ON pipe_inspections(next_due_on);
-        CREATE TABLE overflow_events (
-            code TEXT PRIMARY KEY,
-            catchment_code TEXT NOT NULL REFERENCES catchments(code),
-            manhole_code TEXT REFERENCES manholes(code),
-            started_at TEXT NOT NULL,
-            ended_at TEXT,
-            estimated_volume_m3 REAL NOT NULL DEFAULT 0
-                CHECK (estimated_volume_m3 >= 0),
-            cause TEXT NOT NULL,
-            receiving_water TEXT NOT NULL DEFAULT '',
-            status TEXT NOT NULL DEFAULT 'open',
-            created_at TEXT NOT NULL
-        );
-        CREATE INDEX idx_overflows_catchment ON overflow_events(catchment_code, started_at);
-        CREATE INDEX idx_overflows_status ON overflow_events(status);
-        """,
-    ),
+    *FOUNDATION_MIGRATIONS,
     (
         3,
         """
