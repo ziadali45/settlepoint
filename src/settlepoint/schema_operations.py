@@ -136,4 +136,79 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
             CHECK (replacement_cost_cents >= 0);
         """,
     ),
+    (
+        7,
+        """
+        CREATE TABLE permit_renewals (
+            code TEXT PRIMARY KEY,
+            permit_code TEXT NOT NULL REFERENCES permits(code),
+            status TEXT NOT NULL DEFAULT 'draft',
+            submitted_on TEXT,
+            requested_expires_on TEXT NOT NULL,
+            decision_on TEXT,
+            note TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX idx_renewals_permit ON permit_renewals(permit_code, status);
+        CREATE TABLE operator_certifications (
+            code TEXT PRIMARY KEY,
+            operator_code TEXT NOT NULL REFERENCES operators(code),
+            kind TEXT NOT NULL,
+            issuer TEXT NOT NULL DEFAULT '',
+            issued_on TEXT NOT NULL,
+            expires_on TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            CHECK (expires_on > issued_on)
+        );
+        CREATE INDEX idx_certs_operator ON operator_certifications(operator_code);
+        CREATE INDEX idx_certs_expiry ON operator_certifications(expires_on);
+        """,
+    ),
+    (
+        8,
+        """
+        CREATE TABLE sludge_manifests (
+            code TEXT PRIMARY KEY,
+            batch_code TEXT NOT NULL REFERENCES sludge_batches(code),
+            carrier TEXT NOT NULL,
+            vehicle TEXT NOT NULL DEFAULT '',
+            destination TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'prepared',
+            departed_at TEXT,
+            arrived_at TEXT,
+            received_wet_tonnes REAL
+                CHECK (received_wet_tonnes IS NULL OR received_wet_tonnes >= 0),
+            note TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX idx_manifests_batch ON sludge_manifests(batch_code, status);
+        """,
+    ),
+    (
+        9,
+        """
+        CREATE TABLE energy_tariff_periods (
+            code TEXT PRIMARY KEY,
+            meter_code TEXT NOT NULL REFERENCES energy_meters(code),
+            starts_on TEXT NOT NULL,
+            ends_on TEXT,
+            tariff_millicents_per_unit INTEGER NOT NULL
+                CHECK (tariff_millicents_per_unit >= 0),
+            created_at TEXT NOT NULL,
+            CHECK (ends_on IS NULL OR ends_on >= starts_on)
+        );
+        CREATE INDEX idx_tariffs_meter ON energy_tariff_periods(meter_code, starts_on);
+        """,
+    ),
+    (
+        10,
+        """
+        CREATE TABLE actor_roles (
+            actor TEXT PRIMARY KEY,
+            role TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+        """,
+    ),
 )
