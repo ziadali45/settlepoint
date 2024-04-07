@@ -14,8 +14,9 @@ and `requirements-build.lock`.
 2. **Store** (`store.py`, `schema.py`) — append-only migrations in
    `schema` (currently version 62), applied by `store`. Migration SQL
    is being split into era modules aggregated by `schema`, starting
-   with `schema_foundation` (versions 1-2) and `schema_operations`
-   (versions 3-10); transactions
+   with `schema_foundation` (versions 1-2), `schema_operations`
+   (versions 3-10), and `schema_control` (versions 11-19);
+   transactions
    (`BEGIN IMMEDIATE`; nested calls join the
    outer transaction), savepoints, the audit trail, and closed
    allowlists for code-keyed tables and readable pragmas. Values are
