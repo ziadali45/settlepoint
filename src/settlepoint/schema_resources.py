@@ -136,4 +136,90 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
         CREATE INDEX idx_tanker_jobs_plant ON tanker_jobs(plant_code, scheduled_on);
         """,
     ),
+    (
+        25,
+        """
+        CREATE TABLE odour_complaints (
+            code TEXT PRIMARY KEY,
+            plant_code TEXT NOT NULL REFERENCES plants(code),
+            received_at TEXT NOT NULL,
+            complainant TEXT NOT NULL DEFAULT '',
+            location TEXT NOT NULL DEFAULT '',
+            source TEXT NOT NULL DEFAULT 'unknown',
+            intensity INTEGER NOT NULL DEFAULT 3
+                CHECK (intensity BETWEEN 1 AND 5),
+            wind_direction TEXT NOT NULL DEFAULT '',
+            description TEXT NOT NULL DEFAULT '',
+            status TEXT NOT NULL DEFAULT 'open',
+            investigated_at TEXT,
+            resolved_at TEXT,
+            resolution TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX idx_odour_plant ON odour_complaints(plant_code, received_at);
+        CREATE INDEX idx_odour_status ON odour_complaints(status, source);
+        """,
+    ),
+    (
+        26,
+        """
+        CREATE TABLE pump_runs (
+            asset_code TEXT NOT NULL REFERENCES assets(code),
+            run_date TEXT NOT NULL,
+            run_hours REAL NOT NULL CHECK (run_hours >= 0 AND run_hours <= 24),
+            starts INTEGER NOT NULL DEFAULT 0 CHECK (starts >= 0),
+            volume_pumped_m3 REAL NOT NULL DEFAULT 0 CHECK (volume_pumped_m3 >= 0),
+            energy_kwh REAL NOT NULL DEFAULT 0 CHECK (energy_kwh >= 0),
+            PRIMARY KEY (asset_code, run_date)
+        );
+        CREATE INDEX idx_pump_runs_date ON pump_runs(run_date);
+        """,
+    ),
+    (
+        27,
+        """
+        CREATE TABLE land_fields (
+            code TEXT PRIMARY KEY,
+            name TEXT NOT NULL,
+            area_ha REAL NOT NULL CHECK (area_ha > 0),
+            nitrogen_limit_kg_ha REAL NOT NULL DEFAULT 250
+                CHECK (nitrogen_limit_kg_ha > 0),
+            phosphorus_limit_kg_ha REAL NOT NULL DEFAULT 80
+                CHECK (phosphorus_limit_kg_ha > 0),
+            status TEXT NOT NULL DEFAULT 'available',
+            created_at TEXT NOT NULL
+        );
+        CREATE TABLE field_applications (
+            code TEXT PRIMARY KEY,
+            field_code TEXT NOT NULL REFERENCES land_fields(code),
+            sludge_batch_code TEXT NOT NULL REFERENCES sludge_batches(code),
+            applied_on TEXT NOT NULL,
+            dry_tonnes REAL NOT NULL CHECK (dry_tonnes > 0),
+            nitrogen_pct REAL NOT NULL CHECK (nitrogen_pct >= 0 AND nitrogen_pct <= 100),
+            phosphorus_pct REAL NOT NULL
+                CHECK (phosphorus_pct >= 0 AND phosphorus_pct <= 100),
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX idx_applications_field ON field_applications(field_code, applied_on);
+        """,
+    ),
+    (
+        28,
+        """
+        CREATE TABLE qa_checks (
+            code TEXT PRIMARY KEY,
+            plant_code TEXT NOT NULL REFERENCES plants(code),
+            parameter TEXT NOT NULL,
+            kind TEXT NOT NULL,
+            checked_on TEXT NOT NULL,
+            expected_value REAL NOT NULL CHECK (expected_value >= 0),
+            measured_value REAL NOT NULL CHECK (measured_value >= 0),
+            unit TEXT NOT NULL,
+            analyst TEXT NOT NULL DEFAULT '',
+            note TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX idx_qa_plant ON qa_checks(plant_code, checked_on);
+        """,
+    ),
 )
