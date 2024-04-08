@@ -15,8 +15,8 @@ and `requirements-build.lock`.
    `schema` (currently version 62), applied by `store`. Migration SQL
    is being split into era modules aggregated by `schema`, starting
    with `schema_foundation` (versions 1-2), `schema_operations`
-   (versions 3-10), and `schema_control` (versions 11-19);
-   transactions
+   (versions 3-10), `schema_control` (versions 11-19), and
+   `schema_resources` (versions 20-28); transactions
    (`BEGIN IMMEDIATE`; nested calls join the
    outer transaction), savepoints, the audit trail, and closed
    allowlists for code-keyed tables and readable pragmas. Values are
