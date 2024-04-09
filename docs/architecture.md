@@ -16,7 +16,8 @@ and `requirements-build.lock`.
    is being split into era modules aggregated by `schema`, starting
    with `schema_foundation` (versions 1-2), `schema_operations`
    (versions 3-10), `schema_control` (versions 11-19), and
-   `schema_resources` (versions 20-28); transactions
+   `schema_resources` (versions 20-28), and `schema_safety`
+   (versions 29-36); transactions
    (`BEGIN IMMEDIATE`; nested calls join the
    outer transaction), savepoints, the audit trail, and closed
    allowlists for code-keyed tables and readable pragmas. Values are
