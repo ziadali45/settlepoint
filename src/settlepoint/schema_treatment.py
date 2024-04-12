@@ -88,4 +88,82 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
             ON storm_tank_events(tank_code, started_at);
         """,
     ),
+    (
+        49,
+        """
+        CREATE TABLE flow_meters (
+            code TEXT PRIMARY KEY,
+            plant_code TEXT NOT NULL REFERENCES plants(code),
+            name TEXT NOT NULL,
+            kind TEXT NOT NULL,
+            location TEXT NOT NULL DEFAULT '',
+            range_max_m3h REAL NOT NULL CHECK (range_max_m3h > 0),
+            accuracy_pct REAL NOT NULL DEFAULT 2
+                CHECK (accuracy_pct > 0 AND accuracy_pct <= 50),
+            calibration_interval_days INTEGER NOT NULL DEFAULT 365
+                CHECK (calibration_interval_days > 0),
+            installed_on TEXT,
+            status TEXT NOT NULL DEFAULT 'in_service',
+            created_at TEXT NOT NULL
+        );
+        CREATE TABLE flow_meter_checks (
+            code TEXT PRIMARY KEY,
+            meter_code TEXT NOT NULL REFERENCES flow_meters(code),
+            checked_on TEXT NOT NULL,
+            check_kind TEXT NOT NULL,
+            reference_m3h REAL NOT NULL CHECK (reference_m3h > 0),
+            meter_m3h REAL NOT NULL CHECK (meter_m3h >= 0),
+            result TEXT NOT NULL,
+            technician TEXT NOT NULL DEFAULT '',
+            next_due_on TEXT,
+            note TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX idx_flow_meter_checks_meter
+            ON flow_meter_checks(meter_code, checked_on);
+        """,
+    ),
+    (
+        50,
+        """
+        CREATE TABLE membrane_trains (
+            code TEXT PRIMARY KEY,
+            plant_code TEXT NOT NULL REFERENCES plants(code),
+            name TEXT NOT NULL,
+            membrane_area_m2 REAL NOT NULL CHECK (membrane_area_m2 > 0),
+            design_flux_lmh REAL NOT NULL CHECK (design_flux_lmh > 0),
+            max_tmp_kpa REAL NOT NULL CHECK (max_tmp_kpa > 0),
+            status TEXT NOT NULL DEFAULT 'in_service',
+            created_at TEXT NOT NULL
+        );
+        CREATE TABLE membrane_readings (
+            train_code TEXT NOT NULL REFERENCES membrane_trains(code),
+            read_on TEXT NOT NULL,
+            permeate_m3 REAL NOT NULL CHECK (permeate_m3 >= 0),
+            feed_m3 REAL NOT NULL CHECK (feed_m3 >= 0),
+            tmp_kpa REAL NOT NULL CHECK (tmp_kpa >= 0),
+            temperature_c REAL NOT NULL DEFAULT 20
+                CHECK (temperature_c >= 0 AND temperature_c <= 40),
+            run_hours REAL NOT NULL DEFAULT 24
+                CHECK (run_hours > 0 AND run_hours <= 24),
+            turbidity_ntu REAL CHECK (turbidity_ntu >= 0),
+            created_at TEXT NOT NULL,
+            PRIMARY KEY (train_code, read_on)
+        );
+        CREATE TABLE membrane_cleans (
+            code TEXT PRIMARY KEY,
+            train_code TEXT NOT NULL REFERENCES membrane_trains(code),
+            cleaned_on TEXT NOT NULL,
+            clean_kind TEXT NOT NULL,
+            chemical TEXT NOT NULL DEFAULT '',
+            permeability_before REAL CHECK (permeability_before >= 0),
+            permeability_after REAL CHECK (permeability_after >= 0),
+            downtime_hours REAL NOT NULL DEFAULT 0
+                CHECK (downtime_hours >= 0),
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX idx_membrane_cleans_train
+            ON membrane_cleans(train_code, cleaned_on);
+        """,
+    ),
 )
