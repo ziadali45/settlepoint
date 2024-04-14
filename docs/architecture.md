@@ -18,7 +18,8 @@ and `requirements-build.lock`.
    (versions 3-10), `schema_control` (versions 11-19), and
    `schema_resources` (versions 20-28), `schema_safety`
    (versions 29-36), `schema_process` (versions 37-46), and
-   `schema_treatment` (versions 47-53); transactions
+   `schema_treatment` (versions 47-53), and `schema_polishing`
+   (versions 54-62); transactions
    (`BEGIN IMMEDIATE`; nested calls join the
    outer transaction), savepoints, the audit trail, and closed
    allowlists for code-keyed tables and readable pragmas. Values are
