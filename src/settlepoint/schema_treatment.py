@@ -1,9 +1,6 @@
 """Treatment schema migrations, versions 47-53: nutrient removal,
 storm tanks, flow meters, membranes, grease traps, sewer lining, and
 laboratory turnaround policies.
-
-Append-only: never edit a shipped migration; add the next version in
-the era module that owns it instead.
 """
 
 from __future__ import annotations

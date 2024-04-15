@@ -1,9 +1,6 @@
 """Safety schema migrations, versions 29-36: generator tests,
 confined-space entry permits, UV readings, screenings, bund
 inspections, septage, flood defences, and legionella outlets.
-
-Append-only: never edit a shipped migration; add the next version in
-the era module that owns it instead.
 """
 
 from __future__ import annotations

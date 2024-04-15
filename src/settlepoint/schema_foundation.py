@@ -1,8 +1,5 @@
 """Foundation schema migrations, versions 1-2: core plant, permit,
 sample, chemical, work, billing, audit, and sewer network tables.
-
-Append-only: never edit a shipped migration; add the next version in
-the era module that owns it instead.
 """
 
 from __future__ import annotations

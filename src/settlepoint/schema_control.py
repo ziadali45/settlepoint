@@ -1,9 +1,6 @@
 """Control schema migrations, versions 11-19: dosing targets, storm
 events, consent charging, SPC baselines, work-order costing, invoice
 payments, alarms, condition assessments, and shift handovers.
-
-Append-only: never edit a shipped migration; add the next version in
-the era module that owns it instead.
 """
 
 from __future__ import annotations
