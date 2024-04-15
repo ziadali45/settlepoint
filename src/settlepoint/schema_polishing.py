@@ -1,9 +1,6 @@
 """Polishing schema migrations, versions 54-62: sludge age,
 clarifiers, tertiary filters, primary tanks, thickeners, training,
 grit, return liquors, and receiving-water monitoring.
-
-Append-only: never edit a shipped migration; add the next version in
-the era module that owns it instead.
 """
 
 from __future__ import annotations

@@ -1,9 +1,6 @@
 """Process schema migrations, versions 37-46: lifting equipment,
 noise, vibration, fire tests, digester readings, chemical deliveries,
 recycled water, chlorination, dewatering, and CHP runs.
-
-Append-only: never edit a shipped migration; add the next version in
-the era module that owns it instead.
 """
 
 from __future__ import annotations

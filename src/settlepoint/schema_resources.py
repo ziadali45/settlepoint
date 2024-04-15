@@ -1,9 +1,6 @@
 """Resources schema migrations, versions 20-28: purchasing, corrective
 actions, budgets, sensors, tankers, odour complaints, pump runs,
 landbank fields, and laboratory QA checks.
-
-Append-only: never edit a shipped migration; add the next version in
-the era module that owns it instead.
 """
 
 from __future__ import annotations

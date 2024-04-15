@@ -1,9 +1,6 @@
 """Operations schema migrations, versions 3-10: sludge, energy, trade
 consents, sampling custody, asset financials, renewals, certifications,
 manifests, tariffs, and actor roles.
-
-Append-only: never edit a shipped migration; add the next version in
-the era module that owns it instead.
 """
 
 from __future__ import annotations
