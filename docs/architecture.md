@@ -123,7 +123,7 @@ and `requirements-build.lock`.
 4. **CLI** — argument definitions (`cli_parser`, `cli_parser_ops`,
    `cli_parser_network`, `cli_parser_resources`, `cli_parser_admin`,
    `cli_parser_analytics`, `cli_parser_process`,
-   `cli_parser_treatment`),
+   `cli_parser_treatment`, `cli_parser_solids`),
    thin handlers (`cli_handlers_ops`, `cli_handlers_network`,
    `cli_handlers_resources`, `cli_handlers_admin`,
    `cli_handlers_analytics`, `cli_handlers_process`,
