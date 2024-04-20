@@ -27,6 +27,7 @@ from settlepoint.cli_handlers_network import NETWORK_HANDLERS
 from settlepoint.cli_handlers_ops import OPERATIONS_HANDLERS
 from settlepoint.cli_handlers_process import PROCESS_HANDLERS
 from settlepoint.cli_handlers_resources import RESOURCE_HANDLERS
+from settlepoint.cli_handlers_solids import SOLIDS_HANDLERS
 from settlepoint.cli_handlers_treatment import TREATMENT_HANDLERS
 from settlepoint.cli_parser import build_parser, leaf_commands
 from settlepoint.cli_render import render_text
@@ -45,6 +46,7 @@ HANDLERS: dict[str, Handler] = {
     **ANALYTICS_HANDLERS,
     **PROCESS_HANDLERS,
     **TREATMENT_HANDLERS,
+    **SOLIDS_HANDLERS,
 }
 DEFAULT_DB = "settlepoint.db"
 
