@@ -7,16 +7,7 @@ stated limits is a negative answer (exit 1), not an error.
 
 from __future__ import annotations
 
-from settlepoint import (
-    flow_meters,
-    fog,
-    grit,
-    lab_sla,
-    receiving,
-    return_liquors,
-    storm_tanks,
-    training,
-)
+from settlepoint import flow_meters, fog, lab_sla, receiving, storm_tanks, training
 from settlepoint.cli_support import Handler, call, call_negative
 
 PROCESS_HANDLERS: dict[str, Handler] = {
@@ -243,84 +234,6 @@ PROCESS_HANDLERS: dict[str, Handler] = {
         lambda r: r["partial"] or r["total_seats"] > 0,
         "within_days",
         "as_of",
-    ),
-    "grit_add": call(grit.create_unit, "actor", "code", "plant", "name", "kind", "design_flow_m3d"),
-    "grit_list": call(grit.list_units, "plant", "status"),
-    "grit_show": call(grit.get_unit, "code"),
-    "grit_status": call(grit.set_status, "actor", "code", "status"),
-    "grit_record": call_negative(
-        grit.record_reading,
-        lambda r: not r["performing"],
-        "actor",
-        "code",
-        "on_date",
-        "flow_m3d",
-        "grit_captured_kg",
-        "volatile_pct",
-        washwater_m3="washwater_m3",
-        run_hours="run_hours",
-    ),
-    "grit_readings": call(grit.list_readings, "code", "since", "until"),
-    "grit_removal_add": call(
-        grit.record_removal,
-        "actor",
-        "code",
-        "unit",
-        "removed_on",
-        "wet_tonnes",
-        disposal_route="disposal_route",
-        cost="cost",
-    ),
-    "grit_removals": call(grit.list_removals, "unit"),
-    "grit_summary": call_negative(
-        grit.unit_summary,
-        lambda r: r["partial"] or bool(r["poorly_washed_days"]),
-        "code",
-        "since",
-        "until",
-    ),
-    "grit_trend": call_negative(grit.grit_trend, "partial", "code"),
-    "grit_compare": call_negative(grit.compare_units, "partial", "plant"),
-    "grit_capacity": call_negative(
-        grit.capacity_check,
-        lambda r: not r["covers_peak"] or r["partial"],
-        "plant",
-        "peak_flow_m3d",
-    ),
-    "return_liquors_record": call_negative(
-        return_liquors.record_reading,
-        lambda r: not r["performing"],
-        "actor",
-        "plant",
-        "on_date",
-        centrate_flow_m3d="centrate_flow_m3d",
-        centrate_ammonia_mg_l="centrate_ammonia_mg_l",
-        supernatant_flow_m3d="supernatant_flow_m3d",
-        supernatant_ammonia_mg_l="supernatant_ammonia_mg_l",
-        thickener_liquor_flow_m3d="thickener_liquor_flow_m3d",
-        thickener_liquor_tss_mg_l="thickener_liquor_tss_mg_l",
-        influent_flow_m3d="influent_flow_m3d",
-        influent_ammonia_mg_l="influent_ammonia_mg_l",
-        balance_tank_level_pct="balance_tank_level_pct",
-    ),
-    "return_liquors_readings": call(return_liquors.list_readings, "plant", "since", "until"),
-    "return_liquors_summary": call_negative(
-        return_liquors.return_liquor_summary,
-        lambda r: r["partial"] or bool(r["high_share_days"] or r["balance_full_days"]),
-        "plant",
-        "since",
-        "until",
-    ),
-    "return_liquors_trend": call_negative(return_liquors.return_liquor_trend, "partial", "plant"),
-    "return_liquors_plan": call_negative(
-        return_liquors.balancing_plan,
-        lambda r: r["partial"] or not r["fits_tank"],
-        "plant",
-        "balance_tank_volume_m3",
-        "return_hours",
-    ),
-    "return_liquors_compare": call_negative(
-        return_liquors.compare_plants, "partial", "since", "until"
     ),
     "receiving_add": call(
         receiving.create_site,
