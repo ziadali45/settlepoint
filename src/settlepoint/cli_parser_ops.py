@@ -167,32 +167,6 @@ def register_operations(sub: Any, leaf: Leaf, group: Group) -> None:
 
 
 def register_operations_tail(sub: Any, leaf: Leaf, group: Group) -> None:
-    g = group("schedule", "sampling schedules")
-    cmd = code_leaf(leaf, g, "add", "schedule_add", "add a sampling schedule")
-    plant_arg(cmd, required=True)
-    cmd.add_argument("--point", required=True, choices=specs.SAMPLE_POINTS)
-    cmd.add_argument("--parameter", required=True, choices=specs.PARAMETERS)
-    cmd.add_argument("--frequency-days", type=int, required=True)
-    cmd.add_argument("--starts-on", required=True)
-    cmd = leaf(g, "list", "schedule_list", "list sampling schedules")
-    plant_arg(cmd)
-    cmd.add_argument("--active-only", action="store_true")
-    cmd = leaf(g, "due", "schedule_due", "schedules due for sampling")
-    cmd.add_argument("--as-of")
-    cmd = code_leaf(leaf, g, "complete", "schedule_complete", "complete a schedule with a sample")
-    cmd.add_argument("--sample", required=True)
-    code_leaf(leaf, g, "deactivate", "schedule_deactivate", "deactivate a schedule")
-    code_leaf(leaf, g, "activate", "schedule_activate", "activate a schedule")
-
-    cmd = leaf(sub, "compliance", "compliance_check", "check permit compliance")
-    plant_arg(cmd, required=True)
-    cmd.add_argument("--since")
-    cmd.add_argument("--until")
-    cmd = leaf(sub, "removal", "removal", "removal efficiency")
-    plant_arg(cmd, required=True)
-    cmd.add_argument("--parameter", required=True, choices=specs.PARAMETERS)
-    cmd.add_argument("--on-date")
-
     g = group("chemical", "treatment chemicals")
     cmd = code_leaf(leaf, g, "add", "chemical_add", "add a chemical")
     cmd.add_argument("name")

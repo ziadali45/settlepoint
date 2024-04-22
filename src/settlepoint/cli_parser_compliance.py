@@ -7,6 +7,8 @@ the overall operations command order.
 
 from __future__ import annotations
 
+from typing import Any
+
 from settlepoint import specs
 from settlepoint.cli_parser_ops import Group, Leaf, code_leaf, plant_arg, status_arg, status_filter
 
@@ -110,3 +112,33 @@ def register_sample(leaf: Leaf, group: Group) -> None:
     plant_arg(cmd)
     cmd.add_argument("--since")
     cmd.add_argument("--until")
+
+
+def register_schedule(leaf: Leaf, group: Group) -> None:
+    g = group("schedule", "sampling schedules")
+    cmd = code_leaf(leaf, g, "add", "schedule_add", "add a sampling schedule")
+    plant_arg(cmd, required=True)
+    cmd.add_argument("--point", required=True, choices=specs.SAMPLE_POINTS)
+    cmd.add_argument("--parameter", required=True, choices=specs.PARAMETERS)
+    cmd.add_argument("--frequency-days", type=int, required=True)
+    cmd.add_argument("--starts-on", required=True)
+    cmd = leaf(g, "list", "schedule_list", "list sampling schedules")
+    plant_arg(cmd)
+    cmd.add_argument("--active-only", action="store_true")
+    cmd = leaf(g, "due", "schedule_due", "schedules due for sampling")
+    cmd.add_argument("--as-of")
+    cmd = code_leaf(leaf, g, "complete", "schedule_complete", "complete a schedule with a sample")
+    cmd.add_argument("--sample", required=True)
+    code_leaf(leaf, g, "deactivate", "schedule_deactivate", "deactivate a schedule")
+    code_leaf(leaf, g, "activate", "schedule_activate", "activate a schedule")
+
+
+def register_compliance_checks(sub: Any, leaf: Leaf) -> None:
+    cmd = leaf(sub, "compliance", "compliance_check", "check permit compliance")
+    plant_arg(cmd, required=True)
+    cmd.add_argument("--since")
+    cmd.add_argument("--until")
+    cmd = leaf(sub, "removal", "removal", "removal efficiency")
+    plant_arg(cmd, required=True)
+    cmd.add_argument("--parameter", required=True, choices=specs.PARAMETERS)
+    cmd.add_argument("--on-date")
