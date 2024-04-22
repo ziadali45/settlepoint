@@ -12,8 +12,9 @@ from typing import Any
 
 from settlepoint.cli_parser_admin import register_admin
 from settlepoint.cli_parser_analytics import register_analytics
+from settlepoint.cli_parser_compliance import register_permit, register_sample
 from settlepoint.cli_parser_network import register_network
-from settlepoint.cli_parser_ops import register_operations
+from settlepoint.cli_parser_ops import register_operations, register_operations_tail
 from settlepoint.cli_parser_process import register_process
 from settlepoint.cli_parser_resources import register_resources
 from settlepoint.logging_setup import LOG_LEVELS
@@ -49,6 +50,9 @@ def build_parser() -> argparse.ArgumentParser:
         return cmd.add_subparsers(dest=f"{name}_command", required=True)
 
     register_operations(sub, leaf, group)
+    register_permit(leaf, group)
+    register_sample(leaf, group)
+    register_operations_tail(sub, leaf, group)
     register_network(sub, leaf, group)
     register_resources(sub, leaf, group)
     register_admin(sub, leaf, group)
