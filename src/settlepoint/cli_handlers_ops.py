@@ -1,5 +1,5 @@
-"""CLI handlers for plant operations: plants, units, assets, permits,
-samples, compliance, chemicals, stock, alarms and odour complaints.
+"""CLI handlers for plant operations: plants, units, assets,
+chemicals, stock, alarms and odour complaints.
 """
 
 from __future__ import annotations
@@ -13,7 +13,6 @@ from settlepoint import (
     assets,
     bunds,
     chemicals,
-    compliance,
     condition,
     data_quality,
     deliveries,
@@ -21,12 +20,10 @@ from settlepoint import (
     forecast,
     generators,
     health,
-    lab_qa,
     metrics,
     odour,
     plants,
     pumps,
-    sampling,
     specs,
     vibration,
 )
@@ -89,14 +86,6 @@ def generator_test_add(store: Store, args: argparse.Namespace) -> Result:
         note=args.note,
     )
     return negative_if(result, not result["successful"])
-
-
-def schedule_deactivate(store: Store, args: argparse.Namespace) -> Result:
-    return ok(sampling.set_schedule_active(store, args.actor, args.code, False))
-
-
-def schedule_activate(store: Store, args: argparse.Namespace) -> Result:
-    return ok(sampling.set_schedule_active(store, args.actor, args.code, True))
 
 
 def chemical_add(store: Store, args: argparse.Namespace) -> Result:
@@ -254,87 +243,6 @@ OPERATIONS_HANDLERS: dict[str, Handler] = {
             r["partial"] or bool(r["unsatisfactory_or_worse"] or r["doubled"] or r["bearing_hot"])
         ),
         "plant",
-    ),
-    "sample_add": call(
-        compliance.create_sample,
-        "actor",
-        "code",
-        "plant",
-        "point",
-        "sampled_at",
-        "sampler",
-        unit_code="unit",
-    ),
-    "sample_list": call(compliance.list_samples, "plant", "point", "limit"),
-    "result_add": call(
-        compliance.add_result, "actor", "sample", "parameter", "value", "unit", "method"
-    ),
-    "result_list": call(compliance.list_results, "sample"),
-    "sample_custody": call_negative(
-        sampling.record_custody,
-        lambda r: r["condition"] not in ("sealed", "intact"),
-        "actor",
-        "sample",
-        "handed_from",
-        "handed_to",
-        "at",
-        condition="condition",
-        seal_code="seal_code",
-        note="note",
-    ),
-    "sample_custody_chain": call_negative(
-        sampling.custody_chain, lambda r: not r["intact"], "sample"
-    ),
-    "qa_add": call_negative(
-        lab_qa.record_check,
-        lambda r: not r["passed"],
-        "actor",
-        "code",
-        "plant",
-        "parameter",
-        "kind",
-        "checked_on",
-        "expected",
-        "measured",
-        analyst="analyst",
-        note="note",
-    ),
-    "qa_list": call(
-        lab_qa.list_checks, "plant", "kind", "parameter", failures_only="failures_only"
-    ),
-    "qa_summary": call_negative(
-        lab_qa.qa_summary, lambda r: r["partial"] or r["failed"] > 0, "plant", "since", "until"
-    ),
-    "schedule_add": call(
-        sampling.create_schedule,
-        "actor",
-        "code",
-        "plant",
-        "point",
-        "parameter",
-        "frequency_days",
-        "starts_on",
-    ),
-    "schedule_list": call(sampling.list_schedules, "plant", "active_only"),
-    "schedule_due": call_negative(sampling.schedules_due, bool, "as_of"),
-    "schedule_complete": call_negative(
-        sampling.complete_schedule, lambda r: r["was_overdue_days"] > 0, "actor", "code", "sample"
-    ),
-    "schedule_deactivate": schedule_deactivate,
-    "schedule_activate": schedule_activate,
-    "compliance_check": call_negative(
-        compliance.compliance_check,
-        lambda r: not bool(r["compliant"]),
-        "plant",
-        since="since",
-        until="until",
-    ),
-    "removal": call_negative(
-        compliance.removal_efficiency,
-        lambda r: r["removal_pct"] is None,
-        "plant",
-        "parameter",
-        on_date="on_date",
     ),
     "chemical_add": chemical_add,
     "chemical_list": call(chemicals.list_chemicals),
