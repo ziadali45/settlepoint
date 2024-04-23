@@ -12,6 +12,7 @@ from typing import Any
 
 from settlepoint.cli_parser_admin import register_admin
 from settlepoint.cli_parser_analytics import register_analytics
+from settlepoint.cli_parser_chemicals import register_chemical, register_stock
 from settlepoint.cli_parser_compliance import (
     register_compliance_checks,
     register_permit,
@@ -59,6 +60,8 @@ def build_parser() -> argparse.ArgumentParser:
     register_sample(leaf, group)
     register_schedule(leaf, group)
     register_compliance_checks(sub, leaf)
+    register_chemical(leaf, group)
+    register_stock(leaf, group)
     register_operations_tail(sub, leaf, group)
     register_network(sub, leaf, group)
     register_resources(sub, leaf, group)
