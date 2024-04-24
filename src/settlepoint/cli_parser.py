@@ -11,6 +11,7 @@ import argparse
 from typing import Any
 
 from settlepoint.cli_parser_admin import register_admin
+from settlepoint.cli_parser_alerts import register_alarm, register_odour
 from settlepoint.cli_parser_analytics import register_analytics
 from settlepoint.cli_parser_chemicals import register_chemical, register_stock
 from settlepoint.cli_parser_compliance import (
@@ -20,7 +21,7 @@ from settlepoint.cli_parser_compliance import (
     register_schedule,
 )
 from settlepoint.cli_parser_network import register_network
-from settlepoint.cli_parser_ops import register_operations, register_operations_tail
+from settlepoint.cli_parser_ops import register_operations
 from settlepoint.cli_parser_process import register_process
 from settlepoint.cli_parser_resources import register_resources
 from settlepoint.logging_setup import LOG_LEVELS
@@ -62,7 +63,8 @@ def build_parser() -> argparse.ArgumentParser:
     register_compliance_checks(sub, leaf)
     register_chemical(leaf, group)
     register_stock(leaf, group)
-    register_operations_tail(sub, leaf, group)
+    register_alarm(leaf, group)
+    register_odour(leaf, group)
     register_network(sub, leaf, group)
     register_resources(sub, leaf, group)
     register_admin(sub, leaf, group)
