@@ -11,7 +11,12 @@ from __future__ import annotations
 from typing import Any
 
 from settlepoint import csv_export, specs
-from settlepoint.cli_parser_billing import register_customer, register_flow, register_invoice
+from settlepoint.cli_parser_billing import (
+    register_budget,
+    register_customer,
+    register_flow,
+    register_invoice,
+)
 from settlepoint.cli_parser_ops import Group, Leaf, code_leaf, plant_arg, status_arg, status_filter
 
 
@@ -282,30 +287,7 @@ def register_admin(sub: Any, leaf: Leaf, group: Group) -> None:
     plant_arg(cmd)
     cmd.add_argument("--as-of")
 
-    g = group("budget", "operating budgets")
-    cmd = code_leaf(leaf, g, "set", "budget_set", "set a monthly category budget")
-    plant_arg(cmd, required=True)
-    cmd.add_argument("--category", required=True, choices=specs.BUDGET_CATEGORIES)
-    cmd.add_argument("--period", required=True, help="YYYY-MM")
-    cmd.add_argument("--amount", required=True, help="USD amount")
-    cmd = code_leaf(leaf, g, "actual", "budget_actual", "record actual spend")
-    plant_arg(cmd, required=True)
-    cmd.add_argument("--category", required=True, choices=specs.BUDGET_CATEGORIES)
-    cmd.add_argument("--spent-on", required=True)
-    cmd.add_argument("--amount", required=True, help="USD amount, negative for credits")
-    cmd.add_argument("--description", default="")
-    cmd = leaf(g, "variance", "budget_variance", "budget vs actual by category")
-    plant_arg(cmd, required=True)
-    cmd.add_argument("--period", required=True, help="YYYY-MM")
-    cmd = leaf(g, "derived", "budget_derived", "actuals derived from operational ledgers")
-    plant_arg(cmd, required=True)
-    cmd.add_argument("--period", required=True, help="YYYY-MM")
-    cmd = leaf(g, "reconcile", "budget_reconcile", "derived versus recorded actuals")
-    plant_arg(cmd, required=True)
-    cmd.add_argument("--period", required=True, help="YYYY-MM")
-    cmd = leaf(g, "post-derived", "budget_post_derived", "post derived actuals (idempotent)")
-    plant_arg(cmd, required=True)
-    cmd.add_argument("--period", required=True, help="YYYY-MM")
+    register_budget(leaf, group)
 
     cmd = leaf(sub, "export", "export", "export JSON bundle")
     cmd.add_argument("path")
