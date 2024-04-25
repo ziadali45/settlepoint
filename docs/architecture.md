@@ -125,7 +125,7 @@ and `requirements-build.lock`.
    `cli_parser_analytics`, `cli_parser_process`,
    `cli_parser_treatment`, `cli_parser_solids`,
    `cli_parser_compliance`, `cli_parser_chemicals`,
-   `cli_parser_alerts`),
+   `cli_parser_alerts`, `cli_parser_billing`),
    thin handlers (`cli_handlers_ops`, `cli_handlers_network`,
    `cli_handlers_resources`, `cli_handlers_admin`,
    `cli_handlers_analytics`, `cli_handlers_process`,
