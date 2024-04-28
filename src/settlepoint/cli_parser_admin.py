@@ -18,7 +18,13 @@ from settlepoint.cli_parser_billing import (
     register_invoice,
 )
 from settlepoint.cli_parser_ops import Group, Leaf, code_leaf, plant_arg, status_arg, status_filter
-from settlepoint.cli_parser_safety import register_entry, register_legionella
+from settlepoint.cli_parser_safety import (
+    register_entry,
+    register_fire,
+    register_legionella,
+    register_lifting,
+    register_noise,
+)
 
 
 def register_admin(sub: Any, leaf: Leaf, group: Group) -> None:
@@ -194,61 +200,11 @@ def register_admin(sub: Any, leaf: Leaf, group: Group) -> None:
 
     register_legionella(leaf, group)
 
-    g = group("lifting", "lifting equipment examinations")
-    cmd = code_leaf(leaf, g, "add", "lifting_add", "register lifting equipment")
-    plant_arg(cmd, required=True)
-    cmd.add_argument("name")
-    cmd.add_argument("--kind", required=True, choices=specs.LIFTING_KINDS)
-    cmd.add_argument("--swl-kg", type=float, required=True)
-    cmd.add_argument("--lifts-people", action="store_true")
-    cmd = leaf(g, "list", "lifting_list", "list lifting equipment")
-    plant_arg(cmd)
-    status_filter(cmd, specs.LIFTING_STATUSES)
-    cmd = code_leaf(leaf, g, "examine", "lifting_examine", "record a thorough examination")
-    cmd.add_argument("--equipment", required=True)
-    cmd.add_argument("--on-date", required=True)
-    cmd.add_argument("--examiner", required=True)
-    cmd.add_argument("--result", required=True, choices=specs.EXAMINATION_RESULTS)
-    cmd.add_argument("--defects", default="")
-    cmd = leaf(g, "summary", "lifting_summary", "examination currency and fitness")
-    plant_arg(cmd)
-    cmd.add_argument("--as-of")
+    register_lifting(leaf, group)
 
-    g = group("noise", "boundary noise monitoring")
-    cmd = code_leaf(leaf, g, "record", "noise_record", "record a boundary noise reading")
-    plant_arg(cmd, required=True)
-    cmd.add_argument("--location", required=True)
-    cmd.add_argument("--on-date", required=True)
-    cmd.add_argument("--period", required=True, choices=specs.NOISE_PERIODS)
-    cmd.add_argument("--laeq-db", type=float, required=True)
-    cmd.add_argument("--background-db", type=float)
-    cmd.add_argument("--source", default="")
-    cmd = leaf(g, "list", "noise_list", "list noise readings")
-    plant_arg(cmd)
-    cmd.add_argument("--period", choices=specs.NOISE_PERIODS)
-    cmd.add_argument("--exceedances-only", action="store_true")
-    cmd = leaf(g, "summary", "noise_summary", "exceedances by period and location")
-    plant_arg(cmd, required=True)
-    cmd.add_argument("--since")
-    cmd.add_argument("--until")
+    register_noise(leaf, group)
 
-    g = group("fire", "fire alarm call points and weekly tests")
-    cmd = code_leaf(leaf, g, "call-point-add", "fire_call_point_add", "register a call point")
-    plant_arg(cmd, required=True)
-    cmd.add_argument("--location", required=True)
-    cmd.add_argument("--zone", required=True)
-    cmd = leaf(g, "call-points", "fire_call_points", "list fire call points")
-    plant_arg(cmd)
-    status_filter(cmd, specs.CALL_POINT_STATUSES)
-    cmd = code_leaf(leaf, g, "test", "fire_test", "record a weekly fire test")
-    cmd.add_argument("--call-point", required=True)
-    cmd.add_argument("--on-date", required=True)
-    cmd.add_argument("--result", required=True, choices=specs.FIRE_TEST_RESULTS)
-    cmd.add_argument("--sounder-failed", action="store_true")
-    cmd.add_argument("--note", default="")
-    cmd = leaf(g, "summary", "fire_summary", "rotation coverage and weekly gap")
-    plant_arg(cmd)
-    cmd.add_argument("--as-of")
+    register_fire(leaf, group)
 
     register_budget(leaf, group)
 
