@@ -10,6 +10,7 @@ from __future__ import annotations
 from typing import Any
 
 from settlepoint import specs
+from settlepoint.cli_parser_energy import register_aeration, register_carbon
 from settlepoint.cli_parser_ops import Group, Leaf, code_leaf, plant_arg, status_arg, status_filter
 
 
@@ -100,30 +101,9 @@ def register_analytics(sub: Any, leaf: Leaf, group: Group) -> None:
     cmd.add_argument("--since")
     cmd.add_argument("--until")
 
-    g = group("carbon", "energy and carbon intensity")
-    cmd = leaf(g, "report", "carbon_report", "emissions per m3 and per kg BOD removed")
-    plant_arg(cmd, required=True)
-    cmd.add_argument("--since", required=True)
-    cmd.add_argument("--until", required=True)
-    cmd.add_argument("--electricity-factor", type=float)
-    cmd = leaf(g, "trend", "carbon_trend", "monthly intensity trend")
-    plant_arg(cmd, required=True)
-    cmd.add_argument("--since", required=True)
-    cmd.add_argument("--until", required=True)
-    cmd.add_argument("--electricity-factor", type=float)
-    cmd = leaf(g, "compare", "carbon_compare", "intensity league table across plants")
-    cmd.add_argument("--since", required=True)
-    cmd.add_argument("--until", required=True)
-    cmd.add_argument("--electricity-factor", type=float)
+    register_carbon(leaf, group)
 
-    g = group("aeration", "blower and aeration optimisation")
-    cmd = leaf(g, "check", "aeration_check", "DO band compliance and energy waste")
-    plant_arg(cmd, required=True)
-    cmd.add_argument("--since")
-    cmd.add_argument("--until")
-    cmd.add_argument("--target-low-mg-l", type=float, default=1.5)
-    cmd.add_argument("--target-high-mg-l", type=float, default=2.5)
-    cmd.add_argument("--aeration-share-pct", type=float, default=55.0)
+    register_aeration(leaf, group)
 
     g = group("uv", "UV disinfection dose and transmittance")
     cmd = leaf(g, "record", "uv_record", "record a daily UV reading")
