@@ -12,12 +12,8 @@ from __future__ import annotations
 import argparse
 
 from settlepoint import (
-    aeration,
-    carbon,
     chlorination,
-    chp,
     dewatering,
-    digester,
     hydraulics,
     infiltration,
     loads,
@@ -36,20 +32,6 @@ def spc_chart(store: Store, args: argparse.Namespace) -> Result:
     fn = spc.chart_against_baseline if args.against_baseline else spc.control_chart
     result = fn(store, args.plant, args.point, args.parameter, args.since, args.until)
     return negative_if(result, not result["in_control"])
-
-
-def _carbon_query(args: argparse.Namespace) -> carbon.CarbonQuery:
-    return carbon.CarbonQuery(args.plant, args.since, args.until, args.electricity_factor)
-
-
-def carbon_report(store: Store, args: argparse.Namespace) -> Result:
-    result = carbon.carbon_report(store, _carbon_query(args))
-    return negative_if(result, result["partial"])
-
-
-def carbon_trend(store: Store, args: argparse.Namespace) -> Result:
-    result = carbon.monthly_trend(store, _carbon_query(args))
-    return negative_if(result, result["partial"])
 
 
 ANALYTICS_HANDLERS: dict[str, Handler] = {
@@ -117,21 +99,6 @@ ANALYTICS_HANDLERS: dict[str, Handler] = {
     "loads_report": call_negative(
         loads.load_report, "partial", "plant", "parameter", "since", "until"
     ),
-    "carbon_report": carbon_report,
-    "carbon_trend": carbon_trend,
-    "carbon_compare": call_negative(
-        carbon.compare_plants, "partial", "since", "until", electricity_factor="electricity_factor"
-    ),
-    "aeration_check": call_negative(
-        aeration.aeration_check,
-        lambda r: r["partial"] or bool(r["recommendations"]),
-        "plant",
-        "since",
-        "until",
-        target_low_mg_l="target_low_mg_l",
-        target_high_mg_l="target_high_mg_l",
-        aeration_share_pct="aeration_share_pct",
-    ),
     "uv_record": call(
         uv.record_reading,
         "actor",
@@ -167,28 +134,6 @@ ANALYTICS_HANDLERS: dict[str, Handler] = {
         "since",
         "until",
     ),
-    "digester_record": call_negative(
-        digester.record_reading,
-        lambda r: not r["stable"],
-        "actor",
-        "plant",
-        "on_date",
-        "feed_vs_kg",
-        "gas_m3",
-        "methane_pct",
-        "temperature_c",
-        volatile_acids_mg_l="volatile_acids_mg_l",
-        alkalinity_mg_l="alkalinity_mg_l",
-    ),
-    "digester_readings": call(digester.list_readings, "plant", "since", "until"),
-    "digester_summary": call_negative(
-        digester.digester_summary,
-        lambda r: r["partial"] or bool(r["unstable_days"]),
-        "plant",
-        "since",
-        "until",
-    ),
-    "digester_trend": call_negative(digester.digester_trend, "partial", "plant"),
     "recycled_record": call(
         recycled.record_day,
         "actor",
@@ -280,29 +225,6 @@ ANALYTICS_HANDLERS: dict[str, Handler] = {
     ),
     "dewatering_trend": call_negative(dewatering.dewatering_trend, "partial", "plant"),
     "dewatering_compare": call_negative(dewatering.compare_plants, "partial", "since", "until"),
-    "chp_record": call_negative(
-        chp.record_run,
-        lambda r: not r["performing"],
-        "actor",
-        "plant",
-        "on_date",
-        "gas_m3",
-        "methane_pct",
-        "electricity_kwh",
-        "run_hours",
-        heat_kwh="heat_kwh",
-        flare_m3="flare_m3",
-    ),
-    "chp_runs": call(chp.list_runs, "plant", "since", "until"),
-    "chp_summary": call_negative(
-        chp.chp_summary,
-        lambda r: r["partial"] or bool(r["low_efficiency_days"] or r["high_flare_days"]),
-        "plant",
-        "since",
-        "until",
-    ),
-    "chp_trend": call_negative(chp.chp_trend, "partial", "plant"),
-    "chp_compare": call_negative(chp.compare_plants, "partial", "since", "until"),
     "nutrients_target_set": call(
         nutrients.set_target,
         "actor",
