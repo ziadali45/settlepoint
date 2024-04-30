@@ -133,7 +133,8 @@ and `requirements-build.lock`.
    `cli_handlers_treatment`, `cli_handlers_solids`,
    `cli_handlers_compliance`, `cli_handlers_chemicals`,
    `cli_handlers_billing`, `cli_handlers_safety`,
-   `cli_handlers_energy`, shared types in
+   `cli_handlers_energy`, `cli_handlers_waste_streams`,
+   shared types in
    `cli_support`) that unpack arguments, call one domain function and
    decide the exit code, text rendering (`cli_render`), and the entry
    point (`cli`) that resolves
