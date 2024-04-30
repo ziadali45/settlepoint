@@ -34,6 +34,7 @@ from settlepoint.cli_handlers_resources import RESOURCE_HANDLERS
 from settlepoint.cli_handlers_safety import SAFETY_HANDLERS
 from settlepoint.cli_handlers_solids import SOLIDS_HANDLERS
 from settlepoint.cli_handlers_treatment import TREATMENT_HANDLERS
+from settlepoint.cli_handlers_waste_streams import WASTE_STREAM_HANDLERS
 from settlepoint.cli_parser import build_parser, leaf_commands
 from settlepoint.cli_render import render_text
 from settlepoint.cli_support import Handler, ok
@@ -57,6 +58,7 @@ HANDLERS: dict[str, Handler] = {
     **BILLING_HANDLERS,
     **SAFETY_HANDLERS,
     **ENERGY_HANDLERS,
+    **WASTE_STREAM_HANDLERS,
 }
 DEFAULT_DB = "settlepoint.db"
 
