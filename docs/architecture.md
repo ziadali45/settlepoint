@@ -123,16 +123,26 @@ and `requirements-build.lock`.
    - Actor roles and write permissions (`permissions`).
    - Cross-entity reports and the operations digest (`reports`),
      JSON export/import and backup/restore (`transfer`), CSV dataset
-     exports (`csv_export`), database health (`health`),
+     exports (`csv_export`, datasets in `csv_datasets_operations`),
+     database health (`health`),
      Prometheus-format operational metrics (`metrics`),
      data-quality audit worklist (`data_quality`).
    Aggregations are set-based SQL, not whole-table loads.
 4. **CLI** — argument definitions (`cli_parser`, `cli_parser_ops`,
    `cli_parser_network`, `cli_parser_resources`, `cli_parser_admin`,
-   `cli_parser_analytics`, `cli_parser_process`),
+   `cli_parser_analytics`, `cli_parser_process`,
+   `cli_parser_treatment`, `cli_parser_solids`,
+   `cli_parser_compliance`, `cli_parser_chemicals`,
+   `cli_parser_alerts`, `cli_parser_billing`,
+   `cli_parser_safety`, `cli_parser_energy`),
    thin handlers (`cli_handlers_ops`, `cli_handlers_network`,
    `cli_handlers_resources`, `cli_handlers_admin`,
-   `cli_handlers_analytics`, `cli_handlers_process`, shared types in
+   `cli_handlers_analytics`, `cli_handlers_process`,
+   `cli_handlers_treatment`, `cli_handlers_solids`,
+   `cli_handlers_compliance`, `cli_handlers_chemicals`,
+   `cli_handlers_billing`, `cli_handlers_safety`,
+   `cli_handlers_energy`, `cli_handlers_waste_streams`,
+   shared types in
    `cli_support`) that unpack arguments, call one domain function and
    decide the exit code, text rendering (`cli_render`), and the entry
    point (`cli`) that resolves
