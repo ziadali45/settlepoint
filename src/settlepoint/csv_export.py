@@ -141,24 +141,6 @@ _DATASETS: dict[str, tuple[tuple[str, ...], str]] = {
         "unit_code",
         ("read_on", "flow_m3d", "grit_captured_kg", "volatile_pct", "washwater_m3", "run_hours"),
     ),
-    "lab_sla": (
-        (
-            "plant_code",
-            "code",
-            "parameter",
-            "priority",
-            "received_at",
-            "due_at",
-            "reported_at",
-            "status",
-        ),
-        "SELECT plant_code, code, parameter, priority, received_at, due_at,"
-        " reported_at, status FROM lab_jobs"
-        " WHERE (? IS NULL OR plant_code = ?)"
-        " AND (? IS NULL OR date(received_at) >= ?)"
-        " AND (? IS NULL OR date(received_at) <= ?)"
-        " ORDER BY received_at, code",
-    ),
     "return_liquors": _plant_day(
         "return_liquor_readings",
         (
@@ -177,80 +159,6 @@ _DATASETS: dict[str, tuple[tuple[str, ...], str]] = {
         "membrane_trains",
         "train_code",
         ("read_on", "permeate_m3", "feed_m3", "tmp_kpa", "temperature_c", "turbidity_ntu"),
-    ),
-    "storm_events": (
-        (
-            "plant_code",
-            "tank_code",
-            "code",
-            "kind",
-            "started_at",
-            "ended_at",
-            "volume_m3",
-            "rainfall_mm",
-        ),
-        "SELECT t.plant_code, e.tank_code, e.code, e.kind, e.started_at,"
-        " e.ended_at, e.volume_m3, e.rainfall_mm FROM storm_tank_events e"
-        " JOIN storm_tanks t ON t.code = e.tank_code"
-        " WHERE (? IS NULL OR t.plant_code = ?)"
-        " AND (? IS NULL OR date(e.started_at) >= ?)"
-        " AND (? IS NULL OR date(e.started_at) <= ?)"
-        " ORDER BY e.started_at, e.code",
-    ),
-    "flow_meter_checks": (
-        (
-            "plant_code",
-            "meter_code",
-            "code",
-            "checked_on",
-            "check_kind",
-            "reference_m3h",
-            "meter_m3h",
-            "result",
-        ),
-        "SELECT m.plant_code, c.meter_code, c.code, c.checked_on, c.check_kind,"
-        " c.reference_m3h, c.meter_m3h, c.result FROM flow_meter_checks c"
-        " JOIN flow_meters m ON m.code = c.meter_code"
-        " WHERE (? IS NULL OR m.plant_code = ?)"
-        " AND (? IS NULL OR c.checked_on >= ?) AND (? IS NULL OR c.checked_on <= ?)"
-        " ORDER BY c.checked_on, c.code",
-    ),
-    "fog_services": (
-        (
-            "plant_code",
-            "trap_code",
-            "code",
-            "serviced_on",
-            "volume_removed_litres",
-            "contractor",
-            "disposal_route",
-            "cost_cents",
-        ),
-        "SELECT t.plant_code, s.trap_code, s.code, s.serviced_on,"
-        " s.volume_removed_litres, s.contractor, s.disposal_route, s.cost_cents"
-        " FROM fog_services s JOIN grease_traps t ON t.code = s.trap_code"
-        " WHERE (? IS NULL OR t.plant_code = ?)"
-        " AND (? IS NULL OR s.serviced_on >= ?) AND (? IS NULL OR s.serviced_on <= ?)"
-        " ORDER BY s.serviced_on, s.code",
-    ),
-    "lining": (
-        (
-            "plant_code",
-            "project_code",
-            "code",
-            "pipe_code",
-            "method",
-            "length_m",
-            "installed_on",
-            "status",
-        ),
-        "SELECT p.plant_code, r.project_code, r.code, r.pipe_code, r.method,"
-        " r.length_m, r.installed_on, r.status FROM lining_runs r"
-        " JOIN lining_projects p ON p.code = r.project_code"
-        " WHERE (? IS NULL OR p.plant_code = ?)"
-        " AND (? IS NULL OR r.installed_on >= ?)"
-        " AND (? IS NULL OR r.installed_on <= ?)"
-        " ORDER BY r.installed_on, r.code",
     ),
     "chlorination": _plant_day(
         "chlorination_readings",
