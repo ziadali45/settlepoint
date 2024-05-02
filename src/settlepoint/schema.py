@@ -1800,8 +1800,30 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
             ON receiving_readings(site_code, parameter, sampled_at);
         """,
     ),
+    (
+        63,
+        """
+        CREATE TABLE dose_trials (
+            code TEXT PRIMARY KEY,
+            plant_code TEXT NOT NULL REFERENCES plants(code),
+            chemical_code TEXT NOT NULL REFERENCES chemicals(code),
+            parameter TEXT NOT NULL,
+            trialled_on TEXT NOT NULL,
+            dose_mg_l REAL NOT NULL CHECK (dose_mg_l >= 0),
+            flow_m3d REAL NOT NULL CHECK (flow_m3d > 0),
+            influent_mg_l REAL NOT NULL CHECK (influent_mg_l > 0),
+            effluent_mg_l REAL NOT NULL CHECK (effluent_mg_l >= 0),
+            temperature_c REAL NOT NULL
+                CHECK (temperature_c >= 0 AND temperature_c <= 40),
+            note TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX idx_dose_trials_series
+            ON dose_trials(plant_code, chemical_code, parameter, trialled_on);
+        """,
+    ),
 )
 
 # The version a fully migrated database reports; bump with each new
 # migration appended above.
-SCHEMA_VERSION = 62
+SCHEMA_VERSION = 63
