@@ -31,7 +31,8 @@ and `requirements-build.lock`.
      (`loads`), percentile/rolling compliance statistics
      (`compliance_stats`).
    - Chemical catalogue, stock ledger, dosing and reorder alerts
-     (`chemicals`), stock forecasting from the dosing ledger
+     (`chemicals`), dose-response trial fitting and dosing
+     optimisation (`dose_opt`), stock forecasting from the dosing ledger
      (`forecast`), chemical purchase orders and goods receipt
      (`purchasing`), chemical bund containment inspections
      (`bunds`), chemical delivery acceptance (`deliveries`).
