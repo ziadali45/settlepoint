@@ -13,6 +13,7 @@ rather than silently converted.
 
 from __future__ import annotations
 
+import math
 from typing import Any
 
 from settlepoint import chemicals, plants, ranking, specs
@@ -131,3 +132,149 @@ def _series_rows(
         (plant["code"], chemical["code"], param, *specs.optional_date_range(since, until)),
     )
     return plant, chemical, rows
+
+
+def list_trials(
+    store: Store,
+    plant_code: str | None = None,
+    chemical_code: str | None = None,
+    parameter: str | None = None,
+    since: str | None = None,
+    until: str | None = None,
+) -> list[Row]:
+    """Trials matching the optional filters, verdict merged into each."""
+    plant = specs.optional_code(plant_code, "plant")
+    chemical = specs.optional_code(chemical_code, "chemical")
+    param = specs.optional_choice(parameter, specs.PARAMETERS, "parameter")
+    rows = store.query_all(
+        "SELECT t.*, c.unit AS chemical_unit, c.unit_cost_cents FROM dose_trials t"
+        " JOIN chemicals c ON c.code = t.chemical_code"
+        " WHERE (? IS NULL OR t.plant_code = ?) AND (? IS NULL OR t.chemical_code = ?)"
+        " AND (? IS NULL OR t.parameter = ?)"
+        " AND (? IS NULL OR t.trialled_on >= ?) AND (? IS NULL OR t.trialled_on <= ?)"
+        " ORDER BY t.trialled_on, t.code",
+        (plant, plant, chemical, chemical, param, param, *specs.optional_date_range(since, until)),
+    )
+    dressed = []
+    for row in rows:
+        catalogue = {
+            "unit": row.pop("chemical_unit"),
+            "unit_cost_cents": row.pop("unit_cost_cents"),
+        }
+        dressed.append({**row, **_trial_verdict(row, catalogue)})
+    return dressed
+
+
+def _removal_points(rows: list[Row]) -> list[tuple[float, float]]:
+    """(dose, removal fraction) pairs the curve can honestly use.
+
+    Zero-dose and negative-removal trials stay visible in listings
+    but cannot identify a dose response, so they are excluded here
+    and counted by the caller.
+    """
+    points = []
+    for row in rows:
+        dose, influent, effluent = (
+            float(row[k]) for k in ("dose_mg_l", "influent_mg_l", "effluent_mg_l")
+        )
+        if dose > 0 and effluent <= influent:
+            points.append((dose, (influent - effluent) / influent))
+    return points
+
+
+def _fit_curve(points: list[tuple[float, float]]) -> Row | None:
+    """Least-squares saturating curve r(d) = Rmax * d / (K + d).
+
+    For a fixed half-saturation K the best Rmax is a one-parameter
+    linear least-squares solution, so the search is a deterministic
+    grid over log K with successive refinement around the winner.
+    """
+    doses = [dose for dose, _ in points]
+    if len(points) < MIN_TRIALS_FOR_FIT or len(set(doses)) < 2:
+        return None
+
+    def best_for(k_value: float) -> tuple[float, float]:
+        basis = [dose / (k_value + dose) for dose in doses]
+        denom = sum(b * b for b in basis)
+        r_max = sum(b * r for b, (_, r) in zip(basis, points, strict=True)) / denom
+        r_max = min(max(r_max, 0.01), 1.0)
+        sse = sum((r - r_max * b) ** 2 for b, (_, r) in zip(basis, points, strict=True))
+        return sse, r_max
+
+    low, high = math.log10(min(doses) / 100.0), math.log10(max(doses) * 100.0)
+    winner = (float("inf"), 0.0, 0.0)
+    for _round in range(4):
+        step = (high - low) / 40.0
+        for index in range(41):
+            k_value = 10.0 ** (low + step * index)
+            sse, r_max = best_for(k_value)
+            if sse < winner[0]:
+                winner = (sse, k_value, r_max)
+        centre = math.log10(winner[1])
+        low, high = centre - step, centre + step
+    sse, k_value, r_max = winner
+    mean_r = sum(r for _, r in points) / len(points)
+    ss_tot = sum((r - mean_r) ** 2 for _, r in points)
+    r_squared = 1.0 - sse / ss_tot if ss_tot > 0 else (1.0 if sse == 0 else 0.0)
+    return {
+        "max_removal_pct": round(100.0 * r_max, 2),
+        "half_saturation_mg_l": round(k_value, 4),
+        "r_squared": round(r_squared, 4),
+        "rmse_pct_points": round(100.0 * math.sqrt(sse / len(points)), 2),
+        "_r_max": r_max,
+        "_k": k_value,
+    }
+
+
+def _confidence(trials_used: int, distinct_doses: int, r_squared: float | None) -> str:
+    if r_squared is None:
+        return "low"
+    if trials_used >= 6 and distinct_doses >= 4 and r_squared >= 0.8:
+        return "high"
+    if trials_used >= 4 and distinct_doses >= 3 and r_squared >= 0.5:
+        return "medium"
+    return "low"
+
+
+def fit_response(
+    store: Store,
+    plant_code: str,
+    chemical_code: str,
+    parameter: str,
+    since: str | None = None,
+    until: str | None = None,
+) -> Row:
+    """Fitted dose-response curve for one plant/chemical/parameter."""
+    plant, chemical, rows = _series_rows(store, plant_code, chemical_code, parameter, since, until)
+    points = _removal_points(rows)
+    fit = _fit_curve(points)
+    distinct = len({dose for dose, _ in points})
+    confidence = _confidence(len(points), distinct, fit["r_squared"] if fit else None)
+    payload: Row = {
+        "plant_code": plant["code"],
+        "chemical_code": chemical["code"],
+        "parameter": parameter.strip().lower(),
+        "trials": len(rows),
+        "trials_used": len(points),
+        "trials_excluded": len(rows) - len(points),
+        "distinct_doses": distinct,
+        "dose_range_mg_l": [
+            min((d for d, _ in points), default=None),
+            max((d for d, _ in points), default=None),
+        ],
+        "mean_temperature_c": ranking.mean(ranking.field_values(rows, "temperature_c"), 1),
+        "confidence": confidence,
+        "partial": fit is None or confidence == "low",
+    }
+    if fit is not None:
+        payload.update({key: value for key, value in fit.items() if not key.startswith("_")})
+        payload["curve"] = [
+            {
+                "dose_mg_l": dose,
+                "predicted_removal_pct": round(
+                    100.0 * fit["_r_max"] * dose / (fit["_k"] + dose), 2
+                ),
+            }
+            for dose in sorted({dose for dose, _ in points})
+        ]
+    return payload
