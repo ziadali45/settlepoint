@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from settlepoint import chemicals, dose_opt
+from settlepoint import chemicals, dose_opt, dose_reports
 from settlepoint.errors import DomainError
 from settlepoint.store import Store
 from tests.conftest import ACTOR
@@ -125,3 +125,44 @@ def test_fit_is_partial_when_data_thin(ferric: Store) -> None:
     assert [row["code"] for row in listed] == ["A1", "A2"]
     assert listed[1]["problems"] == ["negative_removal", "dose_without_removal"]
     assert dose_opt.list_trials(ferric, parameter="bod5") == []
+
+
+def test_recommendation_inverts_curve_and_prices_dose(ferric: Store) -> None:
+    seed_curve(ferric)
+    advice = dose_reports.recommend_dose(
+        ferric, "NORTH", "FERRIC", "total_phosphorus", 6.0, 1.2, 20000.0, current_dose_mg_l=80.0
+    )
+    assert advice["recommended_dose_mg_l"] == pytest.approx(40.0, abs=1.0)
+    assert advice["predicted_effluent_mg_l"] == pytest.approx(1.2, abs=0.01)
+    assert advice["chemical_kg_per_day"] == pytest.approx(800.0, abs=20.0)
+    assert advice["removed_kg_per_day"] == pytest.approx(96.0)
+    assert advice["cost_per_kg_removed_cents"] == pytest.approx(666.67, abs=20.0)
+    assert advice["flags"] == ["over_dosing"]
+    assert advice["daily_saving_cents"] == pytest.approx(64000, abs=2000)
+    assert advice["partial"] is False
+    under = dose_reports.recommend_dose(
+        ferric, "NORTH", "FERRIC", "total_phosphorus", 6.0, 1.2, 20000.0, current_dose_mg_l=10.0
+    )
+    assert under["flags"] == ["under_dosing"]
+    assert under["current_predicted_effluent_mg_l"] == pytest.approx(2.4, abs=0.05)
+
+
+def test_recommendation_refuses_to_invent_precision(ferric: Store) -> None:
+    thin = dose_reports.recommend_dose(
+        ferric, "NORTH", "FERRIC", "total_phosphorus", 6.0, 1.2, 20000.0
+    )
+    assert thin["recommended_dose_mg_l"] is None
+    assert thin["flags"] == ["insufficient_trials"]
+    assert thin["partial"] is True
+    seed_curve(ferric)
+    unreachable = dose_reports.recommend_dose(
+        ferric, "NORTH", "FERRIC", "total_phosphorus", 6.0, 0.3, 20000.0
+    )
+    assert unreachable["reachable"] is False
+    assert unreachable["best_achievable_mg_l"] == pytest.approx(0.6, abs=0.05)
+    assert unreachable["flags"] == ["target_beyond_fitted_maximum"]
+    met = dose_reports.recommend_dose(
+        ferric, "NORTH", "FERRIC", "total_phosphorus", 6.0, 6.5, 20000.0, current_dose_mg_l=10.0
+    )
+    assert met["recommended_dose_mg_l"] == 0.0
+    assert "over_dosing" in met["flags"]
