@@ -26,7 +26,7 @@ OVER_DOSE_RATIO = 1.25
 UNDER_DOSE_RATIO = 0.8
 
 
-def _trial_verdict(row: Row, chemical: Row) -> Row:
+def trial_verdict(row: Row, chemical: Row) -> Row:
     """Derived removal, mass and cost figures for one trial row."""
     flow = float(row["flow_m3d"])
     dose = float(row["dose_mg_l"])
@@ -110,10 +110,10 @@ def record_trial(
         )
         store.audit(actor, "record", "dose_trial", code, f"{plant['code']}/{chemical['code']}")
     row = store.fetch_code("dose_trials", "dose trial", code)
-    return {**row, **_trial_verdict(row, chemical)}
+    return {**row, **trial_verdict(row, chemical)}
 
 
-def _series_rows(
+def series_rows(
     store: Store,
     plant_code: str,
     chemical_code: str,
@@ -161,11 +161,11 @@ def list_trials(
             "unit": row.pop("chemical_unit"),
             "unit_cost_cents": row.pop("unit_cost_cents"),
         }
-        dressed.append({**row, **_trial_verdict(row, catalogue)})
+        dressed.append({**row, **trial_verdict(row, catalogue)})
     return dressed
 
 
-def _removal_points(rows: list[Row]) -> list[tuple[float, float]]:
+def removal_points(rows: list[Row]) -> list[tuple[float, float]]:
     """(dose, removal fraction) pairs the curve can honestly use.
 
     Zero-dose and negative-removal trials stay visible in listings
@@ -182,7 +182,7 @@ def _removal_points(rows: list[Row]) -> list[tuple[float, float]]:
     return points
 
 
-def _fit_curve(points: list[tuple[float, float]]) -> Row | None:
+def fit_curve(points: list[tuple[float, float]]) -> Row | None:
     """Least-squares saturating curve r(d) = Rmax * d / (K + d).
 
     For a fixed half-saturation K the best Rmax is a one-parameter
@@ -226,7 +226,7 @@ def _fit_curve(points: list[tuple[float, float]]) -> Row | None:
     }
 
 
-def _confidence(trials_used: int, distinct_doses: int, r_squared: float | None) -> str:
+def confidence_grade(trials_used: int, distinct_doses: int, r_squared: float | None) -> str:
     if r_squared is None:
         return "low"
     if trials_used >= 6 and distinct_doses >= 4 and r_squared >= 0.8:
@@ -245,11 +245,11 @@ def fit_response(
     until: str | None = None,
 ) -> Row:
     """Fitted dose-response curve for one plant/chemical/parameter."""
-    plant, chemical, rows = _series_rows(store, plant_code, chemical_code, parameter, since, until)
-    points = _removal_points(rows)
-    fit = _fit_curve(points)
+    plant, chemical, rows = series_rows(store, plant_code, chemical_code, parameter, since, until)
+    points = removal_points(rows)
+    fit = fit_curve(points)
     distinct = len({dose for dose, _ in points})
-    confidence = _confidence(len(points), distinct, fit["r_squared"] if fit else None)
+    confidence = confidence_grade(len(points), distinct, fit["r_squared"] if fit else None)
     payload: Row = {
         "plant_code": plant["code"],
         "chemical_code": chemical["code"],
