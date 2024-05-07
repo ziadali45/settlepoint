@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from settlepoint import chemicals, dose_opt, dose_reports
+from settlepoint import chemicals, dose_opt, dose_reports, plants
 from settlepoint.errors import DomainError
 from settlepoint.store import Store
 from tests.conftest import ACTOR
@@ -166,3 +166,29 @@ def test_recommendation_refuses_to_invent_precision(ferric: Store) -> None:
     )
     assert met["recommended_dose_mg_l"] == 0.0
     assert "over_dosing" in met["flags"]
+
+
+def test_summary_trend_and_compare(ferric: Store) -> None:
+    seed_curve(ferric)
+    summary = dose_reports.dose_summary(ferric, "NORTH", "FERRIC", "total_phosphorus")
+    assert summary["trials"] == 6
+    assert summary["mean_dose_mg_l"] == pytest.approx(26.167)
+    assert summary["removed_kg"] == pytest.approx(440.91, abs=0.05)
+    assert summary["chemical_kg"] == pytest.approx(3140.0)
+    assert summary["chemical_cost_cents"] == 251200
+    assert summary["cost_per_kg_removed_cents"] == pytest.approx(569.72, abs=0.5)
+    assert summary["best_trial_code"] == "C0"
+    assert summary["partial"] is False
+    trend = dose_reports.dose_trend(ferric, "NORTH", "FERRIC", "total_phosphorus")
+    assert trend["months"][0]["month"] == "2026-03"
+    assert trend["months"][0]["trials"] == 6
+    plants.create_plant(ferric, ACTOR, "SOUTH", "South Works", 10000.0)
+    compared = dose_reports.compare_dose_plants(
+        ferric, "FERRIC", "total_phosphorus", "2026-03-01", "2026-03-31"
+    )
+    assert compared["cheapest_cost_per_kg"] == "NORTH"
+    assert compared["plants"][-1]["plant_code"] == "SOUTH"
+    assert compared["partial"] is True
+    empty = dose_reports.dose_summary(ferric, "SOUTH", "FERRIC", "total_phosphorus")
+    assert empty["partial"] is True
+    assert empty["cost_per_kg_removed_cents"] is None
