@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import dose_opt, specs
+from settlepoint import dose_opt, plants, ranking, specs
 from settlepoint.errors import invalid
 from settlepoint.store import Store
 
@@ -145,3 +145,109 @@ def recommend_dose(
         payload["confidence"] == "low" or "chemical_cost_unknown" in payload["flags"]
     )
     return payload
+
+
+def _load_weighted_removal(rows: list[Row]) -> float | None:
+    influent = sum(float(r["flow_m3d"]) * float(r["influent_mg_l"]) for r in rows)
+    effluent = sum(float(r["flow_m3d"]) * float(r["effluent_mg_l"]) for r in rows)
+    return ranking.pct(influent - effluent, influent)
+
+
+def dose_summary(
+    store: Store,
+    plant_code: str,
+    chemical_code: str,
+    parameter: str,
+    since: str | None = None,
+    until: str | None = None,
+) -> Row:
+    """Trial totals, load-weighted removal and unit cost for a series."""
+    plant, chemical, rows = dose_opt.series_rows(
+        store, plant_code, chemical_code, parameter, since, until
+    )
+    dressed = [{**row, **dose_opt.trial_verdict(row, chemical)} for row in rows]
+    removed = ranking.total(dressed, "removed_kg", 3)
+    costs = [
+        int(row["chemical_cost_cents"]) for row in dressed if row["chemical_cost_cents"] is not None
+    ]
+    priced = [row for row in dressed if row["cost_per_kg_removed_cents"] is not None]
+    best = min(priced, key=lambda row: float(row["cost_per_kg_removed_cents"]), default=None)
+    fit = dose_opt.fit_response(store, plant_code, chemical_code, parameter, since, until)
+    return {
+        "plant_code": plant["code"],
+        "chemical_code": chemical["code"],
+        "parameter": parameter.strip().lower(),
+        "trials": len(rows),
+        "first_trial_on": rows[0]["trialled_on"] if rows else None,
+        "last_trial_on": rows[-1]["trialled_on"] if rows else None,
+        "mean_dose_mg_l": ranking.mean(ranking.field_values(rows, "dose_mg_l"), 3),
+        "mean_temperature_c": ranking.mean(ranking.field_values(rows, "temperature_c"), 1),
+        "load_weighted_removal_pct": _load_weighted_removal(rows),
+        "removed_kg": removed,
+        "chemical_kg": ranking.total(dressed, "chemical_kg", 3),
+        "chemical_cost_cents": sum(costs) if costs else None,
+        "cost_per_kg_removed_cents": (
+            round(sum(costs) / removed, 2) if costs and removed > 0 else None
+        ),
+        "best_trial_code": best["code"] if best else None,
+        "problem_trials": [row["code"] for row in dressed if row["problems"]],
+        "confidence": fit["confidence"],
+        "partial": not rows or bool(fit["partial"]),
+    }
+
+
+def dose_trend(store: Store, plant_code: str, chemical_code: str, parameter: str) -> Row:
+    """Monthly dose, removal and unit-cost trend for one series."""
+    plant, chemical, rows = dose_opt.series_rows(store, plant_code, chemical_code, parameter)
+
+    def metrics(month_rows: list[Row]) -> Row:
+        dressed = [{**row, **dose_opt.trial_verdict(row, chemical)} for row in month_rows]
+        removed = ranking.total(dressed, "removed_kg", 3)
+        costs = [
+            int(row["chemical_cost_cents"])
+            for row in dressed
+            if row["chemical_cost_cents"] is not None
+        ]
+        return {
+            "trials": len(month_rows),
+            "mean_dose_mg_l": ranking.mean(ranking.field_values(month_rows, "dose_mg_l"), 3),
+            "load_weighted_removal_pct": _load_weighted_removal(month_rows),
+            "chemical_kg": ranking.total(dressed, "chemical_kg", 3),
+            "cost_per_kg_removed_cents": (
+                round(sum(costs) / removed, 2) if costs and removed > 0 else None
+            ),
+        }
+
+    entries = [
+        {"month": month, **metrics(month_rows)}
+        for month, month_rows in ranking.monthly_groups(rows, "trialled_on")
+    ]
+    return {
+        "plant_code": plant["code"],
+        "chemical_code": chemical["code"],
+        "parameter": parameter.strip().lower(),
+        "months": entries,
+        "partial": not entries,
+    }
+
+
+def compare_dose_plants(
+    store: Store, chemical_code: str, parameter: str, since: str, until: str
+) -> Row:
+    """Rank plants by chemical cost per kilogram removed in a period."""
+    start, end = specs.require_date_range(since, until)
+    summaries = [
+        dose_summary(store, str(plant["code"]), chemical_code, parameter, start, end)
+        for plant in plants.list_plants(store)
+    ]
+    ranked = ranking.rank_summaries(summaries, "cost_per_kg_removed_cents", higher_is_better=False)
+    measured = bool(ranked) and ranked[0]["cost_per_kg_removed_cents"] is not None
+    return {
+        "chemical_code": chemical_code.strip().upper(),
+        "parameter": parameter.strip().lower(),
+        "since": start,
+        "until": end,
+        "plants": ranked,
+        "cheapest_cost_per_kg": ranked[0]["plant_code"] if measured else None,
+        "partial": not ranked or any(summary["partial"] for summary in ranked),
+    }
