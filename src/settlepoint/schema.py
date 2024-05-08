@@ -1822,8 +1822,35 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
             ON dose_trials(plant_code, chemical_code, parameter, trialled_on);
         """,
     ),
+    (
+        64,
+        """
+        CREATE TABLE permit_forecast_snapshots (
+            code TEXT PRIMARY KEY,
+            permit_code TEXT NOT NULL REFERENCES permits(code),
+            parameter TEXT NOT NULL,
+            averaging TEXT NOT NULL DEFAULT 'daily',
+            as_of TEXT NOT NULL,
+            lookback_days INTEGER NOT NULL CHECK (lookback_days > 0),
+            horizon_days INTEGER NOT NULL CHECK (horizon_days > 0),
+            load_reduction_pct REAL NOT NULL DEFAULT 0
+                CHECK (load_reduction_pct >= 0 AND load_reduction_pct <= 90),
+            limit_value REAL NOT NULL CHECK (limit_value >= 0),
+            projected_value REAL,
+            slope_per_day REAL,
+            headroom_pct REAL,
+            breach_date TEXT,
+            risk_band TEXT NOT NULL,
+            results_used INTEGER NOT NULL CHECK (results_used >= 0),
+            note TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX idx_permit_forecast_snapshots_permit
+            ON permit_forecast_snapshots(permit_code, parameter, as_of);
+        """,
+    ),
 )
 
 # The version a fully migrated database reports; bump with each new
 # migration appended above.
-SCHEMA_VERSION = 63
+SCHEMA_VERSION = 64
