@@ -29,7 +29,8 @@ and `requirements-build.lock`.
      chain-of-custody (`sampling`), laboratory QA acceptance
      bands (`lab_qa`), pollutant load mass balance
      (`loads`), percentile/rolling compliance statistics
-     (`compliance_stats`).
+     (`compliance_stats`), permit breach forecasting from lab
+     trends (`permit_forecast`).
    - Chemical catalogue, stock ledger, dosing and reorder alerts
      (`chemicals`), dose-response trial fitting and dosing
      optimisation (`dose_opt`, `dose_reports`), stock forecasting
