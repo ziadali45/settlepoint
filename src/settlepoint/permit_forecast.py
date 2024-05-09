@@ -15,7 +15,7 @@ import math
 from datetime import date, timedelta
 from typing import Any
 
-from settlepoint import specs
+from settlepoint import ranking, specs
 
 Row = dict[str, Any]
 RISK_ORDER = {"breached": 0, "high": 1, "medium": 2, "low": 3, "unknown": 4}
@@ -81,3 +81,92 @@ def _breach_probability(projected: float, limit: float, sd: float) -> float:
         return 100.0 if projected >= limit else 0.0
     z_score = (limit - projected) / sd
     return round(50.0 * (1.0 - math.erf(z_score / math.sqrt(2.0))), 1)
+
+
+def assess_series(
+    buckets: list[tuple[date, float, int]],
+    limit: float,
+    as_of: date,
+    horizon_days: int,
+    *,
+    scale: float = 1.0,
+) -> Row:
+    """Trend, headroom, breach timing and risk band for one series.
+
+    ``scale`` applies a load-reduction scenario to every bucket
+    before fitting, so slope, projection and probability all move
+    together instead of only the headline number.
+    """
+    if not buckets:
+        return {
+            "buckets": 0,
+            "results_used": 0,
+            "span_days": 0,
+            "risk_band": "unknown",
+            "data_quality": "poor",
+            "partial": True,
+        }
+    first_day = buckets[0][0]
+    xs = [float((day - first_day).days) for day, _, _ in buckets]
+    ys = [value * scale for _, value, _ in buckets]
+    slope, intercept, r_squared, sd = _regress(xs, ys)
+    x_as_of = float((as_of - first_day).days)
+    projected_now = intercept + slope * x_as_of
+    projected_horizon = intercept + slope * (x_as_of + horizon_days)
+    latest_day, latest_value = buckets[-1][0], ys[-1]
+    span = (buckets[-1][0] - first_day).days
+    thin = len(buckets) < MIN_BUCKETS or span < MIN_SPAN_DAYS
+    headroom = ranking.pct(limit - projected_now, limit) if limit > 0 else None
+    breach_date: str | None = None
+    days_to_breach: float | None = None
+    if slope > 0:
+        breach_x = (limit - intercept) / slope
+        days_to_breach = round(breach_x - x_as_of, 1)
+        breach_date = (first_day + timedelta(days=math.ceil(breach_x))).isoformat()
+    if latest_value > limit or projected_now >= limit:
+        band = "breached"
+    elif thin:
+        band = "unknown"
+    elif (days_to_breach is not None and days_to_breach <= 30) or (
+        headroom is not None and headroom < 5
+    ):
+        band = "high"
+    elif (days_to_breach is not None and days_to_breach <= 90) or (
+        headroom is not None and headroom < 25
+    ):
+        band = "medium"
+    else:
+        band = "low"
+    recency = (as_of - latest_day).days
+    if len(buckets) >= 8 and span >= 28 and recency <= 14:
+        quality = "good"
+    elif len(buckets) >= 4 and recency <= 45:
+        quality = "fair"
+    else:
+        quality = "poor"
+    mean_y = sum(ys) / len(ys)
+    return {
+        "buckets": len(buckets),
+        "results_used": sum(count for _, _, count in buckets),
+        "span_days": span,
+        "first_bucket_on": first_day.isoformat(),
+        "latest_bucket_on": latest_day.isoformat(),
+        "days_since_latest": recency,
+        "latest_value": round(latest_value, 4),
+        "mean_value": round(mean_y, 4),
+        "max_value": round(max(ys), 4),
+        "slope_per_day": round(slope, 6),
+        "slope_per_30_days": round(slope * 30.0, 4),
+        "r_squared": round(r_squared, 4),
+        "residual_sd": round(sd, 4),
+        "variability_cv_pct": ranking.pct(sd, mean_y) if mean_y > 0 else None,
+        "projected_value": round(projected_now, 4),
+        "projected_horizon_value": round(projected_horizon, 4),
+        "headroom_pct": headroom,
+        "breach_date": breach_date,
+        "days_to_breach": days_to_breach,
+        "breach_probability_pct": _breach_probability(projected_horizon, limit, sd),
+        "risk_band": band,
+        "data_quality": quality,
+        "partial": thin or quality == "poor",
+    }
