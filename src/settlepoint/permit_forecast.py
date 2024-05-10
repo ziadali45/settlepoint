@@ -15,7 +15,9 @@ import math
 from datetime import date, timedelta
 from typing import Any
 
-from settlepoint import ranking, specs
+from settlepoint import compliance, ranking, specs
+from settlepoint.errors import invalid, not_found
+from settlepoint.store import Store
 
 Row = dict[str, Any]
 RISK_ORDER = {"breached": 0, "high": 1, "medium": 2, "low": 3, "unknown": 4}
@@ -169,4 +171,122 @@ def assess_series(
         "risk_band": band,
         "data_quality": quality,
         "partial": thin or quality == "poor",
+    }
+
+
+def check_windows(lookback_days: int, horizon_days: int) -> tuple[int, int]:
+    if lookback_days < 7 or lookback_days > 1095:
+        raise invalid("lookback_days", "must be between 7 and 1095")
+    if horizon_days < 1 or horizon_days > 730:
+        raise invalid("horizon_days", "must be between 1 and 730")
+    return lookback_days, horizon_days
+
+
+def series_for_limit(
+    store: Store, permit: Row, limit_row: Row, as_of: date, lookback_days: int
+) -> list[tuple[date, float, int]]:
+    """Effluent buckets for one limit inside the lookback window."""
+    start = (as_of - timedelta(days=lookback_days)).isoformat()
+    rows = store.query_all(
+        "SELECT s.code AS sample_code, s.sampled_at, r.value FROM samples s"
+        " JOIN lab_results r ON r.sample_code = s.code"
+        " WHERE s.plant_code = ? AND s.point = 'effluent' AND r.parameter = ?"
+        " AND r.unit = ? AND date(s.sampled_at) > ? AND date(s.sampled_at) <= ?"
+        " ORDER BY s.sampled_at, s.code",
+        (permit["plant_code"], limit_row["parameter"], limit_row["unit"], start, as_of.isoformat()),
+    )
+    return bucket_results(rows, str(limit_row["averaging"]))
+
+
+def forecast_permit(
+    store: Store,
+    permit_code: str,
+    parameter: str,
+    averaging: str = "daily",
+    lookback_days: int = 90,
+    horizon_days: int = 90,
+    as_of: str | None = None,
+) -> Row:
+    """Breach forecast for one permit parameter limit."""
+    lookback_days, horizon_days = check_windows(lookback_days, horizon_days)
+    param = specs.require_choice(parameter, specs.PARAMETERS, "parameter")
+    averaging = specs.require_choice(averaging, specs.AVERAGING_PERIODS, "averaging")
+    day = specs.as_of_day(as_of)
+    permit = compliance.get_permit(store, permit_code)
+    limit_row = store.query_one(
+        "SELECT * FROM permit_limits WHERE permit_code = ? AND parameter = ? AND averaging = ?",
+        (permit["code"], param, averaging),
+    )
+    if limit_row is None:
+        raise not_found("permit limit", f"{permit['code']}/{param}/{averaging}")
+    buckets = series_for_limit(store, permit, limit_row, day, lookback_days)
+    assessed = assess_series(buckets, float(limit_row["limit_value"]), day, horizon_days)
+    flags = []
+    if permit["status"] != "active":
+        flags.append("permit_not_active")
+    if day.isoformat() > str(permit["expires_on"]):
+        flags.append("permit_expired_at_as_of")
+    return {
+        "permit_code": permit["code"],
+        "plant_code": permit["plant_code"],
+        "permit_status": permit["status"],
+        "parameter": param,
+        "averaging": averaging,
+        "limit_value": float(limit_row["limit_value"]),
+        "unit": limit_row["unit"],
+        "as_of": day.isoformat(),
+        "lookback_days": lookback_days,
+        "horizon_days": horizon_days,
+        **assessed,
+        "flags": flags,
+        "partial": bool(assessed["partial"]) or bool(flags),
+    }
+
+
+def forecast_scenario(
+    store: Store,
+    permit_code: str,
+    parameter: str,
+    load_reduction_pct: float,
+    averaging: str = "daily",
+    lookback_days: int = 90,
+    horizon_days: int = 90,
+    as_of: str | None = None,
+) -> Row:
+    """Forecast under a stated percentage load reduction.
+
+    Also states the reduction that would just hold the horizon
+    projection at the limit, so a scenario can be sized rather
+    than guessed.
+    """
+    reduction = specs.require_non_negative(load_reduction_pct, "load_reduction_pct")
+    if reduction > 90.0:
+        raise invalid("load_reduction_pct", "must be between 0 and 90")
+    base = forecast_permit(
+        store, permit_code, parameter, averaging, lookback_days, horizon_days, as_of
+    )
+    day = specs.parse_date(str(base["as_of"]), "as_of")
+    permit = compliance.get_permit(store, permit_code)
+    limit_row = store.query_one(
+        "SELECT * FROM permit_limits WHERE permit_code = ? AND parameter = ? AND averaging = ?",
+        (permit["code"], base["parameter"], base["averaging"]),
+    )
+    if limit_row is None:  # pragma: no cover - forecast_permit just found it
+        raise not_found("permit limit", str(permit["code"]))
+    buckets = series_for_limit(store, permit, limit_row, day, lookback_days)
+    scenario = assess_series(
+        buckets, float(limit_row["limit_value"]), day, horizon_days, scale=1.0 - reduction / 100.0
+    )
+    horizon_value = base.get("projected_horizon_value")
+    required = None
+    if horizon_value is not None and float(horizon_value) > 0:
+        required = round(
+            max(0.0, 100.0 * (1.0 - float(base["limit_value"]) / float(horizon_value))), 2
+        )
+    return {
+        **base,
+        "load_reduction_pct": reduction,
+        "scenario": scenario,
+        "required_reduction_pct": required,
+        "partial": bool(base["partial"]) or bool(scenario["partial"]),
     }
