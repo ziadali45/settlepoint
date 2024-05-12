@@ -14,7 +14,8 @@ from datetime import timedelta
 from typing import Any
 
 from settlepoint import permit_forecast, specs
-from settlepoint.store import Store
+from settlepoint.errors import duplicate
+from settlepoint.store import Store, require_actor
 
 Row = dict[str, Any]
 
@@ -90,3 +91,82 @@ def permit_watchlist(
         "risk_counts": counts,
         "partial": not entries or any(entry["partial"] for entry in entries),
     }
+
+
+def add_snapshot(
+    store: Store,
+    actor: str | None,
+    code: str,
+    permit_code: str,
+    parameter: str,
+    averaging: str = "daily",
+    lookback_days: int = 90,
+    horizon_days: int = 90,
+    as_of: str | None = None,
+    load_reduction_pct: float = 0.0,
+    note: str = "",
+) -> Row:
+    """Freeze today's forecast (or reduction scenario) for later review."""
+    actor = require_actor(actor)
+    code = specs.require_code(code)
+    with store.transaction():
+        if store.exists("permit_forecast_snapshots", code):
+            raise duplicate("permit forecast snapshot", code)
+        if load_reduction_pct:
+            outcome = permit_forecast.forecast_scenario(
+                store,
+                permit_code,
+                parameter,
+                load_reduction_pct,
+                averaging,
+                lookback_days,
+                horizon_days,
+                as_of,
+            )
+            assessed = outcome["scenario"]
+        else:
+            outcome = permit_forecast.forecast_permit(
+                store, permit_code, parameter, averaging, lookback_days, horizon_days, as_of
+            )
+            assessed = outcome
+        store.execute(
+            "INSERT INTO permit_forecast_snapshots (code, permit_code, parameter,"
+            " averaging, as_of, lookback_days, horizon_days, load_reduction_pct,"
+            " limit_value, projected_value, slope_per_day, headroom_pct, breach_date,"
+            " risk_band, results_used, note, created_at)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                code,
+                outcome["permit_code"],
+                outcome["parameter"],
+                outcome["averaging"],
+                outcome["as_of"],
+                lookback_days,
+                horizon_days,
+                load_reduction_pct,
+                outcome["limit_value"],
+                assessed.get("projected_value"),
+                assessed.get("slope_per_day"),
+                assessed.get("headroom_pct"),
+                assessed.get("breach_date"),
+                assessed["risk_band"],
+                assessed["results_used"],
+                note.strip(),
+                specs.format_datetime(specs.now_utc()),
+            ),
+        )
+        store.audit(actor, "snapshot", "permit_forecast", code, str(outcome["permit_code"]))
+    return store.fetch_code("permit_forecast_snapshots", "permit forecast snapshot", code)
+
+
+def list_snapshots(
+    store: Store, permit_code: str | None = None, parameter: str | None = None
+) -> list[Row]:
+    permit = specs.optional_code(permit_code, "permit")
+    param = specs.optional_choice(parameter, specs.PARAMETERS, "parameter")
+    return store.query_all(
+        "SELECT * FROM permit_forecast_snapshots"
+        " WHERE (? IS NULL OR permit_code = ?) AND (? IS NULL OR parameter = ?)"
+        " ORDER BY as_of, code",
+        (permit, permit, param, param),
+    )
