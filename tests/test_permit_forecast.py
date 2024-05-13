@@ -6,7 +6,7 @@ from datetime import date, timedelta
 
 import pytest
 
-from settlepoint import compliance, permit_forecast
+from settlepoint import compliance, permit_forecast, permit_watchlist
 from settlepoint.errors import DomainError
 from settlepoint.store import Store
 from tests.conftest import ACTOR
@@ -87,3 +87,44 @@ def test_monthly_buckets_average_within_month() -> None:
     assert buckets == [(date(2026, 1, 1), 12.0, 2), (date(2026, 2, 1), 18.0, 1)]
     instant = permit_forecast.bucket_results(rows, "instant")
     assert [value for _, value, _ in instant] == [10.0, 14.0, 18.0]
+
+
+def test_watchlist_ranks_riskiest_first(permitted: Store) -> None:
+    seed_rising_bod(permitted)
+    watchlist = permit_watchlist.permit_watchlist(permitted, as_of="2026-03-05")
+    assert [entry["parameter"] for entry in watchlist["entries"]] == ["bod5", "cod"]
+    assert watchlist["entries"][0]["risk_band"] == "medium"
+    assert watchlist["entries"][1]["risk_band"] == "unknown"
+    assert watchlist["risk_counts"]["medium"] == 1
+    assert watchlist["risk_counts"]["unknown"] == 1
+    assert watchlist["partial"] is True
+    only_north = permit_watchlist.permit_watchlist(
+        permitted, plant_code="NORTH", as_of="2026-03-05"
+    )
+    assert len(only_north["entries"]) == 2
+
+
+def test_snapshot_freezes_forecast_and_assumptions(permitted: Store) -> None:
+    seed_rising_bod(permitted)
+    snapshot = permit_watchlist.add_snapshot(
+        permitted,
+        ACTOR,
+        "SNAP1",
+        "PER1",
+        "bod5",
+        as_of="2026-03-05",
+        load_reduction_pct=20.0,
+        note="after trade-effluent review",
+    )
+    assert snapshot["projected_value"] == pytest.approx(15.2)
+    assert snapshot["load_reduction_pct"] == pytest.approx(20.0)
+    assert snapshot["results_used"] == 10
+    assert snapshot["note"] == "after trade-effluent review"
+    listed = permit_watchlist.list_snapshots(permitted, "PER1", "bod5")
+    assert [row["code"] for row in listed] == ["SNAP1"]
+    with pytest.raises(DomainError) as exc:
+        permit_watchlist.add_snapshot(permitted, ACTOR, "SNAP1", "PER1", "bod5")
+    assert exc.value.code == "duplicate"
+    with pytest.raises(DomainError) as exc:
+        permit_watchlist.add_snapshot(permitted, None, "SNAP2", "PER1", "bod5")
+    assert exc.value.code == "actor_required"
