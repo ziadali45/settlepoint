@@ -58,3 +58,34 @@ def register_dose(sub: Any, leaf: Leaf, group: Group) -> None:
     cmd.add_argument("--parameter", required=True, choices=specs.PARAMETERS)
     cmd.add_argument("--since", required=True)
     cmd.add_argument("--until", required=True)
+
+    g = group("permit-forecast", "permit compliance breach forecasting")
+    cmd = code_leaf(leaf, g, "forecast", "permit_forecast_forecast", "breach forecast for a limit")
+    _limit_args(cmd)
+    cmd = leaf(g, "watchlist", "permit_forecast_watchlist", "all active limits by risk")
+    plant_arg(cmd)
+    _window_args(cmd)
+    cmd = code_leaf(leaf, g, "scenario", "permit_forecast_scenario", "load-reduction scenario")
+    cmd.add_argument("--load-reduction-pct", type=float, required=True)
+    _limit_args(cmd)
+    cmd = code_leaf(leaf, g, "snapshot-add", "permit_forecast_snapshot_add", "freeze a forecast")
+    cmd.add_argument("--permit", required=True)
+    cmd.add_argument("--load-reduction-pct", type=float, default=0.0)
+    cmd.add_argument("--note", default="")
+    _limit_args(cmd)
+    cmd = leaf(g, "snapshots", "permit_forecast_snapshots", "list forecast snapshots")
+    cmd.add_argument("--permit")
+    cmd.add_argument("--parameter", choices=specs.PARAMETERS)
+
+
+def _window_args(cmd: Any) -> None:
+    cmd.add_argument("--lookback-days", type=int, default=90)
+    cmd.add_argument("--horizon-days", type=int, default=90)
+    cmd.add_argument("--as-of")
+
+
+def _limit_args(cmd: Any) -> None:
+    """Parameter, averaging period and forecast windows for one limit."""
+    cmd.add_argument("--parameter", required=True, choices=specs.PARAMETERS)
+    cmd.add_argument("--averaging", choices=specs.AVERAGING_PERIODS, default="daily")
+    _window_args(cmd)
