@@ -34,7 +34,8 @@ Setup and data movement: `init`, `version`, `health`, `metrics`
 nutrients, sludge_age, clarifiers, filters, primary, thickeners,
 grit, lab_sla, return_liquors, membrane, storm_events,
 flow_meter_checks, fog_services, lining, chlorination,
-dewatering, chp, digester, recycled; optional
+dewatering, chp, digester, recycled, dose_trials,
+permit_forecast_snapshots; optional
 `--plant`/`--since`/`--until` filters),
 `import`, `backup`,
 `restore`, `audit`. Roles: `role set`, `role list`, `role remove`
