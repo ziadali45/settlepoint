@@ -376,6 +376,49 @@ _DATASETS: dict[str, tuple[tuple[str, ...], str]] = {
             "used_other_m3",
         ),
     ),
+    "dose_trials": (
+        (
+            "plant_code",
+            "code",
+            "chemical_code",
+            "parameter",
+            "trialled_on",
+            "dose_mg_l",
+            "flow_m3d",
+            "influent_mg_l",
+            "effluent_mg_l",
+            "temperature_c",
+        ),
+        "SELECT plant_code, code, chemical_code, parameter, trialled_on,"
+        " dose_mg_l, flow_m3d, influent_mg_l, effluent_mg_l, temperature_c"
+        " FROM dose_trials"
+        " WHERE (? IS NULL OR plant_code = ?)"
+        " AND (? IS NULL OR trialled_on >= ?) AND (? IS NULL OR trialled_on <= ?)"
+        " ORDER BY trialled_on, code",
+    ),
+    "permit_forecast_snapshots": (
+        (
+            "plant_code",
+            "code",
+            "permit_code",
+            "parameter",
+            "averaging",
+            "as_of",
+            "limit_value",
+            "projected_value",
+            "headroom_pct",
+            "breach_date",
+            "risk_band",
+            "load_reduction_pct",
+        ),
+        "SELECT p.plant_code, s.code, s.permit_code, s.parameter, s.averaging,"
+        " s.as_of, s.limit_value, s.projected_value, s.headroom_pct,"
+        " s.breach_date, s.risk_band, s.load_reduction_pct"
+        " FROM permit_forecast_snapshots s JOIN permits p ON p.code = s.permit_code"
+        " WHERE (? IS NULL OR p.plant_code = ?)"
+        " AND (? IS NULL OR s.as_of >= ?) AND (? IS NULL OR s.as_of <= ?)"
+        " ORDER BY s.as_of, s.code",
+    ),
 }
 
 DATASETS = tuple(sorted(_DATASETS))
