@@ -287,6 +287,29 @@ with constants stated), `nutrients cold-outlook` (recorded
 performance near a forecast temperature; exit 1 with no similar
 days).
 
+Dosing optimisation: `dose-opt trial-add` (dated dose-response
+trial per plant/chemical/parameter; exit 1 on negative removal or
+dose without removal), `dose-opt trials`, `dose-opt fit`
+(saturating diminishing-returns curve by least squares, with
+confidence; exit 1 when data is thin), `dose-opt recommend`
+(dose for a target effluent with chemical cost per kg removed,
+sensitivity and over/under-dose flags; exit 1 when partial,
+unreachable, over- or under-dosing), `dose-opt summary`
+(load-weighted removal and unit cost), `dose-opt trend`
+(monthly dose, removal and unit cost), `dose-opt compare`
+(rank plants by cost per kg removed).
+
+Permit forecasting: `permit-forecast forecast` (recent effluent
+lab trend bucketed by the limit averaging period, projected
+breach date, headroom, breach probability and risk band; exit 1
+when partial or breached/high risk), `permit-forecast watchlist`
+(every active permit limit across plants ranked by risk),
+`permit-forecast scenario` (forecast under a percentage load
+reduction, with the reduction required to hold the horizon
+projection at the limit), `permit-forecast snapshot-add`
+(freeze a forecast with its assumptions; supervisor),
+`permit-forecast snapshots`.
+
 Storm tanks: `storm-tank add`, `storm-tank list`,
 `storm-tank show`, `storm-tank status` (a tank holding stored
 flow cannot leave service), `storm-tank event` (fill/empty/spill/
