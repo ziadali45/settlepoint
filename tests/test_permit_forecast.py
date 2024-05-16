@@ -128,3 +128,55 @@ def test_snapshot_freezes_forecast_and_assumptions(permitted: Store) -> None:
     with pytest.raises(DomainError) as exc:
         permit_watchlist.add_snapshot(permitted, None, "SNAP2", "PER1", "bod5")
     assert exc.value.code == "actor_required"
+
+
+def _weekly(values: list[float]) -> list[tuple[date, float, int]]:
+    start = date(2026, 1, 1)
+    return [(start + timedelta(days=7 * i), value, 1) for i, value in enumerate(values)]
+
+
+def test_risk_bands_breached_high_and_low() -> None:
+    breached = permit_forecast.assess_series(
+        _weekly([20.0, 22.0, 24.0, 26.0]), 25.0, date(2026, 1, 22), 90
+    )
+    assert breached["risk_band"] == "breached"
+    assert breached["headroom_pct"] == pytest.approx(-4.0)
+    high = permit_forecast.assess_series(
+        _weekly([20.0, 21.0, 22.0, 23.0]), 25.0, date(2026, 1, 22), 90
+    )
+    assert high["risk_band"] == "high"
+    assert high["days_to_breach"] == pytest.approx(14.0)
+    assert high["data_quality"] == "fair"
+    low = permit_forecast.assess_series(
+        _weekly([10.0, 10.0, 10.0, 10.0, 10.0]), 25.0, date(2026, 1, 29), 90
+    )
+    assert low["risk_band"] == "low"
+    assert low["breach_date"] is None
+    assert low["breach_probability_pct"] == pytest.approx(0.0)
+    assert low["headroom_pct"] == pytest.approx(60.0)
+
+
+def test_noisy_series_probability_and_weekly_buckets() -> None:
+    noisy = permit_forecast.assess_series(
+        _weekly([18.0, 22.0, 19.0, 23.0, 20.0, 24.0]), 25.0, date(2026, 2, 5), 30
+    )
+    assert noisy["residual_sd"] > 0
+    assert 0.0 < noisy["breach_probability_pct"] < 100.0
+    rows = [
+        {"sampled_at": "2026-01-05T08:00:00Z", "value": 10.0, "sample_code": "A"},
+        {"sampled_at": "2026-01-07T08:00:00Z", "value": 14.0, "sample_code": "B"},
+    ]
+    # 2026-01-05 is a Monday, so both results share one weekly bucket.
+    assert permit_forecast.bucket_results(rows, "weekly") == [(date(2026, 1, 5), 12.0, 2)]
+
+
+def test_inactive_expired_permit_is_flagged(permitted: Store) -> None:
+    seed_rising_bod(permitted)
+    compliance.set_permit_status(permitted, ACTOR, "PER1", "suspended")
+    forecast = permit_forecast.forecast_permit(
+        permitted, "PER1", "bod5", as_of="2031-02-01", lookback_days=1095
+    )
+    assert forecast["flags"] == ["permit_not_active", "permit_expired_at_as_of"]
+    assert forecast["partial"] is True
+    with pytest.raises(DomainError):
+        permit_forecast.forecast_permit(permitted, "PER1", "bod5", horizon_days=0)
