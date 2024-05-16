@@ -192,3 +192,115 @@ def test_summary_trend_and_compare(ferric: Store) -> None:
     empty = dose_reports.dose_summary(ferric, "SOUTH", "FERRIC", "total_phosphorus")
     assert empty["partial"] is True
     assert empty["cost_per_kg_removed_cents"] is None
+
+
+def test_zero_dose_and_temperature_refusals(ferric: Store) -> None:
+    trial = dose_opt.record_trial(
+        ferric,
+        ACTOR,
+        "Z1",
+        "NORTH",
+        "FERRIC",
+        "total_phosphorus",
+        "2026-03-01",
+        0.0,
+        20000.0,
+        6.0,
+        5.0,
+    )
+    assert trial["problems"] == ["removal_without_dose"]
+    assert trial["chemical_cost_cents"] == 0
+    with pytest.raises(DomainError) as exc:
+        dose_opt.record_trial(
+            ferric,
+            ACTOR,
+            "Z2",
+            "NORTH",
+            "FERRIC",
+            "total_phosphorus",
+            "2026-03-02",
+            5.0,
+            20000.0,
+            6.0,
+            3.0,
+            temperature_c=45.0,
+        )
+    assert exc.value.code == "invalid_input"
+    with pytest.raises(DomainError):
+        dose_reports.recommend_dose(
+            ferric, "NORTH", "FERRIC", "total_phosphorus", 6.0, 1.2, 20000.0, temperature_c=45.0
+        )
+    with pytest.raises(DomainError) as exc:
+        dose_opt.record_trial(
+            ferric,
+            None,
+            "Z3",
+            "NORTH",
+            "FERRIC",
+            "total_phosphorus",
+            "2026-03-03",
+            5.0,
+            20000.0,
+            6.0,
+            3.0,
+        )
+    assert exc.value.code == "actor_required"
+
+
+def test_unpriced_chemical_and_cold_forecast_are_partial(ferric: Store) -> None:
+    chemicals.create_chemical(ferric, ACTOR, "LIME", "Lime", "tonne", unit_cost_cents=9000)
+    for index, dose in enumerate((2.0, 5.0, 10.0, 20.0, 40.0, 80.0)):
+        removal = 0.9 * dose / (5.0 + dose)
+        dose_opt.record_trial(
+            ferric,
+            ACTOR,
+            f"L{index}",
+            "NORTH",
+            "LIME",
+            "total_phosphorus",
+            f"2026-03-{index + 1:02d}",
+            dose,
+            20000.0,
+            6.0,
+            round(6.0 * (1.0 - removal), 6),
+            temperature_c=15.0,
+        )
+    advice = dose_reports.recommend_dose(
+        ferric,
+        "NORTH",
+        "LIME",
+        "total_phosphorus",
+        6.0,
+        1.2,
+        20000.0,
+        current_dose_mg_l=40.0,
+        temperature_c=4.0,
+    )
+    assert advice["chemical_cost_cents_per_day"] is None
+    assert advice["cost_per_kg_removed_cents"] is None
+    assert "chemical_cost_unknown" in advice["flags"]
+    assert "dose_near_recommendation" in advice["flags"]
+    assert "temperature_outside_trialled_range" in advice["flags"]
+    assert advice["confidence"] == "medium"
+    assert advice["partial"] is True
+
+
+def test_medium_confidence_with_four_trials(ferric: Store) -> None:
+    for index, dose in enumerate((5.0, 10.0, 20.0, 40.0)):
+        removal = 0.9 * dose / (5.0 + dose)
+        dose_opt.record_trial(
+            ferric,
+            ACTOR,
+            f"M{index}",
+            "NORTH",
+            "FERRIC",
+            "total_phosphorus",
+            f"2026-03-{index + 1:02d}",
+            dose,
+            20000.0,
+            6.0,
+            round(6.0 * (1.0 - removal), 6),
+        )
+    fit = dose_opt.fit_response(ferric, "NORTH", "FERRIC", "total_phosphorus")
+    assert fit["confidence"] == "medium"
+    assert fit["partial"] is False
