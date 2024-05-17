@@ -205,6 +205,16 @@ def series_for_limit(
     return bucket_results(rows, str(limit_row["averaging"]))
 
 
+def _limit_row(store: Store, permit: Row, parameter: str, averaging: str) -> Row:
+    row = store.query_one(
+        "SELECT * FROM permit_limits WHERE permit_code = ? AND parameter = ? AND averaging = ?",
+        (permit["code"], parameter, averaging),
+    )
+    if row is None:
+        raise not_found("permit limit", f"{permit['code']}/{parameter}/{averaging}")
+    return row
+
+
 def forecast_permit(
     store: Store,
     permit_code: str,
@@ -220,12 +230,7 @@ def forecast_permit(
     averaging = specs.require_choice(averaging, specs.AVERAGING_PERIODS, "averaging")
     day = specs.as_of_day(as_of)
     permit = compliance.get_permit(store, permit_code)
-    limit_row = store.query_one(
-        "SELECT * FROM permit_limits WHERE permit_code = ? AND parameter = ? AND averaging = ?",
-        (permit["code"], param, averaging),
-    )
-    if limit_row is None:
-        raise not_found("permit limit", f"{permit['code']}/{param}/{averaging}")
+    limit_row = _limit_row(store, permit, param, averaging)
     buckets = series_for_limit(store, permit, limit_row, day, lookback_days)
     assessed = assess_series(buckets, float(limit_row["limit_value"]), day, horizon_days)
     flags = []
@@ -274,12 +279,7 @@ def forecast_scenario(
     )
     day = specs.parse_date(str(base["as_of"]), "as_of")
     permit = compliance.get_permit(store, permit_code)
-    limit_row = store.query_one(
-        "SELECT * FROM permit_limits WHERE permit_code = ? AND parameter = ? AND averaging = ?",
-        (permit["code"], base["parameter"], base["averaging"]),
-    )
-    if limit_row is None:  # pragma: no cover - forecast_permit just found it
-        raise not_found("permit limit", str(permit["code"]))
+    limit_row = _limit_row(store, permit, str(base["parameter"]), str(base["averaging"]))
     buckets = series_for_limit(store, permit, limit_row, day, lookback_days)
     scenario = assess_series(
         buckets, float(limit_row["limit_value"]), day, horizon_days, scale=1.0 - reduction / 100.0
