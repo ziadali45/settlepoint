@@ -153,6 +153,20 @@ def _load_weighted_removal(rows: list[Row]) -> float | None:
     return ranking.pct(influent - effluent, influent)
 
 
+def _dressed_totals(rows: list[Row], chemical: Row) -> tuple[list[Row], float, list[int]]:
+    """Verdict-dressed trials with removed mass and known costs."""
+    dressed = [{**row, **dose_opt.trial_verdict(row, chemical)} for row in rows]
+    removed = ranking.total(dressed, "removed_kg", 3)
+    costs = [
+        int(row["chemical_cost_cents"]) for row in dressed if row["chemical_cost_cents"] is not None
+    ]
+    return dressed, removed, costs
+
+
+def _unit_cost(costs: list[int], removed_kg: float) -> float | None:
+    return round(sum(costs) / removed_kg, 2) if costs and removed_kg > 0 else None
+
+
 def dose_summary(
     store: Store,
     plant_code: str,
@@ -165,11 +179,7 @@ def dose_summary(
     plant, chemical, rows = dose_opt.series_rows(
         store, plant_code, chemical_code, parameter, since, until
     )
-    dressed = [{**row, **dose_opt.trial_verdict(row, chemical)} for row in rows]
-    removed = ranking.total(dressed, "removed_kg", 3)
-    costs = [
-        int(row["chemical_cost_cents"]) for row in dressed if row["chemical_cost_cents"] is not None
-    ]
+    dressed, removed, costs = _dressed_totals(rows, chemical)
     priced = [row for row in dressed if row["cost_per_kg_removed_cents"] is not None]
     best = min(priced, key=lambda row: float(row["cost_per_kg_removed_cents"]), default=None)
     fit = dose_opt.fit_response(store, plant_code, chemical_code, parameter, since, until)
@@ -186,9 +196,7 @@ def dose_summary(
         "removed_kg": removed,
         "chemical_kg": ranking.total(dressed, "chemical_kg", 3),
         "chemical_cost_cents": sum(costs) if costs else None,
-        "cost_per_kg_removed_cents": (
-            round(sum(costs) / removed, 2) if costs and removed > 0 else None
-        ),
+        "cost_per_kg_removed_cents": _unit_cost(costs, removed),
         "best_trial_code": best["code"] if best else None,
         "problem_trials": [row["code"] for row in dressed if row["problems"]],
         "confidence": fit["confidence"],
@@ -201,21 +209,13 @@ def dose_trend(store: Store, plant_code: str, chemical_code: str, parameter: str
     plant, chemical, rows = dose_opt.series_rows(store, plant_code, chemical_code, parameter)
 
     def metrics(month_rows: list[Row]) -> Row:
-        dressed = [{**row, **dose_opt.trial_verdict(row, chemical)} for row in month_rows]
-        removed = ranking.total(dressed, "removed_kg", 3)
-        costs = [
-            int(row["chemical_cost_cents"])
-            for row in dressed
-            if row["chemical_cost_cents"] is not None
-        ]
+        dressed, removed, costs = _dressed_totals(month_rows, chemical)
         return {
             "trials": len(month_rows),
             "mean_dose_mg_l": ranking.mean(ranking.field_values(month_rows, "dose_mg_l"), 3),
             "load_weighted_removal_pct": _load_weighted_removal(month_rows),
             "chemical_kg": ranking.total(dressed, "chemical_kg", 3),
-            "cost_per_kg_removed_cents": (
-                round(sum(costs) / removed, 2) if costs and removed > 0 else None
-            ),
+            "cost_per_kg_removed_cents": _unit_cost(costs, removed),
         }
 
     entries = [
