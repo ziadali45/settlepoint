@@ -20,6 +20,7 @@ from settlepoint.cli_parser_compliance import (
     register_sample,
     register_schedule,
 )
+from settlepoint.cli_parser_dose import register_dose
 from settlepoint.cli_parser_network import register_network
 from settlepoint.cli_parser_ops import register_operations
 from settlepoint.cli_parser_process import register_process
@@ -70,6 +71,7 @@ def build_parser() -> argparse.ArgumentParser:
     register_admin(sub, leaf, group)
     register_analytics(sub, leaf, group)
     register_process(sub, leaf, group)
+    register_dose(sub, leaf, group)
     return parser
 
 

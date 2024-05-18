@@ -12,14 +12,15 @@ and `requirements-build.lock`.
    exact USD cents, milli-cent energy tariffs, parameter units. Typed
    errors carry stable codes. Nothing here touches the database.
 2. **Store** (`store.py`, `schema.py`) — append-only migrations in
-   `schema` (currently version 62), applied by `store`. The migration
+   `schema` (currently version 64), applied by `store`. The migration
    SQL lives in era modules that `schema` aggregates in version
    order: `schema_foundation` (versions 1-2), `schema_operations`
    (versions 3-10), `schema_control` (versions 11-19),
    `schema_resources` (versions 20-28), `schema_safety`
    (versions 29-36), `schema_process` (versions 37-46),
-   `schema_treatment` (versions 47-53), and `schema_polishing`
-   (versions 54-62). Transactions (`BEGIN IMMEDIATE`; nested calls
+   `schema_treatment` (versions 47-53), `schema_polishing`
+   (versions 54-62), and `schema_optimisation` (versions 63-64).
+   Transactions (`BEGIN IMMEDIATE`; nested calls
    join the outer transaction), savepoints, the audit trail, and
    closed allowlists for code-keyed tables and readable pragmas.
    Values are always bound parameters; identifiers only come from
@@ -36,9 +37,12 @@ and `requirements-build.lock`.
      chain-of-custody (`sampling`), laboratory QA acceptance
      bands (`lab_qa`), pollutant load mass balance
      (`loads`), percentile/rolling compliance statistics
-     (`compliance_stats`).
+     (`compliance_stats`), permit breach forecasting from lab
+     trends (`permit_forecast`, `permit_watchlist`).
    - Chemical catalogue, stock ledger, dosing and reorder alerts
-     (`chemicals`), stock forecasting from the dosing ledger
+     (`chemicals`), dose-response trial fitting and dosing
+     optimisation (`dose_opt`, `dose_reports`), stock forecasting
+     from the dosing ledger
      (`forecast`), chemical purchase orders and goods receipt
      (`purchasing`), chemical bund containment inspections
      (`bunds`), chemical delivery acceptance (`deliveries`).
@@ -134,7 +138,7 @@ and `requirements-build.lock`.
    `cli_parser_treatment`, `cli_parser_solids`,
    `cli_parser_compliance`, `cli_parser_chemicals`,
    `cli_parser_alerts`, `cli_parser_billing`,
-   `cli_parser_safety`, `cli_parser_energy`),
+   `cli_parser_safety`, `cli_parser_energy`, `cli_parser_dose`),
    thin handlers (`cli_handlers_ops`, `cli_handlers_network`,
    `cli_handlers_resources`, `cli_handlers_admin`,
    `cli_handlers_analytics`, `cli_handlers_process`,
@@ -142,7 +146,7 @@ and `requirements-build.lock`.
    `cli_handlers_compliance`, `cli_handlers_chemicals`,
    `cli_handlers_billing`, `cli_handlers_safety`,
    `cli_handlers_energy`, `cli_handlers_waste_streams`,
-   shared types in
+   `cli_handlers_dose`, shared types in
    `cli_support`) that unpack arguments, call one domain function and
    decide the exit code, text rendering (`cli_render`), and the entry
    point (`cli`) that resolves
