@@ -1800,8 +1800,38 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
             ON receiving_readings(site_code, parameter, sampled_at);
         """,
     ),
+    (
+        63,
+        """
+        CREATE TABLE calibration_observations (
+            code TEXT PRIMARY KEY,
+            pipe_code TEXT NOT NULL REFERENCES pipe_segments(code),
+            observed_on TEXT NOT NULL,
+            method TEXT NOT NULL,
+            observed_flow_l_s REAL NOT NULL CHECK (observed_flow_l_s > 0),
+            modelled_flow_l_s REAL NOT NULL CHECK (modelled_flow_l_s > 0),
+            observed_level_m REAL CHECK (observed_level_m >= 0),
+            modelled_level_m REAL CHECK (modelled_level_m >= 0),
+            note TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX idx_calibration_observations_pipe
+            ON calibration_observations(pipe_code, observed_on);
+        CREATE TABLE pipe_roughness_adjustments (
+            code TEXT PRIMARY KEY,
+            pipe_code TEXT NOT NULL REFERENCES pipe_segments(code),
+            effective_from TEXT NOT NULL,
+            factor REAL NOT NULL CHECK (factor >= 0.5 AND factor <= 2.0),
+            basis_observations INTEGER NOT NULL CHECK (basis_observations >= 0),
+            note TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX idx_pipe_roughness_adjustments_pipe
+            ON pipe_roughness_adjustments(pipe_code, effective_from);
+        """,
+    ),
 )
 
 # The version a fully migrated database reports; bump with each new
 # migration appended above.
-SCHEMA_VERSION = 62
+SCHEMA_VERSION = 63
