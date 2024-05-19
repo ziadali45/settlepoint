@@ -53,7 +53,8 @@ and `requirements-build.lock`.
      rainfall/infiltration response and wet-weather analysis over the
      same readings (`hydrology`).
    - Sewer network: catchments (`network`), hydraulic capacity
-     modelling (`hydraulics`), manholes and pipe segments
+     modelling (`hydraulics`), hydraulic model calibration against
+     field observations (`calibration`), manholes and pipe segments
      with level/gradient checks (`network_assets`), pipe inspections
      and condition grades (`network_events`), overflow/CSO events
      (`network_overflows`), spill frequency/duration compliance
