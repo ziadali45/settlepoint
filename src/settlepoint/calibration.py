@@ -34,7 +34,8 @@ MIN_BASIS_OBSERVATIONS = 3
 FACTOR_MIN = 0.5
 FACTOR_MAX = 2.0
 
-_OBSERVATION_SELECT = (
+# Shared with calibration_report: observations joined to their pipe.
+OBSERVATION_SELECT = (
     "SELECT o.*, p.catchment_code, p.material, p.diameter_mm"
     " FROM calibration_observations o"
     " JOIN pipe_segments p ON p.code = o.pipe_code"
@@ -60,7 +61,7 @@ def _enrich(row: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def _stats(rows: list[dict[str, Any]]) -> dict[str, Any]:
+def error_stats(rows: list[dict[str, Any]]) -> dict[str, Any]:
     """Bias, scatter and tolerance hit-rate over observation rows."""
     if not rows:
         return {
@@ -167,7 +168,7 @@ def list_observations(
     catchment = specs.optional_code(catchment_code, "catchment")
     chosen = specs.optional_choice(method, specs.CALIBRATION_METHODS, "method")
     rows = store.query_all(
-        _OBSERVATION_SELECT
+        OBSERVATION_SELECT
         + " WHERE (? IS NULL OR o.pipe_code = ?) AND (? IS NULL OR p.catchment_code = ?)"
         " AND (? IS NULL OR o.method = ?)"
         " AND (? IS NULL OR o.observed_on >= ?) AND (? IS NULL OR o.observed_on <= ?)"
@@ -187,11 +188,11 @@ def list_observations(
 
 def _pipe_rows(store: Store, pipe_code: str) -> list[dict[str, Any]]:
     return store.query_all(
-        _OBSERVATION_SELECT + " WHERE o.pipe_code = ? ORDER BY o.observed_on, o.code", (pipe_code,)
+        OBSERVATION_SELECT + " WHERE o.pipe_code = ? ORDER BY o.observed_on, o.code", (pipe_code,)
     )
 
 
-def _suggested_factor(rows: list[dict[str, Any]]) -> float | None:
+def suggested_factor(rows: list[dict[str, Any]]) -> float | None:
     """Median modelled/observed ratio: the roughness multiplier.
 
     Manning flow is proportional to 1/n, so scaling roughness by
@@ -208,8 +209,8 @@ def pipe_calibration(store: Store, pipe_code: str) -> dict[str, Any]:
     """Error statistics and roughness verdict for one pipe segment."""
     pipe = get_pipe(store, pipe_code)
     rows = _pipe_rows(store, str(pipe["code"]))
-    stats = _stats(rows)
-    factor = _suggested_factor(rows)
+    stats = error_stats(rows)
+    factor = suggested_factor(rows)
     base_n = hydraulics.ROUGHNESS_N[str(pipe["material"])]
     if len(rows) < MIN_BASIS_OBSERVATIONS:
         recommendation = "insufficient_data"
