@@ -246,3 +246,66 @@ def pipe_calibration(store: Store, pipe_code: str) -> dict[str, Any]:
         "recommendation": recommendation,
         "partial": len(rows) < MIN_BASIS_OBSERVATIONS,
     }
+
+
+def accept_adjustment(
+    store: Store,
+    actor: str | None,
+    code: str,
+    pipe_code: str,
+    effective_from: str,
+    factor: float | None = None,
+    note: str = "",
+) -> dict[str, Any]:
+    """Accept a roughness factor for a pipe, from a stated date.
+
+    Without an explicit factor the suggested median ratio is
+    accepted. Either way the basis observation count is frozen on
+    the row, so a later reader can see how much evidence the
+    decision rested on; fewer than three observations is refused.
+    """
+    actor = require_actor(actor)
+    code = specs.require_code(code)
+    day = specs.parse_date(effective_from, "effective_from").isoformat()
+    chosen = specs.require_positive(factor, "factor") if factor is not None else None
+    if chosen is not None and not FACTOR_MIN <= chosen <= FACTOR_MAX:
+        raise invalid("factor", f"must be between {FACTOR_MIN} and {FACTOR_MAX}")
+    with store.transaction():
+        pipe = get_pipe(store, pipe_code)
+        if pipe["status"] in ("abandoned", "collapsed"):
+            raise conflict(f"pipe {pipe['code']} is {pipe['status']} and cannot be adjusted")
+        rows = _pipe_rows(store, str(pipe["code"]))
+        if len(rows) < MIN_BASIS_OBSERVATIONS:
+            raise conflict(
+                f"pipe {pipe['code']} has {len(rows)} observations;"
+                f" {MIN_BASIS_OBSERVATIONS} are required before adjusting roughness"
+            )
+        applied = chosen if chosen is not None else suggested_factor(rows)
+        if applied is None or not FACTOR_MIN <= applied <= FACTOR_MAX:
+            raise conflict(
+                "suggested factor is outside the acceptable range; investigate the pipe first"
+            )
+        if store.exists("pipe_roughness_adjustments", code):
+            raise duplicate("roughness adjustment", code)
+        store.execute(
+            "INSERT INTO pipe_roughness_adjustments (code, pipe_code, effective_from,"
+            " factor, basis_observations, note, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (
+                code,
+                pipe["code"],
+                day,
+                applied,
+                len(rows),
+                note.strip(),
+                specs.format_datetime(specs.now_utc()),
+            ),
+        )
+        store.audit(actor, "adjust", "pipe_segment", str(pipe["code"]), f"factor={applied}")
+    base_n = hydraulics.ROUGHNESS_N[str(pipe["material"])]
+    row = store.fetch_code("pipe_roughness_adjustments", "roughness adjustment", code)
+    return {
+        **row,
+        "material": pipe["material"],
+        "base_roughness_n": base_n,
+        "effective_roughness_n": round(base_n * applied, 5),
+    }

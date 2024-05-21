@@ -20,7 +20,7 @@ from settlepoint.calibration import (
     suggested_factor,
 )
 from settlepoint.errors import invalid
-from settlepoint.network import get_catchment
+from settlepoint.network import get_catchment, list_catchments
 from settlepoint.store import Store
 
 
@@ -136,4 +136,46 @@ def worst_pipes(store: Store, catchment_code: str | None = None, limit: int = 10
         "pipes": ranked[:limit],
         "ranked_pipes": len(ranked),
         "partial": not ranked,
+    }
+
+
+def list_adjustments(store: Store, pipe_code: str | None = None) -> list[dict[str, Any]]:
+    """Accepted roughness adjustments, newest effective date first."""
+    pipe = specs.optional_code(pipe_code, "pipe")
+    rows = store.query_all(
+        "SELECT a.*, p.material, p.catchment_code FROM pipe_roughness_adjustments a"
+        " JOIN pipe_segments p ON p.code = a.pipe_code"
+        " WHERE (? IS NULL OR a.pipe_code = ?)"
+        " ORDER BY a.effective_from DESC, a.code",
+        (pipe, pipe),
+    )
+    adjusted = []
+    for row in rows:
+        base_n = hydraulics.ROUGHNESS_N[str(row["material"])]
+        adjusted.append(
+            {
+                **row,
+                "base_roughness_n": base_n,
+                "effective_roughness_n": round(base_n * float(row["factor"]), 5),
+            }
+        )
+    return adjusted
+
+
+def network_overview(
+    store: Store, plant_code: str | None = None, as_of: str | None = None
+) -> dict[str, Any]:
+    """Calibration status of every catchment, worst state first."""
+    order = {"uncalibrated": 0, "stale": 1, "calibrated": 2}
+    statuses = [
+        catchment_status(store, str(catchment["code"]), as_of)
+        for catchment in list_catchments(store, plant_code)
+    ]
+    statuses.sort(key=lambda entry: (order[str(entry["status"])], entry["catchment_code"]))
+    counts = {state: sum(1 for entry in statuses if entry["status"] == state) for state in order}
+    return {
+        "plant_code": specs.optional_code(plant_code, "plant"),
+        "catchments": statuses,
+        **counts,
+        "partial": not statuses or any(entry["partial"] for entry in statuses),
     }
