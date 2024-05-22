@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from settlepoint import calibration, network, network_assets
+from settlepoint import calibration, calibration_report, network, network_assets
 from settlepoint.errors import DomainError
 from settlepoint.store import Store
 from tests.conftest import ACTOR
@@ -135,3 +135,116 @@ def test_investigate_when_factor_is_extreme(networked: Store) -> None:
     with pytest.raises(DomainError) as refused:
         calibration.accept_adjustment(networked, ACTOR, "A1", "P3", "2026-04-01")
     assert refused.value.code == "conflict"
+
+
+def seed_two_pipes(store: Store) -> None:
+    for index, modelled in enumerate((120.0, 110.0, 110.0)):
+        observe(store, f"A{index}", "P1", f"2026-03-0{index + 1}", 100.0, modelled)
+    for index, modelled in enumerate((80.0, 90.0, 100.0)):
+        observe(store, f"B{index}", "P2", f"2026-03-0{index + 1}", 100.0, modelled)
+
+
+def test_material_cohorts_pool_by_material(networked: Store) -> None:
+    seed_two_pipes(networked)
+    observe(networked, "C0", "P3", "2026-03-01", 100.0, 130.0)
+    result = calibration_report.material_cohorts(networked, "NE")
+    assert [cohort["material"] for cohort in result["cohorts"]] == ["pvc", "clay"]
+    clay = result["cohorts"][1]
+    assert clay["pipes"] == 2
+    assert clay["observations"] == 6
+    assert clay["bias_pct"] == 1.67
+    assert clay["suggested_factor"] == 1.05
+    assert clay["partial"] is False
+    assert result["cohorts"][0]["partial"] is True
+    assert result["partial"] is True
+    empty = calibration_report.material_cohorts(networked, "SW")
+    assert empty["cohorts"] == []
+    assert empty["partial"] is True
+
+
+def test_catchment_status_calibrated_stale_and_unproven(networked: Store) -> None:
+    unproven = calibration_report.catchment_status(networked, "NE", "2026-03-10")
+    assert unproven["status"] == "uncalibrated"
+    assert unproven["reasons"] == ["no_observations", "coverage_below_half_of_pipes"]
+    assert unproven["coverage_pct"] == 0.0
+    seed_two_pipes(networked)
+    current = calibration_report.catchment_status(networked, "NE", "2026-03-10")
+    assert current["status"] == "calibrated"
+    assert current["coverage_pct"] == 66.7
+    assert current["observed_pipes"] == 2
+    assert current["in_service_pipes"] == 3
+    assert current["latest_age_days"] == 7
+    assert current["partial"] is False
+    stale = calibration_report.catchment_status(networked, "NE", "2027-04-01")
+    assert stale["status"] == "stale"
+    assert stale["reasons"] == ["latest_observation_over_a_year_old"]
+    assert stale["partial"] is True
+
+
+def test_catchment_status_poor_fit_is_uncalibrated(networked: Store) -> None:
+    for index in range(3):
+        observe(networked, f"D{index}", "P4", f"2026-03-0{index + 1}", 100.0, 140.0)
+    result = calibration_report.catchment_status(networked, "SW", "2026-03-10")
+    assert result["coverage_pct"] == 100.0
+    assert result["rmse_pct"] == 40.0
+    assert result["status"] == "uncalibrated"
+    assert result["reasons"] == ["rmse_above_ceiling"]
+
+
+def test_worst_pipes_ranking_and_limit(networked: Store) -> None:
+    seed_two_pipes(networked)
+    observe(networked, "C0", "P3", "2026-03-01", 100.0, 150.0)
+    result = calibration_report.worst_pipes(networked, "NE", limit=2)
+    assert [pipe["pipe_code"] for pipe in result["pipes"]] == ["P3", "P1"]
+    assert result["pipes"][0]["rmse_pct"] == 50.0
+    assert result["ranked_pipes"] == 3
+    assert result["partial"] is False
+    with pytest.raises(DomainError) as bad_limit:
+        calibration_report.worst_pipes(networked, limit=0)
+    assert bad_limit.value.code == "invalid_input"
+    empty = calibration_report.worst_pipes(networked, "SW")
+    assert empty["pipes"] == []
+    assert empty["partial"] is True
+
+
+def test_accept_adjustment_uses_suggested_factor(networked: Store) -> None:
+    seed_two_pipes(networked)
+    accepted = calibration.accept_adjustment(networked, ACTOR, "ADJ1", "P1", "2026-04-01")
+    assert accepted["factor"] == 1.1
+    assert accepted["basis_observations"] == 3
+    assert accepted["effective_roughness_n"] == 0.0143
+    pipe = calibration.pipe_calibration(networked, "P1")
+    assert pipe["accepted_factor"] == 1.1
+    assert pipe["effective_roughness_n"] == 0.0143
+    listed = calibration_report.list_adjustments(networked, "P1")
+    assert [row["code"] for row in listed] == ["ADJ1"]
+    explicit = calibration.accept_adjustment(
+        networked, ACTOR, "ADJ2", "P1", "2026-05-01", factor=1.25, note="survey review"
+    )
+    assert explicit["effective_roughness_n"] == 0.01625
+    assert calibration.pipe_calibration(networked, "P1")["accepted_factor"] == 1.25
+
+
+def test_accept_adjustment_refusals(networked: Store) -> None:
+    observe(networked, "O1", "P1", "2026-03-01", 100.0, 110.0)
+    with pytest.raises(DomainError) as thin:
+        calibration.accept_adjustment(networked, ACTOR, "ADJ1", "P1", "2026-04-01")
+    assert thin.value.code == "conflict"
+    seed_two_pipes(networked)
+    with pytest.raises(DomainError) as range_error:
+        calibration.accept_adjustment(networked, ACTOR, "ADJ2", "P2", "2026-04-01", factor=2.5)
+    assert range_error.value.code == "invalid_input"
+    calibration.accept_adjustment(networked, ACTOR, "ADJ3", "P2", "2026-04-01")
+    with pytest.raises(DomainError) as dup:
+        calibration.accept_adjustment(networked, ACTOR, "ADJ3", "P2", "2026-04-02")
+    assert dup.value.code == "duplicate"
+
+
+def test_network_overview_orders_worst_first(networked: Store) -> None:
+    seed_two_pipes(networked)
+    overview = calibration_report.network_overview(networked, "NORTH", "2026-03-10")
+    assert [entry["catchment_code"] for entry in overview["catchments"]] == ["SW", "NE"]
+    assert overview["calibrated"] == 1
+    assert overview["uncalibrated"] == 1
+    assert overview["stale"] == 0
+    assert overview["partial"] is True
