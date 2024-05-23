@@ -1830,8 +1830,24 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
             ON pipe_roughness_adjustments(pipe_code, effective_from);
         """,
     ),
+    (
+        64,
+        """
+        CREATE TABLE catchment_daily_flows (
+            catchment_code TEXT NOT NULL REFERENCES catchments(code),
+            read_on TEXT NOT NULL,
+            flow_m3 REAL NOT NULL CHECK (flow_m3 >= 0),
+            rainfall_mm REAL NOT NULL CHECK (rainfall_mm >= 0),
+            peak_flow_m3d REAL CHECK (peak_flow_m3d >= 0),
+            created_at TEXT NOT NULL,
+            PRIMARY KEY (catchment_code, read_on)
+        );
+        CREATE INDEX idx_catchment_daily_flows_day
+            ON catchment_daily_flows(read_on, catchment_code);
+        """,
+    ),
 )
 
 # The version a fully migrated database reports; bump with each new
 # migration appended above.
-SCHEMA_VERSION = 63
+SCHEMA_VERSION = 64
