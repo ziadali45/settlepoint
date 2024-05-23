@@ -55,7 +55,8 @@ and `requirements-build.lock`.
    - Sewer network: catchments (`network`), hydraulic capacity
      modelling (`hydraulics`), hydraulic model calibration against
      field observations (`calibration`, reporting in
-     `calibration_report`), manholes and pipe segments
+     `calibration_report`), rainfall-derived inflow and
+     infiltration by catchment (`rdii`), manholes and pipe segments
      with level/gradient checks (`network_assets`), pipe inspections
      and condition grades (`network_events`), overflow/CSO events
      (`network_overflows`), spill frequency/duration compliance
