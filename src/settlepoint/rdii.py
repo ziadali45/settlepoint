@@ -279,3 +279,44 @@ def storm_events(
         or not events
         or any(event["partial"] for event in events),
     }
+
+
+def _priority(r_value: float | None) -> str:
+    if r_value is None:
+        return "unknown"
+    if r_value >= R_HIGH:
+        return "high"
+    return "medium" if r_value >= R_MEDIUM else "low"
+
+
+def catchment_summary(
+    store: Store,
+    catchment_code: str,
+    since: str | None = None,
+    until: str | None = None,
+    min_rain_mm: float = 5.0,
+) -> dict[str, Any]:
+    """Overall R-value and rehabilitation priority for a catchment."""
+    catchment = get_catchment(store, catchment_code)
+    report = storm_events(store, str(catchment["code"]), since, until, min_rain_mm)
+    events = report["events"]
+    rdii_total = sum(float(event["rdii_volume_m3"]) for event in events)
+    rain_volume = sum(float(event["rainfall_volume_m3"]) for event in events)
+    r_value = round(rdii_total / rain_volume, 4) if rain_volume else None
+    lags = [float(event["response_lag_days"]) for event in events]
+    priority = _priority(r_value)
+    return {
+        "catchment_code": catchment["code"],
+        "plant_code": catchment["plant_code"],
+        "area_ha": catchment["area_ha"],
+        "baseline_m3d": report["baseline_m3d"],
+        "storm_events": len(events),
+        "rdii_volume_m3": round(rdii_total, 1),
+        "rainfall_volume_m3": round(rain_volume, 1),
+        "r_value": r_value,
+        "worst_event_r_value": max((float(event["r_value"]) for event in events), default=None),
+        "mean_response_lag_days": ranking.mean(lags, 2),
+        "rehabilitation_priority": priority,
+        "rehabilitation_flag": priority in ("high", "medium"),
+        "partial": bool(report["partial"]),
+    }
