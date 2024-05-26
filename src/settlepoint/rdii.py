@@ -137,7 +137,10 @@ def list_days(
     """Daily series with each day's excess over the dry baseline."""
     catchment = get_catchment(store, catchment_code)
     rows = _series(store, str(catchment["code"]), since, until)
-    baseline = _baseline(rows)
+    # Excess is measured against the catchment baseline from the
+    # whole series up to `until`, not the listed window alone: a
+    # storm week contains no dry days to baseline itself against.
+    baseline = _baseline(_series(store, str(catchment["code"]), None, until))
     return [
         {
             **row,
