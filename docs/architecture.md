@@ -127,7 +127,8 @@ and `requirements-build.lock`.
    `cli_parser_analytics`, `cli_parser_process`, `cli_parser_hydro`),
    thin handlers (`cli_handlers_ops`, `cli_handlers_network`,
    `cli_handlers_resources`, `cli_handlers_admin`,
-   `cli_handlers_analytics`, `cli_handlers_process`, shared types in
+   `cli_handlers_analytics`, `cli_handlers_process`,
+   `cli_handlers_hydro`, shared types in
    `cli_support`) that unpack arguments, call one domain function and
    decide the exit code, text rendering (`cli_render`), and the entry
    point (`cli`) that resolves
