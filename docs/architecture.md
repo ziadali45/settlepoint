@@ -124,7 +124,7 @@ and `requirements-build.lock`.
    Aggregations are set-based SQL, not whole-table loads.
 4. **CLI** — argument definitions (`cli_parser`, `cli_parser_ops`,
    `cli_parser_network`, `cli_parser_resources`, `cli_parser_admin`,
-   `cli_parser_analytics`, `cli_parser_process`),
+   `cli_parser_analytics`, `cli_parser_process`, `cli_parser_hydro`),
    thin handlers (`cli_handlers_ops`, `cli_handlers_network`,
    `cli_handlers_resources`, `cli_handlers_admin`,
    `cli_handlers_analytics`, `cli_handlers_process`, shared types in
