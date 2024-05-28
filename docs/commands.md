@@ -226,6 +226,28 @@ when flat or below self-cleansing velocity), `hydraulics catchment`
 (bottleneck versus peak dry-weather flow), `hydraulics headroom`
 (growth scenarios against effective plant capacity).
 
+Hydraulic calibration: `calibration record` (modelled versus
+observed flow and level for one pipe; exit 1 outside 10%
+tolerance), `calibration list`, `calibration pipe` (bias, RMSE,
+within-tolerance share and suggested roughness factor; exit 1
+unless the verdict is keep roughness), `calibration cohorts`
+(error pooled by pipe material), `calibration catchment`
+(calibrated/stale/uncalibrated by coverage, recency and RMSE;
+exit 1 unless calibrated), `calibration worst` (pipes ranked by
+RMSE), `calibration overview` (every catchment, worst first),
+`calibration adjust` (accept a roughness factor, supervisor;
+needs three observations), `calibration adjustments`.
+
+RDII: `rdii record` (catchment daily flow and rainfall),
+`rdii list` (daily excess over the dry-weather baseline),
+`rdii baseline` (median dry-day flow, base infiltration against
+the population estimate; exit 1 when partial), `rdii events`
+(storm events with RDII volume, R-value and response lag),
+`rdii summary` (overall R-value and rehabilitation priority;
+exit 1 when flagged or partial), `rdii seasonal` (seasonal
+rainfall, excess and R-value), `rdii rank` (catchments ranked by
+R-value with rehabilitation candidates).
+
 Telemetry: `sensor add`, `sensor list`, `sensor record` (exit 1 on
 threshold breach), `sensor evaluate`, `sensor summary` (exit 1 with
 breaching or stale sensors).
