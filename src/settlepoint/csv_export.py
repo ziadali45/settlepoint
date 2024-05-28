@@ -376,6 +376,35 @@ _DATASETS: dict[str, tuple[tuple[str, ...], str]] = {
             "used_other_m3",
         ),
     ),
+    "calibration": (
+        (
+            "plant_code",
+            "catchment_code",
+            "pipe_code",
+            "code",
+            "observed_on",
+            "method",
+            "observed_flow_l_s",
+            "modelled_flow_l_s",
+        ),
+        "SELECT c.plant_code, p.catchment_code, o.pipe_code, o.code, o.observed_on,"
+        " o.method, o.observed_flow_l_s, o.modelled_flow_l_s"
+        " FROM calibration_observations o"
+        " JOIN pipe_segments p ON p.code = o.pipe_code"
+        " JOIN catchments c ON c.code = p.catchment_code"
+        " WHERE (? IS NULL OR c.plant_code = ?)"
+        " AND (? IS NULL OR o.observed_on >= ?) AND (? IS NULL OR o.observed_on <= ?)"
+        " ORDER BY o.observed_on, o.code",
+    ),
+    "rdii": (
+        ("plant_code", "catchment_code", "read_on", "flow_m3", "rainfall_mm", "peak_flow_m3d"),
+        "SELECT c.plant_code, d.catchment_code, d.read_on, d.flow_m3,"
+        " d.rainfall_mm, d.peak_flow_m3d FROM catchment_daily_flows d"
+        " JOIN catchments c ON c.code = d.catchment_code"
+        " WHERE (? IS NULL OR c.plant_code = ?)"
+        " AND (? IS NULL OR d.read_on >= ?) AND (? IS NULL OR d.read_on <= ?)"
+        " ORDER BY d.read_on, d.catchment_code",
+    ),
 }
 
 DATASETS = tuple(sorted(_DATASETS))
