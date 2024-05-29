@@ -147,3 +147,89 @@ def test_calibration_cli_refusals(cli: CliRunner, cli_ok: Any) -> None:
     )
     assert code == 2
     assert payload["error"] == "conflict"
+
+
+def record_rdii(cli_ok: Any, day: str, flow: str, rain: str) -> Any:
+    return cli_ok(
+        "rdii",
+        "record",
+        "--catchment",
+        "NE",
+        "--on-date",
+        day,
+        "--flow-m3",
+        flow,
+        "--rainfall-mm",
+        rain,
+    )
+
+
+def test_rdii_cli_flow(cli: CliRunner, cli_ok: Any) -> None:
+    seed_network(cli_ok)
+    for day in range(1, 10):
+        record_rdii(cli_ok, f"2026-01-{day:02d}", "1800", "0")
+    wet = record_rdii(cli_ok, "2026-01-10", "2600", "10")
+    assert wet["day_type"] == "wet"
+    record_rdii(cli_ok, "2026-01-11", "3400", "20")
+    record_rdii(cli_ok, "2026-01-12", "2200", "0")
+    listed = cli_ok("rdii", "list", "--catchment", "NE", "--since", "2026-01-10")
+    assert [row["excess_m3"] for row in listed] == [800.0, 1600.0, 400.0]
+    code, baseline = cli("rdii", "baseline", "--catchment", "NE")
+    assert code == 0
+    assert baseline["baseline_m3d"] == 1800.0
+    assert baseline["base_infiltration_m3d"] == 300.0
+    code, events = cli("rdii", "events", "--catchment", "NE")
+    assert code == 0
+    assert events["events"][0]["r_value"] == 0.0933
+    assert events["events"][0]["rdii_volume_m3"] == 2800.0
+    code, summary = cli("rdii", "summary", "--catchment", "NE")
+    assert code == 1
+    assert summary["rehabilitation_priority"] == "high"
+    assert summary["rehabilitation_flag"] is True
+    code, seasonal = cli("rdii", "seasonal", "--catchment", "NE")
+    assert code == 0
+    assert seasonal["seasons"][0]["season"] == "winter"
+    assert seasonal["seasons"][0]["seasonal_r_value"] == 0.08
+    code, ranked = cli("rdii", "rank", "--plant", "NORTH")
+    assert code == 1
+    assert ranked["highest_r_catchment"] == "NE"
+    assert ranked["rehabilitation_candidates"] == ["NE"]
+
+
+def test_rdii_cli_refusals_and_partial(cli: CliRunner, cli_ok: Any) -> None:
+    seed_network(cli_ok)
+    code, payload = cli(
+        "rdii",
+        "record",
+        "--catchment",
+        "NOPE",
+        "--on-date",
+        "2026-01-10",
+        "--flow-m3",
+        "1800",
+        "--rainfall-mm",
+        "0",
+    )
+    assert code == 2
+    assert payload["error"] == "not_found"
+    record_rdii(cli_ok, "2026-01-10", "3000", "25")
+    code, payload = cli(
+        "rdii",
+        "record",
+        "--catchment",
+        "NE",
+        "--on-date",
+        "2026-01-10",
+        "--flow-m3",
+        "3000",
+        "--rainfall-mm",
+        "25",
+    )
+    assert code == 2
+    assert payload["error"] == "duplicate"
+    code, events = cli("rdii", "events", "--catchment", "NE")
+    assert code == 1
+    assert events["reason"] == "no_dry_baseline"
+    code, baseline = cli("rdii", "baseline", "--catchment", "NE")
+    assert code == 1
+    assert baseline["partial"] is True
