@@ -201,3 +201,21 @@ def test_rank_catchments_by_r_value(catchments: Store) -> None:
     assert scoped["catchments"] == []
     assert scoped["highest_r_catchment"] is None
     assert scoped["partial"] is True
+
+
+def test_response_curve_by_storm_size(catchments: Store) -> None:
+    seed_north_east(catchments)
+    result = rdii_report.response_curve(catchments, "NE")
+    assert [band["band"] for band in result["bands"]] == ["medium", "large"]
+    medium, large = result["bands"]
+    assert medium["events"] == 1
+    assert medium["mean_rainfall_mm"] == 18.0
+    assert medium["r_value"] == 0.0944
+    assert medium["mean_response_lag_days"] == 1.0
+    assert large["events"] == 1
+    assert large["r_value"] == 0.0933
+    assert result["r_rises_with_storm_size"] is False
+    assert result["partial"] is False
+    empty = rdii_report.response_curve(catchments, "SW")
+    assert empty["bands"] == []
+    assert empty["partial"] is True

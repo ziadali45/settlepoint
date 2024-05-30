@@ -117,3 +117,55 @@ def rank_catchments(
         else None,
         "partial": not summaries or any(entry["partial"] for entry in summaries),
     }
+
+
+# Rainfall bands for the response curve, in millimetres per event.
+_RESPONSE_BANDS = ((5.0, 10.0, "small"), (10.0, 20.0, "medium"), (20.0, None, "large"))
+
+
+def response_curve(
+    store: Store, catchment_code: str, since: str | None = None, until: str | None = None
+) -> dict[str, Any]:
+    """R-value by storm size: does the catchment saturate?
+
+    A rising R with storm size suggests direct inflow connections
+    that only spill in large events; a flat R suggests steady
+    infiltration paths. Pooled R per band keeps one small storm
+    from outweighing a large one.
+    """
+    catchment = get_catchment(store, catchment_code)
+    report = rdii.storm_events(store, str(catchment["code"]), since, until)
+    bands = []
+    for low, high, label in _RESPONSE_BANDS:
+        events = [
+            event
+            for event in report["events"]
+            if float(event["rainfall_mm"]) >= low
+            and (high is None or float(event["rainfall_mm"]) < high)
+        ]
+        if not events:
+            continue
+        rdii_total = sum(float(event["rdii_volume_m3"]) for event in events)
+        rain_volume = sum(float(event["rainfall_volume_m3"]) for event in events)
+        bands.append(
+            {
+                "band": label,
+                "min_rain_mm": low,
+                "max_rain_mm": high,
+                "events": len(events),
+                "mean_rainfall_mm": ranking.mean(ranking.field_values(events, "rainfall_mm"), 1),
+                "rdii_volume_m3": round(rdii_total, 1),
+                "r_value": round(rdii_total / rain_volume, 4) if rain_volume else None,
+                "mean_response_lag_days": ranking.mean(
+                    [float(event["response_lag_days"]) for event in events], 2
+                ),
+            }
+        )
+    measured = [band for band in bands if band["r_value"] is not None]
+    return {
+        "catchment_code": catchment["code"],
+        "bands": bands,
+        "r_rises_with_storm_size": len(measured) >= 2
+        and float(measured[-1]["r_value"]) > float(measured[0]["r_value"]),
+        "partial": bool(report["partial"]) or len(measured) < 2,
+    }

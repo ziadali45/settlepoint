@@ -65,6 +65,8 @@ def register_hydro(sub: Any, leaf: Leaf, group: Group) -> None:
     cmd.add_argument("--note", default="")
     cmd = leaf(g, "adjustments", "calibration_adjustments", "list accepted roughness adjustments")
     cmd.add_argument("--pipe")
+    cmd = leaf(g, "methods", "calibration_methods", "calibration error by observation method")
+    _catchment_arg(cmd)
 
     g = group("rdii", "rainfall-derived inflow and infiltration")
     cmd = leaf(g, "record", "rdii_record", "record a catchment flow and rainfall day")
@@ -89,3 +91,5 @@ def register_hydro(sub: Any, leaf: Leaf, group: Group) -> None:
     plant_arg(cmd)
     _window_args(cmd)
     cmd.add_argument("--min-rain-mm", type=float, default=5.0)
+    cmd = leaf(g, "response", "rdii_response", "R-value by storm size band")
+    _rdii_scope(cmd)

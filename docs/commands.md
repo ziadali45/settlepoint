@@ -236,7 +236,8 @@ unless the verdict is keep roughness), `calibration cohorts`
 exit 1 unless calibrated), `calibration worst` (pipes ranked by
 RMSE), `calibration overview` (every catchment, worst first),
 `calibration adjust` (accept a roughness factor, supervisor;
-needs three observations), `calibration adjustments`.
+needs three observations), `calibration adjustments`,
+`calibration methods` (error split by observation method).
 
 RDII: `rdii record` (catchment daily flow and rainfall),
 `rdii list` (daily excess over the dry-weather baseline),
@@ -246,7 +247,8 @@ the population estimate; exit 1 when partial), `rdii events`
 `rdii summary` (overall R-value and rehabilitation priority;
 exit 1 when flagged or partial), `rdii seasonal` (seasonal
 rainfall, excess and R-value), `rdii rank` (catchments ranked by
-R-value with rehabilitation candidates).
+R-value with rehabilitation candidates), `rdii response`
+(R-value by storm size band).
 
 Telemetry: `sensor add`, `sensor list`, `sensor record` (exit 1 on
 threshold breach), `sensor evaluate`, `sensor summary` (exit 1 with
