@@ -62,6 +62,9 @@ HYDRO_HANDLERS: dict[str, Handler] = {
         note="note",
     ),
     "calibration_adjustments": call(calibration_report.list_adjustments, "pipe"),
+    "calibration_methods": call_negative(
+        calibration_report.method_breakdown, "partial", "catchment"
+    ),
     "rdii_record": call(
         rdii.record_day,
         "actor",
@@ -94,5 +97,8 @@ HYDRO_HANDLERS: dict[str, Handler] = {
         "since",
         "until",
         "min_rain_mm",
+    ),
+    "rdii_response": call_negative(
+        rdii_report.response_curve, "partial", "catchment", "since", "until"
     ),
 }

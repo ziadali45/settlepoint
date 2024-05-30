@@ -179,3 +179,31 @@ def network_overview(
         **counts,
         "partial": not statuses or any(entry["partial"] for entry in statuses),
     }
+
+
+def method_breakdown(store: Store, catchment_code: str | None = None) -> dict[str, Any]:
+    """Calibration error split by observation method.
+
+    If one survey method disagrees with the model while others
+    agree, the method is suspect before the model is: a level
+    logger in a silted chamber and a flow survey should not be
+    pooled blindly.
+    """
+    catchment = specs.optional_code(catchment_code, "catchment")
+    methods = []
+    for method, group in sorted(_grouped(_scoped_rows(store, catchment), "method").items()):
+        methods.append(
+            {
+                "method": method,
+                "pipes": len({str(row["pipe_code"]) for row in group}),
+                **error_stats(group),
+                "latest_observed_on": max(str(row["observed_on"]) for row in group),
+                "partial": len(group) < MIN_BASIS_OBSERVATIONS,
+            }
+        )
+    methods.sort(key=lambda entry: -(entry["rmse_pct"] or 0.0))
+    return {
+        "catchment_code": catchment,
+        "methods": methods,
+        "partial": not methods or any(entry["partial"] for entry in methods),
+    }

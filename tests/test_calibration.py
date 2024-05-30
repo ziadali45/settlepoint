@@ -248,3 +248,22 @@ def test_network_overview_orders_worst_first(networked: Store) -> None:
     assert overview["uncalibrated"] == 1
     assert overview["stale"] == 0
     assert overview["partial"] is True
+
+
+def test_method_breakdown_separates_survey_methods(networked: Store) -> None:
+    seed_two_pipes(networked)
+    calibration.record_observation(
+        networked, ACTOR, "L1", "P3", "2026-03-01", "level_logger", 100.0, 140.0
+    )
+    result = calibration_report.method_breakdown(networked, "NE")
+    assert [entry["method"] for entry in result["methods"]] == ["level_logger", "flow_survey"]
+    logger, survey = result["methods"]
+    assert logger["bias_pct"] == 40.0
+    assert logger["partial"] is True
+    assert survey["observations"] == 6
+    assert survey["pipes"] == 2
+    assert survey["partial"] is False
+    assert result["partial"] is True
+    empty = calibration_report.method_breakdown(networked, "SW")
+    assert empty["methods"] == []
+    assert empty["partial"] is True
