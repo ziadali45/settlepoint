@@ -109,3 +109,32 @@ def test_return_liquors_dataset(store: Store, plant: dict[str, object], tmp_path
     result = csv_export.export_csv(store, "return_liquors", target, plant_code="NORTH")
     assert result["rows"] == 1
     assert "NORTH,2026-03-01,200.0,800.0" in target.read_text(encoding="utf-8")
+
+
+def test_calibration_and_rdii_datasets(
+    store: Store, plant: dict[str, object], tmp_path: Path
+) -> None:
+    from settlepoint import calibration, network, network_assets, rdii
+
+    network.create_catchment(store, ACTOR, "NE", "NORTH", "North East", 100.0, 10000)
+    network_assets.create_manhole(store, ACTOR, "MH1", "NE", 3.2, 52.4, 49.2)
+    network_assets.create_manhole(store, ACTOR, "MH2", "NE", 3.4, 51.8, 48.4)
+    network_assets.create_pipe(store, ACTOR, "P1", "MH1", "MH2", 300, 80.0, "clay")
+    calibration.record_observation(
+        store, ACTOR, "O1", "P1", "2026-03-01", "flow_survey", 100.0, 120.0
+    )
+    rdii.record_day(store, ACTOR, "NE", "2026-03-01", 2600.0, 10.0, 3900.0)
+    calib = csv_export.export_csv(
+        store, "calibration", tmp_path / "calibration.csv", plant_code="NORTH"
+    )
+    assert calib["rows"] == 1
+    assert "NORTH,NE,P1,O1,2026-03-01,flow_survey,100.0,120.0" in (
+        tmp_path / "calibration.csv"
+    ).read_text(encoding="utf-8")
+    flows = csv_export.export_csv(store, "rdii", tmp_path / "rdii.csv", since="2026-03-02")
+    assert flows["rows"] == 0
+    flows = csv_export.export_csv(store, "rdii", tmp_path / "rdii.csv", plant_code="NORTH")
+    assert flows["rows"] == 1
+    assert "NORTH,NE,2026-03-01,2600.0,10.0,3900.0" in (tmp_path / "rdii.csv").read_text(
+        encoding="utf-8"
+    )

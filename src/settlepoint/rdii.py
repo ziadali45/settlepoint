@@ -2,13 +2,11 @@
 
 Plant flow readings mix every catchment together, so RDII is
 measured where it enters: a daily flow and rainfall series per
-catchment. Dry-weather flow is the median of days with negligible
-rain and a dry day before them, which excludes storm recession
-from the baseline. A storm event is a run of wet days plus one
-recession day; its RDII volume is flow above baseline, and the
-R-value is that volume as a fraction of the rain that fell on
-the catchment. R is the rehabilitation signal: it states how
-much of the rain ends up in the sewer.
+catchment. Dry-weather flow is the median of dry days with a dry
+day before them, excluding storm recession from the baseline. A
+storm event is a run of wet days plus one recession day; its
+RDII volume is flow above baseline, and the R-value is that
+volume as a fraction of the rain that fell on the catchment.
 """
 
 from __future__ import annotations
@@ -22,18 +20,14 @@ from settlepoint.errors import conflict, duplicate, invalid
 from settlepoint.network import get_catchment
 from settlepoint.store import Store, require_actor
 
-# Below this a day is dry; at or above the wet threshold it can
-# belong to a storm event. Between them is damp: neither baseline
-# nor event, because light rain on a wet catchment still responds.
+# Dry below 1 mm, wet at 2 mm or more; between them is damp.
 DRY_RAIN_MM = 1.0
 WET_RAIN_MM = 2.0
 MIN_DRY_DAYS = 7
 MAX_RAINFALL_MM = 500.0
-# R-values at or above these fractions flag rehabilitation need.
 R_MEDIUM = 0.04
 R_HIGH = 0.08
-# One millimetre of rain over one hectare is ten cubic metres.
-M3_PER_MM_HA = 10.0
+M3_PER_MM_HA = 10.0  # one millimetre over one hectare
 
 
 def _series(
