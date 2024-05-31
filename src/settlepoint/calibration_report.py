@@ -37,6 +37,26 @@ def _scoped_rows(store: Store, catchment: str | None) -> list[dict[str, Any]]:
     )
 
 
+def _breakdown_result(
+    catchment: str | None, key: str, entries: list[dict[str, Any]]
+) -> dict[str, Any]:
+    entries.sort(key=lambda entry: -(entry["rmse_pct"] or 0.0))
+    return {
+        "catchment_code": catchment,
+        key: entries,
+        "partial": not entries or any(entry["partial"] for entry in entries),
+    }
+
+
+def _pooled(group: list[dict[str, Any]]) -> dict[str, Any]:
+    """Pipe count, error stats and evidence flag for one pooled group."""
+    return {
+        "pipes": len({str(row["pipe_code"]) for row in group}),
+        **error_stats(group),
+        "partial": len(group) < MIN_BASIS_OBSERVATIONS,
+    }
+
+
 def material_cohorts(store: Store, catchment_code: str | None = None) -> dict[str, Any]:
     """Error pooled by material: a biased cohort indicts the table value."""
     catchment = specs.optional_code(catchment_code, "catchment")
@@ -47,20 +67,13 @@ def material_cohorts(store: Store, catchment_code: str | None = None) -> dict[st
         cohorts.append(
             {
                 "material": material,
-                "pipes": len({str(row["pipe_code"]) for row in group}),
-                **error_stats(group),
+                **_pooled(group),
                 "base_roughness_n": base_n,
                 "suggested_factor": factor,
                 "suggested_roughness_n": round(base_n * factor, 5) if factor else None,
-                "partial": len(group) < MIN_BASIS_OBSERVATIONS,
             }
         )
-    cohorts.sort(key=lambda cohort: -(cohort["rmse_pct"] or 0.0))
-    return {
-        "catchment_code": catchment,
-        "cohorts": cohorts,
-        "partial": not cohorts or any(cohort["partial"] for cohort in cohorts),
-    }
+    return _breakdown_result(catchment, "cohorts", cohorts)
 
 
 def catchment_status(store: Store, catchment_code: str, as_of: str | None = None) -> dict[str, Any]:
@@ -195,15 +208,8 @@ def method_breakdown(store: Store, catchment_code: str | None = None) -> dict[st
         methods.append(
             {
                 "method": method,
-                "pipes": len({str(row["pipe_code"]) for row in group}),
-                **error_stats(group),
+                **_pooled(group),
                 "latest_observed_on": max(str(row["observed_on"]) for row in group),
-                "partial": len(group) < MIN_BASIS_OBSERVATIONS,
             }
         )
-    methods.sort(key=lambda entry: -(entry["rmse_pct"] or 0.0))
-    return {
-        "catchment_code": catchment,
-        "methods": methods,
-        "partial": not methods or any(entry["partial"] for entry in methods),
-    }
+    return _breakdown_result(catchment, "methods", methods)
