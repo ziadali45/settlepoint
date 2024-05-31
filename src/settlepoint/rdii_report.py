@@ -47,7 +47,7 @@ def seasonal_summary(
     grouped: dict[str, list[dict[str, Any]]] = {}
     for day in days:
         grouped.setdefault(_MONTH_SEASON[int(str(day["read_on"])[5:7])], []).append(day)
-    seasons = []
+    seasons: list[dict[str, Any]] = []
     for name in _SEASONS:
         rows = grouped.get(name)
         if not rows:
@@ -135,7 +135,7 @@ def response_curve(
     """
     catchment = get_catchment(store, catchment_code)
     report = rdii.storm_events(store, str(catchment["code"]), since, until)
-    bands = []
+    bands: list[dict[str, Any]] = []
     for low, high, label in _RESPONSE_BANDS:
         events = [
             event
