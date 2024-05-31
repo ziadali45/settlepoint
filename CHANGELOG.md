@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- Hydraulic model calibration: modelled-versus-observed flow and
+  level per pipe segment, bias/RMSE/tolerance statistics,
+  material cohorts and method breakdowns, catchment
+  calibrated/stale/uncalibrated status, worst-pipe ranking, and
+  audited roughness adjustment acceptance.
+- Rainfall-derived inflow and infiltration by catchment: daily
+  flow/rainfall series, dry-weather baseline and base
+  infiltration, storm-event RDII volume with R-value and response
+  lag, seasonal summary, storm-size response curve, and
+  rehabilitation ranking. CSV datasets for both areas.
+
 ## 0.6.0
 
 - Nutrient removal process control with dated TN/TP/ammonia

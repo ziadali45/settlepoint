@@ -115,6 +115,10 @@ def test_calibration_cli_flow(cli: CliRunner, cli_ok: Any) -> None:
     assert adjusted["effective_roughness_n"] == 0.0143
     adjustments = cli_ok("calibration", "adjustments", "--pipe", "P1")
     assert [row["code"] for row in adjustments] == ["ADJ1"]
+    code, methods = cli("calibration", "methods", "--catchment", "NE")
+    assert code == 0
+    assert methods["methods"][0]["method"] == "flow_survey"
+    assert methods["methods"][0]["observations"] == 3
 
 
 def test_calibration_cli_refusals(cli: CliRunner, cli_ok: Any) -> None:
@@ -194,6 +198,10 @@ def test_rdii_cli_flow(cli: CliRunner, cli_ok: Any) -> None:
     assert code == 1
     assert ranked["highest_r_catchment"] == "NE"
     assert ranked["rehabilitation_candidates"] == ["NE"]
+    code, response = cli("rdii", "response", "--catchment", "NE")
+    assert code == 1
+    assert response["bands"][0]["band"] == "large"
+    assert response["bands"][0]["r_value"] == 0.0933
 
 
 def test_rdii_cli_refusals_and_partial(cli: CliRunner, cli_ok: Any) -> None:
