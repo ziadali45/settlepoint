@@ -1,4 +1,4 @@
-"""Schema migrations 63-64: dosing optimisation and permit forecasting."""
+"""Schema migrations 63-66: dosing, permit forecasting, calibration, RDII."""
 
 from __future__ import annotations
 
@@ -50,6 +50,52 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
         );
         CREATE INDEX idx_permit_forecast_snapshots_permit
             ON permit_forecast_snapshots(permit_code, parameter, as_of);
+        """,
+    ),
+    (
+        65,
+        """
+        CREATE TABLE calibration_observations (
+            code TEXT PRIMARY KEY,
+            pipe_code TEXT NOT NULL REFERENCES pipe_segments(code),
+            observed_on TEXT NOT NULL,
+            method TEXT NOT NULL,
+            observed_flow_l_s REAL NOT NULL CHECK (observed_flow_l_s > 0),
+            modelled_flow_l_s REAL NOT NULL CHECK (modelled_flow_l_s > 0),
+            observed_level_m REAL CHECK (observed_level_m >= 0),
+            modelled_level_m REAL CHECK (modelled_level_m >= 0),
+            note TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX idx_calibration_observations_pipe
+            ON calibration_observations(pipe_code, observed_on);
+        CREATE TABLE pipe_roughness_adjustments (
+            code TEXT PRIMARY KEY,
+            pipe_code TEXT NOT NULL REFERENCES pipe_segments(code),
+            effective_from TEXT NOT NULL,
+            factor REAL NOT NULL CHECK (factor >= 0.5 AND factor <= 2.0),
+            basis_observations INTEGER NOT NULL CHECK (basis_observations >= 0),
+            note TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX idx_pipe_roughness_adjustments_pipe
+            ON pipe_roughness_adjustments(pipe_code, effective_from);
+        """,
+    ),
+    (
+        66,
+        """
+        CREATE TABLE catchment_daily_flows (
+            catchment_code TEXT NOT NULL REFERENCES catchments(code),
+            read_on TEXT NOT NULL,
+            flow_m3 REAL NOT NULL CHECK (flow_m3 >= 0),
+            rainfall_mm REAL NOT NULL CHECK (rainfall_mm >= 0),
+            peak_flow_m3d REAL CHECK (peak_flow_m3d >= 0),
+            created_at TEXT NOT NULL,
+            PRIMARY KEY (catchment_code, read_on)
+        );
+        CREATE INDEX idx_catchment_daily_flows_day
+            ON catchment_daily_flows(read_on, catchment_code);
         """,
     ),
 )
