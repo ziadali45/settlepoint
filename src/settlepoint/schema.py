@@ -33,4 +33,4 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
 
 # The version a fully migrated database reports; bump with each new
 # migration appended in the era modules.
-SCHEMA_VERSION = 64
+SCHEMA_VERSION = 66

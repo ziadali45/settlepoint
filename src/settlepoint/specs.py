@@ -135,6 +135,7 @@ MANHOLE_STATUSES = ("operational", "blocked", "damaged", "sealed")
 PIPE_MATERIALS = ("clay", "concrete", "pvc", "hdpe", "cast_iron", "steel", "brick", "other")
 PIPE_STATUSES = ("in_service", "out_of_service", "collapsed", "abandoned")
 INSPECTION_METHODS = ("cctv", "sonar", "visual", "smoke_test", "dye_test")
+CALIBRATION_METHODS = ("flow_survey", "level_logger", "tracer", "pump_test", "model_audit")
 OVERFLOW_CAUSES = (
     "heavy_rainfall",
     "blockage",

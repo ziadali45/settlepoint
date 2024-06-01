@@ -12,14 +12,14 @@ and `requirements-build.lock`.
    exact USD cents, milli-cent energy tariffs, parameter units. Typed
    errors carry stable codes. Nothing here touches the database.
 2. **Store** (`store.py`, `schema.py`) — append-only migrations in
-   `schema` (currently version 64), applied by `store`. The migration
+   `schema` (currently version 66), applied by `store`. The migration
    SQL lives in era modules that `schema` aggregates in version
    order: `schema_foundation` (versions 1-2), `schema_operations`
    (versions 3-10), `schema_control` (versions 11-19),
    `schema_resources` (versions 20-28), `schema_safety`
    (versions 29-36), `schema_process` (versions 37-46),
    `schema_treatment` (versions 47-53), `schema_polishing`
-   (versions 54-62), and `schema_optimisation` (versions 63-64).
+   (versions 54-62), and `schema_optimisation` (versions 63-66).
    Transactions (`BEGIN IMMEDIATE`; nested calls
    join the outer transaction), savepoints, the audit trail, and
    closed allowlists for code-keyed tables and readable pragmas.
@@ -64,7 +64,11 @@ and `requirements-build.lock`.
      rainfall/infiltration response and wet-weather analysis over the
      same readings (`hydrology`).
    - Sewer network: catchments (`network`), hydraulic capacity
-     modelling (`hydraulics`), manholes and pipe segments
+     modelling (`hydraulics`), hydraulic model calibration against
+     field observations (`calibration`, reporting in
+     `calibration_report`), rainfall-derived inflow and
+     infiltration by catchment (`rdii`, seasonal/ranking reports
+     in `rdii_report`), manholes and pipe segments
      with level/gradient checks (`network_assets`), pipe inspections
      and condition grades (`network_events`), overflow/CSO events
      (`network_overflows`), spill frequency/duration compliance
@@ -138,7 +142,8 @@ and `requirements-build.lock`.
    `cli_parser_treatment`, `cli_parser_solids`,
    `cli_parser_compliance`, `cli_parser_chemicals`,
    `cli_parser_alerts`, `cli_parser_billing`,
-   `cli_parser_safety`, `cli_parser_energy`, `cli_parser_dose`),
+   `cli_parser_safety`, `cli_parser_energy`, `cli_parser_dose`,
+   `cli_parser_hydro`),
    thin handlers (`cli_handlers_ops`, `cli_handlers_network`,
    `cli_handlers_resources`, `cli_handlers_admin`,
    `cli_handlers_analytics`, `cli_handlers_process`,
@@ -146,7 +151,7 @@ and `requirements-build.lock`.
    `cli_handlers_compliance`, `cli_handlers_chemicals`,
    `cli_handlers_billing`, `cli_handlers_safety`,
    `cli_handlers_energy`, `cli_handlers_waste_streams`,
-   `cli_handlers_dose`, shared types in
+   `cli_handlers_dose`, `cli_handlers_hydro`, shared types in
    `cli_support`) that unpack arguments, call one domain function and
    decide the exit code, text rendering (`cli_render`), and the entry
    point (`cli`) that resolves
