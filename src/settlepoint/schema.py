@@ -1800,8 +1800,65 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
             ON receiving_readings(site_code, parameter, sampled_at);
         """,
     ),
+    (
+        63,
+        """
+        CREATE TABLE sludge_outlets (
+            code TEXT PRIMARY KEY,
+            plant_code TEXT NOT NULL REFERENCES plants(code),
+            name TEXT NOT NULL,
+            route TEXT NOT NULL,
+            distance_km REAL NOT NULL CHECK (distance_km >= 0),
+            weekly_capacity_wet_tonnes REAL NOT NULL
+                CHECK (weekly_capacity_wet_tonnes > 0),
+            gate_fee_cents_per_wet_tonne INTEGER NOT NULL
+                CHECK (gate_fee_cents_per_wet_tonne >= 0),
+            haul_cents_per_tonne_km INTEGER NOT NULL
+                CHECK (haul_cents_per_tonne_km >= 0),
+            min_dry_solids_pct REAL NOT NULL
+                CHECK (min_dry_solids_pct >= 0 AND min_dry_solids_pct <= 100),
+            max_dry_solids_pct REAL NOT NULL
+                CHECK (max_dry_solids_pct >= 0 AND max_dry_solids_pct <= 100),
+            status TEXT NOT NULL DEFAULT 'active',
+            created_at TEXT NOT NULL,
+            CHECK (min_dry_solids_pct <= max_dry_solids_pct)
+        );
+        CREATE INDEX idx_sludge_outlets_plant
+            ON sludge_outlets(plant_code, status, route);
+        CREATE TABLE sludge_route_plans (
+            code TEXT PRIMARY KEY,
+            plant_code TEXT NOT NULL REFERENCES plants(code),
+            week_start TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'draft',
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX idx_sludge_route_plans_plant
+            ON sludge_route_plans(plant_code, week_start, status);
+        CREATE TABLE sludge_route_allocations (
+            code TEXT PRIMARY KEY,
+            plan_code TEXT NOT NULL REFERENCES sludge_route_plans(code),
+            batch_code TEXT NOT NULL REFERENCES sludge_batches(code),
+            outlet_code TEXT NOT NULL REFERENCES sludge_outlets(code),
+            scheduled_on TEXT NOT NULL,
+            wet_tonnes REAL NOT NULL CHECK (wet_tonnes > 0),
+            dry_tonnes REAL NOT NULL CHECK (dry_tonnes > 0),
+            cost_cents INTEGER NOT NULL CHECK (cost_cents >= 0),
+            co2_kg REAL NOT NULL CHECK (co2_kg >= 0),
+            actual_wet_tonnes REAL CHECK (actual_wet_tonnes > 0),
+            actual_cost_cents INTEGER CHECK (actual_cost_cents >= 0),
+            delivered_on TEXT,
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX idx_sludge_allocations_plan
+            ON sludge_route_allocations(plan_code, scheduled_on);
+        CREATE INDEX idx_sludge_allocations_batch
+            ON sludge_route_allocations(batch_code);
+        CREATE INDEX idx_sludge_allocations_outlet
+            ON sludge_route_allocations(outlet_code, scheduled_on);
+        """,
+    ),
 )
 
 # The version a fully migrated database reports; bump with each new
 # migration appended above.
-SCHEMA_VERSION = 62
+SCHEMA_VERSION = 63

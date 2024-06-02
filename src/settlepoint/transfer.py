@@ -146,6 +146,9 @@ _TABLE_ORDER: tuple[str, ...] = (
     "receiving_sites",
     "receiving_limits",
     "receiving_readings",
+    "sludge_outlets",
+    "sludge_route_plans",
+    "sludge_route_allocations",
 )
 
 EXPORT_FORMAT = "settlepoint-export"
