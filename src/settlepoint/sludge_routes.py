@@ -13,8 +13,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import plants, specs
-from settlepoint.errors import duplicate, invalid
+from settlepoint import plants, sludge, specs
+from settlepoint.errors import conflict, duplicate, invalid
 from settlepoint.store import Store, require_actor
 
 HAUL_CO2_KG_PER_TONNE_KM = 0.09
@@ -126,3 +126,99 @@ def list_outlets(
         },
     )
     return [get_outlet(store, str(row["code"])) for row in rows]
+
+
+def set_outlet_status(store: Store, actor: str | None, code: str, status: str) -> dict[str, Any]:
+    actor = require_actor(actor)
+    target = specs.require_choice(status, specs.SLUDGE_OUTLET_STATUSES, "status")
+    with store.transaction():
+        outlet = store.fetch_code("sludge_outlets", "sludge outlet", code)
+        specs.require_transition(
+            "sludge outlet", _OUTLET_TRANSITIONS, str(outlet["status"]), target
+        )
+        if target != "active":
+            booked = store.query_one_required(
+                "SELECT COUNT(*) AS n FROM sludge_route_allocations a"
+                " JOIN sludge_route_plans p ON p.code = a.plan_code"
+                " WHERE a.outlet_code = ? AND p.status = 'confirmed'"
+                " AND a.actual_wet_tonnes IS NULL",
+                (outlet["code"],),
+            )
+            if int(booked["n"]):
+                raise conflict(f"outlet has {booked['n']} undelivered confirmed allocations")
+        store.execute(
+            "UPDATE sludge_outlets SET status = ? WHERE code = ?", (target, outlet["code"])
+        )
+        store.audit(actor, "status", "sludge_outlet", str(outlet["code"]), target)
+    return get_outlet(store, str(outlet["code"]))
+
+
+def feasibility(batch: dict[str, Any], outlet: dict[str, Any]) -> list[str]:
+    """Why an outlet cannot take a batch; empty means it can."""
+    reasons: list[str] = []
+    if outlet["plant_code"] != batch["plant_code"]:
+        reasons.append("different_plant")
+    if outlet["status"] != "active":
+        reasons.append(f"outlet_{outlet['status']}")
+    cake = float(batch["dry_solids_pct"])
+    if cake < float(outlet["min_dry_solids_pct"]):
+        reasons.append("cake_too_wet")
+    if cake > float(outlet["max_dry_solids_pct"]):
+        reasons.append("cake_too_dry")
+    if batch["status"] not in ELIGIBLE_BATCH_STATUSES:
+        reasons.append(f"batch_{batch['status']}")
+    return reasons
+
+
+def quote_route(
+    store: Store, batch_code: str, outlet_code: str, wet_tonnes: float | None = None
+) -> dict[str, Any]:
+    """Price one batch (or part of it) at one outlet, feasibility first."""
+    batch = sludge.get_sludge_batch(store, batch_code)
+    outlet = get_outlet(store, outlet_code)
+    wet = (
+        float(batch["wet_tonnes"])
+        if wet_tonnes is None
+        else specs.require_positive(wet_tonnes, "wet_tonnes")
+    )
+    if wet > float(batch["wet_tonnes"]):
+        raise invalid("wet_tonnes", "exceeds the batch wet tonnage")
+    reasons = feasibility(batch, outlet)
+    return {
+        "batch_code": batch["code"],
+        "outlet_code": outlet["code"],
+        "route": outlet["route"],
+        "distance_km": outlet["distance_km"],
+        "feasible": not reasons,
+        "reasons": reasons,
+        **price(outlet, wet, float(batch["dry_solids_pct"])),
+        "partial": bool(reasons),
+    }
+
+
+def route_alternatives(store: Store, batch_code: str) -> dict[str, Any]:
+    """Every outlet at the batch's plant, cheapest feasible first."""
+    batch = sludge.get_sludge_batch(store, batch_code)
+    options: list[dict[str, Any]] = []
+    for outlet in list_outlets(store, str(batch["plant_code"])):
+        reasons = feasibility(batch, outlet)
+        options.append(
+            {
+                "outlet_code": outlet["code"],
+                "route": outlet["route"],
+                "distance_km": outlet["distance_km"],
+                "weekly_capacity_wet_tonnes": outlet["weekly_capacity_wet_tonnes"],
+                "feasible": not reasons,
+                "reasons": reasons,
+                **price(outlet, float(batch["wet_tonnes"]), float(batch["dry_solids_pct"])),
+            }
+        )
+    options.sort(key=lambda row: (not row["feasible"], row["cost_cents"], row["outlet_code"]))
+    feasible = [row for row in options if row["feasible"]]
+    return {
+        "batch_code": batch["code"],
+        "plant_code": batch["plant_code"],
+        "options": options,
+        "cheapest_outlet": feasible[0]["outlet_code"] if feasible else None,
+        "partial": not feasible,
+    }
