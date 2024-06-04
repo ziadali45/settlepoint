@@ -12,10 +12,11 @@ and cost against each allocation; variance compares the two.
 
 from __future__ import annotations
 
+from datetime import date, timedelta
 from typing import Any
 
-from settlepoint import plants, ranking, specs
-from settlepoint.errors import duplicate, invalid
+from settlepoint import plants, ranking, sludge, sludge_routes, specs
+from settlepoint.errors import conflict, duplicate, invalid
 from settlepoint.store import Store, require_actor
 
 _PLAN_TRANSITIONS: dict[str, tuple[str, ...]] = {
@@ -125,3 +126,154 @@ def _planned_batch_codes(store: Store, exclude_plan: str) -> set[str]:
         (exclude_plan,),
     )
     return {str(row["batch_code"]) for row in rows}
+
+
+def _candidate_batches(
+    store: Store, plan: dict[str, Any], batch_codes: list[str] | None
+) -> list[dict[str, Any]]:
+    if batch_codes:
+        codes = [specs.require_code(code, "batch") for code in batch_codes]
+        if len(set(codes)) != len(codes):
+            raise invalid("batch", "each batch may be named once")
+        return [sludge.get_sludge_batch(store, code) for code in codes]
+    return [
+        batch
+        for batch in sludge.list_sludge_batches(store, str(plan["plant_code"]))
+        if batch["status"] in sludge_routes.ELIGIBLE_BATCH_STATUSES
+    ]
+
+
+def build_plan(
+    store: Store, actor: str | None, code: str, batch_codes: list[str] | None = None
+) -> dict[str, Any]:
+    """Assign batches to cheapest feasible outlets within capacity."""
+    actor = require_actor(actor)
+    with store.transaction():
+        plan = store.fetch_code("sludge_route_plans", "sludge route plan", code)
+        if plan["status"] != "draft":
+            raise conflict(f"plan is {plan['status']}; only a draft can be built")
+        if allocations_of(store, str(plan["code"])):
+            raise conflict("plan already has allocations; cancel it and start a new plan")
+        outlets = sludge_routes.list_outlets(store, str(plan["plant_code"]), status="active")
+        committed = _committed_by_outlet(
+            store, str(plan["plant_code"]), str(plan["week_start"]), str(plan["code"])
+        )
+        remaining = {
+            str(outlet["code"]): max(
+                0.0,
+                float(outlet["weekly_capacity_wet_tonnes"])
+                - committed.get(str(outlet["code"]), 0.0),
+            )
+            for outlet in outlets
+        }
+        already = _planned_batch_codes(store, str(plan["code"]))
+        batches = _candidate_batches(store, plan, batch_codes)
+        ranked: list[tuple[int, str, str, dict[str, Any], list[dict[str, Any]]]] = []
+        unassigned: list[dict[str, Any]] = []
+        for batch in batches:
+            if batch["plant_code"] != plan["plant_code"]:
+                unassigned.append(
+                    _unassigned(batch, float(batch["wet_tonnes"]), ["different_plant"])
+                )
+                continue
+            if str(batch["code"]) in already:
+                unassigned.append(
+                    _unassigned(batch, float(batch["wet_tonnes"]), ["already_planned"])
+                )
+                continue
+            feasible = [
+                outlet for outlet in outlets if not sludge_routes.feasibility(batch, outlet)
+            ]
+            feasible.sort(
+                key=lambda outlet: (
+                    sludge_routes.unit_cost_cents(outlet),
+                    float(outlet["distance_km"]),
+                    str(outlet["code"]),
+                )
+            )
+            ranked.append(
+                (len(feasible), str(batch["produced_on"]), str(batch["code"]), batch, feasible)
+            )
+        ranked.sort(key=lambda item: item[:3])
+        monday = specs.parse_date(str(plan["week_start"]), "week_start")
+        sequence = 0
+        for _count, _produced, _code, batch, feasible in ranked:
+            left = float(batch["wet_tonnes"])
+            for outlet in feasible:
+                if left <= 0:
+                    break
+                room = remaining[str(outlet["code"])]
+                if room <= 0:
+                    continue
+                take = min(left, room)
+                sequence += 1
+                _insert_allocation(store, plan, batch, outlet, take, monday, sequence, committed)
+                remaining[str(outlet["code"])] = room - take
+                committed[str(outlet["code"])] = committed.get(str(outlet["code"]), 0.0) + take
+                left = round(left - take, 6)
+            if left > 0:
+                reasons = (
+                    ["capacity_exhausted"]
+                    if feasible
+                    else sorted(
+                        {
+                            reason
+                            for outlet in outlets
+                            for reason in sludge_routes.feasibility(batch, outlet)
+                        }
+                    )
+                    or ["no_active_outlets"]
+                )
+                unassigned.append(_unassigned(batch, left, reasons))
+        store.audit(
+            actor,
+            "build",
+            "sludge_route_plan",
+            str(plan["code"]),
+            f"allocations={sequence} unassigned={len(unassigned)}",
+        )
+    built = get_plan(store, str(plan["code"]))
+    return {**built, "unassigned": unassigned, "partial": bool(unassigned)}
+
+
+def _unassigned(batch: dict[str, Any], wet_tonnes: float, reasons: list[str]) -> dict[str, Any]:
+    return {
+        "batch_code": batch["code"],
+        "wet_tonnes": round(wet_tonnes, 3),
+        "dry_tonnes": round(wet_tonnes * float(batch["dry_solids_pct"]) / 100.0, 3),
+        "reasons": reasons,
+    }
+
+
+def _insert_allocation(
+    store: Store,
+    plan: dict[str, Any],
+    batch: dict[str, Any],
+    outlet: dict[str, Any],
+    wet_tonnes: float,
+    monday: date,
+    sequence: int,
+    committed: dict[str, float],
+) -> None:
+    priced = sludge_routes.price(outlet, wet_tonnes, float(batch["dry_solids_pct"]))
+    capacity = float(outlet["weekly_capacity_wet_tonnes"])
+    # Spread deliveries over the working week: the day follows how
+    # much of the outlet's weekly capacity earlier loads consumed.
+    day_index = min(4, int(committed.get(str(outlet["code"]), 0.0) / (capacity / 5.0)))
+    store.execute(
+        "INSERT INTO sludge_route_allocations (code, plan_code, batch_code, outlet_code,"
+        " scheduled_on, wet_tonnes, dry_tonnes, cost_cents, co2_kg, created_at)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (
+            f"{plan['code']}-A{sequence:02d}",
+            plan["code"],
+            batch["code"],
+            outlet["code"],
+            (monday + timedelta(days=day_index)).isoformat(),
+            priced["wet_tonnes"],
+            priced["dry_tonnes"],
+            priced["cost_cents"],
+            priced["co2_kg"],
+            specs.format_datetime(specs.now_utc()),
+        ),
+    )
