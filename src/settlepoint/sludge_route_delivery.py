@@ -12,7 +12,7 @@ from __future__ import annotations
 from datetime import timedelta
 from typing import Any
 
-from settlepoint import ranking, specs
+from settlepoint import plants, ranking, sludge, sludge_routes, specs
 from settlepoint.errors import conflict, invalid
 from settlepoint.sludge_route_plans import PLAN_TRANSITIONS, allocations_of, get_plan
 from settlepoint.store import Store, require_actor
@@ -127,4 +127,90 @@ def plan_variance(store: Store, code: str) -> dict[str, Any]:
         "cost_variance_cents": actual_cost - planned_cost,
         "cost_variance_pct": ranking.pct(actual_cost - planned_cost, planned_cost),
         "partial": len(delivered) != len(rows),
+    }
+
+
+def _week_allocations(store: Store, plant_code: str, week_start: str) -> list[dict[str, Any]]:
+    monday = specs.parse_date(week_start, "week_start")
+    if monday.weekday() != 0:
+        raise invalid("week_start", "must be a Monday")
+    return store.query_all(
+        "SELECT a.*, p.code AS plan_code FROM sludge_route_allocations a"
+        " JOIN sludge_route_plans p ON p.code = a.plan_code"
+        " WHERE p.plant_code = ? AND p.week_start = ?"
+        " AND p.status IN ('draft', 'confirmed', 'completed')"
+        " ORDER BY a.scheduled_on, a.outlet_code, a.code",
+        (plant_code, monday.isoformat()),
+    )
+
+
+def weekly_schedule(store: Store, plant_code: str, week_start: str) -> dict[str, Any]:
+    """Day-by-day loads for a plant-week plus eligible unplanned cake."""
+    plant = plants.get_plant(store, plant_code)
+    rows = _week_allocations(store, str(plant["code"]), week_start)
+    days: dict[str, list[dict[str, Any]]] = {}
+    for row in rows:
+        days.setdefault(str(row["scheduled_on"]), []).append(row)
+    planned = {str(row["batch_code"]) for row in rows}
+    unplanned = [
+        {
+            "batch_code": batch["code"],
+            "wet_tonnes": batch["wet_tonnes"],
+            "dry_tonnes": batch["dry_tonnes"],
+            "status": batch["status"],
+        }
+        for batch in sludge.list_sludge_batches(store, str(plant["code"]))
+        if batch["status"] in sludge_routes.ELIGIBLE_BATCH_STATUSES
+        and str(batch["code"]) not in planned
+    ]
+    return {
+        "plant_code": plant["code"],
+        "week_start": week_start,
+        "days": [
+            {
+                "date": day,
+                "loads": len(day_rows),
+                "wet_tonnes": ranking.total(day_rows, "wet_tonnes", 3),
+                "cost_cents": sum(int(row["cost_cents"]) for row in day_rows),
+                "allocations": day_rows,
+            }
+            for day, day_rows in sorted(days.items())
+        ],
+        "planned_wet_tonnes": ranking.total(rows, "wet_tonnes", 3),
+        "unplanned_batches": unplanned,
+        "partial": bool(unplanned) or not rows,
+    }
+
+
+def outlet_utilisation(store: Store, plant_code: str, week_start: str) -> dict[str, Any]:
+    """Allocated versus weekly capacity for every outlet at a plant."""
+    plant = plants.get_plant(store, plant_code)
+    rows = _week_allocations(store, str(plant["code"]), week_start)
+    outlets = sludge_routes.list_outlets(store, str(plant["code"]))
+    entries = []
+    for outlet in outlets:
+        mine = [row for row in rows if row["outlet_code"] == outlet["code"]]
+        allocated = ranking.total(mine, "wet_tonnes", 3)
+        capacity = float(outlet["weekly_capacity_wet_tonnes"])
+        entries.append(
+            {
+                "outlet_code": outlet["code"],
+                "route": outlet["route"],
+                "status": outlet["status"],
+                "capacity_wet_tonnes": capacity,
+                "allocated_wet_tonnes": allocated,
+                "remaining_wet_tonnes": round(capacity - allocated, 3),
+                "utilisation_pct": ranking.pct(allocated, capacity),
+                "loads": len(mine),
+                "cost_cents": sum(int(row["cost_cents"]) for row in mine),
+                "co2_kg": ranking.total(mine, "co2_kg", 2),
+            }
+        )
+    entries.sort(key=lambda row: (-(row["utilisation_pct"] or 0), row["outlet_code"]))
+    return {
+        "plant_code": plant["code"],
+        "week_start": week_start,
+        "outlets": entries,
+        "allocated_wet_tonnes": ranking.total(rows, "wet_tonnes", 3),
+        "partial": not outlets,
     }
