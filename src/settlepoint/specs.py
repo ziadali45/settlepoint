@@ -160,6 +160,8 @@ RENEWAL_STATUSES = ("draft", "submitted", "approved", "rejected", "withdrawn")
 MANIFEST_STATUSES = ("prepared", "in_transit", "delivered", "rejected", "cancelled")
 SLUDGE_OUTLET_STATUSES = ("active", "suspended", "closed")
 SLUDGE_PLAN_STATUSES = ("draft", "confirmed", "completed", "cancelled")
+WET_WEATHER_FORECAST_STATUSES = ("issued", "superseded", "verified")
+WET_WEATHER_RECOMMENDATIONS = ("none", "monitor", "drawdown", "urgent_drawdown")
 ACTOR_ROLES = ("viewer", "operator", "supervisor", "admin")
 CERTIFICATION_KINDS = (
     "plant_operation",
