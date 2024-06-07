@@ -1857,8 +1857,49 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
             ON sludge_route_allocations(outlet_code, scheduled_on);
         """,
     ),
+    (
+        64,
+        """
+        CREATE TABLE wet_weather_profiles (
+            code TEXT PRIMARY KEY,
+            plant_code TEXT NOT NULL UNIQUE REFERENCES plants(code),
+            pass_forward_m3h REAL NOT NULL CHECK (pass_forward_m3h > 0),
+            dry_weather_flow_m3h REAL NOT NULL
+                CHECK (dry_weather_flow_m3h >= 0),
+            runoff_coefficient REAL NOT NULL
+                CHECK (runoff_coefficient > 0 AND runoff_coefficient <= 1),
+            catchment_area_ha REAL CHECK (catchment_area_ha > 0),
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+        CREATE TABLE wet_weather_forecasts (
+            code TEXT PRIMARY KEY,
+            plant_code TEXT NOT NULL REFERENCES plants(code),
+            issued_at TEXT NOT NULL,
+            starts_at TEXT NOT NULL,
+            duration_hours REAL NOT NULL CHECK (duration_hours > 0),
+            rainfall_mm REAL NOT NULL CHECK (rainfall_mm >= 0),
+            wetness_index REAL NOT NULL
+                CHECK (wetness_index >= 0 AND wetness_index <= 1),
+            catchment_area_ha REAL NOT NULL CHECK (catchment_area_ha > 0),
+            predicted_runoff_m3 REAL NOT NULL CHECK (predicted_runoff_m3 >= 0),
+            predicted_peak_m3h REAL NOT NULL CHECK (predicted_peak_m3h >= 0),
+            excess_m3 REAL NOT NULL CHECK (excess_m3 >= 0),
+            storage_available_m3 REAL NOT NULL
+                CHECK (storage_available_m3 >= 0),
+            recommendation TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'issued',
+            actual_peak_m3h REAL CHECK (actual_peak_m3h >= 0),
+            actual_rainfall_mm REAL CHECK (actual_rainfall_mm >= 0),
+            observed_at TEXT,
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX idx_wet_weather_forecasts_plant
+            ON wet_weather_forecasts(plant_code, starts_at, status);
+        """,
+    ),
 )
 
 # The version a fully migrated database reports; bump with each new
 # migration appended above.
-SCHEMA_VERSION = 63
+SCHEMA_VERSION = 64
