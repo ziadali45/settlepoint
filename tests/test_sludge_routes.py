@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from settlepoint import sludge, sludge_routes
+from settlepoint import sludge, sludge_route_delivery, sludge_route_plans, sludge_routes
 from settlepoint.errors import DomainError
 from settlepoint.store import Store
 from tests.conftest import ACTOR
@@ -137,3 +137,120 @@ def test_alternatives_rank_cheapest_feasible_first(store: Store, plant: dict[str
     none = sludge_routes.route_alternatives(store, "SOUP")
     assert none["cheapest_outlet"] is None
     assert none["partial"] is True
+
+
+def built_plan(store: Store) -> dict[str, object]:
+    seed_outlets(store)
+    add_batch(store, "B1")
+    add_batch(store, "B2", wet=20.0)
+    sludge_route_plans.create_plan(store, ACTOR, "WK10", "NORTH", "2026-03-09")
+    return sludge_route_plans.build_plan(store, ACTOR, "WK10")
+
+
+def test_build_splits_batches_at_capacity_cheapest_first(
+    store: Store, plant: dict[str, object]
+) -> None:
+    built = built_plan(store)
+    rows = built["allocation_rows"]
+    assert [(row["batch_code"], row["outlet_code"], row["wet_tonnes"]) for row in rows] == [
+        ("B1", "COMP", 10.0),
+        ("B2", "COMP", 20.0),
+        ("B1", "LAND", 30.0),
+    ]
+    assert built["planned_wet_tonnes"] == 60.0
+    assert built["planned_dry_tonnes"] == 15.0
+    assert built["planned_cost_cents"] == 285000
+    assert built["planned_co2_kg"] == 135.0
+    assert built["cost_per_dry_tonne_cents"] == 19000
+    assert built["unassigned"] == []
+    assert built["partial"] is False
+    assert rows[0]["scheduled_on"] == "2026-03-09"
+    with pytest.raises(DomainError) as again:
+        sludge_route_plans.build_plan(store, ACTOR, "WK10")
+    assert again.value.code == "conflict"
+
+
+def test_build_reports_unassigned_and_honours_other_plans(
+    store: Store, plant: dict[str, object]
+) -> None:
+    seed_outlets(store)
+    add_batch(store, "BIG", wet=200.0)
+    add_batch(store, "SOUP", wet=10.0, ds=5.0)
+    sludge_route_plans.create_plan(store, ACTOR, "WK10", "NORTH", "2026-03-09")
+    built = sludge_route_plans.build_plan(store, ACTOR, "WK10", ["BIG", "SOUP"])
+    assert built["planned_wet_tonnes"] == 130.0
+    unassigned = {row["batch_code"]: row for row in built["unassigned"]}
+    assert unassigned["BIG"]["wet_tonnes"] == 70.0
+    assert unassigned["BIG"]["reasons"] == ["capacity_exhausted"]
+    assert unassigned["SOUP"]["reasons"] == ["cake_too_wet"]
+    assert built["partial"] is True
+    sludge_route_plans.create_plan(store, ACTOR, "WK10B", "NORTH", "2026-03-09")
+    second = sludge_route_plans.build_plan(store, ACTOR, "WK10B", ["BIG"])
+    assert second["planned_wet_tonnes"] == 0
+    assert second["unassigned"][0]["reasons"] == ["already_planned"]
+
+
+def test_plan_week_must_start_on_monday(store: Store, plant: dict[str, object]) -> None:
+    with pytest.raises(DomainError):
+        sludge_route_plans.create_plan(store, ACTOR, "WKX", "NORTH", "2026-03-10")
+    sludge_route_plans.create_plan(store, ACTOR, "WK10", "NORTH", "2026-03-09")
+    with pytest.raises(DomainError) as empty:
+        sludge_route_delivery.transition_plan(store, ACTOR, "WK10", "confirmed")
+    assert empty.value.code == "conflict"
+    with pytest.raises(DomainError):
+        sludge_route_delivery.transition_plan(store, ACTOR, "WK10", "completed")
+    cancelled = sludge_route_delivery.transition_plan(store, ACTOR, "WK10", "cancelled")
+    assert cancelled["status"] == "cancelled"
+
+
+def test_delivery_completes_plan_and_variance_is_exact(
+    store: Store, plant: dict[str, object]
+) -> None:
+    built = built_plan(store)
+    rows = built["allocation_rows"]
+    land = next(row for row in rows if row["outlet_code"] == "LAND")
+    with pytest.raises(DomainError):
+        sludge_route_delivery.record_actual(store, ACTOR, land["code"], 29.0, 130500, "2026-03-09")
+    sludge_route_delivery.transition_plan(store, ACTOR, "WK10", "confirmed")
+    first = sludge_route_delivery.record_actual(
+        store, ACTOR, land["code"], 29.0, 130500, "2026-03-09"
+    )
+    assert first["plan_status"] == "confirmed"
+    with pytest.raises(DomainError):
+        sludge_route_delivery.record_actual(store, ACTOR, land["code"], 29.0, 1, "2026-03-09")
+    with pytest.raises(DomainError):
+        sludge_route_delivery.transition_plan(store, ACTOR, "WK10", "cancelled")
+    variance = sludge_route_delivery.plan_variance(store, "WK10")
+    assert variance["delivered"] == 1
+    assert variance["outstanding"] == 2
+    assert variance["cost_variance_cents"] == -4500
+    assert variance["cost_variance_pct"] == -3.3
+    assert variance["partial"] is True
+    sludge_route_delivery.record_actual(store, ACTOR, rows[0]["code"], 10.0, 51000, "2026-03-10")
+    last = sludge_route_delivery.record_actual(
+        store, ACTOR, rows[1]["code"], 20.5, 102500, "2026-03-11"
+    )
+    assert last["plan_status"] == "completed"
+    done = sludge_route_delivery.plan_variance(store, "WK10")
+    assert done["actual_wet_tonnes"] == 59.5
+    assert done["actual_cost_cents"] == 284000
+    assert done["partial"] is False
+
+
+def test_schedule_and_utilisation(store: Store, plant: dict[str, object]) -> None:
+    built_plan(store)
+    add_batch(store, "LATE", wet=5.0)
+    schedule = sludge_route_delivery.weekly_schedule(store, "NORTH", "2026-03-09")
+    assert schedule["planned_wet_tonnes"] == 60.0
+    assert [row["batch_code"] for row in schedule["unplanned_batches"]] == ["LATE"]
+    assert schedule["partial"] is True
+    assert schedule["days"][0]["date"] == "2026-03-09"
+    assert schedule["days"][0]["loads"] == 3
+    utilisation = sludge_route_delivery.outlet_utilisation(store, "NORTH", "2026-03-09")
+    by_code = {row["outlet_code"]: row for row in utilisation["outlets"]}
+    assert by_code["LAND"]["utilisation_pct"] == 100.0
+    assert by_code["LAND"]["remaining_wet_tonnes"] == 0.0
+    assert by_code["COMP"]["allocated_wet_tonnes"] == 30.0
+    assert by_code["COMP"]["utilisation_pct"] == 30.0
+    assert by_code["INCIN"]["loads"] == 0
+    assert utilisation["partial"] is False
