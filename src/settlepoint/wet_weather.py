@@ -16,7 +16,7 @@ from __future__ import annotations
 from typing import Any
 
 from settlepoint import plants, ranking, specs, storm_tanks
-from settlepoint.errors import conflict, invalid, not_found
+from settlepoint.errors import conflict, duplicate, invalid, not_found
 from settlepoint.store import Store, require_actor
 
 MAX_EFFECTIVE_RUNOFF_COEFFICIENT = 0.95
@@ -166,3 +166,112 @@ def assess(
         "recommendation": recommendation,
         "partial": bool(storage["partial"]),
     }
+
+
+def issue_forecast(
+    store: Store,
+    actor: str | None,
+    code: str,
+    plant_code: str,
+    issued_at: str,
+    starts_at: str,
+    duration_hours: float,
+    rainfall_mm: float,
+    wetness_index: float = 0.5,
+) -> dict[str, Any]:
+    """Record a forecast, superseding the plant's live one."""
+    actor = require_actor(actor)
+    code = specs.require_code(code)
+    issued = specs.parse_datetime(issued_at, "issued_at")
+    starts = specs.parse_datetime(starts_at, "starts_at")
+    if starts < issued:
+        raise invalid("starts_at", "must not precede issued_at")
+    with store.transaction():
+        result = assess(store, plant_code, rainfall_mm, duration_hours, wetness_index)
+        if store.exists("wet_weather_forecasts", code):
+            raise duplicate("wet-weather forecast", code)
+        store.execute(
+            "UPDATE wet_weather_forecasts SET status = 'superseded'"
+            " WHERE plant_code = ? AND status = 'issued'",
+            (result["plant_code"],),
+        )
+        store.execute(
+            "INSERT INTO wet_weather_forecasts (code, plant_code, issued_at, starts_at,"
+            " duration_hours, rainfall_mm, wetness_index, catchment_area_ha,"
+            " predicted_runoff_m3, predicted_peak_m3h, excess_m3, storage_available_m3,"
+            " recommendation, status, created_at)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'issued', ?)",
+            (
+                code,
+                result["plant_code"],
+                specs.format_datetime(issued),
+                specs.format_datetime(starts),
+                result["duration_hours"],
+                result["rainfall_mm"],
+                result["wetness_index"],
+                result["catchment_area_ha"],
+                result["predicted_runoff_m3"],
+                result["predicted_peak_m3h"],
+                result["excess_m3"],
+                result["storage_available_m3"],
+                result["recommendation"],
+                specs.format_datetime(specs.now_utc()),
+            ),
+        )
+        store.audit(actor, "issue", "wet_weather_forecast", code, str(result["recommendation"]))
+    return get_forecast(store, code)
+
+
+def get_forecast(store: Store, code: str) -> dict[str, Any]:
+    row = store.fetch_code("wet_weather_forecasts", "wet-weather forecast", code)
+    lead = (
+        specs.parse_datetime(str(row["starts_at"]), "starts_at")
+        - specs.parse_datetime(str(row["issued_at"]), "issued_at")
+    ).total_seconds() / 3600.0
+    payload = {**row, "lead_hours": round(lead, 2)}
+    if row["actual_peak_m3h"] is not None:
+        error = float(row["actual_peak_m3h"]) - float(row["predicted_peak_m3h"])
+        payload["peak_error_m3h"] = round(error, 1)
+        payload["peak_error_pct"] = ranking.pct(error, float(row["predicted_peak_m3h"]))
+    return payload
+
+
+def list_forecasts(
+    store: Store, plant_code: str | None = None, status: str | None = None
+) -> list[dict[str, Any]]:
+    rows = store.list_rows(
+        "wet_weather_forecasts",
+        "starts_at DESC, code",
+        specs.code_status_filters(
+            "plant_code", plant_code, "plant", status, specs.WET_WEATHER_FORECAST_STATUSES
+        ),
+    )
+    return [get_forecast(store, str(row["code"])) for row in rows]
+
+
+def record_actual(
+    store: Store,
+    actor: str | None,
+    code: str,
+    actual_peak_m3h: float,
+    actual_rainfall_mm: float,
+    observed_at: str,
+) -> dict[str, Any]:
+    """Verify an issued forecast against what the storm did."""
+    actor = require_actor(actor)
+    peak = specs.require_non_negative(actual_peak_m3h, "actual_peak_m3h")
+    rain = specs.require_non_negative(actual_rainfall_mm, "actual_rainfall_mm")
+    observed = specs.parse_datetime(observed_at, "observed_at")
+    with store.transaction():
+        row = store.fetch_code("wet_weather_forecasts", "wet-weather forecast", code)
+        if row["status"] != "issued":
+            raise conflict(f"forecast is {row['status']}; only an issued one can verify")
+        if observed < specs.parse_datetime(str(row["starts_at"]), "starts_at"):
+            raise invalid("observed_at", "must not precede the forecast start")
+        store.execute(
+            "UPDATE wet_weather_forecasts SET actual_peak_m3h = ?, actual_rainfall_mm = ?,"
+            " observed_at = ?, status = 'verified' WHERE code = ?",
+            (peak, rain, specs.format_datetime(observed), row["code"]),
+        )
+        store.audit(actor, "verify", "wet_weather_forecast", str(row["code"]), str(peak))
+    return get_forecast(store, str(row["code"]))
