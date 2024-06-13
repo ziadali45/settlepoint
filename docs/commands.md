@@ -426,6 +426,46 @@ means, delta and deterioration flag; exit 1 on deterioration or
 partial), `receiving trend` (monthly means and exceedances),
 `receiving compare` (rank sites by exceedance rate).
 
+Sludge routes: `sludge-route outlet-add` (weekly wet-tonne
+capacity, gate fee and haul rate in USD, accepted cake
+dry-solids band), `sludge-route outlets`,
+`sludge-route outlet-show`, `sludge-route outlet-status`
+(refused with undelivered confirmed allocations; supervisor),
+`sludge-route quote` (gate/haul split, cost and CO2 per dry
+tonne; exit 1 when infeasible, with reasons),
+`sludge-route alternatives` (cheapest feasible outlet first),
+`sludge-route plan-add` (Monday week start),
+`sludge-route plans`, `sludge-route plan-show`,
+`sludge-route plan-build` (cheapest-feasible assignment within
+outlet capacity, splitting batches; repeat `--batch` or omit
+for every eligible batch; unassigned cake reported, exit 1),
+`sludge-route plan-confirm` and `sludge-route plan-cancel`
+(supervisor), `sludge-route actual` (delivered load; the last
+one completes the plan), `sludge-route variance` (planned
+versus delivered tonnage and cost; exit 1 while outstanding),
+`sludge-route schedule` (day-by-day loads plus unplanned
+eligible batches), `sludge-route utilisation` (allocated
+versus weekly capacity per outlet).
+
+Wet weather: `wet-weather profile-set` (pass-forward capacity,
+dry-weather flow, runoff coefficient, optional catchment area
+override; supervisor), `wet-weather profiles`,
+`wet-weather profile-show`, `wet-weather assess` (rainfall to
+runoff, triangular-hydrograph peak, excess volume, storage
+headroom hours and drawdown recommendation; exit 1 when
+action is needed or storage is unmeasured),
+`wet-weather forecast-add` (records the assessment and
+supersedes the live forecast), `wet-weather forecasts`,
+`wet-weather forecast-show`, `wet-weather actual` (verify
+against observed peak and rainfall), `wet-weather accuracy`
+(bias, MAE, RMSE, MAPE, within-20% share; exit 1 with fewer
+than three verified), `wet-weather trend` (monthly error),
+`wet-weather watchlist` (plants ranked by live-forecast risk,
+profile/forecast gaps named), `wet-weather drawdown`
+(pre-emptive tank emptying spread over stored volume, capped
+by emptying rates), `wet-weather summary` (forecasts, spills
+and peak recorded flow).
+
 Carbon: `carbon report` (kg CO2e per m3 treated and per kg BOD
 removed, factors stated in the output; `--electricity-factor`
 overrides the grid factor; exit 1 when flow or BOD data is missing),
