@@ -67,7 +67,11 @@ and `requirements-build.lock`.
      from measured decision lead times (`renewal_forecast`),
      operator certifications (`certifications`).
    - Sludge batches, disposal routes and dry-tonnes accounting
-     (`sludge`), sludge transfer manifests (`manifests`); energy
+     (`sludge`), sludge transfer manifests (`manifests`), disposal
+     outlet pricing and feasibility (`sludge_routes`), weekly
+     cheapest-feasible route plans (`sludge_route_plans`), plan
+     delivery, variance, schedule and outlet utilisation
+     (`sludge_route_delivery`); energy
      meters, daily readings and kWh/m3 intensity (`energy`);
      tanker scheduling against daily capacity and time windows
      (`tankers`), sludge landbank nutrient loading (`landbank`),
@@ -106,7 +110,10 @@ and `requirements-build.lock`.
      (`grit`), return liquor ammonia load and balancing
      (`return_liquors`), receiving-water quality monitoring with
      dated site limits, exceedance verdicts and
-     upstream/downstream impact (`receiving`).
+     upstream/downstream impact (`receiving`), wet-weather plant
+     profiles, storm assessment and forecast verification
+     (`wet_weather`), forecast accuracy, readiness watchlist,
+     drawdown plans and plant summary (`wet_weather_reports`).
      Shared summary, monthly-trend and
      plant-ranking shapes for the daily-reading modules live in
      `ranking`, so league-table rules (unmeasured plants last,
@@ -120,10 +127,12 @@ and `requirements-build.lock`.
    Aggregations are set-based SQL, not whole-table loads.
 4. **CLI** — argument definitions (`cli_parser`, `cli_parser_ops`,
    `cli_parser_network`, `cli_parser_resources`, `cli_parser_admin`,
-   `cli_parser_analytics`, `cli_parser_process`),
+   `cli_parser_analytics`, `cli_parser_process`,
+   `cli_parser_sludge_routes`),
    thin handlers (`cli_handlers_ops`, `cli_handlers_network`,
    `cli_handlers_resources`, `cli_handlers_admin`,
-   `cli_handlers_analytics`, `cli_handlers_process`, shared types in
+   `cli_handlers_analytics`, `cli_handlers_process`,
+   `cli_handlers_sludge_routes`, shared types in
    `cli_support`) that unpack arguments, call one domain function and
    decide the exit code, text rendering (`cli_render`), and the entry
    point (`cli`) that resolves
