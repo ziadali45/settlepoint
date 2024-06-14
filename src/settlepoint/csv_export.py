@@ -376,6 +376,56 @@ _DATASETS: dict[str, tuple[tuple[str, ...], str]] = {
             "used_other_m3",
         ),
     ),
+    "sludge_allocations": (
+        (
+            "plant_code",
+            "plan_code",
+            "code",
+            "batch_code",
+            "outlet_code",
+            "scheduled_on",
+            "wet_tonnes",
+            "dry_tonnes",
+            "cost_cents",
+            "co2_kg",
+            "actual_wet_tonnes",
+            "actual_cost_cents",
+            "delivered_on",
+        ),
+        "SELECT p.plant_code, a.plan_code, a.code, a.batch_code, a.outlet_code,"
+        " a.scheduled_on, a.wet_tonnes, a.dry_tonnes, a.cost_cents, a.co2_kg,"
+        " a.actual_wet_tonnes, a.actual_cost_cents, a.delivered_on"
+        " FROM sludge_route_allocations a"
+        " JOIN sludge_route_plans p ON p.code = a.plan_code"
+        " WHERE (? IS NULL OR p.plant_code = ?)"
+        " AND (? IS NULL OR a.scheduled_on >= ?) AND (? IS NULL OR a.scheduled_on <= ?)"
+        " ORDER BY a.scheduled_on, a.code",
+    ),
+    "wet_weather_forecasts": (
+        (
+            "plant_code",
+            "code",
+            "issued_at",
+            "starts_at",
+            "duration_hours",
+            "rainfall_mm",
+            "wetness_index",
+            "predicted_runoff_m3",
+            "predicted_peak_m3h",
+            "excess_m3",
+            "recommendation",
+            "status",
+            "actual_peak_m3h",
+            "actual_rainfall_mm",
+        ),
+        "SELECT plant_code, code, issued_at, starts_at, duration_hours, rainfall_mm,"
+        " wetness_index, predicted_runoff_m3, predicted_peak_m3h, excess_m3,"
+        " recommendation, status, actual_peak_m3h, actual_rainfall_mm"
+        " FROM wet_weather_forecasts"
+        " WHERE (? IS NULL OR plant_code = ?)"
+        " AND (? IS NULL OR date(starts_at) >= ?) AND (? IS NULL OR date(starts_at) <= ?)"
+        " ORDER BY starts_at, code",
+    ),
 }
 
 DATASETS = tuple(sorted(_DATASETS))
