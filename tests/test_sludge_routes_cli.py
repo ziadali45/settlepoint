@@ -168,3 +168,95 @@ def test_sludge_route_cli_negative_and_invalid(cli_ok: CliRunner, cli: CliRunner
     code, cancelled = cli("sludge-route", "plan-cancel", "WK10")
     assert code == 0
     assert cancelled["status"] == "cancelled"
+
+
+def seed_wet_cli(cli_ok: CliRunner) -> None:
+    cli_ok(
+        "wet-weather",
+        "profile-set",
+        "WW-NORTH",
+        "--plant",
+        "NORTH",
+        "--pass-forward-m3h",
+        "1000",
+        "--dry-weather-flow-m3h",
+        "400",
+        "--runoff-coefficient",
+        "0.5",
+        "--catchment-area-ha",
+        "100",
+    )
+
+
+def test_wet_weather_cli_flow(cli_ok: CliRunner, cli: CliRunner) -> None:
+    seed_wet_cli(cli_ok)
+    profiles = cli_ok("wet-weather", "profiles")
+    assert profiles[0]["code"] == "WW-NORTH"
+    shown = cli_ok("wet-weather", "profile-show", "WW-NORTH")
+    assert shown["runoff_coefficient"] == 0.5
+    code, assessed = cli(
+        "wet-weather", "assess", "--plant", "NORTH", "--rainfall-mm", "20", "--duration-hours", "10"
+    )
+    assert code == 1
+    assert assessed["predicted_peak_m3h"] == 2400.0
+    assert assessed["recommendation"] == "urgent_drawdown"
+    code, calm = cli(
+        "wet-weather", "assess", "--plant", "NORTH", "--rainfall-mm", "2", "--duration-hours", "10"
+    )
+    assert code == 1  # no storm tanks recorded, so storage is unmeasured
+    assert calm["recommendation"] == "none"
+    assert calm["partial"] is True
+    code, forecast = cli(
+        "wet-weather",
+        "forecast-add",
+        "F1",
+        "--plant",
+        "NORTH",
+        "--issued-at",
+        "2026-03-09T06:00:00Z",
+        "--starts-at",
+        "2026-03-09T18:00:00Z",
+        "--duration-hours",
+        "10",
+        "--rainfall-mm",
+        "20",
+    )
+    assert code == 1
+    assert forecast["status"] == "issued"
+    forecasts = cli_ok("wet-weather", "forecasts", "--plant", "NORTH")
+    assert forecasts[0]["code"] == "F1"
+    assert cli_ok("wet-weather", "forecast-show", "F1")["lead_hours"] == 12.0
+    code, watchlist = cli("wet-weather", "watchlist")
+    assert code == 1
+    assert watchlist["at_risk"] == 1
+    code, drawdown = cli("wet-weather", "drawdown", "--plant", "NORTH")
+    assert code == 1
+    assert drawdown["drawdown_needed_m3"] == 4900.0
+    assert drawdown["shortfall_m3"] == 4900.0
+    verified = cli_ok(
+        "wet-weather",
+        "actual",
+        "F1",
+        "--actual-peak-m3h",
+        "2160",
+        "--actual-rainfall-mm",
+        "18",
+        "--observed-at",
+        "2026-03-10T06:00:00Z",
+    )
+    assert verified["peak_error_pct"] == -10.0
+    code, accuracy = cli("wet-weather", "accuracy", "--plant", "NORTH")
+    assert code == 1
+    assert accuracy["verified"] == 1
+    assert accuracy["partial"] is True
+    code, trend = cli("wet-weather", "trend", "--plant", "NORTH")
+    assert code == 0
+    assert trend["months"][0]["month"] == "2026-03"
+    code, summary = cli("wet-weather", "summary", "--plant", "NORTH")
+    assert code == 1
+    assert summary["forecasts_by_status"] == {"verified": 1}
+    code, error = cli(
+        "wet-weather", "assess", "--plant", "NORTH", "--rainfall-mm", "-1", "--duration-hours", "10"
+    )
+    assert code == 2
+    assert error["error"] == "invalid_input"
