@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from settlepoint import sludge, sludge_route_delivery, sludge_route_plans, sludge_routes
+from settlepoint import plants, sludge, sludge_route_delivery, sludge_route_plans, sludge_routes
 from settlepoint.errors import DomainError
 from settlepoint.store import Store
 from tests.conftest import ACTOR
@@ -254,3 +254,44 @@ def test_schedule_and_utilisation(store: Store, plant: dict[str, object]) -> Non
     assert by_code["COMP"]["utilisation_pct"] == 30.0
     assert by_code["INCIN"]["loads"] == 0
     assert utilisation["partial"] is False
+
+
+def test_refusal_branches(store: Store, plant: dict[str, object]) -> None:
+    plants.create_plant(store, ACTOR, "SOUTH", "South Works", 20000.0)
+    with pytest.raises(DomainError):
+        add_outlet(store, "NEG", haul=-1)
+    seed_outlets(store)
+    add_batch(store, "DRY", ds=50.0)
+    assert sludge_routes.quote_route(store, "DRY", "LAND")["reasons"] == ["cake_too_dry"]
+    sludge_routes.create_outlet(
+        store, ACTOR, "SOUTH1", "SOUTH", "South site", "landfill", 5.0, 50.0, 1000, 10, 10.0, 40.0
+    )
+    add_batch(store, "B1")
+    assert sludge_routes.quote_route(store, "B1", "SOUTH1")["reasons"] == ["different_plant"]
+    with pytest.raises(DomainError):
+        sludge_route_plans.create_plan(store, ACTOR, "X" * 59, "NORTH", "2026-03-09")
+    sludge_route_plans.create_plan(store, ACTOR, "WK10", "NORTH", "2026-03-09")
+    with pytest.raises(DomainError) as dup:
+        sludge_route_plans.create_plan(store, ACTOR, "WK10", "NORTH", "2026-03-09")
+    assert dup.value.code == "duplicate"
+    with pytest.raises(DomainError):
+        sludge_route_plans.build_plan(store, ACTOR, "WK10", ["B1", "B1"])
+    sludge.create_sludge_batch(store, ACTOR, "SB1", "SOUTH", "2026-03-02", 10.0, 25.0)
+    sludge.transition_sludge_batch(store, ACTOR, "SB1", "dewatered")
+    built = sludge_route_plans.build_plan(store, ACTOR, "WK10", ["SB1", "B1"])
+    assert built["unassigned"][0]["reasons"] == ["different_plant"]
+    sludge_route_delivery.transition_plan(store, ACTOR, "WK10", "confirmed")
+    with pytest.raises(DomainError) as booked:
+        sludge_routes.set_outlet_status(store, ACTOR, "LAND", "closed")
+    assert booked.value.code == "conflict"
+    row = built["allocation_rows"][0]
+    with pytest.raises(DomainError):
+        sludge_route_delivery.record_actual(store, ACTOR, row["code"], 1.0, -1, "2026-03-09")
+    with pytest.raises(DomainError):
+        sludge_route_delivery.record_actual(store, ACTOR, row["code"], 1.0, 100, "2026-04-01")
+    with pytest.raises(DomainError):
+        sludge_route_delivery.weekly_schedule(store, "NORTH", "2026-03-10")
+    sludge_route_plans.create_plan(store, ACTOR, "WK11", "NORTH", "2026-03-16")
+    sludge_route_delivery.transition_plan(store, ACTOR, "WK11", "cancelled")
+    with pytest.raises(DomainError):
+        sludge_route_plans.build_plan(store, ACTOR, "WK11")
