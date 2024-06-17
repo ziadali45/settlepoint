@@ -178,3 +178,31 @@ def test_plant_summary_counts_spills_and_flow(store: Store, plant: dict[str, obj
     assert summary["spilled_m3"] == 250.0
     assert summary["peak_flow_day_m3"] == 30000.0
     assert summary["partial"] is False
+
+
+def test_wet_weather_refusal_branches(store: Store, plant: dict[str, object]) -> None:
+    plants.create_plant(store, ACTOR, "SOUTH", "South Works", 20000.0)
+    add_profile(store)
+    with pytest.raises(DomainError) as missing:
+        wet_weather.profile_for_plant(store, "SOUTH")
+    assert missing.value.code == "not_found"
+    with pytest.raises(DomainError) as conflict:
+        wet_weather.set_profile(store, ACTOR, "WW-NORTH", "SOUTH", 900.0, 300.0, 0.5, 50.0)
+    assert conflict.value.code == "conflict"
+    with pytest.raises(DomainError):
+        wet_weather.assess(store, "NORTH", 10.0, 5.0, 1.5)
+    with pytest.raises(DomainError):
+        wet_weather_reports.drawdown_plan(store, "NORTH")
+    wet_weather.issue_forecast(
+        store, ACTOR, "F1", "NORTH", "2026-03-09T06:00:00Z", "2026-03-09T18:00:00Z", 10.0, 20.0
+    )
+    with pytest.raises(DomainError) as dup:
+        wet_weather.issue_forecast(
+            store, ACTOR, "F1", "NORTH", "2026-03-09T07:00:00Z", "2026-03-09T18:00:00Z", 10.0, 5.0
+        )
+    assert dup.value.code == "duplicate"
+    with pytest.raises(DomainError):
+        wet_weather.record_actual(store, ACTOR, "F1", 2000.0, 18.0, "2026-03-09T12:00:00Z")
+    wet_weather.set_profile(store, ACTOR, "WW-SOUTH", "SOUTH", 900.0, 300.0, 0.5, 50.0)
+    with pytest.raises(DomainError):
+        wet_weather_reports.drawdown_plan(store, "SOUTH", "F1")
