@@ -1,4 +1,4 @@
-"""Schema migrations 63-66: dosing, permit forecasting, calibration, RDII."""
+"""Schema migrations 63-68: dosing, forecasting, calibration, routes."""
 
 from __future__ import annotations
 
@@ -96,6 +96,104 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
         );
         CREATE INDEX idx_catchment_daily_flows_day
             ON catchment_daily_flows(read_on, catchment_code);
+        """,
+    ),
+    (
+        67,
+        """
+        CREATE TABLE sludge_outlets (
+            code TEXT PRIMARY KEY,
+            plant_code TEXT NOT NULL REFERENCES plants(code),
+            name TEXT NOT NULL,
+            route TEXT NOT NULL,
+            distance_km REAL NOT NULL CHECK (distance_km >= 0),
+            weekly_capacity_wet_tonnes REAL NOT NULL
+                CHECK (weekly_capacity_wet_tonnes > 0),
+            gate_fee_cents_per_wet_tonne INTEGER NOT NULL
+                CHECK (gate_fee_cents_per_wet_tonne >= 0),
+            haul_cents_per_tonne_km INTEGER NOT NULL
+                CHECK (haul_cents_per_tonne_km >= 0),
+            min_dry_solids_pct REAL NOT NULL
+                CHECK (min_dry_solids_pct >= 0 AND min_dry_solids_pct <= 100),
+            max_dry_solids_pct REAL NOT NULL
+                CHECK (max_dry_solids_pct >= 0 AND max_dry_solids_pct <= 100),
+            status TEXT NOT NULL DEFAULT 'active',
+            created_at TEXT NOT NULL,
+            CHECK (min_dry_solids_pct <= max_dry_solids_pct)
+        );
+        CREATE INDEX idx_sludge_outlets_plant
+            ON sludge_outlets(plant_code, status, route);
+        CREATE TABLE sludge_route_plans (
+            code TEXT PRIMARY KEY,
+            plant_code TEXT NOT NULL REFERENCES plants(code),
+            week_start TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'draft',
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX idx_sludge_route_plans_plant
+            ON sludge_route_plans(plant_code, week_start, status);
+        CREATE TABLE sludge_route_allocations (
+            code TEXT PRIMARY KEY,
+            plan_code TEXT NOT NULL REFERENCES sludge_route_plans(code),
+            batch_code TEXT NOT NULL REFERENCES sludge_batches(code),
+            outlet_code TEXT NOT NULL REFERENCES sludge_outlets(code),
+            scheduled_on TEXT NOT NULL,
+            wet_tonnes REAL NOT NULL CHECK (wet_tonnes > 0),
+            dry_tonnes REAL NOT NULL CHECK (dry_tonnes > 0),
+            cost_cents INTEGER NOT NULL CHECK (cost_cents >= 0),
+            co2_kg REAL NOT NULL CHECK (co2_kg >= 0),
+            actual_wet_tonnes REAL CHECK (actual_wet_tonnes > 0),
+            actual_cost_cents INTEGER CHECK (actual_cost_cents >= 0),
+            delivered_on TEXT,
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX idx_sludge_allocations_plan
+            ON sludge_route_allocations(plan_code, scheduled_on);
+        CREATE INDEX idx_sludge_allocations_batch
+            ON sludge_route_allocations(batch_code);
+        CREATE INDEX idx_sludge_allocations_outlet
+            ON sludge_route_allocations(outlet_code, scheduled_on);
+        """,
+    ),
+    (
+        68,
+        """
+        CREATE TABLE wet_weather_profiles (
+            code TEXT PRIMARY KEY,
+            plant_code TEXT NOT NULL UNIQUE REFERENCES plants(code),
+            pass_forward_m3h REAL NOT NULL CHECK (pass_forward_m3h > 0),
+            dry_weather_flow_m3h REAL NOT NULL
+                CHECK (dry_weather_flow_m3h >= 0),
+            runoff_coefficient REAL NOT NULL
+                CHECK (runoff_coefficient > 0 AND runoff_coefficient <= 1),
+            catchment_area_ha REAL CHECK (catchment_area_ha > 0),
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+        CREATE TABLE wet_weather_forecasts (
+            code TEXT PRIMARY KEY,
+            plant_code TEXT NOT NULL REFERENCES plants(code),
+            issued_at TEXT NOT NULL,
+            starts_at TEXT NOT NULL,
+            duration_hours REAL NOT NULL CHECK (duration_hours > 0),
+            rainfall_mm REAL NOT NULL CHECK (rainfall_mm >= 0),
+            wetness_index REAL NOT NULL
+                CHECK (wetness_index >= 0 AND wetness_index <= 1),
+            catchment_area_ha REAL NOT NULL CHECK (catchment_area_ha > 0),
+            predicted_runoff_m3 REAL NOT NULL CHECK (predicted_runoff_m3 >= 0),
+            predicted_peak_m3h REAL NOT NULL CHECK (predicted_peak_m3h >= 0),
+            excess_m3 REAL NOT NULL CHECK (excess_m3 >= 0),
+            storage_available_m3 REAL NOT NULL
+                CHECK (storage_available_m3 >= 0),
+            recommendation TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'issued',
+            actual_peak_m3h REAL CHECK (actual_peak_m3h >= 0),
+            actual_rainfall_mm REAL CHECK (actual_rainfall_mm >= 0),
+            observed_at TEXT,
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX idx_wet_weather_forecasts_plant
+            ON wet_weather_forecasts(plant_code, starts_at, status);
         """,
     ),
 )
