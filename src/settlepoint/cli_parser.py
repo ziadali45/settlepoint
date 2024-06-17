@@ -26,6 +26,7 @@ from settlepoint.cli_parser_network import register_network
 from settlepoint.cli_parser_ops import register_operations
 from settlepoint.cli_parser_process import register_process
 from settlepoint.cli_parser_resources import register_resources
+from settlepoint.cli_parser_sludge_routes import register_sludge_routes, register_wet_weather
 from settlepoint.logging_setup import LOG_LEVELS
 
 
@@ -74,6 +75,8 @@ def build_parser() -> argparse.ArgumentParser:
     register_process(sub, leaf, group)
     register_dose(sub, leaf, group)
     register_hydro(sub, leaf, group)
+    register_sludge_routes(sub, leaf, group)
+    register_wet_weather(sub, leaf, group)
     return parser
 
 

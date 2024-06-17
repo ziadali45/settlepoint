@@ -64,8 +64,10 @@ def test_lab_results_csv_and_bad_dataset(
         "return_liquors",
         "sludge",
         "sludge_age",
+        "sludge_allocations",
         "storm_events",
         "thickeners",
+        "wet_weather_forecasts",
     }
 
 
