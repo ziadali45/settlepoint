@@ -12,7 +12,7 @@ and `requirements-build.lock`.
    exact USD cents, milli-cent energy tariffs, parameter units. Typed
    errors carry stable codes. Nothing here touches the database.
 2. **Store** (`store.py`, `schema.py`) — append-only migrations in
-   `schema` (currently version 62), applied by `store`; transactions
+   `schema` (currently version 63), applied by `store`; transactions
    (`BEGIN IMMEDIATE`; nested calls join the
    outer transaction), savepoints, the audit trail, and closed
    allowlists for code-keyed tables and readable pragmas. Values are
@@ -106,7 +106,14 @@ and `requirements-build.lock`.
      (`grit`), return liquor ammonia load and balancing
      (`return_liquors`), receiving-water quality monitoring with
      dated site limits, exceedance verdicts and
-     upstream/downstream impact (`receiving`).
+     upstream/downstream impact (`receiving`), CHP unit registry
+     with part-load efficiency curves (`dispatch`), hourly biogas
+     dispatch planning with merit order, minimum load/run and
+     start-cost rules plus plan-versus-actual variance
+     (`dispatch_plan`), digester heat sources, sinks and daily
+     heat balance (`heat_recovery`), heat-recovery summaries,
+     effectiveness trend, plant comparison, capacity headroom and
+     cold-snap outlook (`heat_outlook`).
      Shared summary, monthly-trend and
      plant-ranking shapes for the daily-reading modules live in
      `ranking`, so league-table rules (unmeasured plants last,
@@ -120,10 +127,12 @@ and `requirements-build.lock`.
    Aggregations are set-based SQL, not whole-table loads.
 4. **CLI** — argument definitions (`cli_parser`, `cli_parser_ops`,
    `cli_parser_network`, `cli_parser_resources`, `cli_parser_admin`,
-   `cli_parser_analytics`, `cli_parser_process`),
+   `cli_parser_analytics`, `cli_parser_process`,
+   `cli_parser_energy_plan`),
    thin handlers (`cli_handlers_ops`, `cli_handlers_network`,
    `cli_handlers_resources`, `cli_handlers_admin`,
-   `cli_handlers_analytics`, `cli_handlers_process`, shared types in
+   `cli_handlers_analytics`, `cli_handlers_process`,
+   `cli_handlers_energy_plan`, shared types in
    `cli_support`) that unpack arguments, call one domain function and
    decide the exit code, text rendering (`cli_render`), and the entry
    point (`cli`) that resolves
