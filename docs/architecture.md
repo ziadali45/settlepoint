@@ -107,10 +107,12 @@ and `requirements-build.lock`.
      (`return_liquors`), receiving-water quality monitoring with
      dated site limits, exceedance verdicts and
      upstream/downstream impact (`receiving`), CHP unit registry
-     with part-load efficiency curves (`dispatch`), hourly biogas
-     dispatch planning with merit order, minimum load/run and
-     start-cost rules plus plan-versus-actual variance
-     (`dispatch_plan`), digester heat sources, sinks and daily
+     with part-load efficiency curves (`dispatch`), greedy hourly
+     biogas allocation in merit order with minimum load/run and
+     start-cost rules (`dispatch_engine`), dispatch plan storage
+     and retrieval (`dispatch_plan`), plan-versus-actual variance
+     and dispatch summaries (`dispatch_outcomes`), digester heat
+     sources, sinks and daily
      heat balance (`heat_recovery`), heat-recovery summaries,
      effectiveness trend, plant comparison, capacity headroom and
      cold-snap outlook (`heat_outlook`).
