@@ -134,5 +134,63 @@ def allocate(
                 continue
             slots.append(_make_slot(unit, hour, load, gas_needed, prices, site_left, heat_left))
             gas_left -= gas_needed
+    return _enforce_run_rules(merit, slots, gas_left, energy_per_m3, prices, site_left, heat_left)
+
+
+def blocks(slots: list[dict[str, Any]]) -> list[list[dict[str, Any]]]:
+    """Contiguous hourly runs within one unit's slots."""
+    grouped: list[list[dict[str, Any]]] = []
+    for slot in sorted(slots, key=lambda item: int(item["hour"])):
+        if grouped and int(slot["hour"]) == int(grouped[-1][-1]["hour"]) + 1:
+            grouped[-1].append(slot)
+        else:
+            grouped.append([slot])
+    return grouped
+
+
+def _enforce_run_rules(
+    units: list[dict[str, Any]],
+    slots: list[dict[str, Any]],
+    gas_left: float,
+    energy_per_m3: float,
+    prices: Prices,
+    site_left: list[float],
+    heat_left: list[float],
+) -> tuple[list[dict[str, Any]], float]:
+    """Extend or drop short blocks, then drop starts that do not pay."""
+    for unit in units:
+        minimum = int(unit["min_run_hours"])
+        while True:
+            own = [slot for slot in slots if slot["unit_code"] == unit["code"]]
+            short = next((b for b in blocks(own) if len(b) < minimum), None)
+            if short is None:
+                break
+            occupied = {int(slot["hour"]) for slot in own}
+            neighbours = [
+                hour
+                for hour in (int(short[0]["hour"]) - 1, int(short[-1]["hour"]) + 1)
+                if 0 <= hour < HOURS and hour not in occupied
+            ]
+            neighbours.sort(key=lambda hour: (-prices.import_at(hour), hour))
+            min_kw = float(unit["min_load_kw"])
+            efficiency = dispatch.efficiency_at(unit["curve"], float(unit["min_load_pct"]))
+            extension_gas = min_kw / (efficiency / 100.0) / energy_per_m3
+            if neighbours and gas_left >= extension_gas:
+                slots.append(
+                    _make_slot(
+                        unit, neighbours[0], min_kw, extension_gas, prices, site_left, heat_left
+                    )
+                )
+                gas_left -= extension_gas
+            else:
+                gas_left += sum(float(slot["gas_m3"]) for slot in short)
+                slots = [slot for slot in slots if slot not in short]
+        start_cost_mc = int(unit["start_cost_cents"]) * 1000
+        if start_cost_mc:
+            own = [slot for slot in slots if slot["unit_code"] == unit["code"]]
+            for block in blocks(own):
+                if sum(float(slot["value_mc"]) for slot in block) <= start_cost_mc:
+                    gas_left += sum(float(slot["gas_m3"]) for slot in block)
+                    slots = [slot for slot in slots if slot not in block]
     slots.sort(key=lambda slot: (int(slot["hour"]), str(slot["unit_code"])))
     return slots, gas_left
