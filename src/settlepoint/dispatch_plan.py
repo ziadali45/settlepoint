@@ -10,9 +10,10 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import specs
-from settlepoint.dispatch_engine import HOURS, Prices, blocks, cents
-from settlepoint.store import Store
+from settlepoint import dispatch, plants, specs
+from settlepoint.dispatch_engine import HOURS, Prices, allocate, blocks, cents, validate_price
+from settlepoint.errors import conflict, duplicate, invalid
+from settlepoint.store import Store, require_actor
 
 
 def _totals(
@@ -119,3 +120,94 @@ def list_plans(
         " ORDER BY p.plan_on DESC, p.code",
         (plant, plant, *specs.optional_date_range(since, until)),
     )
+
+
+def create_plan(
+    store: Store,
+    actor: str | None,
+    code: str,
+    plant_code: str,
+    plan_on: str,
+    gas_available_m3: float,
+    methane_pct: float,
+    heat_demand_kwh: float,
+    site_demand_kwh: float,
+    import_mc: int,
+    export_mc: int,
+    heat_mc: int,
+    peak_mc: int | None = None,
+    peak_start: int | None = None,
+    peak_end: int | None = None,
+) -> dict[str, Any]:
+    actor = require_actor(actor)
+    code = specs.require_code(code)
+    day = specs.parse_date(plan_on, "plan_on").isoformat()
+    gas = specs.require_non_negative(gas_available_m3, "gas_available_m3")
+    methane = specs.require_non_negative(methane_pct, "methane_pct")
+    if methane > 100.0:
+        raise invalid("methane_pct", "must be between 0 and 100")
+    heat_demand = specs.require_non_negative(heat_demand_kwh, "heat_demand_kwh")
+    site_demand = specs.require_non_negative(site_demand_kwh, "site_demand_kwh")
+    peak = (peak_mc, peak_start, peak_end)
+    if any(value is None for value in peak) and any(value is not None for value in peak):
+        raise invalid("peak", "peak price, start hour and end hour come together")
+    if peak_start is not None and peak_end is not None and not 0 <= peak_start < peak_end <= HOURS:
+        raise invalid("peak_start_hour", "peak window must lie inside the day")
+    prices = Prices(
+        validate_price(import_mc, "import_price"),
+        validate_price(export_mc, "export_price"),
+        validate_price(heat_mc, "heat_value"),
+        validate_price(peak_mc, "peak_import_price") if peak_mc is not None else None,
+        peak_start,
+        peak_end,
+    )
+    with store.transaction():
+        plant = plants.get_plant(store, plant_code)
+        if store.exists("dispatch_plans", code):
+            raise duplicate("dispatch plan", code)
+        in_service = dispatch.list_units(store, str(plant["code"]), "in_service")
+        units = [unit for unit in in_service if unit["curve"]]
+        excluded = [str(unit["code"]) for unit in in_service if not unit["curve"]]
+        if not units:
+            raise conflict("no in-service CHP unit with an efficiency curve at this plant")
+        slots, _unspent = allocate(units, gas, methane, heat_demand, site_demand, prices)
+        header: dict[str, Any] = {
+            "code": code,
+            "plant_code": plant["code"],
+            "plan_on": day,
+            "gas_available_m3": gas,
+            "methane_pct": methane,
+            "heat_demand_kwh": heat_demand,
+            "site_demand_kwh": site_demand,
+            "import_millicents_per_kwh": prices.import_mc,
+            "export_millicents_per_kwh": prices.export_mc,
+            "peak_import_millicents_per_kwh": prices.peak_mc,
+            "peak_start_hour": peak_start,
+            "peak_end_hour": peak_end,
+            "heat_value_millicents_per_kwh": prices.heat_mc,
+            **_totals(slots, units, heat_demand, site_demand, prices),
+        }
+        columns = list(header)
+        store.execute(
+            f"INSERT INTO dispatch_plans ({', '.join(columns)}, created_at)"
+            f" VALUES ({', '.join('?' for _ in columns)}, ?)",
+            (*header.values(), specs.format_datetime(specs.now_utc())),
+        )
+        for slot in slots:
+            store.execute(
+                "INSERT INTO dispatch_slots (plan_code, unit_code, hour, load_kw,"
+                " electricity_kwh, heat_kwh, gas_m3) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (
+                    code,
+                    slot["unit_code"],
+                    slot["hour"],
+                    slot["load_kw"],
+                    slot["electricity_kwh"],
+                    slot["heat_kwh"],
+                    slot["gas_m3"],
+                ),
+            )
+        store.audit(
+            actor, "plan", "dispatch_plan", code, f"{day} generation={header['generation_kwh']} kWh"
+        )
+    return _payload(header, slots, excluded)
