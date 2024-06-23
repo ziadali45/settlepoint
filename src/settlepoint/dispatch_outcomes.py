@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import chp, specs
+from settlepoint import chp, plants, ranking, specs
 from settlepoint.dispatch_engine import cents
 from settlepoint.dispatch_plan import get_plan
 from settlepoint.errors import duplicate, invalid
@@ -143,3 +143,48 @@ def variance(store: Store, plan_code: str) -> dict[str, Any]:
         "within_tolerance": not problems,
         "partial": False,
     }
+
+
+def dispatch_summary(store: Store, plant_code: str, since: str, until: str) -> dict[str, Any]:
+    """Planned value and actual coverage for one plant over a period."""
+    plant = plants.get_plant(store, plant_code)
+    start, end = specs.require_date_range(since, until)
+    row = store.query_one_required(
+        "SELECT COUNT(p.code) AS plans, COUNT(a.plan_code) AS actuals,"
+        " COALESCE(SUM(p.generation_kwh), 0) AS planned_generation_kwh,"
+        " COALESCE(SUM(p.gas_used_m3), 0) AS planned_gas_m3,"
+        " COALESCE(SUM(p.unmet_heat_kwh), 0) AS unmet_heat_kwh,"
+        " COALESCE(SUM(p.net_cents), 0) AS planned_net_cents,"
+        " COALESCE(SUM(a.electricity_kwh), 0) AS actual_generation_kwh,"
+        " COALESCE(SUM(a.gas_used_m3), 0) AS actual_gas_m3"
+        " FROM dispatch_plans p LEFT JOIN dispatch_actuals a ON a.plan_code = p.code"
+        " WHERE p.plant_code = ? AND p.plan_on BETWEEN ? AND ?",
+        (plant["code"], start, end),
+    )
+    plans = int(row["plans"])
+    planned_gas = float(row["planned_gas_m3"])
+    return {
+        "plant_code": plant["code"],
+        "since": start,
+        "until": end,
+        "plans": plans,
+        "actuals": int(row["actuals"]),
+        "actual_coverage_pct": ranking.pct(int(row["actuals"]), plans),
+        "planned_generation_kwh": round(float(row["planned_generation_kwh"]), 1),
+        "actual_generation_kwh": round(float(row["actual_generation_kwh"]), 1),
+        "planned_gas_m3": round(planned_gas, 1),
+        "actual_gas_m3": round(float(row["actual_gas_m3"]), 1),
+        "unmet_heat_kwh": round(float(row["unmet_heat_kwh"]), 1),
+        "planned_net_cents": int(row["planned_net_cents"]),
+        "net_cents_per_gas_m3": round(int(row["planned_net_cents"]) / planned_gas, 2)
+        if planned_gas
+        else None,
+        "partial": plans == 0 or int(row["actuals"]) < plans,
+    }
+
+
+def compare_plants(store: Store, since: str, until: str) -> dict[str, Any]:
+    """Rank plants by planned net value per cubic metre of gas."""
+    return ranking.compare_plants(
+        store, since, until, dispatch_summary, "net_cents_per_gas_m3", "best_net_value"
+    )
