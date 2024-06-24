@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from settlepoint import dispatch, dispatch_plan, plants
+from settlepoint import dispatch, dispatch_outcomes, dispatch_plan, plants
 from settlepoint.errors import DomainError
 from settlepoint.store import Store
 from tests.conftest import ACTOR
@@ -205,3 +205,70 @@ def test_plan_refusals(store: Store, plant: dict[str, object]) -> None:
             5000,
             3000,
         )
+
+
+def test_actual_variance_within_and_beyond_tolerance(
+    store: Store, plant: dict[str, object]
+) -> None:
+    add_unit(store)
+    make_plan(store)
+    missing = dispatch_outcomes.variance(store, "PLAN1")
+    assert missing["partial"] is True
+    assert missing["problems"] == ["actual_missing"]
+    scored = dispatch_outcomes.record_actual(
+        store, ACTOR, "PLAN1", 167.168, 360.0, 360.0, 2040.0, 0.0, 1, start_cost_cents=500
+    )
+    assert scored["generation_variance_pct"] == -10.0
+    assert scored["gas_variance_pct"] == 0.0
+    assert scored["heat_variance_pct"] == -10.0
+    assert scored["actual_net_cents"] == -40220
+    assert scored["net_variance_cents"] == -920
+    assert scored["within_tolerance"] is True
+    assert scored["partial"] is False
+    with pytest.raises(DomainError) as duplicate:
+        dispatch_outcomes.record_actual(store, ACTOR, "PLAN1", 1.0, 1.0, 1.0, 0.0, 0.0, 1)
+    assert duplicate.value.code == "duplicate"
+    make_plan(store, "PLAN2")
+    poor = dispatch_outcomes.record_actual(
+        store, ACTOR, "PLAN2", 200.0, 300.0, 200.0, 2100.0, 0.0, 3, start_cost_cents=1500
+    )
+    assert poor["problems"] == ["generation_shortfall", "gas_overrun", "heat_shortfall"]
+    assert poor["start_variance"] == 2
+    assert poor["within_tolerance"] is False
+
+
+def test_actual_refuses_impossible_output(store: Store, plant: dict[str, object]) -> None:
+    add_unit(store)
+    make_plan(store)
+    with pytest.raises(DomainError, match="exceeds the methane energy"):
+        dispatch_outcomes.record_actual(store, ACTOR, "PLAN1", 10.0, 500.0, 0.0, 0.0, 0.0, 1)
+    with pytest.raises(DomainError, match="starts"):
+        dispatch_outcomes.record_actual(store, ACTOR, "PLAN1", 10.0, 5.0, 5.0, 0.0, 0.0, -1)
+    with pytest.raises(DomainError):
+        dispatch_outcomes.record_actual(store, None, "PLAN1", 10.0, 5.0, 5.0, 0.0, 0.0, 1)
+
+
+def test_dispatch_summary_and_compare(store: Store, plant: dict[str, object]) -> None:
+    add_unit(store)
+    make_plan(store)
+    make_plan(store, "PLAN2")
+    dispatch_outcomes.record_actual(
+        store, ACTOR, "PLAN1", 167.168, 400.0, 400.0, 2000.0, 0.0, 1, start_cost_cents=500
+    )
+    summary = dispatch_outcomes.dispatch_summary(store, "NORTH", "2026-03-01", "2026-03-31")
+    assert summary["plans"] == 2
+    assert summary["actuals"] == 1
+    assert summary["actual_coverage_pct"] == 50.0
+    assert summary["planned_generation_kwh"] == 800.0
+    assert summary["actual_generation_kwh"] == 400.0
+    assert summary["planned_net_cents"] == -78600
+    assert summary["net_cents_per_gas_m3"] == pytest.approx(-235.09, abs=0.01)
+    assert summary["partial"] is True
+    plants.create_plant(store, ACTOR, "SOUTH", "South Works", 30000.0)
+    compared = dispatch_outcomes.compare_plants(store, "2026-03-01", "2026-03-31")
+    assert compared["best_net_value"] == "NORTH"
+    assert compared["partial"] is True
+    empty = dispatch_outcomes.dispatch_summary(store, "SOUTH", "2026-03-01", "2026-03-31")
+    assert empty["plans"] == 0
+    assert empty["net_cents_per_gas_m3"] is None
+    assert empty["partial"] is True
