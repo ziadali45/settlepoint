@@ -1879,8 +1879,54 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
         );
         """,
     ),
+    (
+        64,
+        """
+        CREATE TABLE heat_sources (
+            code TEXT PRIMARY KEY,
+            plant_code TEXT NOT NULL REFERENCES plants(code),
+            name TEXT NOT NULL,
+            kind TEXT NOT NULL,
+            capacity_kw REAL NOT NULL CHECK (capacity_kw > 0),
+            recovery_efficiency_pct REAL NOT NULL
+                CHECK (recovery_efficiency_pct > 0 AND recovery_efficiency_pct <= 100),
+            status TEXT NOT NULL DEFAULT 'in_service',
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX idx_heat_sources_plant ON heat_sources(plant_code, status);
+        CREATE TABLE heat_sinks (
+            code TEXT PRIMARY KEY,
+            plant_code TEXT NOT NULL REFERENCES plants(code),
+            name TEXT NOT NULL,
+            kind TEXT NOT NULL,
+            demand_kw REAL NOT NULL CHECK (demand_kw > 0),
+            priority INTEGER NOT NULL DEFAULT 3 CHECK (priority >= 1 AND priority <= 5),
+            status TEXT NOT NULL DEFAULT 'active',
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX idx_heat_sinks_plant ON heat_sinks(plant_code, status, priority);
+        CREATE TABLE heat_days (
+            plant_code TEXT NOT NULL REFERENCES plants(code),
+            read_on TEXT NOT NULL,
+            ambient_temp_c REAL NOT NULL
+                CHECK (ambient_temp_c >= -30 AND ambient_temp_c <= 50),
+            jacket_kwh REAL NOT NULL DEFAULT 0 CHECK (jacket_kwh >= 0),
+            exhaust_kwh REAL NOT NULL DEFAULT 0 CHECK (exhaust_kwh >= 0),
+            effluent_kwh REAL NOT NULL DEFAULT 0 CHECK (effluent_kwh >= 0),
+            sludge_demand_kwh REAL NOT NULL DEFAULT 0 CHECK (sludge_demand_kwh >= 0),
+            building_demand_kwh REAL NOT NULL DEFAULT 0
+                CHECK (building_demand_kwh >= 0),
+            other_demand_kwh REAL NOT NULL DEFAULT 0 CHECK (other_demand_kwh >= 0),
+            boiler_heat_kwh REAL NOT NULL DEFAULT 0 CHECK (boiler_heat_kwh >= 0),
+            boiler_efficiency_pct REAL NOT NULL DEFAULT 85
+                CHECK (boiler_efficiency_pct > 0 AND boiler_efficiency_pct <= 100),
+            created_at TEXT NOT NULL,
+            PRIMARY KEY (plant_code, read_on)
+        );
+        """,
+    ),
 )
 
 # The version a fully migrated database reports; bump with each new
 # migration appended above.
-SCHEMA_VERSION = 63
+SCHEMA_VERSION = 64
