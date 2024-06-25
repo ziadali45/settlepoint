@@ -121,3 +121,64 @@ def set_source_status(store: Store, actor: str | None, code: str, status: str) -
         code,
         status,
     )
+
+
+def create_sink(
+    store: Store,
+    actor: str | None,
+    code: str,
+    plant_code: str,
+    name: str,
+    kind: str,
+    demand_kw: float,
+    priority: int = 3,
+) -> dict[str, Any]:
+    actor = require_actor(actor)
+    code = specs.require_code(code)
+    if isinstance(priority, bool) or not isinstance(priority, int) or not 1 <= priority <= 5:
+        raise invalid("priority", "must be a whole number between 1 and 5")
+    with store.transaction():
+        plant = plants.get_plant(store, plant_code)
+        _register(
+            store,
+            actor,
+            "heat_sinks",
+            "heat sink",
+            {
+                "code": code,
+                "plant_code": plant["code"],
+                "name": specs.require_text(name, "name"),
+                "kind": specs.require_choice(kind, SINK_KINDS, "kind"),
+                "demand_kw": specs.require_positive(demand_kw, "demand_kw"),
+                "priority": priority,
+                "status": "active",
+            },
+        )
+    return get_sink(store, code)
+
+
+def get_sink(store: Store, code: str) -> dict[str, Any]:
+    return store.fetch_code("heat_sinks", "heat sink", code)
+
+
+def list_sinks(
+    store: Store, plant_code: str | None = None, status: str | None = None
+) -> list[dict[str, Any]]:
+    return store.list_plant_status(
+        "heat_sinks", "plant_code, priority, code", plant_code, status, SINK_STATUSES
+    )
+
+
+def set_sink_status(store: Store, actor: str | None, code: str, status: str) -> dict[str, Any]:
+    return ranking.set_entity_status(
+        store,
+        require_actor(actor),
+        "heat_sinks",
+        "heat sink",
+        "heat_sink",
+        SINK_TRANSITIONS,
+        SINK_STATUSES,
+        get_sink,
+        code,
+        status,
+    )
