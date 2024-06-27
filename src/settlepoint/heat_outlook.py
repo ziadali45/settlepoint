@@ -13,6 +13,7 @@ from __future__ import annotations
 from typing import Any
 
 from settlepoint import heat_recovery, plants, ranking, specs
+from settlepoint.errors import invalid
 from settlepoint.store import Store
 
 _RECOVERED = "(jacket_kwh + exhaust_kwh + effluent_kwh)"
@@ -82,3 +83,85 @@ def compare_plants(store: Store, since: str, until: str) -> dict[str, Any]:
         "effectiveness_pct",
         "best_effectiveness",
     )
+
+
+def capacity(store: Store, plant_code: str) -> dict[str, Any]:
+    """Installed recoverable kilowatts against active sink demand."""
+    plant = plants.get_plant(store, plant_code)
+    sources = store.query_all(
+        "SELECT kind, COUNT(*) AS units,"
+        " SUM(capacity_kw * recovery_efficiency_pct / 100.0) AS recoverable_kw"
+        " FROM heat_sources WHERE plant_code = ? AND status = 'in_service'"
+        " GROUP BY kind ORDER BY kind",
+        (plant["code"],),
+    )
+    sinks = store.query_all(
+        "SELECT kind, COUNT(*) AS units, SUM(demand_kw) AS demand_kw"
+        " FROM heat_sinks WHERE plant_code = ? AND status = 'active'"
+        " GROUP BY kind ORDER BY kind",
+        (plant["code"],),
+    )
+    recoverable = sum(float(row["recoverable_kw"]) for row in sources)
+    demand = sum(float(row["demand_kw"]) for row in sinks)
+    return {
+        "plant_code": plant["code"],
+        "sources_by_kind": sources,
+        "sinks_by_kind": sinks,
+        "recoverable_kw": round(recoverable, 1),
+        "sink_demand_kw": round(demand, 1),
+        "headroom_kw": round(recoverable - demand, 1),
+        "coverage_pct": ranking.pct(recoverable, demand),
+        "covers_demand": bool(sources and sinks) and recoverable >= demand,
+        "partial": not sources or not sinks,
+    }
+
+
+def cold_snap(store: Store, plant_code: str, forecast_temp_c: float) -> dict[str, Any]:
+    """Expected heat demand and boiler need at a forecast temperature.
+
+    Demand is projected from the least-squares slope of the
+    plant's own recorded days; expected recovery is the mean of
+    days within 2 C of the forecast, falling back to the overall
+    mean and flagged partial when no similar day exists.
+    """
+    plant = plants.get_plant(store, plant_code)
+    if not -30.0 <= forecast_temp_c <= 50.0:
+        raise invalid("forecast_temp_c", "must be between -30 and 50")
+    days = heat_recovery.list_days(store, str(plant["code"]))
+    similar = [day for day in days if abs(float(day["ambient_temp_c"]) - forecast_temp_c) <= 2.0]
+    slope = None
+    predicted = None
+    if len(days) >= 3:
+        temps = ranking.field_values(days, "ambient_temp_c")
+        demands = ranking.field_values(days, "demand_kwh")
+        mean_temp = sum(temps) / len(temps)
+        mean_demand = sum(demands) / len(demands)
+        spread = sum((temp - mean_temp) ** 2 for temp in temps)
+        if spread:
+            slope = (
+                sum(
+                    (temp - mean_temp) * (demand - mean_demand)
+                    for temp, demand in zip(temps, demands, strict=True)
+                )
+                / spread
+            )
+            predicted = max(mean_demand + slope * (forecast_temp_c - mean_temp), 0.0)
+    basis = similar if similar else days
+    expected_recovered = ranking.mean(ranking.field_values(basis, "recovered_kwh"), 1)
+    boiler_needed = None
+    if predicted is not None and expected_recovered is not None:
+        boiler_needed = round(max(predicted - expected_recovered, 0.0), 1)
+    return {
+        "plant_code": plant["code"],
+        "forecast_temp_c": forecast_temp_c,
+        "recorded_days": len(days),
+        "similar_days": len(similar),
+        "demand_slope_kwh_per_c": round(slope, 2) if slope is not None else None,
+        "predicted_demand_kwh": round(predicted, 1) if predicted is not None else None,
+        "expected_recovered_kwh": expected_recovered,
+        "boiler_needed_kwh": boiler_needed,
+        "mean_similar_boiler_kwh": ranking.mean(
+            ranking.field_values(similar, "boiler_heat_kwh"), 1
+        ),
+        "partial": predicted is None or not similar,
+    }
