@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from settlepoint import heat_recovery, plants
+from settlepoint import heat_outlook, heat_recovery, plants
 from settlepoint.errors import DomainError
 from settlepoint.store import Store
 from tests.conftest import ACTOR
@@ -142,3 +142,74 @@ def test_record_day_refusals(store: Store, plant: dict[str, object]) -> None:
     assert unregistered["recoverable_capacity_kwh"] is None
     assert "boiler_dependent" in unregistered["problems"]
     assert "low_effectiveness" in unregistered["problems"]
+
+
+def test_summary_trend_and_compare(store: Store, plant: dict[str, object]) -> None:
+    seed_registry(store)
+    seed_days(store)
+    summary = heat_outlook.heat_summary(store, "NORTH", "2026-03-01", "2026-03-31")
+    assert summary["days"] == 3
+    assert summary["recovered_kwh"] == 9000.0
+    assert summary["demand_kwh"] == 8400.0
+    assert summary["useful_kwh"] == 7000.0
+    assert summary["effectiveness_pct"] == pytest.approx(83.3, abs=0.1)
+    assert summary["boiler_share_pct"] == pytest.approx(11.9, abs=0.1)
+    assert summary["unmet_kwh"] == 400.0
+    assert summary["mean_ambient_temp_c"] == 5.0
+    assert summary["coldest_ambient_temp_c"] == 0.0
+    assert summary["partial"] is False
+    trend = heat_outlook.heat_trend(store, "NORTH")
+    assert trend["months"][0]["month"] == "2026-03"
+    assert trend["months"][0]["effectiveness_pct"] == pytest.approx(83.3, abs=0.1)
+    plants.create_plant(store, ACTOR, "SOUTH", "South Works", 30000.0)
+    compared = heat_outlook.compare_plants(store, "2026-03-01", "2026-03-31")
+    assert compared["best_effectiveness"] == "NORTH"
+    assert compared["partial"] is True
+    empty = heat_outlook.heat_summary(store, "SOUTH")
+    assert empty["days"] == 0
+    assert empty["effectiveness_pct"] is None
+    assert empty["partial"] is True
+    assert heat_outlook.heat_trend(store, "SOUTH")["partial"] is True
+
+
+def test_capacity_headroom(store: Store, plant: dict[str, object]) -> None:
+    empty = heat_outlook.capacity(store, "NORTH")
+    assert empty["partial"] is True
+    assert empty["covers_demand"] is False
+    seed_registry(store)
+    capacity = heat_outlook.capacity(store, "NORTH")
+    assert capacity["recoverable_kw"] == 210.0
+    assert capacity["sink_demand_kw"] == 200.0
+    assert capacity["headroom_kw"] == 10.0
+    assert capacity["coverage_pct"] == 105.0
+    assert capacity["covers_demand"] is True
+    assert capacity["partial"] is False
+    heat_recovery.set_source_status(store, ACTOR, "EXH1", "out_of_service")
+    reduced = heat_outlook.capacity(store, "NORTH")
+    assert reduced["recoverable_kw"] == 160.0
+    assert reduced["covers_demand"] is False
+
+
+def test_cold_snap_outlook(store: Store, plant: dict[str, object]) -> None:
+    seed_registry(store)
+    seed_days(store)
+    outlook = heat_outlook.cold_snap(store, "NORTH", 0.0)
+    assert outlook["recorded_days"] == 3
+    assert outlook["similar_days"] == 1
+    assert outlook["demand_slope_kwh_per_c"] == -140.0
+    assert outlook["predicted_demand_kwh"] == 3500.0
+    assert outlook["expected_recovered_kwh"] == 2000.0
+    assert outlook["boiler_needed_kwh"] == 1500.0
+    assert outlook["mean_similar_boiler_kwh"] == 1000.0
+    assert outlook["partial"] is False
+    far = heat_outlook.cold_snap(store, "NORTH", -10.0)
+    assert far["similar_days"] == 0
+    assert far["predicted_demand_kwh"] == 4900.0
+    assert far["partial"] is True
+    plants.create_plant(store, ACTOR, "SOUTH", "South Works", 30000.0)
+    thin = heat_outlook.cold_snap(store, "SOUTH", 0.0)
+    assert thin["predicted_demand_kwh"] is None
+    assert thin["boiler_needed_kwh"] is None
+    assert thin["partial"] is True
+    with pytest.raises(DomainError, match="forecast_temp_c"):
+        heat_outlook.cold_snap(store, "NORTH", -40.0)
