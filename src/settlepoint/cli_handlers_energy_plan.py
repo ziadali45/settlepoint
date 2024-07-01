@@ -10,7 +10,14 @@ from __future__ import annotations
 
 import argparse
 
-from settlepoint import dispatch, dispatch_outcomes, dispatch_plan, specs
+from settlepoint import (
+    dispatch,
+    dispatch_outcomes,
+    dispatch_plan,
+    heat_outlook,
+    heat_recovery,
+    specs,
+)
 from settlepoint.cli_support import Handler, Result, call, call_negative, negative_if, ok
 from settlepoint.store import Store
 
@@ -95,5 +102,51 @@ ENERGY_PLAN_HANDLERS: dict[str, Handler] = {
     ),
     "dispatch_compare": call_negative(
         dispatch_outcomes.compare_plants, "partial", "since", "until"
+    ),
+    "heat_source_add": call(
+        heat_recovery.create_source,
+        "actor",
+        "code",
+        "plant",
+        "name",
+        "kind",
+        "capacity_kw",
+        "recovery_efficiency_pct",
+    ),
+    "heat_source_list": call(heat_recovery.list_sources, "plant", "status"),
+    "heat_source_status": call(heat_recovery.set_source_status, "actor", "code", "status"),
+    "heat_sink_add": call(
+        heat_recovery.create_sink, "actor", "code", "plant", "name", "kind", "demand_kw", "priority"
+    ),
+    "heat_sink_list": call(heat_recovery.list_sinks, "plant", "status"),
+    "heat_sink_status": call(heat_recovery.set_sink_status, "actor", "code", "status"),
+    "heat_record": call_negative(
+        heat_recovery.record_day,
+        lambda r: bool(r["problems"]),
+        "actor",
+        "plant",
+        "on_date",
+        "ambient_temp_c",
+        jacket_kwh="jacket_kwh",
+        exhaust_kwh="exhaust_kwh",
+        effluent_kwh="effluent_kwh",
+        sludge_demand_kwh="sludge_demand_kwh",
+        building_demand_kwh="building_demand_kwh",
+        other_demand_kwh="other_demand_kwh",
+        boiler_heat_kwh="boiler_heat_kwh",
+        boiler_efficiency_pct="boiler_efficiency_pct",
+    ),
+    "heat_days": call(heat_recovery.list_days, "plant", "since", "until"),
+    "heat_summary": call_negative(heat_outlook.heat_summary, "partial", "plant", "since", "until"),
+    "heat_trend": call_negative(heat_outlook.heat_trend, "partial", "plant"),
+    "heat_compare": call_negative(heat_outlook.compare_plants, "partial", "since", "until"),
+    "heat_capacity": call_negative(
+        heat_outlook.capacity, lambda r: not r["covers_demand"], "plant"
+    ),
+    "heat_cold_snap": call_negative(
+        heat_outlook.cold_snap,
+        lambda r: r["partial"] or bool(r["boiler_needed_kwh"]),
+        "plant",
+        "forecast_temp_c",
     ),
 }
