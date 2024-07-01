@@ -376,6 +376,39 @@ _DATASETS: dict[str, tuple[tuple[str, ...], str]] = {
             "used_other_m3",
         ),
     ),
+    "dispatch": (
+        (
+            "plant_code",
+            "plan_on",
+            "plan_code",
+            "unit_code",
+            "hour",
+            "load_kw",
+            "electricity_kwh",
+            "heat_kwh",
+            "gas_m3",
+        ),
+        "SELECT p.plant_code, p.plan_on, s.plan_code, s.unit_code, s.hour,"
+        " s.load_kw, s.electricity_kwh, s.heat_kwh, s.gas_m3"
+        " FROM dispatch_slots s JOIN dispatch_plans p ON p.code = s.plan_code"
+        " WHERE (? IS NULL OR p.plant_code = ?)"
+        " AND (? IS NULL OR p.plan_on >= ?) AND (? IS NULL OR p.plan_on <= ?)"
+        " ORDER BY p.plan_on, s.hour, s.unit_code",
+    ),
+    "heat": _plant_day(
+        "heat_days",
+        (
+            "plant_code",
+            "read_on",
+            "ambient_temp_c",
+            "jacket_kwh",
+            "exhaust_kwh",
+            "effluent_kwh",
+            "sludge_demand_kwh",
+            "building_demand_kwh",
+            "boiler_heat_kwh",
+        ),
+    ),
 }
 
 DATASETS = tuple(sorted(_DATASETS))
