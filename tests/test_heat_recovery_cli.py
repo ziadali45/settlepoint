@@ -143,3 +143,45 @@ def test_heat_cli_flow(cli_ok: CliRunner, cli: CliRunner) -> None:
     assert outlook["boiler_needed_kwh"] == 1500.0
     assert cli_ok("heat", "source-status", "EXH1", "standby")["status"] == "standby"
     assert cli_ok("heat", "sink-status", "BLDG1", "isolated")["status"] == "isolated"
+
+
+def test_heat_cli_refusals_exit_2(cli_ok: CliRunner, cli: CliRunner) -> None:
+    code, payload = cli(
+        "heat",
+        "source-add",
+        "SRC1",
+        "Too good",
+        "--plant",
+        "NORTH",
+        "--kind",
+        "jacket",
+        "--capacity-kw",
+        "100",
+        "--recovery-efficiency-pct",
+        "101",
+    )
+    assert code == 2
+    assert payload["error"] == "invalid_input"
+    seed_cli(cli_ok)
+    code, _payload = cli(
+        "heat",
+        "record",
+        "--plant",
+        "NORTH",
+        "--on-date",
+        "2026-03-01",
+        "--ambient-temp-c",
+        "5",
+        "--jacket-kwh",
+        "6000",
+        "--sludge-demand-kwh",
+        "6000",
+    )
+    assert code == 2
+    cli_ok("heat", "sink-status", "BLDG1", "removed")
+    code, payload = cli("heat", "sink-status", "BLDG1", "active")
+    assert code == 2
+    assert payload["error"] == "invalid_transition"
+    code, summary = cli("heat", "summary", "--plant", "NORTH")
+    assert code == 1
+    assert summary["partial"] is True
