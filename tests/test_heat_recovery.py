@@ -213,3 +213,17 @@ def test_cold_snap_outlook(store: Store, plant: dict[str, object]) -> None:
     assert thin["partial"] is True
     with pytest.raises(DomainError, match="forecast_temp_c"):
         heat_outlook.cold_snap(store, "NORTH", -40.0)
+
+
+def test_boiler_efficiency_refusal(store: Store, plant: dict[str, object]) -> None:
+    with pytest.raises(DomainError, match="boiler_efficiency_pct"):
+        heat_recovery.record_day(
+            store,
+            ACTOR,
+            "NORTH",
+            "2026-03-01",
+            5.0,
+            sludge_demand_kwh=100.0,
+            boiler_heat_kwh=50.0,
+            boiler_efficiency_pct=101.0,
+        )
