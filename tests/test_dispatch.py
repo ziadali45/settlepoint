@@ -272,3 +272,111 @@ def test_dispatch_summary_and_compare(store: Store, plant: dict[str, object]) ->
     assert empty["plans"] == 0
     assert empty["net_cents_per_gas_m3"] is None
     assert empty["partial"] is True
+
+
+def test_validation_branches(store: Store, plant: dict[str, object]) -> None:
+    with pytest.raises(DomainError, match="min_load_pct"):
+        dispatch.create_unit(store, ACTOR, "CHP1", "NORTH", "Engine", 100.0, min_load_pct=101.0)
+    with pytest.raises(DomainError, match="whole number"):
+        dispatch.create_unit(store, ACTOR, "CHP1", "NORTH", "Engine", 100.0, min_run_hours=1.5)  # type: ignore[arg-type]
+    with pytest.raises(DomainError, match="between 1 and 24"):
+        dispatch.create_unit(store, ACTOR, "CHP1", "NORTH", "Engine", 100.0, min_run_hours=25)
+    add_unit(store)
+    with pytest.raises(DomainError, match="cannot parse point"):
+        dispatch.parse_curve("fifty:30,100:40")
+    with pytest.raises(DomainError, match="at least two"):
+        dispatch.set_curve(store, ACTOR, "CHP1", [(100.0, 40.0)])
+    with pytest.raises(DomainError, match="load_pct"):
+        dispatch.set_curve(store, ACTOR, "CHP1", [(50.0, 30.0), (110.0, 40.0)])
+    with pytest.raises(DomainError, match="efficiency_pct"):
+        dispatch.set_curve(store, ACTOR, "CHP1", [(50.0, 71.0), (100.0, 40.0)])
+    with pytest.raises(DomainError, match="no efficiency curve"):
+        dispatch.efficiency_at([], 50.0)
+    points = dispatch.get_unit(store, "CHP1")["curve"]
+    assert dispatch.efficiency_at(points, 110.0) == 40.0
+    with pytest.raises(DomainError, match="methane_pct"):
+        dispatch_plan.create_plan(
+            store,
+            ACTOR,
+            "PLANX",
+            "NORTH",
+            "2026-03-02",
+            100.0,
+            101.0,
+            100.0,
+            100.0,
+            20000,
+            5000,
+            3000,
+        )
+    with pytest.raises(DomainError, match="milli-cents"):
+        make_plan(store, "PLANX", import_mc=-1)
+    with pytest.raises(DomainError, match="whole milli-cents"):
+        make_plan(store, "PLANX", import_mc=1.5)  # type: ignore[arg-type]
+
+
+def test_zero_value_and_zero_methane_plans(store: Store, plant: dict[str, object]) -> None:
+    add_unit(store)
+    worthless = make_plan(store, "PLAN-ZERO", import_mc=0, export_mc=0, heat_mc=0)
+    assert worthless["generation_kwh"] == 0.0
+    no_methane = dispatch_plan.create_plan(
+        store,
+        ACTOR,
+        "PLAN-NOGAS",
+        "NORTH",
+        "2026-03-03",
+        500.0,
+        0.0,
+        2400.0,
+        2400.0,
+        20000,
+        5000,
+        3000,
+    )
+    assert no_methane["generation_kwh"] == 0.0
+    assert no_methane["gas_remaining_m3"] == 500.0
+    scored = dispatch_outcomes.record_actual(
+        store, ACTOR, "PLAN-NOGAS", 0.0, 0.0, 0.0, 2400.0, 0.0, 0
+    )
+    assert scored["generation_variance_pct"] is None
+    with pytest.raises(DomainError, match="start_cost_cents"):
+        dispatch_outcomes.record_actual(
+            store, ACTOR, "PLAN-ZERO", 0.0, 0.0, 0.0, 0.0, 0.0, 0, start_cost_cents=-1
+        )
+
+
+def test_minimum_run_extension_into_neighbour_hour(store: Store, plant: dict[str, object]) -> None:
+    add_unit(store)
+    plan = make_plan(
+        store,
+        heat_demand_kwh=0.0,
+        import_mc=0,
+        export_mc=0,
+        heat_mc=0,
+        peak_mc=40000,
+        peak_start=17,
+        peak_end=18,
+    )
+    assert [(s["hour"], s["load_kw"]) for s in plan["slots"]] == [  # type: ignore[attr-defined]
+        (16, 50.0),
+        (17, 100.0),
+    ]
+    assert plan["generation_kwh"] == 150.0
+    assert plan["start_count"] == 1
+
+
+def test_part_load_efficiency_can_veto_a_start(store: Store, plant: dict[str, object]) -> None:
+    dispatch.create_unit(
+        store,
+        ACTOR,
+        "CHP1",
+        "NORTH",
+        "Steep curve",
+        100.0,
+        min_load_pct=50.0,
+        min_run_hours=1,
+        heat_ratio=1.0,
+    )
+    dispatch.set_curve(store, ACTOR, "CHP1", [(50.0, 10.0), (100.0, 40.0)])
+    plan = make_plan(store, gas=22.986)
+    assert plan["generation_kwh"] == 0.0

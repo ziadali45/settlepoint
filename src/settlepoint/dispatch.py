@@ -143,8 +143,6 @@ def parse_curve(text: str) -> list[tuple[float, float]]:
             points.append((float(load_text), float(efficiency_text)))
         except ValueError:
             raise invalid("points", f"cannot parse point {chunk.strip()!r}") from None
-    if not points:
-        raise invalid("points", "at least two points are required")
     return points
 
 
