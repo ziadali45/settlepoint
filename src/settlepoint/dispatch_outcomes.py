@@ -46,14 +46,10 @@ def record_actual(
     heat = specs.require_non_negative(heat_kwh, "heat_kwh")
     imported = specs.require_non_negative(import_kwh, "import_kwh")
     exported = specs.require_non_negative(export_kwh, "export_kwh")
-    if isinstance(starts, bool) or not isinstance(starts, int) or starts < 0:
-        raise invalid("starts", "must be a whole number, zero or more")
-    if (
-        isinstance(start_cost_cents, bool)
-        or not isinstance(start_cost_cents, int)
-        or start_cost_cents < 0
-    ):
-        raise invalid("start_cost_cents", "must be whole cents, zero or more")
+    starts = specs.require_whole(starts, "starts", 0, 100_000)
+    start_cost_cents = specs.require_whole(
+        start_cost_cents, "start_cost_cents", 0, 100_000_000, " cents"
+    )
     with store.transaction():
         plan = store.fetch_code("dispatch_plans", "dispatch plan", plan_code)
         fuel_kwh = gas * float(plan["methane_pct"]) / 100.0 * chp.METHANE_KWH_PER_M3

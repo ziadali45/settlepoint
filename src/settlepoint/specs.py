@@ -322,6 +322,15 @@ def as_of_day(as_of: str | None) -> date:
     return parse_date(as_of, "as_of") if as_of else now_utc().date()
 
 
+def require_whole(value: int, field: str, low: int, high: int, unit: str = "") -> int:
+    """A whole number inside a stated range; bools are not numbers here."""
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise invalid(field, f"must be a whole number{unit}")
+    if not low <= value <= high:
+        raise invalid(field, f"must be between {low} and {high}{unit}")
+    return value
+
+
 def require_within_days(within_days: int) -> int:
     if within_days < 0 or within_days > 3650:
         raise invalid("within_days", "must be between 0 and 3650")

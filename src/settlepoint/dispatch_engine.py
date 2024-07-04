@@ -17,8 +17,7 @@ from __future__ import annotations
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any, NamedTuple
 
-from settlepoint import chp, dispatch
-from settlepoint.errors import invalid
+from settlepoint import chp, dispatch, specs
 
 HOURS = 24
 
@@ -43,11 +42,7 @@ class Prices(NamedTuple):
 
 
 def validate_price(value: int, field: str) -> int:
-    if isinstance(value, bool) or not isinstance(value, int):
-        raise invalid(field, "must be whole milli-cents per kWh")
-    if not 0 <= value <= 10_000_000:
-        raise invalid(field, "must be between 0 and 10000000 milli-cents per kWh")
-    return value
+    return specs.require_whole(value, field, 0, 10_000_000, " milli-cents per kWh")
 
 
 def cents(millicents: float) -> int:
