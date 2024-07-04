@@ -311,7 +311,7 @@ def test_validation_branches(store: Store, plant: dict[str, object]) -> None:
         )
     with pytest.raises(DomainError, match="milli-cents"):
         make_plan(store, "PLANX", import_mc=-1)
-    with pytest.raises(DomainError, match="whole milli-cents"):
+    with pytest.raises(DomainError, match="whole number milli-cents"):
         make_plan(store, "PLANX", import_mc=1.5)  # type: ignore[arg-type]
 
 

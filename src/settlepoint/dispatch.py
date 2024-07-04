@@ -29,14 +29,6 @@ MAX_EFFICIENCY_PCT = 70.0
 MAX_HEAT_RATIO = 3.0
 
 
-def _whole(value: int, field: str, low: int, high: int) -> int:
-    if isinstance(value, bool) or not isinstance(value, int):
-        raise invalid(field, "must be a whole number")
-    if not low <= value <= high:
-        raise invalid(field, f"must be between {low} and {high}")
-    return value
-
-
 def create_unit(
     store: Store,
     actor: str | None,
@@ -58,8 +50,8 @@ def create_unit(
     floor = specs.require_positive(min_load_pct, "min_load_pct")
     if floor > 100.0:
         raise invalid("min_load_pct", "must not exceed 100")
-    run_hours = _whole(min_run_hours, "min_run_hours", 1, 24)
-    start_cost = _whole(start_cost_cents, "start_cost_cents", 0, 10_000_000)
+    run_hours = specs.require_whole(min_run_hours, "min_run_hours", 1, 24)
+    start_cost = specs.require_whole(start_cost_cents, "start_cost_cents", 0, 10_000_000)
     ratio = specs.require_positive(heat_ratio, "heat_ratio")
     if ratio > MAX_HEAT_RATIO:
         raise invalid("heat_ratio", f"must not exceed {MAX_HEAT_RATIO:g} kWh heat per kWh")

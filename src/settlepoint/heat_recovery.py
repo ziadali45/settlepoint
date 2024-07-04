@@ -135,8 +135,7 @@ def create_sink(
 ) -> dict[str, Any]:
     actor = require_actor(actor)
     code = specs.require_code(code)
-    if isinstance(priority, bool) or not isinstance(priority, int) or not 1 <= priority <= 5:
-        raise invalid("priority", "must be a whole number between 1 and 5")
+    priority = specs.require_whole(priority, "priority", 1, 5)
     with store.transaction():
         plant = plants.get_plant(store, plant_code)
         _register(
