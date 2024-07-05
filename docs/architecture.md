@@ -12,14 +12,15 @@ and `requirements-build.lock`.
    exact USD cents, milli-cent energy tariffs, parameter units. Typed
    errors carry stable codes. Nothing here touches the database.
 2. **Store** (`store.py`, `schema.py`) — append-only migrations in
-   `schema` (currently version 68), applied by `store`. The migration
+   `schema` (currently version 70), applied by `store`. The migration
    SQL lives in era modules that `schema` aggregates in version
    order: `schema_foundation` (versions 1-2), `schema_operations`
    (versions 3-10), `schema_control` (versions 11-19),
    `schema_resources` (versions 20-28), `schema_safety`
    (versions 29-36), `schema_process` (versions 37-46),
    `schema_treatment` (versions 47-53), `schema_polishing`
-   (versions 54-62), and `schema_optimisation` (versions 63-68).
+   (versions 54-62), `schema_optimisation` (versions 63-68), and
+   `schema_dispatch` (versions 69-70).
    Transactions (`BEGIN IMMEDIATE`; nested calls
    join the outer transaction), savepoints, the audit trail, and
    closed allowlists for code-keyed tables and readable pragmas.
@@ -128,7 +129,16 @@ and `requirements-build.lock`.
      upstream/downstream impact (`receiving`), wet-weather plant
      profiles, storm assessment and forecast verification
      (`wet_weather`), forecast accuracy, readiness watchlist,
-     drawdown plans and plant summary (`wet_weather_reports`).
+     drawdown plans and plant summary (`wet_weather_reports`),
+     CHP unit registry with part-load efficiency curves
+     (`dispatch`), greedy hourly biogas allocation in merit order
+     with minimum load/run and start-cost rules
+     (`dispatch_engine`), dispatch plan storage and retrieval
+     (`dispatch_plan`), plan-versus-actual variance and dispatch
+     summaries (`dispatch_outcomes`), digester heat sources, sinks
+     and daily heat balance (`heat_recovery`), heat-recovery
+     summaries, effectiveness trend, plant comparison, capacity
+     headroom and cold-snap outlook (`heat_outlook`).
      Shared summary, monthly-trend and
      plant-ranking shapes for the daily-reading modules live in
      `ranking`, so league-table rules (unmeasured plants last,
@@ -150,7 +160,8 @@ and `requirements-build.lock`.
    `cli_parser_compliance`, `cli_parser_chemicals`,
    `cli_parser_alerts`, `cli_parser_billing`,
    `cli_parser_safety`, `cli_parser_energy`, `cli_parser_dose`,
-   `cli_parser_hydro`, `cli_parser_sludge_routes`),
+   `cli_parser_hydro`, `cli_parser_sludge_routes`,
+   `cli_parser_energy_plan`),
    thin handlers (`cli_handlers_ops`, `cli_handlers_network`,
    `cli_handlers_resources`, `cli_handlers_admin`,
    `cli_handlers_analytics`, `cli_handlers_process`,
@@ -159,7 +170,8 @@ and `requirements-build.lock`.
    `cli_handlers_billing`, `cli_handlers_safety`,
    `cli_handlers_energy`, `cli_handlers_waste_streams`,
    `cli_handlers_dose`, `cli_handlers_hydro`,
-   `cli_handlers_sludge_routes`, shared types in
+   `cli_handlers_sludge_routes`, `cli_handlers_energy_plan`,
+   shared types in
    `cli_support`) that unpack arguments, call one domain function and
    decide the exit code, text rendering (`cli_render`), and the entry
    point (`cli`) that resolves

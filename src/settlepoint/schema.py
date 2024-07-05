@@ -1,7 +1,7 @@
 """Database schema migrations, append-only and contiguity-checked.
 
 Migration SQL lives in the era modules (``schema_foundation`` through
-``schema_optimisation``); this module aggregates them in version order.
+``schema_dispatch``); this module aggregates them in version order.
 Each entry is ``(version, sql)``; ``store`` applies missing versions in
 order, each inside its own transaction. Never edit a shipped migration:
 add the next version instead, so existing databases upgrade cleanly.
@@ -10,6 +10,7 @@ add the next version instead, so existing databases upgrade cleanly.
 from __future__ import annotations
 
 from settlepoint.schema_control import MIGRATIONS as CONTROL_MIGRATIONS
+from settlepoint.schema_dispatch import MIGRATIONS as DISPATCH_MIGRATIONS
 from settlepoint.schema_foundation import MIGRATIONS as FOUNDATION_MIGRATIONS
 from settlepoint.schema_operations import MIGRATIONS as OPERATIONS_MIGRATIONS
 from settlepoint.schema_optimisation import MIGRATIONS as OPTIMISATION_MIGRATIONS
@@ -29,8 +30,9 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
     *TREATMENT_MIGRATIONS,
     *POLISHING_MIGRATIONS,
     *OPTIMISATION_MIGRATIONS,
+    *DISPATCH_MIGRATIONS,
 )
 
 # The version a fully migrated database reports; bump with each new
 # migration appended in the era modules.
-SCHEMA_VERSION = 68
+SCHEMA_VERSION = 70
