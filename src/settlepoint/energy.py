@@ -205,12 +205,9 @@ def create_tariff_period(
     ends = specs.parse_date(ends_on, "ends_on") if ends_on else None
     if ends is not None and ends < starts:
         raise invalid("ends_on", "must not precede starts_on")
-    if isinstance(tariff_millicents_per_unit, bool) or not isinstance(
-        tariff_millicents_per_unit, int
-    ):
-        raise invalid("tariff", "must be a whole number of milli-cents")
-    if tariff_millicents_per_unit < 0:
-        raise invalid("tariff", "must not be negative")
+    tariff_millicents_per_unit = specs.require_whole(
+        tariff_millicents_per_unit, "tariff", 0, 10**12, " milli-cents"
+    )
     with store.transaction():
         meter = get_meter(store, meter_code)
         overlap = store.query_one(

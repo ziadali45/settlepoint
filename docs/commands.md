@@ -36,7 +36,7 @@ grit, lab_sla, return_liquors, membrane, storm_events,
 flow_meter_checks, fog_services, lining, chlorination,
 dewatering, chp, digester, recycled, dose_trials,
 permit_forecast_snapshots, calibration, rdii, sludge_allocations,
-wet_weather_forecasts; optional
+wet_weather_forecasts, dispatch, heat; optional
 `--plant`/`--since`/`--until` filters),
 `import`, `backup`,
 `restore`, `audit`. Roles: `role set`, `role list`, `role remove`
@@ -300,6 +300,40 @@ CHP: `chp record` (output beyond methane energy is refused; exit
 `chp summary` (energy-weighted efficiency, availability, flare),
 `chp trend` (monthly efficiency), `chp compare` (rank plants by
 electrical efficiency).
+
+CHP dispatch: `dispatch unit-add` (capacity, minimum load/run,
+start cost, heat ratio), `dispatch unit-curve` (part-load
+efficiency points as `--points 50:30,75:36,100:40`),
+`dispatch unit-list`, `dispatch unit-show`,
+`dispatch unit-status` (supervisor), `dispatch plan`
+(supervisor; hourly merit-order plan from biogas, methane, flat
+site/heat demand and import/export/heat prices in USD per kWh,
+with an optional peak import window; exit 1 on unmet heat, no
+generation or a curveless unit left out), `dispatch plan-show`
+(exit 1 with plan problems), `dispatch plan-list`,
+`dispatch actual` (record the day against a plan; output beyond
+methane energy is refused, exit 1 outside tolerance),
+`dispatch variance` (exit 1 when actuals are missing or outside
+the 10% tolerance), `dispatch summary` (planned value and actual
+coverage; exit 1 while partial), `dispatch compare` (rank
+plants by planned net value per m3 of gas).
+
+Heat recovery: `heat source-add` (jacket/exhaust/effluent source
+with recoverable efficiency), `heat source-list`,
+`heat source-status` (supervisor), `heat sink-add`
+(sludge-feed/building/digester sink with priority),
+`heat sink-list`, `heat sink-status` (supervisor),
+`heat record` (daily recovered-versus-demand balance; recovered
+heat beyond installed recoverable capacity and boiler heat
+beyond demand are refused, exit 1 on unmet heat, boiler
+dependence, dumped surplus or low effectiveness), `heat days`,
+`heat summary` (energy-weighted effectiveness and boiler share;
+exit 1 with no days), `heat trend` (monthly effectiveness),
+`heat compare` (rank plants by effectiveness), `heat capacity`
+(recoverable kW against active sink demand; exit 1 when demand
+is not covered), `heat cold-snap` (demand projected from the
+plant's own temperature slope and expected boiler need; exit 1
+when partial or boiler heat is needed).
 
 Nutrients: `nutrients target-set` (effluent TN/TP/ammonia limits
 from a date), `nutrients targets`, `nutrients record` (exit 1 on

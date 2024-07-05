@@ -21,6 +21,7 @@ from settlepoint.cli_parser_compliance import (
     register_schedule,
 )
 from settlepoint.cli_parser_dose import register_dose
+from settlepoint.cli_parser_energy_plan import register_energy_plan
 from settlepoint.cli_parser_hydro import register_hydro
 from settlepoint.cli_parser_network import register_network
 from settlepoint.cli_parser_ops import register_operations
@@ -77,6 +78,7 @@ def build_parser() -> argparse.ArgumentParser:
     register_hydro(sub, leaf, group)
     register_sludge_routes(sub, leaf, group)
     register_wet_weather(sub, leaf, group)
+    register_energy_plan(sub, leaf, group)
     return parser
 
 
