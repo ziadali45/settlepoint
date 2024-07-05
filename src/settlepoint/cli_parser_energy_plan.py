@@ -2,10 +2,24 @@
 
 from __future__ import annotations
 
+import argparse
 from typing import Any
 
 from settlepoint import dispatch, heat_recovery
 from settlepoint.cli_parser_ops import Group, Leaf, code_leaf, plant_arg, status_filter
+
+
+def _floats(cmd: argparse.ArgumentParser, *names: str, default: float | None = None) -> None:
+    for name in names:
+        if default is None:
+            cmd.add_argument(name, type=float, required=True)
+        else:
+            cmd.add_argument(name, type=float, default=default)
+
+
+def _window(cmd: argparse.ArgumentParser, *, required: bool = False) -> None:
+    cmd.add_argument("--since", required=required)
+    cmd.add_argument("--until", required=required)
 
 
 def register_energy_plan(sub: Any, leaf: Leaf, group: Group) -> None:
@@ -31,10 +45,7 @@ def register_energy_plan(sub: Any, leaf: Leaf, group: Group) -> None:
     cmd = code_leaf(leaf, g, "plan", "dispatch_plan", "plan a day of CHP dispatch")
     plant_arg(cmd, required=True)
     cmd.add_argument("--on-date", required=True)
-    cmd.add_argument("--gas-m3", type=float, required=True)
-    cmd.add_argument("--methane-pct", type=float, required=True)
-    cmd.add_argument("--heat-demand-kwh", type=float, required=True)
-    cmd.add_argument("--site-demand-kwh", type=float, required=True)
+    _floats(cmd, "--gas-m3", "--methane-pct", "--heat-demand-kwh", "--site-demand-kwh")
     cmd.add_argument("--import-price", required=True, help="USD per kWh")
     cmd.add_argument("--export-price", required=True, help="USD per kWh")
     cmd.add_argument("--heat-value", required=True, help="USD per kWh of useful heat")
@@ -44,24 +55,17 @@ def register_energy_plan(sub: Any, leaf: Leaf, group: Group) -> None:
     code_leaf(leaf, g, "plan-show", "dispatch_plan_show", "show a dispatch plan")
     cmd = leaf(g, "plan-list", "dispatch_plan_list", "list dispatch plans")
     plant_arg(cmd)
-    cmd.add_argument("--since")
-    cmd.add_argument("--until")
+    _window(cmd)
     cmd = code_leaf(leaf, g, "actual", "dispatch_actual", "record actuals against a plan")
-    cmd.add_argument("--gas-m3", type=float, required=True)
-    cmd.add_argument("--electricity-kwh", type=float, required=True)
-    cmd.add_argument("--heat-kwh", type=float, required=True)
-    cmd.add_argument("--import-kwh", type=float, required=True)
-    cmd.add_argument("--export-kwh", type=float, required=True)
+    _floats(cmd, "--gas-m3", "--electricity-kwh", "--heat-kwh", "--import-kwh", "--export-kwh")
     cmd.add_argument("--starts", type=int, required=True)
     cmd.add_argument("--start-cost", default="0")
     code_leaf(leaf, g, "variance", "dispatch_variance", "plan versus actual variance")
     cmd = leaf(g, "summary", "dispatch_summary", "dispatch plans and actual coverage")
     plant_arg(cmd, required=True)
-    cmd.add_argument("--since", required=True)
-    cmd.add_argument("--until", required=True)
+    _window(cmd, required=True)
     cmd = leaf(g, "compare", "dispatch_compare", "rank plants by net value per m3")
-    cmd.add_argument("--since", required=True)
-    cmd.add_argument("--until", required=True)
+    _window(cmd, required=True)
 
     g = group("heat", "digester heat recovery planning")
     cmd = code_leaf(leaf, g, "source-add", "heat_source_add", "register a heat source")
@@ -90,27 +94,28 @@ def register_energy_plan(sub: Any, leaf: Leaf, group: Group) -> None:
     plant_arg(cmd, required=True)
     cmd.add_argument("--on-date", required=True)
     cmd.add_argument("--ambient-temp-c", type=float, required=True)
-    cmd.add_argument("--jacket-kwh", type=float, default=0.0)
-    cmd.add_argument("--exhaust-kwh", type=float, default=0.0)
-    cmd.add_argument("--effluent-kwh", type=float, default=0.0)
-    cmd.add_argument("--sludge-demand-kwh", type=float, default=0.0)
-    cmd.add_argument("--building-demand-kwh", type=float, default=0.0)
-    cmd.add_argument("--other-demand-kwh", type=float, default=0.0)
-    cmd.add_argument("--boiler-heat-kwh", type=float, default=0.0)
+    _floats(
+        cmd,
+        "--jacket-kwh",
+        "--exhaust-kwh",
+        "--effluent-kwh",
+        "--sludge-demand-kwh",
+        "--building-demand-kwh",
+        "--other-demand-kwh",
+        "--boiler-heat-kwh",
+        default=0.0,
+    )
     cmd.add_argument("--boiler-efficiency-pct", type=float, default=85.0)
     cmd = leaf(g, "days", "heat_days", "list daily heat balances")
     plant_arg(cmd)
-    cmd.add_argument("--since")
-    cmd.add_argument("--until")
+    _window(cmd)
     cmd = leaf(g, "summary", "heat_summary", "heat recovery effectiveness summary")
     plant_arg(cmd, required=True)
-    cmd.add_argument("--since")
-    cmd.add_argument("--until")
+    _window(cmd)
     cmd = leaf(g, "trend", "heat_trend", "monthly heat recovery effectiveness")
     plant_arg(cmd, required=True)
     cmd = leaf(g, "compare", "heat_compare", "rank plants by heat effectiveness")
-    cmd.add_argument("--since", required=True)
-    cmd.add_argument("--until", required=True)
+    _window(cmd, required=True)
     cmd = leaf(g, "capacity", "heat_capacity", "recoverable capacity versus sink demand")
     plant_arg(cmd, required=True)
     cmd = leaf(g, "cold-snap", "heat_cold_snap", "boiler need at a forecast temperature")
