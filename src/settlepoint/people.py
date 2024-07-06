@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import timedelta
 from typing import Any
 
-from settlepoint import specs
+from settlepoint import entities, specs
 from settlepoint.errors import conflict, duplicate, invalid
 from settlepoint.plants import get_plant
 from settlepoint.store import Store, require_actor
@@ -17,20 +17,21 @@ MIN_REST_HOURS = 8.0
 def create_operator(
     store: Store, actor: str | None, code: str, name: str, licence_level: str = "operator"
 ) -> dict[str, Any]:
-    actor = require_actor(actor)
-    code = specs.require_code(code)
-    name = specs.require_text(name, "name")
-    licence_level = specs.require_choice(licence_level, specs.LICENCE_LEVELS, "licence_level")
-    with store.transaction():
-        if store.exists("operators", code):
-            raise duplicate("operator", code)
-        store.execute(
-            "INSERT INTO operators (code, name, licence_level, active, created_at)"
-            " VALUES (?, ?, ?, 1, ?)",
-            (code, name, licence_level, specs.format_datetime(specs.now_utc())),
-        )
-        store.audit(actor, "create", "operator", code, name)
-    return get_operator(store, code)
+    return entities.create_entity(
+        store,
+        require_actor(actor),
+        entities.Registry("operators", "operator", "operator"),
+        specs.require_code(code),
+        {
+            "name": specs.require_text(name, "name"),
+            "licence_level": specs.require_choice(
+                licence_level, specs.LICENCE_LEVELS, "licence_level"
+            ),
+            "active": 1,
+        },
+        get_operator,
+        audit_detail=specs.require_text(name, "name"),
+    )
 
 
 def get_operator(store: Store, code: str) -> dict[str, Any]:

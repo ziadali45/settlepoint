@@ -34,7 +34,9 @@ Setup and data movement: `init`, `version`, `health`, `metrics`
 nutrients, sludge_age, clarifiers, filters, primary, thickeners,
 grit, lab_sla, return_liquors, membrane, storm_events,
 flow_meter_checks, fog_services, lining, chlorination,
-dewatering, chp, digester, recycled; optional
+dewatering, chp, digester, recycled, dose_trials,
+permit_forecast_snapshots, calibration, rdii, sludge_allocations,
+wet_weather_forecasts, dispatch, heat; optional
 `--plant`/`--since`/`--until` filters),
 `import`, `backup`,
 `restore`, `audit`. Roles: `role set`, `role list`, `role remove`
@@ -226,6 +228,30 @@ when flat or below self-cleansing velocity), `hydraulics catchment`
 (bottleneck versus peak dry-weather flow), `hydraulics headroom`
 (growth scenarios against effective plant capacity).
 
+Hydraulic calibration: `calibration record` (modelled versus
+observed flow and level for one pipe; exit 1 outside 10%
+tolerance), `calibration list`, `calibration pipe` (bias, RMSE,
+within-tolerance share and suggested roughness factor; exit 1
+unless the verdict is keep roughness), `calibration cohorts`
+(error pooled by pipe material), `calibration catchment`
+(calibrated/stale/uncalibrated by coverage, recency and RMSE;
+exit 1 unless calibrated), `calibration worst` (pipes ranked by
+RMSE), `calibration overview` (every catchment, worst first),
+`calibration adjust` (accept a roughness factor, supervisor;
+needs three observations), `calibration adjustments`,
+`calibration methods` (error split by observation method).
+
+RDII: `rdii record` (catchment daily flow and rainfall),
+`rdii list` (daily excess over the dry-weather baseline),
+`rdii baseline` (median dry-day flow, base infiltration against
+the population estimate; exit 1 when partial), `rdii events`
+(storm events with RDII volume, R-value and response lag),
+`rdii summary` (overall R-value and rehabilitation priority;
+exit 1 when flagged or partial), `rdii seasonal` (seasonal
+rainfall, excess and R-value), `rdii rank` (catchments ranked by
+R-value with rehabilitation candidates), `rdii response`
+(R-value by storm size band).
+
 Telemetry: `sensor add`, `sensor list`, `sensor record` (exit 1 on
 threshold breach), `sensor evaluate`, `sensor summary` (exit 1 with
 breaching or stale sensors).
@@ -275,6 +301,40 @@ CHP: `chp record` (output beyond methane energy is refused; exit
 `chp trend` (monthly efficiency), `chp compare` (rank plants by
 electrical efficiency).
 
+CHP dispatch: `dispatch unit-add` (capacity, minimum load/run,
+start cost, heat ratio), `dispatch unit-curve` (part-load
+efficiency points as `--points 50:30,75:36,100:40`),
+`dispatch unit-list`, `dispatch unit-show`,
+`dispatch unit-status` (supervisor), `dispatch plan`
+(supervisor; hourly merit-order plan from biogas, methane, flat
+site/heat demand and import/export/heat prices in USD per kWh,
+with an optional peak import window; exit 1 on unmet heat, no
+generation or a curveless unit left out), `dispatch plan-show`
+(exit 1 with plan problems), `dispatch plan-list`,
+`dispatch actual` (record the day against a plan; output beyond
+methane energy is refused, exit 1 outside tolerance),
+`dispatch variance` (exit 1 when actuals are missing or outside
+the 10% tolerance), `dispatch summary` (planned value and actual
+coverage; exit 1 while partial), `dispatch compare` (rank
+plants by planned net value per m3 of gas).
+
+Heat recovery: `heat source-add` (jacket/exhaust/effluent source
+with recoverable efficiency), `heat source-list`,
+`heat source-status` (supervisor), `heat sink-add`
+(sludge-feed/building/digester sink with priority),
+`heat sink-list`, `heat sink-status` (supervisor),
+`heat record` (daily recovered-versus-demand balance; recovered
+heat beyond installed recoverable capacity and boiler heat
+beyond demand are refused, exit 1 on unmet heat, boiler
+dependence, dumped surplus or low effectiveness), `heat days`,
+`heat summary` (energy-weighted effectiveness and boiler share;
+exit 1 with no days), `heat trend` (monthly effectiveness),
+`heat compare` (rank plants by effectiveness), `heat capacity`
+(recoverable kW against active sink demand; exit 1 when demand
+is not covered), `heat cold-snap` (demand projected from the
+plant's own temperature slope and expected boiler need; exit 1
+when partial or boiler heat is needed).
+
 Nutrients: `nutrients target-set` (effluent TN/TP/ammonia limits
 from a date), `nutrients targets`, `nutrients record` (exit 1 on
 target breach, carbon-limited denitrification, low residual
@@ -286,6 +346,29 @@ breach days, chemical use), `nutrients trend` (monthly removal),
 with constants stated), `nutrients cold-outlook` (recorded
 performance near a forecast temperature; exit 1 with no similar
 days).
+
+Dosing optimisation: `dose-opt trial-add` (dated dose-response
+trial per plant/chemical/parameter; exit 1 on negative removal or
+dose without removal), `dose-opt trials`, `dose-opt fit`
+(saturating diminishing-returns curve by least squares, with
+confidence; exit 1 when data is thin), `dose-opt recommend`
+(dose for a target effluent with chemical cost per kg removed,
+sensitivity and over/under-dose flags; exit 1 when partial,
+unreachable, over- or under-dosing), `dose-opt summary`
+(load-weighted removal and unit cost), `dose-opt trend`
+(monthly dose, removal and unit cost), `dose-opt compare`
+(rank plants by cost per kg removed).
+
+Permit forecasting: `permit-forecast forecast` (recent effluent
+lab trend bucketed by the limit averaging period, projected
+breach date, headroom, breach probability and risk band; exit 1
+when partial or breached/high risk), `permit-forecast watchlist`
+(every active permit limit across plants ranked by risk),
+`permit-forecast scenario` (forecast under a percentage load
+reduction, with the reduction required to hold the horizon
+projection at the limit), `permit-forecast snapshot-add`
+(freeze a forecast with its assumptions; supervisor),
+`permit-forecast snapshots`.
 
 Storm tanks: `storm-tank add`, `storm-tank list`,
 `storm-tank show`, `storm-tank status` (a tank holding stored
@@ -425,6 +508,46 @@ exceeding), `receiving impact` (paired upstream/downstream
 means, delta and deterioration flag; exit 1 on deterioration or
 partial), `receiving trend` (monthly means and exceedances),
 `receiving compare` (rank sites by exceedance rate).
+
+Sludge routes: `sludge-route outlet-add` (weekly wet-tonne
+capacity, gate fee and haul rate in USD, accepted cake
+dry-solids band), `sludge-route outlets`,
+`sludge-route outlet-show`, `sludge-route outlet-status`
+(refused with undelivered confirmed allocations; supervisor),
+`sludge-route quote` (gate/haul split, cost and CO2 per dry
+tonne; exit 1 when infeasible, with reasons),
+`sludge-route alternatives` (cheapest feasible outlet first),
+`sludge-route plan-add` (Monday week start),
+`sludge-route plans`, `sludge-route plan-show`,
+`sludge-route plan-build` (cheapest-feasible assignment within
+outlet capacity, splitting batches; repeat `--batch` or omit
+for every eligible batch; unassigned cake reported, exit 1),
+`sludge-route plan-confirm` and `sludge-route plan-cancel`
+(supervisor), `sludge-route actual` (delivered load; the last
+one completes the plan), `sludge-route variance` (planned
+versus delivered tonnage and cost; exit 1 while outstanding),
+`sludge-route schedule` (day-by-day loads plus unplanned
+eligible batches), `sludge-route utilisation` (allocated
+versus weekly capacity per outlet).
+
+Wet weather: `wet-weather profile-set` (pass-forward capacity,
+dry-weather flow, runoff coefficient, optional catchment area
+override; supervisor), `wet-weather profiles`,
+`wet-weather profile-show`, `wet-weather assess` (rainfall to
+runoff, triangular-hydrograph peak, excess volume, storage
+headroom hours and drawdown recommendation; exit 1 when
+action is needed or storage is unmeasured),
+`wet-weather forecast-add` (records the assessment and
+supersedes the live forecast), `wet-weather forecasts`,
+`wet-weather forecast-show`, `wet-weather actual` (verify
+against observed peak and rainfall), `wet-weather accuracy`
+(bias, MAE, RMSE, MAPE, within-20% share; exit 1 with fewer
+than three verified), `wet-weather trend` (monthly error),
+`wet-weather watchlist` (plants ranked by live-forecast risk,
+profile/forecast gaps named), `wet-weather drawdown`
+(pre-emptive tank emptying spread over stored volume, capped
+by emptying rates), `wet-weather summary` (forecasts, spills
+and peak recorded flow).
 
 Carbon: `carbon report` (kg CO2e per m3 treated and per kg BOD
 removed, factors stated in the output; `--electricity-factor`

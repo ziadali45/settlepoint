@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import plants, ranking, specs
+from settlepoint import entities, plants, ranking, specs
 from settlepoint.errors import invalid
 from settlepoint.store import Store, require_actor
 
@@ -42,8 +42,7 @@ def _verdict(row: dict[str, Any]) -> dict[str, Any]:
         "wet_cake_tonnes": round(wet_cake, 2),
         "throughput_tds_per_hour": round(feed / float(row["run_hours"]), 3),
         "solids_returned_tonnes": round(feed - cake, 3),
-        "problems": problems,
-        "performing": not problems,
+        **entities.verdict_fields(problems, "performing"),
     }
 
 
@@ -51,7 +50,7 @@ def record_run(
     store: Store,
     actor: str | None,
     plant_code: str,
-    read_on: str,
+    reading_date: str,
     feed_dry_tonnes: float,
     cake_dry_tonnes: float,
     cake_solids_pct: float,
@@ -61,7 +60,7 @@ def record_run(
     filtrate_solids_mg_l: float | None = None,
 ) -> dict[str, Any]:
     actor = require_actor(actor)
-    day = specs.parse_date(read_on, "read_on").isoformat()
+    day = specs.parse_date(reading_date, "read_on").isoformat()
     feed = specs.require_positive(feed_dry_tonnes, "feed_dry_tonnes")
     cake = specs.require_non_negative(cake_dry_tonnes, "cake_dry_tonnes")
     if cake > feed:

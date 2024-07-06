@@ -11,8 +11,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import plants, ranking, specs
-from settlepoint.errors import conflict, duplicate
+from settlepoint import entities, ranking, specs
 from settlepoint.store import Store, require_actor
 
 THICKENER_KINDS = ("gravity", "gravity_belt", "rotary_drum", "daf")
@@ -38,42 +37,26 @@ def create_thickener(
     max_solids_loading_kg_m2_d: float | None = None,
     target_thickened_pct: float = 5.0,
 ) -> dict[str, Any]:
-    actor = require_actor(actor)
-    code = specs.require_code(code)
-    name = specs.require_text(name, "name")
-    kind = specs.require_choice(kind, THICKENER_KINDS, "kind")
-    area = (
-        None
-        if surface_area_m2 is None
-        else specs.require_positive(surface_area_m2, "surface_area_m2")
-    )
-    loading = (
-        None
-        if max_solids_loading_kg_m2_d is None
-        else specs.require_positive(max_solids_loading_kg_m2_d, "max_solids_loading_kg_m2_d")
-    )
-    target = specs.require_positive(target_thickened_pct, "target_thickened_pct")
-    with store.transaction():
-        plant = plants.get_plant(store, plant_code)
-        if store.exists("thickeners", code):
-            raise duplicate("thickener", code)
-        store.execute(
-            "INSERT INTO thickeners (code, plant_code, name, kind, surface_area_m2,"
-            " max_solids_loading_kg_m2_d, target_thickened_pct, status, created_at)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, 'in_service', ?)",
-            (
-                code,
-                plant["code"],
-                name,
-                kind,
-                area,
-                loading,
-                target,
-                specs.format_datetime(specs.now_utc()),
+    return entities.create_plant_entity(
+        store,
+        require_actor(actor),
+        entities.Registry("thickeners", "thickener", "thickener"),
+        specs.require_code(code),
+        plant_code,
+        {
+            "name": specs.require_text(name, "name"),
+            "kind": specs.require_choice(kind, THICKENER_KINDS, "kind"),
+            "surface_area_m2": specs.optional_positive(surface_area_m2, "surface_area_m2"),
+            "max_solids_loading_kg_m2_d": specs.optional_positive(
+                max_solids_loading_kg_m2_d, "max_solids_loading_kg_m2_d"
             ),
-        )
-        store.audit(actor, "create", "thickener", code, str(plant["code"]))
-    return get_thickener(store, code)
+            "target_thickened_pct": specs.require_positive(
+                target_thickened_pct, "target_thickened_pct"
+            ),
+            "status": "in_service",
+        },
+        get_thickener,
+    )
 
 
 def get_thickener(store: Store, code: str) -> dict[str, Any]:
@@ -98,12 +81,10 @@ def list_thickeners(
 
 
 def set_status(store: Store, actor: str | None, code: str, status: str) -> dict[str, Any]:
-    return ranking.set_entity_status(
+    return entities.set_status(
         store,
         require_actor(actor),
-        "thickeners",
-        "thickener",
-        "thickener",
+        entities.Registry("thickeners", "thickener", "thickener"),
         TRANSITIONS,
         THICKENER_STATUSES,
         get_thickener,
@@ -147,8 +128,7 @@ def _verdict(unit: dict[str, Any], row: dict[str, Any]) -> dict[str, Any]:
         "capture_pct": capture,
         "polymer_kg_per_tds": polymer_rate,
         "solids_loading_kg_m2_d": loading,
-        "problems": problems,
-        "performing": not problems,
+        **entities.verdict_fields(problems, "performing"),
     }
 
 
@@ -183,37 +163,19 @@ def record_reading(
             }
         )
     )
-    with store.transaction():
-        unit = store.fetch_code("thickeners", "thickener", thickener_code)
-        if unit["status"] == "out_of_service":
-            raise conflict("an out-of-service thickener cannot record feed")
-        existing = store.query_one(
-            "SELECT 1 AS x FROM thickener_readings WHERE thickener_code = ? AND read_on = ?",
-            (unit["code"], day),
-        )
-        if existing is not None:
-            raise duplicate("thickener reading", f"{unit['code']}/{day}")
-        store.execute(
-            "INSERT INTO thickener_readings (thickener_code, read_on, feed_flow_m3d,"
-            " feed_solids_pct, thickened_flow_m3d, thickened_solids_pct,"
-            " supernatant_tss_mg_l, polymer_kg, run_hours, created_at)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (
-                unit["code"],
-                day,
-                values["feed_flow_m3d"],
-                values["feed_solids_pct"],
-                values["thickened_flow_m3d"],
-                values["thickened_solids_pct"],
-                values["supernatant_tss_mg_l"],
-                values["polymer_kg"],
-                values["run_hours"],
-                specs.format_datetime(specs.now_utc()),
-            ),
-        )
-        store.audit(actor, "record", "thickener", str(unit["code"]), day)
-    row = {"thickener_code": unit["code"], "read_on": day, **values}
-    return {**row, **_verdict(unit, row)}
+    return entities.record_reading(
+        store,
+        actor,
+        entities.Registry("thickeners", "thickener", "thickener"),
+        "thickener_readings",
+        "thickener_code",
+        thickener_code,
+        day,
+        values,
+        _verdict,
+        reading_label="thickener reading",
+        refused_message="an out-of-service thickener cannot record feed",
+    )
 
 
 def list_readings(

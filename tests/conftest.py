@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from settlepoint import compliance, plants
+from settlepoint import billing, compliance, plants
 from settlepoint.cli import main
 from settlepoint.store import Store
 
@@ -25,6 +25,12 @@ def seed_bod_pair(store: Store, plant_code: str = "NORTH", on_date: str = "2026-
         store, ACTOR, "OUT1", plant_code, "effluent", f"{on_date}T09:00:00Z", "sam"
     )
     compliance.add_result(store, ACTOR, "OUT1", "bod5", 20.0, "mg/L")
+
+
+def seed_flow_days(store: Store, plant_code: str = "NORTH", flow_m3: float = 20000.0) -> None:
+    """Two March days at a steady flow, for per-megalitre metrics."""
+    billing.record_flow(store, ACTOR, plant_code, "2026-03-01", flow_m3)
+    billing.record_flow(store, ACTOR, plant_code, "2026-03-02", flow_m3)
 
 
 @pytest.fixture()

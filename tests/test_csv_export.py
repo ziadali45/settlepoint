@@ -38,30 +38,38 @@ def test_lab_results_csv_and_bad_dataset(
         csv_export.export_csv(store, "users; DROP TABLE plants", tmp_path / "x.csv")
     assert exc.value.code == "invalid_input"
     assert set(csv_export.DATASETS) == {
+        "calibration",
         "chlorination",
         "chp",
         "clarifiers",
         "dewatering",
         "digester",
+        "dispatch",
+        "dose_trials",
         "energy",
         "filters",
         "flow",
         "flow_meter_checks",
         "fog_services",
         "grit",
+        "heat",
         "lab_results",
         "lab_sla",
         "lining",
         "membrane",
         "nutrients",
         "overflows",
+        "permit_forecast_snapshots",
         "primary",
+        "rdii",
         "recycled",
         "return_liquors",
         "sludge",
         "sludge_age",
+        "sludge_allocations",
         "storm_events",
         "thickeners",
+        "wet_weather_forecasts",
     }
 
 
@@ -107,3 +115,68 @@ def test_return_liquors_dataset(store: Store, plant: dict[str, object], tmp_path
     result = csv_export.export_csv(store, "return_liquors", target, plant_code="NORTH")
     assert result["rows"] == 1
     assert "NORTH,2026-03-01,200.0,800.0" in target.read_text(encoding="utf-8")
+
+
+def test_dose_and_forecast_datasets(store: Store, plant: dict[str, object], tmp_path: Path) -> None:
+    from settlepoint import chemicals, dose_opt, permit_watchlist
+
+    chemicals.create_chemical(store, ACTOR, "FERRIC", "Ferric", "kg", unit_cost_cents=80)
+    dose_opt.record_trial(
+        store,
+        ACTOR,
+        "T1",
+        "NORTH",
+        "FERRIC",
+        "total_phosphorus",
+        "2026-03-01",
+        10.0,
+        20000.0,
+        6.0,
+        1.5,
+    )
+    compliance.create_permit(store, ACTOR, "PER1", "NORTH", "Agency", "2026-01-01", "2030-12-31")
+    compliance.add_permit_limit(store, ACTOR, "PER1", "bod5", 25.0, "mg/L")
+    permit_watchlist.add_snapshot(store, ACTOR, "SNAP1", "PER1", "bod5", as_of="2026-03-05")
+    trials = tmp_path / "dose_trials.csv"
+    result = csv_export.export_csv(store, "dose_trials", trials, plant_code="NORTH")
+    assert result["rows"] == 1
+    lines = trials.read_text(encoding="utf-8").splitlines()
+    assert lines[0].startswith("plant_code,code,chemical_code,parameter,trialled_on")
+    assert lines[1] == "NORTH,T1,FERRIC,total_phosphorus,2026-03-01,10.0,20000.0,6.0,1.5,15.0"
+    snapshots = tmp_path / "snapshots.csv"
+    result = csv_export.export_csv(
+        store, "permit_forecast_snapshots", snapshots, since="2026-03-01"
+    )
+    assert result["rows"] == 1
+    assert "NORTH,SNAP1,PER1,bod5,daily,2026-03-05,25.0" in snapshots.read_text(encoding="utf-8")
+    empty = csv_export.export_csv(store, "dose_trials", tmp_path / "empty.csv", since="2027-01-01")
+    assert empty["rows"] == 0
+
+
+def test_calibration_and_rdii_datasets(
+    store: Store, plant: dict[str, object], tmp_path: Path
+) -> None:
+    from settlepoint import calibration, network, network_assets, rdii
+
+    network.create_catchment(store, ACTOR, "NE", "NORTH", "North East", 100.0, 10000)
+    network_assets.create_manhole(store, ACTOR, "MH1", "NE", 3.2, 52.4, 49.2)
+    network_assets.create_manhole(store, ACTOR, "MH2", "NE", 3.4, 51.8, 48.4)
+    network_assets.create_pipe(store, ACTOR, "P1", "MH1", "MH2", 300, 80.0, "clay")
+    calibration.record_observation(
+        store, ACTOR, "O1", "P1", "2026-03-01", "flow_survey", 100.0, 120.0
+    )
+    rdii.record_day(store, ACTOR, "NE", "2026-03-01", 2600.0, 10.0, 3900.0)
+    calib = csv_export.export_csv(
+        store, "calibration", tmp_path / "calibration.csv", plant_code="NORTH"
+    )
+    assert calib["rows"] == 1
+    assert "NORTH,NE,P1,O1,2026-03-01,flow_survey,100.0,120.0" in (
+        tmp_path / "calibration.csv"
+    ).read_text(encoding="utf-8")
+    flows = csv_export.export_csv(store, "rdii", tmp_path / "rdii.csv", since="2026-03-02")
+    assert flows["rows"] == 0
+    flows = csv_export.export_csv(store, "rdii", tmp_path / "rdii.csv", plant_code="NORTH")
+    assert flows["rows"] == 1
+    assert "NORTH,NE,2026-03-01,2600.0,10.0,3900.0" in (tmp_path / "rdii.csv").read_text(
+        encoding="utf-8"
+    )

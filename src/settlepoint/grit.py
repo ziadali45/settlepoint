@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import plants, ranking, specs
+from settlepoint import entities, plants, ranking, specs
 from settlepoint.errors import conflict, duplicate, invalid
 from settlepoint.store import Store, require_actor
 
@@ -37,27 +37,24 @@ def create_unit(
     actor: str | None,
     code: str,
     plant_code: str,
-    name: str,
-    kind: str,
+    unit_name: str,
+    unit_kind: str,
     design_flow_m3d: float,
 ) -> dict[str, Any]:
-    actor = require_actor(actor)
-    code = specs.require_code(code)
-    name = specs.require_text(name, "name")
-    kind = specs.require_choice(kind, GRIT_KINDS, "kind")
-    design = specs.require_positive(design_flow_m3d, "design_flow_m3d")
-    with store.transaction():
-        plant = plants.get_plant(store, plant_code)
-        if store.exists("grit_units", code):
-            raise duplicate("grit unit", code)
-        store.execute(
-            "INSERT INTO grit_units (code, plant_code, name, kind,"
-            " design_flow_m3d, status, created_at)"
-            " VALUES (?, ?, ?, ?, ?, 'in_service', ?)",
-            (code, plant["code"], name, kind, design, specs.format_datetime(specs.now_utc())),
-        )
-        store.audit(actor, "create", "grit_unit", code, str(plant["code"]))
-    return get_unit(store, code)
+    return entities.create_plant_entity(
+        store,
+        require_actor(actor),
+        entities.Registry("grit_units", "grit unit", "grit_unit"),
+        specs.require_code(code),
+        plant_code,
+        {
+            "name": specs.require_text(unit_name, "name"),
+            "kind": specs.require_choice(unit_kind, GRIT_KINDS, "kind"),
+            "design_flow_m3d": specs.require_positive(design_flow_m3d, "design_flow_m3d"),
+            "status": "in_service",
+        },
+        get_unit,
+    )
 
 
 def _verdict(unit: dict[str, Any], row: dict[str, Any]) -> dict[str, Any]:
@@ -88,8 +85,7 @@ def _verdict(unit: dict[str, Any], row: dict[str, Any]) -> dict[str, Any]:
         "inert_kg": round(captured * (100.0 - volatile) / 100.0, 2),
         "washwater_pct_of_flow": washwater_pct,
         "flow_vs_design_pct": ranking.pct(flow, float(unit["design_flow_m3d"])),
-        "problems": problems,
-        "performing": not problems,
+        **entities.verdict_fields(problems, "performing"),
     }
 
 
@@ -118,12 +114,10 @@ def list_units(
 
 
 def set_status(store: Store, actor: str | None, code: str, status: str) -> dict[str, Any]:
-    return ranking.set_entity_status(
+    return entities.set_status(
         store,
         require_actor(actor),
-        "grit_units",
-        "grit unit",
-        "grit_unit",
+        entities.Registry("grit_units", "grit unit", "grit_unit"),
         TRANSITIONS,
         GRIT_STATUSES,
         get_unit,

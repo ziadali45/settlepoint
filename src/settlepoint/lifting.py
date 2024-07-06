@@ -12,7 +12,7 @@ from __future__ import annotations
 from datetime import timedelta
 from typing import Any
 
-from settlepoint import plants, specs
+from settlepoint import entities, specs
 from settlepoint.errors import conflict, duplicate
 from settlepoint.store import Store, require_actor
 
@@ -32,36 +32,29 @@ def create_equipment(
     code: str,
     plant_code: str,
     name: str,
-    kind: str,
+    equipment_kind: str,
     safe_working_load_kg: float,
     *,
     lifts_people: bool = False,
 ) -> dict[str, Any]:
-    actor = require_actor(actor)
-    code = specs.require_code(code)
-    name = specs.require_text(name, "name")
-    kind = specs.require_choice(kind, specs.LIFTING_KINDS, "kind")
-    swl = specs.require_positive(safe_working_load_kg, "safe_working_load_kg")
-    with store.transaction():
-        plant = plants.get_plant(store, plant_code)
-        if store.exists("lifting_equipment", code):
-            raise duplicate("lifting equipment", code)
-        store.execute(
-            "INSERT INTO lifting_equipment (code, plant_code, name, kind,"
-            " safe_working_load_kg, lifts_people, status, created_at)"
-            " VALUES (?, ?, ?, ?, ?, ?, 'in_service', ?)",
-            (
-                code,
-                plant["code"],
-                name,
-                kind,
-                swl,
-                int(lifts_people),
-                specs.format_datetime(specs.now_utc()),
+    return entities.create_plant_entity(
+        store,
+        require_actor(actor),
+        entities.Registry("lifting_equipment", "lifting equipment", "lifting_equipment"),
+        specs.require_code(code),
+        plant_code,
+        {
+            "name": specs.require_text(name, "name"),
+            "kind": specs.require_choice(equipment_kind, specs.LIFTING_KINDS, "kind"),
+            "safe_working_load_kg": specs.require_positive(
+                safe_working_load_kg, "safe_working_load_kg"
             ),
-        )
-        store.audit(actor, "create", "lifting_equipment", code, name)
-    return get_equipment(store, code)
+            "lifts_people": int(lifts_people),
+            "status": "in_service",
+        },
+        get_equipment,
+        audit_detail=specs.require_text(name, "name"),
+    )
 
 
 def get_equipment(store: Store, code: str) -> dict[str, Any]:

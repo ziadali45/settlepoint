@@ -6,16 +6,15 @@ from collections.abc import Callable
 
 import pytest
 
-from settlepoint import billing, screenings
+from settlepoint import screenings
 from settlepoint.errors import DomainError
 from settlepoint.store import Store
-from tests.conftest import ACTOR, CliRunner
+from tests.conftest import ACTOR, CliRunner, seed_flow_days
 
 
 @pytest.fixture()
 def seeded(store: Store, plant: dict[str, object]) -> None:
-    billing.record_flow(store, ACTOR, "NORTH", "2026-03-01", 20000.0)
-    billing.record_flow(store, ACTOR, "NORTH", "2026-03-02", 20000.0)
+    seed_flow_days(store)
     screenings.record_load(
         store,
         ACTOR,

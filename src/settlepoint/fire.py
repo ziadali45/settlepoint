@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import plants, specs
+from settlepoint import entities, specs
 from settlepoint.errors import conflict, duplicate
 from settlepoint.store import Store, require_actor
 
@@ -22,21 +22,20 @@ WEEKLY_TEST_MAX_GAP_DAYS = 10
 def create_call_point(
     store: Store, actor: str | None, code: str, plant_code: str, location: str, zone: str
 ) -> dict[str, Any]:
-    actor = require_actor(actor)
-    code = specs.require_code(code)
-    location = specs.require_text(location, "location")
-    zone = specs.require_text(zone, "zone")
-    with store.transaction():
-        plant = plants.get_plant(store, plant_code)
-        if store.exists("fire_call_points", code):
-            raise duplicate("fire call point", code)
-        store.execute(
-            "INSERT INTO fire_call_points (code, plant_code, location, zone,"
-            " status, created_at) VALUES (?, ?, ?, ?, 'active', ?)",
-            (code, plant["code"], location, zone, specs.format_datetime(specs.now_utc())),
-        )
-        store.audit(actor, "create", "fire_call_point", code, location)
-    return get_call_point(store, code)
+    return entities.create_plant_entity(
+        store,
+        require_actor(actor),
+        entities.Registry("fire_call_points", "fire call point", "fire_call_point"),
+        specs.require_code(code),
+        plant_code,
+        {
+            "location": specs.require_text(location, "location"),
+            "zone": specs.require_text(zone, "zone"),
+            "status": "active",
+        },
+        get_call_point,
+        audit_detail=specs.require_text(location, "location"),
+    )
 
 
 def get_call_point(store: Store, code: str) -> dict[str, Any]:

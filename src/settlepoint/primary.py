@@ -10,8 +10,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import plants, ranking, specs
-from settlepoint.errors import conflict, duplicate
+from settlepoint import entities, ranking, specs
 from settlepoint.store import Store, require_actor
 
 TANK_STATUSES = ("in_service", "standby", "out_of_service")
@@ -28,43 +27,31 @@ def create_tank(
     actor: str | None,
     code: str,
     plant_code: str,
-    name: str,
+    tank_name: str,
     surface_area_m2: float,
     *,
     volume_m3: float | None = None,
     max_sor_m_h: float = 2.0,
     min_tss_removal_pct: float = 50.0,
 ) -> dict[str, Any]:
-    actor = require_actor(actor)
-    code = specs.require_code(code)
-    name = specs.require_text(name, "name")
-    area = specs.require_positive(surface_area_m2, "surface_area_m2")
-    volume = None if volume_m3 is None else specs.require_positive(volume_m3, "volume_m3")
-    sor = specs.require_positive(max_sor_m_h, "max_sor_m_h")
-    removal = specs.require_non_negative(min_tss_removal_pct, "min_tss_removal_pct")
-    if removal > 100.0:
-        removal = 100.0
-    with store.transaction():
-        plant = plants.get_plant(store, plant_code)
-        if store.exists("primary_tanks", code):
-            raise duplicate("primary tank", code)
-        store.execute(
-            "INSERT INTO primary_tanks (code, plant_code, name, surface_area_m2,"
-            " volume_m3, max_sor_m_h, min_tss_removal_pct, status, created_at)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, 'in_service', ?)",
-            (
-                code,
-                plant["code"],
-                name,
-                area,
-                volume,
-                sor,
-                removal,
-                specs.format_datetime(specs.now_utc()),
+    return entities.create_plant_entity(
+        store,
+        require_actor(actor),
+        entities.Registry("primary_tanks", "primary tank", "primary_tank"),
+        specs.require_code(code),
+        plant_code,
+        {
+            "name": specs.require_text(tank_name, "name"),
+            "surface_area_m2": specs.require_positive(surface_area_m2, "surface_area_m2"),
+            "volume_m3": specs.optional_positive(volume_m3, "volume_m3"),
+            "max_sor_m_h": specs.require_positive(max_sor_m_h, "max_sor_m_h"),
+            "min_tss_removal_pct": min(
+                100.0, specs.require_non_negative(min_tss_removal_pct, "min_tss_removal_pct")
             ),
-        )
-        store.audit(actor, "create", "primary_tank", code, str(plant["code"]))
-    return get_tank(store, code)
+            "status": "in_service",
+        },
+        get_tank,
+    )
 
 
 def get_tank(store: Store, code: str) -> dict[str, Any]:
@@ -89,12 +76,10 @@ def list_tanks(
 
 
 def set_status(store: Store, actor: str | None, code: str, status: str) -> dict[str, Any]:
-    return ranking.set_entity_status(
+    return entities.set_status(
         store,
         require_actor(actor),
-        "primary_tanks",
-        "primary tank",
-        "primary_tank",
+        entities.Registry("primary_tanks", "primary tank", "primary_tank"),
         TRANSITIONS,
         TANK_STATUSES,
         get_tank,
@@ -149,8 +134,7 @@ def _verdict(tank: dict[str, Any], row: dict[str, Any]) -> dict[str, Any]:
         "bod_removal_pct": _removal(row["influent_bod_mg_l"], row["effluent_bod_mg_l"]),
         "solids_captured_kg": captured_kg,
         "solids_withdrawn_kg": withdrawn_kg,
-        "problems": problems,
-        "performing": not problems,
+        **entities.verdict_fields(problems, "performing"),
     }
 
 
@@ -189,38 +173,19 @@ def record_reading(
             }
         )
     )
-    with store.transaction():
-        tank = store.fetch_code("primary_tanks", "primary tank", tank_code)
-        if tank["status"] == "out_of_service":
-            raise conflict("an out-of-service primary tank cannot record flow")
-        existing = store.query_one(
-            "SELECT 1 AS x FROM primary_tank_readings WHERE tank_code = ? AND read_on = ?",
-            (tank["code"], day),
-        )
-        if existing is not None:
-            raise duplicate("primary reading", f"{tank['code']}/{day}")
-        store.execute(
-            "INSERT INTO primary_tank_readings (tank_code, read_on, flow_m3d,"
-            " influent_tss_mg_l, effluent_tss_mg_l, influent_bod_mg_l,"
-            " effluent_bod_mg_l, sludge_withdrawn_m3, sludge_solids_pct,"
-            " blanket_depth_m, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (
-                tank["code"],
-                day,
-                values["flow_m3d"],
-                values["influent_tss_mg_l"],
-                values["effluent_tss_mg_l"],
-                values["influent_bod_mg_l"],
-                values["effluent_bod_mg_l"],
-                values["sludge_withdrawn_m3"],
-                values["sludge_solids_pct"],
-                values["blanket_depth_m"],
-                specs.format_datetime(specs.now_utc()),
-            ),
-        )
-        store.audit(actor, "record", "primary_tank", str(tank["code"]), day)
-    row = {"tank_code": tank["code"], "read_on": day, **values}
-    return {**row, **_verdict(tank, row)}
+    return entities.record_reading(
+        store,
+        actor,
+        entities.Registry("primary_tanks", "primary tank", "primary_tank"),
+        "primary_tank_readings",
+        "tank_code",
+        tank_code,
+        day,
+        values,
+        _verdict,
+        reading_label="primary reading",
+        refused_message="an out-of-service primary tank cannot record flow",
+    )
 
 
 def list_readings(

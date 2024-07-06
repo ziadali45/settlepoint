@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import plants, specs
+from settlepoint import entities, plants, ranking, specs
 from settlepoint.errors import invalid
 from settlepoint.store import Store, require_actor
 
@@ -43,8 +43,7 @@ def _assess(row: dict[str, Any]) -> dict[str, Any]:
         "methane_m3": round(methane_m3, 1),
         "energy_kwh": round(methane_m3 * METHANE_KWH_PER_M3, 1),
         "va_alkalinity_ratio": round(ratio, 3) if ratio is not None else None,
-        "problems": problems,
-        "stable": not problems,
+        **entities.verdict_fields(problems, "stable"),
     }
 
 
@@ -137,14 +136,14 @@ def digester_summary(
 
 def digester_trend(store: Store, plant_code: str) -> dict[str, Any]:
     """Monthly specific gas yield with best and worst months named."""
-    plant = plants.get_plant(store, plant_code)
-    rows = store.query_all(
+    plant, rows = ranking.plant_monthly_rows(
+        store,
+        plant_code,
         "SELECT substr(read_on, 1, 7) AS month, COUNT(*) AS days,"
         " SUM(feed_vs_kg) AS feed_vs_kg, SUM(gas_m3) AS gas_m3,"
         " AVG(methane_pct) AS mean_methane_pct"
         " FROM digester_readings WHERE plant_code = ?"
         " GROUP BY month ORDER BY month",
-        (plant["code"],),
     )
     months = [
         {
@@ -161,17 +160,8 @@ def digester_trend(store: Store, plant_code: str) -> dict[str, Any]:
         }
         for row in rows
     ]
-    rated = [m for m in months if m["specific_gas_yield_m3_per_kg_vs"] is not None]
     return {
         "plant_code": plant["code"],
         "months": months,
-        "best_month": max(rated, key=lambda m: float(m["specific_gas_yield_m3_per_kg_vs"]))["month"]
-        if rated
-        else None,
-        "worst_month": min(rated, key=lambda m: float(m["specific_gas_yield_m3_per_kg_vs"]))[
-            "month"
-        ]
-        if rated
-        else None,
-        "partial": not months,
+        **ranking.best_worst_months(months, "specific_gas_yield_m3_per_kg_vs"),
     }

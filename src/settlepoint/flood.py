@@ -11,8 +11,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import plants, specs
-from settlepoint.errors import duplicate, invalid
+from settlepoint import entities, specs
+from settlepoint.errors import invalid
 from settlepoint.store import Store, require_actor
 
 MIN_FREEBOARD_M = 0.3
@@ -51,48 +51,34 @@ def create_defence(
     code: str,
     plant_code: str,
     name: str,
-    kind: str,
+    defence_kind: str,
     crest_level_m: float,
     design_flood_level_m: float,
     *,
     condition_grade: int = 3,
     last_inspected_on: str | None = None,
 ) -> dict[str, Any]:
-    actor = require_actor(actor)
-    code = specs.require_code(code)
-    name = specs.require_text(name, "name")
-    kind = specs.require_choice(kind, specs.FLOOD_DEFENCE_KINDS, "kind")
-    if isinstance(condition_grade, bool) or not isinstance(condition_grade, int):
-        raise invalid("condition_grade", "must be a whole number from 1 to 5")
-    if condition_grade < 1 or condition_grade > 5:
-        raise invalid("condition_grade", "must be between 1 and 5")
-    inspected = (
-        specs.parse_date(last_inspected_on, "last_inspected_on").isoformat()
-        if last_inspected_on
-        else None
-    )
-    with store.transaction():
-        plant = plants.get_plant(store, plant_code)
-        if store.exists("flood_defences", code):
-            raise duplicate("flood defence", code)
-        store.execute(
-            "INSERT INTO flood_defences (code, plant_code, name, kind, crest_level_m,"
-            " design_flood_level_m, condition_grade, last_inspected_on, created_at)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (
-                code,
-                plant["code"],
-                name,
-                kind,
-                crest_level_m,
-                design_flood_level_m,
-                condition_grade,
-                inspected,
-                specs.format_datetime(specs.now_utc()),
+    return entities.create_plant_entity(
+        store,
+        require_actor(actor),
+        entities.Registry("flood_defences", "flood defence", "flood_defence"),
+        specs.require_code(code),
+        plant_code,
+        {
+            "name": specs.require_text(name, "name"),
+            "kind": specs.require_choice(defence_kind, specs.FLOOD_DEFENCE_KINDS, "kind"),
+            "crest_level_m": crest_level_m,
+            "design_flood_level_m": design_flood_level_m,
+            "condition_grade": specs.require_condition_grade(condition_grade),
+            "last_inspected_on": (
+                specs.parse_date(last_inspected_on, "last_inspected_on").isoformat()
+                if last_inspected_on
+                else None
             ),
-        )
-        store.audit(actor, "create", "flood_defence", code, name)
-    return get_defence(store, code)
+        },
+        get_defence,
+        audit_detail=specs.require_text(name, "name"),
+    )
 
 
 def get_defence(store: Store, code: str, as_of: str | None = None) -> dict[str, Any]:

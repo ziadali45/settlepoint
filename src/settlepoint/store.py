@@ -309,6 +309,36 @@ class Store:
             (plant, plant, *optional_date_range(since, until)),
         )
 
+    def insert_row(self, table: str, values: dict[str, Any]) -> None:
+        """Insert one row into a code-keyed table from a column mapping.
+
+        Column names are module constants in every caller, but they are
+        still checked against the strict identifier pattern and the
+        table against the schema allowlist, so no caller-supplied text
+        can reach the statement. Values are bound parameters. The
+        caller owns the transaction boundary.
+        """
+        self._insert_mapping(self._check_table(table), values)
+
+    def insert_reading(self, table: str, values: dict[str, Any]) -> None:
+        """Insert one reading row into a known (non-code-keyed) table.
+
+        Same identifier discipline as :meth:`insert_row`, but the
+        table only has to exist in the migrated schema: daily and
+        per-asset reading tables are keyed by parent plus date, not
+        by a caller-visible code.
+        """
+        self._insert_mapping(self._check_known_table(table), values)
+
+    def _insert_mapping(self, table: str, values: dict[str, Any]) -> None:
+        """Insert ``values`` into an already-allowlisted ``table``."""
+        for column in values:
+            if not _COLUMN_NAME.match(column):
+                raise DomainError("schema_error", f"invalid column {column!r}")
+        names = ", ".join(values)
+        marks = ", ".join("?" for _ in values)
+        self.execute(f"INSERT INTO {table} ({names}) VALUES ({marks})", tuple(values.values()))
+
     def latest_row(
         self, table: str, key_column: str, key_value: str, date_column: str
     ) -> dict[str, Any] | None:

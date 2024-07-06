@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import plants, ranking, specs
+from settlepoint import entities, plants, ranking, specs
 from settlepoint.errors import invalid
 from settlepoint.store import Store, require_actor
 
@@ -69,8 +69,7 @@ def _verdict(row: dict[str, Any]) -> dict[str, Any]:
         if mlvss is not None
         else None,
         "food_to_mass_ratio": round(fm, 3) if fm is not None else None,
-        "problems": problems,
-        "performing": not problems,
+        **entities.verdict_fields(problems, "performing"),
     }
 
 
@@ -78,7 +77,7 @@ def record_reading(
     store: Store,
     actor: str | None,
     plant_code: str,
-    read_on: str,
+    reading_date: str,
     basin_volume_m3: float,
     mlss_mg_l: float,
     waste_flow_m3d: float,
@@ -94,7 +93,7 @@ def record_reading(
     temperature_c: float = 15.0,
 ) -> dict[str, Any]:
     actor = require_actor(actor)
-    day = specs.parse_date(read_on, "read_on").isoformat()
+    day = specs.parse_date(reading_date, "read_on").isoformat()
     values: dict[str, Any] = {
         "basin_volume_m3": specs.require_positive(basin_volume_m3, "basin_volume_m3"),
         "mlss_mg_l": specs.require_non_negative(mlss_mg_l, "mlss_mg_l"),
@@ -142,8 +141,7 @@ def sludge_age_summary(
     store: Store, plant_code: str, since: str | None = None, until: str | None = None
 ) -> dict[str, Any]:
     """Mean SRT, inventory trend and problem days over a period."""
-    plant = plants.get_plant(store, plant_code)
-    days = list_readings(store, str(plant["code"]), since, until)
+    plant, days = ranking.plant_days(store, plant_code, list_readings, since, until)
     srts = [float(day["srt_days"]) for day in days if day["srt_days"] is not None]
     return {
         "plant_code": plant["code"],
@@ -161,11 +159,10 @@ def sludge_age_summary(
 
 def sludge_age_trend(store: Store, plant_code: str) -> dict[str, Any]:
     """Monthly mean SRT and MLSS."""
-    plant = plants.get_plant(store, plant_code)
-    return ranking.monthly_trend(
-        "plant_code",
-        plant["code"],
-        list_readings(store, str(plant["code"])),
+    return ranking.plant_trend(
+        store,
+        plant_code,
+        list_readings,
         lambda rows: {
             "mean_srt_days": ranking.optional_mean(rows, "srt_days", 2),
             "mean_mlss_mg_l": ranking.mean(ranking.field_values(rows, "mlss_mg_l"), 0),

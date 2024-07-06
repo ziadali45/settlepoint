@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import sludge, specs
+from settlepoint import entities, sludge, specs
 from settlepoint.errors import conflict, duplicate, invalid
 from settlepoint.store import Store, require_actor
 
@@ -33,24 +33,21 @@ def create_field(
     area = specs.require_positive(area_ha, "area_ha")
     nitrogen_limit = specs.require_positive(nitrogen_limit_kg_ha, "nitrogen_limit_kg_ha")
     phosphorus_limit = specs.require_positive(phosphorus_limit_kg_ha, "phosphorus_limit_kg_ha")
-    with store.transaction():
-        if store.exists("land_fields", code):
-            raise duplicate("land field", code)
-        store.execute(
-            "INSERT INTO land_fields (code, name, area_ha, nitrogen_limit_kg_ha,"
-            " phosphorus_limit_kg_ha, status, created_at)"
-            " VALUES (?, ?, ?, ?, ?, 'available', ?)",
-            (
-                code,
-                name,
-                area,
-                nitrogen_limit,
-                phosphorus_limit,
-                specs.format_datetime(specs.now_utc()),
-            ),
-        )
-        store.audit(actor, "create", "land_field", code, f"{area:g} ha")
-    return get_field(store, code)
+    return entities.create_entity(
+        store,
+        actor,
+        entities.Registry("land_fields", "land field", "land_field"),
+        code,
+        {
+            "name": name,
+            "area_ha": area,
+            "nitrogen_limit_kg_ha": nitrogen_limit,
+            "phosphorus_limit_kg_ha": phosphorus_limit,
+            "status": "available",
+        },
+        get_field,
+        audit_detail=f"{area:g} ha",
+    )
 
 
 def get_field(store: Store, code: str) -> dict[str, Any]:

@@ -14,7 +14,7 @@ import statistics
 from datetime import timedelta
 from typing import Any
 
-from settlepoint import plants, ranking, specs
+from settlepoint import entities, plants, ranking, specs
 from settlepoint.errors import conflict, duplicate, invalid
 from settlepoint.store import Store, require_actor
 
@@ -33,7 +33,7 @@ def create_meter(
     code: str,
     plant_code: str,
     name: str,
-    kind: str,
+    meter_kind: str,
     range_max_m3h: float,
     *,
     location: str = "",
@@ -41,45 +41,28 @@ def create_meter(
     calibration_interval_days: int = 365,
     installed_on: str | None = None,
 ) -> dict[str, Any]:
-    actor = require_actor(actor)
-    code = specs.require_code(code)
-    name = specs.require_text(name, "name")
-    kind = specs.require_choice(kind, specs.FLOW_METER_KINDS, "kind")
-    range_max = specs.require_positive(range_max_m3h, "range_max_m3h")
-    accuracy = specs.require_positive(accuracy_pct, "accuracy_pct")
-    if accuracy > 50.0:
-        raise invalid("accuracy_pct", "must be at most 50")
-    if (
-        isinstance(calibration_interval_days, bool)
-        or not isinstance(calibration_interval_days, int)
-        or calibration_interval_days < 1
-    ):
-        raise invalid("calibration_interval_days", "must be a positive whole number")
-    installed = specs.parse_date(installed_on, "installed_on").isoformat() if installed_on else None
-    with store.transaction():
-        plant = plants.get_plant(store, plant_code)
-        if store.exists("flow_meters", code):
-            raise duplicate("flow meter", code)
-        store.execute(
-            "INSERT INTO flow_meters (code, plant_code, name, kind, location,"
-            " range_max_m3h, accuracy_pct, calibration_interval_days,"
-            " installed_on, status, created_at)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'in_service', ?)",
-            (
-                code,
-                plant["code"],
-                name,
-                kind,
-                location.strip(),
-                range_max,
-                accuracy,
-                calibration_interval_days,
-                installed,
-                specs.format_datetime(specs.now_utc()),
+    return entities.create_plant_entity(
+        store,
+        require_actor(actor),
+        entities.Registry("flow_meters", "flow meter", "flow_meter"),
+        specs.require_code(code),
+        plant_code,
+        {
+            "name": specs.require_text(name, "name"),
+            "kind": specs.require_choice(meter_kind, specs.FLOW_METER_KINDS, "kind"),
+            "location": location.strip(),
+            "range_max_m3h": specs.require_positive(range_max_m3h, "range_max_m3h"),
+            "accuracy_pct": specs.require_positive_at_most(accuracy_pct, "accuracy_pct", 50.0),
+            "calibration_interval_days": specs.require_positive_int(
+                calibration_interval_days, "calibration_interval_days"
             ),
-        )
-        store.audit(actor, "create", "flow_meter", code, str(plant["code"]))
-    return get_meter(store, code)
+            "installed_on": (
+                specs.parse_date(installed_on, "installed_on").isoformat() if installed_on else None
+            ),
+            "status": "in_service",
+        },
+        get_meter,
+    )
 
 
 def _error_pct(reference: float, meter: float) -> float:

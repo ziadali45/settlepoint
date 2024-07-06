@@ -6,7 +6,7 @@ from datetime import timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
-from settlepoint import specs
+from settlepoint import entities, specs
 from settlepoint.errors import duplicate, invalid
 from settlepoint.plants import get_plant
 from settlepoint.store import Store, require_actor
@@ -101,18 +101,15 @@ def flow_summary(store: Store, plant_code: str, since: str, until: str) -> dict[
 
 
 def create_customer(store: Store, actor: str | None, code: str, name: str) -> dict[str, Any]:
-    actor = require_actor(actor)
-    code = specs.require_code(code)
-    name = specs.require_text(name, "name")
-    with store.transaction():
-        if store.exists("customers", code):
-            raise duplicate("customer", code)
-        store.execute(
-            "INSERT INTO customers (code, name, created_at) VALUES (?, ?, ?)",
-            (code, name, specs.format_datetime(specs.now_utc())),
-        )
-        store.audit(actor, "create", "customer", code, name)
-    return get_customer(store, code)
+    return entities.create_entity(
+        store,
+        require_actor(actor),
+        entities.Registry("customers", "customer", "customer"),
+        specs.require_code(code),
+        {"name": specs.require_text(name, "name")},
+        get_customer,
+        audit_detail=specs.require_text(name, "name"),
+    )
 
 
 def get_customer(store: Store, code: str) -> dict[str, Any]:

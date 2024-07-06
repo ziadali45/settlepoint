@@ -11,8 +11,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import plants, ranking, specs
-from settlepoint.errors import conflict, duplicate, invalid
+from settlepoint import entities, ranking, specs
+from settlepoint.errors import duplicate, invalid
 from settlepoint.store import Store, require_actor
 
 FILTER_KINDS = ("sand", "cloth", "disc", "membrane_bioreactor_polish")
@@ -38,37 +38,25 @@ def create_filter(
     max_headloss_m: float = 2.5,
     target_tss_mg_l: float = 10.0,
 ) -> dict[str, Any]:
-    actor = require_actor(actor)
-    code = specs.require_code(code)
-    name = specs.require_text(name, "name")
-    kind = specs.require_choice(kind, FILTER_KINDS, "kind")
-    area = specs.require_positive(media_area_m2, "media_area_m2")
-    rate = specs.require_positive(max_filtration_rate_m_h, "max_filtration_rate_m_h")
-    headloss = specs.require_positive(max_headloss_m, "max_headloss_m")
-    target = specs.require_positive(target_tss_mg_l, "target_tss_mg_l")
-    with store.transaction():
-        plant = plants.get_plant(store, plant_code)
-        if store.exists("tertiary_filters", code):
-            raise duplicate("tertiary filter", code)
-        store.execute(
-            "INSERT INTO tertiary_filters (code, plant_code, name, kind,"
-            " media_area_m2, max_filtration_rate_m_h, max_headloss_m,"
-            " target_tss_mg_l, status, created_at)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'in_service', ?)",
-            (
-                code,
-                plant["code"],
-                name,
-                kind,
-                area,
-                rate,
-                headloss,
-                target,
-                specs.format_datetime(specs.now_utc()),
+    return entities.create_plant_entity(
+        store,
+        require_actor(actor),
+        entities.Registry("tertiary_filters", "tertiary filter", "tertiary_filter"),
+        specs.require_code(code),
+        plant_code,
+        {
+            "name": specs.require_text(name, "name"),
+            "kind": specs.require_choice(kind, FILTER_KINDS, "kind"),
+            "media_area_m2": specs.require_positive(media_area_m2, "media_area_m2"),
+            "max_filtration_rate_m_h": specs.require_positive(
+                max_filtration_rate_m_h, "max_filtration_rate_m_h"
             ),
-        )
-        store.audit(actor, "create", "tertiary_filter", code, str(plant["code"]))
-    return get_filter(store, code)
+            "max_headloss_m": specs.require_positive(max_headloss_m, "max_headloss_m"),
+            "target_tss_mg_l": specs.require_positive(target_tss_mg_l, "target_tss_mg_l"),
+            "status": "in_service",
+        },
+        get_filter,
+    )
 
 
 def get_filter(store: Store, code: str) -> dict[str, Any]:
@@ -102,12 +90,10 @@ def list_filters(
 
 
 def set_status(store: Store, actor: str | None, code: str, status: str) -> dict[str, Any]:
-    return ranking.set_entity_status(
+    return entities.set_status(
         store,
         require_actor(actor),
-        "tertiary_filters",
-        "tertiary filter",
-        "tertiary_filter",
+        entities.Registry("tertiary_filters", "tertiary filter", "tertiary_filter"),
         TRANSITIONS,
         FILTER_STATUSES,
         get_filter,
@@ -136,8 +122,7 @@ def _verdict(unit: dict[str, Any], row: dict[str, Any]) -> dict[str, Any]:
     return {
         "filtration_rate_m_h": round(rate, 3),
         "tss_removal_pct": removal,
-        "problems": problems,
-        "performing": not problems,
+        **entities.verdict_fields(problems, "performing"),
     }
 
 
@@ -168,35 +153,19 @@ def record_reading(
             }
         )
     )
-    with store.transaction():
-        unit = store.fetch_code("tertiary_filters", "tertiary filter", filter_code)
-        if unit["status"] == "out_of_service":
-            raise conflict("an out-of-service filter cannot record flow")
-        existing = store.query_one(
-            "SELECT 1 AS x FROM tertiary_filter_readings WHERE filter_code = ? AND read_on = ?",
-            (unit["code"], day),
-        )
-        if existing is not None:
-            raise duplicate("filter reading", f"{unit['code']}/{day}")
-        store.execute(
-            "INSERT INTO tertiary_filter_readings (filter_code, read_on, flow_m3d,"
-            " influent_tss_mg_l, effluent_tss_mg_l, headloss_m, turbidity_ntu,"
-            " run_hours, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (
-                unit["code"],
-                day,
-                values["flow_m3d"],
-                values["influent_tss_mg_l"],
-                values["effluent_tss_mg_l"],
-                values["headloss_m"],
-                values["turbidity_ntu"],
-                values["run_hours"],
-                specs.format_datetime(specs.now_utc()),
-            ),
-        )
-        store.audit(actor, "record", "tertiary_filter", str(unit["code"]), day)
-    row = {"filter_code": unit["code"], "read_on": day, **values}
-    return {**row, **_verdict(unit, row)}
+    return entities.record_reading(
+        store,
+        actor,
+        entities.Registry("tertiary_filters", "tertiary filter", "tertiary_filter"),
+        "tertiary_filter_readings",
+        "filter_code",
+        filter_code,
+        day,
+        values,
+        _verdict,
+        reading_label="filter reading",
+        refused_message="an out-of-service filter cannot record flow",
+    )
 
 
 def list_readings(
