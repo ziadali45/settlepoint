@@ -47,27 +47,7 @@ def record_reading(
     if lamps_on < 0 or lamps_on > lamps_total:
         raise invalid("lamps_on", "must be between 0 and lamps_total")
     power = specs.require_non_negative(lamp_power_kw, "lamp_power_kw")
-    with store.transaction():
-        plant = plants.get_plant(store, plant_code)
-        store.insert_daily(
-            "uv_readings",
-            "UV reading",
-            str(plant["code"]),
-            "read_on",
-            day,
-            {
-                "flow_m3d": flow,
-                "uvt_pct": uvt_pct,
-                "dose_mj_cm2": dose,
-                "lamps_on": lamps_on,
-                "lamps_total": lamps_total,
-                "lamp_power_kw": power,
-            },
-        )
-        store.audit(actor, "record", "uv", str(plant["code"]), f"{day} dose {dose:g}")
-    return {
-        "plant_code": plant["code"],
-        "read_on": day,
+    values = {
         "flow_m3d": flow,
         "uvt_pct": uvt_pct,
         "dose_mj_cm2": dose,
@@ -75,6 +55,11 @@ def record_reading(
         "lamps_total": lamps_total,
         "lamp_power_kw": power,
     }
+    with store.transaction():
+        plant = plants.get_plant(store, plant_code)
+        store.insert_daily("uv_readings", "UV reading", str(plant["code"]), "read_on", day, values)
+        store.audit(actor, "record", "uv", str(plant["code"]), f"{day} dose {dose:g}")
+    return {"plant_code": plant["code"], "read_on": day, **values}
 
 
 def list_readings(

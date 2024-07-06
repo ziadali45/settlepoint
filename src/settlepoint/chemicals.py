@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import specs
-from settlepoint.errors import duplicate, insufficient, invalid
+from settlepoint import entities, specs
+from settlepoint.errors import insufficient, invalid
 from settlepoint.plants import get_plant
 from settlepoint.store import Store, require_actor
 
@@ -20,23 +20,20 @@ def create_chemical(
     reorder_level: float = 0.0,
     unit_cost_cents: int = 0,
 ) -> dict[str, Any]:
-    actor = require_actor(actor)
-    code = specs.require_code(code)
-    name = specs.require_text(name, "name")
-    unit = specs.require_text(unit, "unit", max_length=32)
-    reorder = specs.require_non_negative(reorder_level, "reorder_level")
-    if unit_cost_cents < 0:
-        raise invalid("unit_cost_cents", "must not be negative")
-    with store.transaction():
-        if store.exists("chemicals", code):
-            raise duplicate("chemical", code)
-        store.execute(
-            "INSERT INTO chemicals (code, name, unit, reorder_level, unit_cost_cents,"
-            " created_at) VALUES (?, ?, ?, ?, ?, ?)",
-            (code, name, unit, reorder, unit_cost_cents, specs.format_datetime(specs.now_utc())),
-        )
-        store.audit(actor, "create", "chemical", code, name)
-    return get_chemical(store, code)
+    return entities.create_entity(
+        store,
+        require_actor(actor),
+        entities.Registry("chemicals", "chemical", "chemical"),
+        specs.require_code(code),
+        {
+            "name": specs.require_text(name, "name"),
+            "unit": specs.require_text(unit, "unit", max_length=32),
+            "reorder_level": specs.require_non_negative(reorder_level, "reorder_level"),
+            "unit_cost_cents": specs.require_non_negative_int(unit_cost_cents, "unit_cost_cents"),
+        },
+        get_chemical,
+        audit_detail=specs.require_text(name, "name"),
+    )
 
 
 def get_chemical(store: Store, code: str) -> dict[str, Any]:
@@ -124,10 +121,12 @@ def receive_stock(
     actor: str | None,
     plant_code: str,
     chemical_code: str,
-    quantity: float,
+    quantity_received: float,
     note: str = "",
 ) -> dict[str, Any]:
-    return _quantity_move(store, actor, plant_code, chemical_code, quantity, "delivery", note)
+    return _quantity_move(
+        store, actor, plant_code, chemical_code, quantity_received, "delivery", note
+    )
 
 
 def dose_chemical(
@@ -135,10 +134,10 @@ def dose_chemical(
     actor: str | None,
     plant_code: str,
     chemical_code: str,
-    quantity: float,
+    quantity_dosed: float,
     note: str = "",
 ) -> dict[str, Any]:
-    return _quantity_move(store, actor, plant_code, chemical_code, quantity, "dosing", note)
+    return _quantity_move(store, actor, plant_code, chemical_code, quantity_dosed, "dosing", note)
 
 
 def adjust_stock(

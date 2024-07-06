@@ -15,7 +15,7 @@ import itertools
 from datetime import timedelta
 from typing import Any
 
-from settlepoint import plants, ranking, specs
+from settlepoint import entities, plants, ranking, specs
 from settlepoint.errors import duplicate, invalid
 from settlepoint.store import Store, require_actor
 
@@ -37,35 +37,24 @@ def create_trap(
     *,
     service_interval_days: int = 90,
 ) -> dict[str, Any]:
-    actor = require_actor(actor)
-    code = specs.require_code(code)
-    premises = specs.require_text(premises, "premises")
-    capacity = specs.require_positive(trap_capacity_litres, "trap_capacity_litres")
-    if (
-        isinstance(service_interval_days, bool)
-        or not isinstance(service_interval_days, int)
-        or service_interval_days < 1
-    ):
-        raise invalid("service_interval_days", "must be a positive whole number")
-    with store.transaction():
-        plant = plants.get_plant(store, plant_code)
-        if store.exists("grease_traps", code):
-            raise duplicate("grease trap", code)
-        store.execute(
-            "INSERT INTO grease_traps (code, plant_code, premises,"
-            " trap_capacity_litres, service_interval_days, status, created_at)"
-            " VALUES (?, ?, ?, ?, ?, 'in_service', ?)",
-            (
-                code,
-                plant["code"],
-                premises,
-                capacity,
-                service_interval_days,
-                specs.format_datetime(specs.now_utc()),
+    return entities.create_plant_entity(
+        store,
+        require_actor(actor),
+        entities.Registry("grease_traps", "grease trap", "grease_trap"),
+        specs.require_code(code),
+        plant_code,
+        {
+            "premises": specs.require_text(premises, "premises"),
+            "trap_capacity_litres": specs.require_positive(
+                trap_capacity_litres, "trap_capacity_litres"
             ),
-        )
-        store.audit(actor, "create", "grease_trap", code, str(plant["code"]))
-    return get_trap(store, code)
+            "service_interval_days": specs.require_positive_int(
+                service_interval_days, "service_interval_days"
+            ),
+            "status": "in_service",
+        },
+        get_trap,
+    )
 
 
 def latest_inspection(store: Store, trap_code: str) -> dict[str, Any] | None:
@@ -112,12 +101,10 @@ def list_traps(
 
 
 def set_status(store: Store, actor: str | None, code: str, status: str) -> dict[str, Any]:
-    return ranking.set_entity_status(
+    return entities.set_status(
         store,
         require_actor(actor),
-        "grease_traps",
-        "grease trap",
-        "grease_trap",
+        entities.Registry("grease_traps", "grease trap", "grease_trap"),
         TRANSITIONS,
         specs.GREASE_TRAP_STATUSES,
         get_trap,

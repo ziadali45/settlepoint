@@ -17,7 +17,7 @@ from __future__ import annotations
 import math
 from typing import Any
 
-from settlepoint import plants, ranking, specs
+from settlepoint import entities, plants, ranking, specs
 from settlepoint.errors import invalid
 from settlepoint.store import Store, require_actor
 
@@ -54,8 +54,7 @@ def _verdict(row: dict[str, Any]) -> dict[str, Any]:
         "ct_ratio": round(achieved / required, 3),
         "chlorine_demand_mg_l": round(float(row["dose_mg_l"]) - residual, 3),
         "chlorine_kg_per_day": round(float(row["dose_mg_l"]) * float(row["flow_m3d"]) / 1000.0, 2),
-        "problems": problems,
-        "compliant": not problems,
+        **entities.verdict_fields(problems),
     }
 
 
@@ -128,8 +127,7 @@ def chlorination_summary(
     store: Store, plant_code: str, since: str | None = None, until: str | None = None
 ) -> dict[str, Any]:
     """CT compliance, chlorine use and worst day over a period."""
-    plant = plants.get_plant(store, plant_code)
-    days = list_readings(store, str(plant["code"]), since, until)
+    plant, days = ranking.plant_days(store, plant_code, list_readings, since, until)
     return {
         "plant_code": plant["code"],
         **ranking.compliance_fields(days),
@@ -149,11 +147,10 @@ def chlorination_summary(
 
 def chlorination_trend(store: Store, plant_code: str) -> dict[str, Any]:
     """Monthly CT compliance and chlorine use."""
-    plant = plants.get_plant(store, plant_code)
-    return ranking.monthly_trend(
-        "plant_code",
-        plant["code"],
-        list_readings(store, str(plant["code"])),
+    return ranking.plant_trend(
+        store,
+        plant_code,
+        list_readings,
         lambda rows: {
             **ranking.compliance_fields(rows),
             "mean_ct_ratio": ranking.mean(ranking.field_values(rows, "ct_ratio")),

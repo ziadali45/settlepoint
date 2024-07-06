@@ -1,0 +1,302 @@
+"""Polishing schema migrations, versions 54-62: sludge age,
+clarifiers, tertiary filters, primary tanks, thickeners, training,
+grit, return liquors, and receiving-water monitoring.
+"""
+
+from __future__ import annotations
+
+MIGRATIONS: tuple[tuple[int, str], ...] = (
+    (
+        54,
+        """
+        CREATE TABLE sludge_age_readings (
+            plant_code TEXT NOT NULL REFERENCES plants(code),
+            read_on TEXT NOT NULL,
+            basin_volume_m3 REAL NOT NULL CHECK (basin_volume_m3 > 0),
+            mlss_mg_l REAL NOT NULL CHECK (mlss_mg_l >= 0),
+            mlvss_mg_l REAL CHECK (mlvss_mg_l >= 0),
+            waste_flow_m3d REAL NOT NULL CHECK (waste_flow_m3d >= 0),
+            waste_solids_mg_l REAL CHECK (waste_solids_mg_l >= 0),
+            effluent_flow_m3d REAL NOT NULL CHECK (effluent_flow_m3d >= 0),
+            effluent_tss_mg_l REAL CHECK (effluent_tss_mg_l >= 0),
+            influent_bod_kg REAL CHECK (influent_bod_kg >= 0),
+            ras_flow_m3d REAL CHECK (ras_flow_m3d >= 0),
+            ras_solids_mg_l REAL CHECK (ras_solids_mg_l >= 0),
+            svi_ml_g REAL CHECK (svi_ml_g >= 0),
+            temperature_c REAL NOT NULL DEFAULT 15
+                CHECK (temperature_c >= 0 AND temperature_c <= 40),
+            created_at TEXT NOT NULL,
+            PRIMARY KEY (plant_code, read_on)
+        );
+        """,
+    ),
+    (
+        55,
+        """
+        CREATE TABLE clarifiers (
+            code TEXT PRIMARY KEY,
+            plant_code TEXT NOT NULL REFERENCES plants(code),
+            name TEXT NOT NULL,
+            surface_area_m2 REAL NOT NULL CHECK (surface_area_m2 > 0),
+            depth_m REAL CHECK (depth_m > 0),
+            max_sor_m_h REAL NOT NULL DEFAULT 1.5 CHECK (max_sor_m_h > 0),
+            max_solids_loading_kg_m2_h REAL NOT NULL DEFAULT 6
+                CHECK (max_solids_loading_kg_m2_h > 0),
+            status TEXT NOT NULL DEFAULT 'in_service',
+            created_at TEXT NOT NULL
+        );
+        CREATE TABLE clarifier_readings (
+            clarifier_code TEXT NOT NULL REFERENCES clarifiers(code),
+            read_on TEXT NOT NULL,
+            flow_m3d REAL NOT NULL CHECK (flow_m3d >= 0),
+            ras_flow_m3d REAL NOT NULL DEFAULT 0 CHECK (ras_flow_m3d >= 0),
+            mlss_mg_l REAL NOT NULL CHECK (mlss_mg_l >= 0),
+            blanket_depth_m REAL CHECK (blanket_depth_m >= 0),
+            effluent_tss_mg_l REAL CHECK (effluent_tss_mg_l >= 0),
+            scraper_run_hours REAL CHECK (scraper_run_hours >= 0),
+            created_at TEXT NOT NULL,
+            PRIMARY KEY (clarifier_code, read_on)
+        );
+        """,
+    ),
+    (
+        56,
+        """
+        CREATE TABLE tertiary_filters (
+            code TEXT PRIMARY KEY,
+            plant_code TEXT NOT NULL REFERENCES plants(code),
+            name TEXT NOT NULL,
+            kind TEXT NOT NULL DEFAULT 'sand',
+            media_area_m2 REAL NOT NULL CHECK (media_area_m2 > 0),
+            max_filtration_rate_m_h REAL NOT NULL DEFAULT 10
+                CHECK (max_filtration_rate_m_h > 0),
+            max_headloss_m REAL NOT NULL DEFAULT 2.5
+                CHECK (max_headloss_m > 0),
+            target_tss_mg_l REAL NOT NULL DEFAULT 10
+                CHECK (target_tss_mg_l > 0),
+            status TEXT NOT NULL DEFAULT 'in_service',
+            created_at TEXT NOT NULL
+        );
+        CREATE TABLE tertiary_filter_readings (
+            filter_code TEXT NOT NULL REFERENCES tertiary_filters(code),
+            read_on TEXT NOT NULL,
+            flow_m3d REAL NOT NULL CHECK (flow_m3d >= 0),
+            influent_tss_mg_l REAL CHECK (influent_tss_mg_l >= 0),
+            effluent_tss_mg_l REAL CHECK (effluent_tss_mg_l >= 0),
+            headloss_m REAL CHECK (headloss_m >= 0),
+            turbidity_ntu REAL CHECK (turbidity_ntu >= 0),
+            run_hours REAL CHECK (run_hours >= 0),
+            created_at TEXT NOT NULL,
+            PRIMARY KEY (filter_code, read_on)
+        );
+        CREATE TABLE tertiary_filter_backwashes (
+            code TEXT PRIMARY KEY,
+            filter_code TEXT NOT NULL REFERENCES tertiary_filters(code),
+            washed_at TEXT NOT NULL,
+            duration_min REAL NOT NULL CHECK (duration_min > 0),
+            water_used_m3 REAL NOT NULL CHECK (water_used_m3 >= 0),
+            headloss_before_m REAL CHECK (headloss_before_m >= 0),
+            headloss_after_m REAL CHECK (headloss_after_m >= 0),
+            created_at TEXT NOT NULL
+        );
+        """,
+    ),
+    (
+        57,
+        """
+        CREATE TABLE primary_tanks (
+            code TEXT PRIMARY KEY,
+            plant_code TEXT NOT NULL REFERENCES plants(code),
+            name TEXT NOT NULL,
+            surface_area_m2 REAL NOT NULL CHECK (surface_area_m2 > 0),
+            volume_m3 REAL CHECK (volume_m3 > 0),
+            max_sor_m_h REAL NOT NULL DEFAULT 2 CHECK (max_sor_m_h > 0),
+            min_tss_removal_pct REAL NOT NULL DEFAULT 50
+                CHECK (min_tss_removal_pct >= 0 AND min_tss_removal_pct <= 100),
+            status TEXT NOT NULL DEFAULT 'in_service',
+            created_at TEXT NOT NULL
+        );
+        CREATE TABLE primary_tank_readings (
+            tank_code TEXT NOT NULL REFERENCES primary_tanks(code),
+            read_on TEXT NOT NULL,
+            flow_m3d REAL NOT NULL CHECK (flow_m3d >= 0),
+            influent_tss_mg_l REAL CHECK (influent_tss_mg_l >= 0),
+            effluent_tss_mg_l REAL CHECK (effluent_tss_mg_l >= 0),
+            influent_bod_mg_l REAL CHECK (influent_bod_mg_l >= 0),
+            effluent_bod_mg_l REAL CHECK (effluent_bod_mg_l >= 0),
+            sludge_withdrawn_m3 REAL NOT NULL DEFAULT 0
+                CHECK (sludge_withdrawn_m3 >= 0),
+            sludge_solids_pct REAL CHECK (sludge_solids_pct >= 0),
+            blanket_depth_m REAL CHECK (blanket_depth_m >= 0),
+            created_at TEXT NOT NULL,
+            PRIMARY KEY (tank_code, read_on)
+        );
+        """,
+    ),
+    (
+        58,
+        """
+        CREATE TABLE thickeners (
+            code TEXT PRIMARY KEY,
+            plant_code TEXT NOT NULL REFERENCES plants(code),
+            name TEXT NOT NULL,
+            kind TEXT NOT NULL DEFAULT 'gravity',
+            surface_area_m2 REAL CHECK (surface_area_m2 > 0),
+            max_solids_loading_kg_m2_d REAL CHECK (max_solids_loading_kg_m2_d > 0),
+            target_thickened_pct REAL NOT NULL DEFAULT 5
+                CHECK (target_thickened_pct > 0 AND target_thickened_pct <= 100),
+            status TEXT NOT NULL DEFAULT 'in_service',
+            created_at TEXT NOT NULL
+        );
+        CREATE TABLE thickener_readings (
+            thickener_code TEXT NOT NULL REFERENCES thickeners(code),
+            read_on TEXT NOT NULL,
+            feed_flow_m3d REAL NOT NULL CHECK (feed_flow_m3d >= 0),
+            feed_solids_pct REAL NOT NULL CHECK (feed_solids_pct >= 0),
+            thickened_flow_m3d REAL CHECK (thickened_flow_m3d >= 0),
+            thickened_solids_pct REAL CHECK (thickened_solids_pct >= 0),
+            supernatant_tss_mg_l REAL CHECK (supernatant_tss_mg_l >= 0),
+            polymer_kg REAL NOT NULL DEFAULT 0 CHECK (polymer_kg >= 0),
+            run_hours REAL CHECK (run_hours >= 0),
+            created_at TEXT NOT NULL,
+            PRIMARY KEY (thickener_code, read_on)
+        );
+        """,
+    ),
+    (
+        59,
+        """
+        CREATE TABLE training_courses (
+            code TEXT PRIMARY KEY,
+            name TEXT NOT NULL,
+            kind TEXT NOT NULL,
+            provider TEXT NOT NULL DEFAULT '',
+            duration_hours REAL NOT NULL CHECK (duration_hours > 0),
+            validity_months INTEGER NOT NULL CHECK (validity_months > 0),
+            required_for_role TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL
+        );
+        CREATE TABLE training_enrolments (
+            code TEXT PRIMARY KEY,
+            course_code TEXT NOT NULL REFERENCES training_courses(code),
+            operator_code TEXT NOT NULL REFERENCES operators(code),
+            booked_on TEXT NOT NULL,
+            attended_on TEXT,
+            score_pct REAL CHECK (score_pct >= 0 AND score_pct <= 100),
+            status TEXT NOT NULL DEFAULT 'booked',
+            expires_on TEXT,
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX idx_training_enrolments_operator
+            ON training_enrolments(operator_code, course_code, status);
+        CREATE INDEX idx_training_enrolments_expiry
+            ON training_enrolments(status, expires_on);
+        """,
+    ),
+    (
+        60,
+        """
+        CREATE TABLE grit_units (
+            code TEXT PRIMARY KEY,
+            plant_code TEXT NOT NULL REFERENCES plants(code),
+            name TEXT NOT NULL,
+            kind TEXT NOT NULL,
+            design_flow_m3d REAL NOT NULL CHECK (design_flow_m3d > 0),
+            status TEXT NOT NULL DEFAULT 'in_service',
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX idx_grit_units_plant
+            ON grit_units(plant_code, status);
+        CREATE TABLE grit_readings (
+            unit_code TEXT NOT NULL REFERENCES grit_units(code),
+            read_on TEXT NOT NULL,
+            flow_m3d REAL NOT NULL CHECK (flow_m3d >= 0),
+            grit_captured_kg REAL NOT NULL CHECK (grit_captured_kg >= 0),
+            volatile_pct REAL NOT NULL
+                CHECK (volatile_pct >= 0 AND volatile_pct <= 100),
+            washwater_m3 REAL NOT NULL DEFAULT 0 CHECK (washwater_m3 >= 0),
+            run_hours REAL NOT NULL DEFAULT 0
+                CHECK (run_hours >= 0 AND run_hours <= 24),
+            created_at TEXT NOT NULL,
+            PRIMARY KEY (unit_code, read_on)
+        );
+        CREATE TABLE grit_removals (
+            code TEXT PRIMARY KEY,
+            unit_code TEXT NOT NULL REFERENCES grit_units(code),
+            removed_on TEXT NOT NULL,
+            wet_tonnes REAL NOT NULL CHECK (wet_tonnes > 0),
+            disposal_route TEXT NOT NULL DEFAULT '',
+            cost_cents INTEGER NOT NULL DEFAULT 0 CHECK (cost_cents >= 0),
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX idx_grit_removals_unit
+            ON grit_removals(unit_code, removed_on);
+        """,
+    ),
+    (
+        61,
+        """
+        CREATE TABLE return_liquor_readings (
+            plant_code TEXT NOT NULL REFERENCES plants(code),
+            read_on TEXT NOT NULL,
+            centrate_flow_m3d REAL NOT NULL DEFAULT 0
+                CHECK (centrate_flow_m3d >= 0),
+            centrate_ammonia_mg_l REAL CHECK (centrate_ammonia_mg_l >= 0),
+            supernatant_flow_m3d REAL NOT NULL DEFAULT 0
+                CHECK (supernatant_flow_m3d >= 0),
+            supernatant_ammonia_mg_l REAL
+                CHECK (supernatant_ammonia_mg_l >= 0),
+            thickener_liquor_flow_m3d REAL NOT NULL DEFAULT 0
+                CHECK (thickener_liquor_flow_m3d >= 0),
+            thickener_liquor_tss_mg_l REAL
+                CHECK (thickener_liquor_tss_mg_l >= 0),
+            influent_flow_m3d REAL CHECK (influent_flow_m3d >= 0),
+            influent_ammonia_mg_l REAL CHECK (influent_ammonia_mg_l >= 0),
+            balance_tank_level_pct REAL
+                CHECK (balance_tank_level_pct >= 0
+                    AND balance_tank_level_pct <= 100),
+            created_at TEXT NOT NULL,
+            PRIMARY KEY (plant_code, read_on)
+        );
+        """,
+    ),
+    (
+        62,
+        """
+        CREATE TABLE receiving_sites (
+            code TEXT PRIMARY KEY,
+            plant_code TEXT NOT NULL REFERENCES plants(code),
+            name TEXT NOT NULL,
+            watercourse TEXT NOT NULL,
+            distance_downstream_m REAL NOT NULL,
+            status TEXT NOT NULL DEFAULT 'active',
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX idx_receiving_sites_plant
+            ON receiving_sites(plant_code, status, distance_downstream_m);
+        CREATE TABLE receiving_limits (
+            code TEXT PRIMARY KEY,
+            site_code TEXT NOT NULL REFERENCES receiving_sites(code),
+            parameter TEXT NOT NULL,
+            limit_value REAL NOT NULL CHECK (limit_value >= 0),
+            direction TEXT NOT NULL,
+            effective_from TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX idx_receiving_limits_site
+            ON receiving_limits(site_code, parameter, effective_from);
+        CREATE TABLE receiving_readings (
+            code TEXT PRIMARY KEY,
+            site_code TEXT NOT NULL REFERENCES receiving_sites(code),
+            sampled_at TEXT NOT NULL,
+            parameter TEXT NOT NULL,
+            value REAL NOT NULL CHECK (value >= 0),
+            unit TEXT NOT NULL,
+            method TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX idx_receiving_readings_site
+            ON receiving_readings(site_code, parameter, sampled_at);
+        """,
+    ),
+)

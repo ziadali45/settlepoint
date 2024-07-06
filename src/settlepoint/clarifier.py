@@ -11,8 +11,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import plants, ranking, specs
-from settlepoint.errors import conflict, duplicate
+from settlepoint import entities, ranking, specs
 from settlepoint.store import Store, require_actor
 
 CLARIFIER_STATUSES = ("in_service", "standby", "out_of_service")
@@ -36,34 +35,24 @@ def create_clarifier(
     max_sor_m_h: float = 1.5,
     max_solids_loading_kg_m2_h: float = 6.0,
 ) -> dict[str, Any]:
-    actor = require_actor(actor)
-    code = specs.require_code(code)
-    name = specs.require_text(name, "name")
-    area = specs.require_positive(surface_area_m2, "surface_area_m2")
-    depth = None if depth_m is None else specs.require_positive(depth_m, "depth_m")
-    sor = specs.require_positive(max_sor_m_h, "max_sor_m_h")
-    loading = specs.require_positive(max_solids_loading_kg_m2_h, "max_solids_loading_kg_m2_h")
-    with store.transaction():
-        plant = plants.get_plant(store, plant_code)
-        if store.exists("clarifiers", code):
-            raise duplicate("clarifier", code)
-        store.execute(
-            "INSERT INTO clarifiers (code, plant_code, name, surface_area_m2,"
-            " depth_m, max_sor_m_h, max_solids_loading_kg_m2_h, status, created_at)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, 'in_service', ?)",
-            (
-                code,
-                plant["code"],
-                name,
-                area,
-                depth,
-                sor,
-                loading,
-                specs.format_datetime(specs.now_utc()),
+    return entities.create_plant_entity(
+        store,
+        require_actor(actor),
+        entities.Registry("clarifiers", "clarifier", "clarifier"),
+        specs.require_code(code),
+        plant_code,
+        {
+            "name": specs.require_text(name, "name"),
+            "surface_area_m2": specs.require_positive(surface_area_m2, "surface_area_m2"),
+            "depth_m": specs.optional_positive(depth_m, "depth_m"),
+            "max_sor_m_h": specs.require_positive(max_sor_m_h, "max_sor_m_h"),
+            "max_solids_loading_kg_m2_h": specs.require_positive(
+                max_solids_loading_kg_m2_h, "max_solids_loading_kg_m2_h"
             ),
-        )
-        store.audit(actor, "create", "clarifier", code, str(plant["code"]))
-    return get_clarifier(store, code)
+            "status": "in_service",
+        },
+        get_clarifier,
+    )
 
 
 def get_clarifier(store: Store, code: str) -> dict[str, Any]:
@@ -88,12 +77,10 @@ def list_clarifiers(
 
 
 def set_status(store: Store, actor: str | None, code: str, status: str) -> dict[str, Any]:
-    return ranking.set_entity_status(
+    return entities.set_status(
         store,
         require_actor(actor),
-        "clarifiers",
-        "clarifier",
-        "clarifier",
+        entities.Registry("clarifiers", "clarifier", "clarifier"),
         TRANSITIONS,
         CLARIFIER_STATUSES,
         get_clarifier,
@@ -124,8 +111,7 @@ def _verdict(clarifier: dict[str, Any], row: dict[str, Any]) -> dict[str, Any]:
         "sor_m_h": round(sor, 3),
         "solids_loading_kg_m2_h": round(loading, 3),
         "ras_ratio_pct": ranking.pct(float(row["ras_flow_m3d"]), float(row["flow_m3d"])),
-        "problems": problems,
-        "performing": not problems,
+        **entities.verdict_fields(problems, "performing"),
     }
 
 
@@ -158,35 +144,19 @@ def record_reading(
             }
         )
     )
-    with store.transaction():
-        clarifier = store.fetch_code("clarifiers", "clarifier", clarifier_code)
-        if clarifier["status"] == "out_of_service":
-            raise conflict("an out-of-service clarifier cannot record flow")
-        existing = store.query_one(
-            "SELECT 1 AS x FROM clarifier_readings WHERE clarifier_code = ? AND read_on = ?",
-            (clarifier["code"], day),
-        )
-        if existing is not None:
-            raise duplicate("clarifier reading", f"{clarifier['code']}/{day}")
-        store.execute(
-            "INSERT INTO clarifier_readings (clarifier_code, read_on, flow_m3d,"
-            " ras_flow_m3d, mlss_mg_l, blanket_depth_m, effluent_tss_mg_l,"
-            " scraper_run_hours, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (
-                clarifier["code"],
-                day,
-                values["flow_m3d"],
-                values["ras_flow_m3d"],
-                values["mlss_mg_l"],
-                values["blanket_depth_m"],
-                values["effluent_tss_mg_l"],
-                values["scraper_run_hours"],
-                specs.format_datetime(specs.now_utc()),
-            ),
-        )
-        store.audit(actor, "record", "clarifier", str(clarifier["code"]), day)
-    row = {"clarifier_code": clarifier["code"], "read_on": day, **values}
-    return {**row, **_verdict(clarifier, row)}
+    return entities.record_reading(
+        store,
+        actor,
+        entities.Registry("clarifiers", "clarifier", "clarifier"),
+        "clarifier_readings",
+        "clarifier_code",
+        clarifier_code,
+        day,
+        values,
+        _verdict,
+        reading_label="clarifier reading",
+        refused_message="an out-of-service clarifier cannot record flow",
+    )
 
 
 def list_readings(

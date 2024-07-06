@@ -12,11 +12,20 @@ and `requirements-build.lock`.
    exact USD cents, milli-cent energy tariffs, parameter units. Typed
    errors carry stable codes. Nothing here touches the database.
 2. **Store** (`store.py`, `schema.py`) — append-only migrations in
-   `schema` (currently version 62), applied by `store`; transactions
-   (`BEGIN IMMEDIATE`; nested calls join the
-   outer transaction), savepoints, the audit trail, and closed
-   allowlists for code-keyed tables and readable pragmas. Values are
-   always bound parameters; identifiers only come from those allowlists.
+   `schema` (currently version 70), applied by `store`. The migration
+   SQL lives in era modules that `schema` aggregates in version
+   order: `schema_foundation` (versions 1-2), `schema_operations`
+   (versions 3-10), `schema_control` (versions 11-19),
+   `schema_resources` (versions 20-28), `schema_safety`
+   (versions 29-36), `schema_process` (versions 37-46),
+   `schema_treatment` (versions 47-53), `schema_polishing`
+   (versions 54-62), `schema_optimisation` (versions 63-68), and
+   `schema_dispatch` (versions 69-70).
+   Transactions (`BEGIN IMMEDIATE`; nested calls
+   join the outer transaction), savepoints, the audit trail, and
+   closed allowlists for code-keyed tables and readable pragmas.
+   Values are always bound parameters; identifiers only come from
+   those allowlists.
 3. **Domain** — the rules, one module per area:
    - Plants and process units (`plants`), equipment assets (`assets`),
      asset depreciation and replacement forecasting (`asset_life`),
@@ -29,9 +38,12 @@ and `requirements-build.lock`.
      chain-of-custody (`sampling`), laboratory QA acceptance
      bands (`lab_qa`), pollutant load mass balance
      (`loads`), percentile/rolling compliance statistics
-     (`compliance_stats`).
+     (`compliance_stats`), permit breach forecasting from lab
+     trends (`permit_forecast`, `permit_watchlist`).
    - Chemical catalogue, stock ledger, dosing and reorder alerts
-     (`chemicals`), stock forecasting from the dosing ledger
+     (`chemicals`), dose-response trial fitting and dosing
+     optimisation (`dose_opt`, `dose_reports`), stock forecasting
+     from the dosing ledger
      (`forecast`), chemical purchase orders and goods receipt
      (`purchasing`), chemical bund containment inspections
      (`bunds`), chemical delivery acceptance (`deliveries`).
@@ -53,7 +65,11 @@ and `requirements-build.lock`.
      rainfall/infiltration response and wet-weather analysis over the
      same readings (`hydrology`).
    - Sewer network: catchments (`network`), hydraulic capacity
-     modelling (`hydraulics`), manholes and pipe segments
+     modelling (`hydraulics`), hydraulic model calibration against
+     field observations (`calibration`, reporting in
+     `calibration_report`), rainfall-derived inflow and
+     infiltration by catchment (`rdii`, seasonal/ranking reports
+     in `rdii_report`), manholes and pipe segments
      with level/gradient checks (`network_assets`), pipe inspections
      and condition grades (`network_events`), overflow/CSO events
      (`network_overflows`), spill frequency/duration compliance
@@ -67,7 +83,11 @@ and `requirements-build.lock`.
      from measured decision lead times (`renewal_forecast`),
      operator certifications (`certifications`).
    - Sludge batches, disposal routes and dry-tonnes accounting
-     (`sludge`), sludge transfer manifests (`manifests`); energy
+     (`sludge`), sludge transfer manifests (`manifests`), disposal
+     outlet pricing and feasibility (`sludge_routes`), weekly
+     cheapest-feasible route plans (`sludge_route_plans`), plan
+     delivery, variance, schedule and outlet utilisation
+     (`sludge_route_delivery`); energy
      meters, daily readings and kWh/m3 intensity (`energy`);
      tanker scheduling against daily capacity and time windows
      (`tankers`), sludge landbank nutrient loading (`landbank`),
@@ -106,24 +126,52 @@ and `requirements-build.lock`.
      (`grit`), return liquor ammonia load and balancing
      (`return_liquors`), receiving-water quality monitoring with
      dated site limits, exceedance verdicts and
-     upstream/downstream impact (`receiving`).
+     upstream/downstream impact (`receiving`), wet-weather plant
+     profiles, storm assessment and forecast verification
+     (`wet_weather`), forecast accuracy, readiness watchlist,
+     drawdown plans and plant summary (`wet_weather_reports`),
+     CHP unit registry with part-load efficiency curves
+     (`dispatch`), greedy hourly biogas allocation in merit order
+     with minimum load/run and start-cost rules
+     (`dispatch_engine`), dispatch plan storage and retrieval
+     (`dispatch_plan`), plan-versus-actual variance and dispatch
+     summaries (`dispatch_outcomes`), digester heat sources, sinks
+     and daily heat balance (`heat_recovery`), heat-recovery
+     summaries, effectiveness trend, plant comparison, capacity
+     headroom and cold-snap outlook (`heat_outlook`).
      Shared summary, monthly-trend and
      plant-ranking shapes for the daily-reading modules live in
      `ranking`, so league-table rules (unmeasured plants last,
-     stable ties) are defined once.
+     stable ties) are defined once; the shared registry-creation
+     sequence (plant check, duplicate refusal, stamped insert,
+     audit) lives in `entities`.
    - Actor roles and write permissions (`permissions`).
    - Cross-entity reports and the operations digest (`reports`),
      JSON export/import and backup/restore (`transfer`), CSV dataset
-     exports (`csv_export`), database health (`health`),
+     exports (`csv_export`, datasets in `csv_datasets_operations`),
+     database health (`health`),
      Prometheus-format operational metrics (`metrics`),
      data-quality audit worklist (`data_quality`).
    Aggregations are set-based SQL, not whole-table loads.
 4. **CLI** — argument definitions (`cli_parser`, `cli_parser_ops`,
    `cli_parser_network`, `cli_parser_resources`, `cli_parser_admin`,
-   `cli_parser_analytics`, `cli_parser_process`),
+   `cli_parser_analytics`, `cli_parser_process`,
+   `cli_parser_treatment`, `cli_parser_solids`,
+   `cli_parser_compliance`, `cli_parser_chemicals`,
+   `cli_parser_alerts`, `cli_parser_billing`,
+   `cli_parser_safety`, `cli_parser_energy`, `cli_parser_dose`,
+   `cli_parser_hydro`, `cli_parser_sludge_routes`,
+   `cli_parser_energy_plan`),
    thin handlers (`cli_handlers_ops`, `cli_handlers_network`,
    `cli_handlers_resources`, `cli_handlers_admin`,
-   `cli_handlers_analytics`, `cli_handlers_process`, shared types in
+   `cli_handlers_analytics`, `cli_handlers_process`,
+   `cli_handlers_treatment`, `cli_handlers_solids`,
+   `cli_handlers_compliance`, `cli_handlers_chemicals`,
+   `cli_handlers_billing`, `cli_handlers_safety`,
+   `cli_handlers_energy`, `cli_handlers_waste_streams`,
+   `cli_handlers_dose`, `cli_handlers_hydro`,
+   `cli_handlers_sludge_routes`, `cli_handlers_energy_plan`,
+   shared types in
    `cli_support`) that unpack arguments, call one domain function and
    decide the exit code, text rendering (`cli_render`), and the entry
    point (`cli`) that resolves

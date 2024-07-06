@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import plants, ranking, specs
+from settlepoint import entities, plants, ranking, specs
 from settlepoint.errors import duplicate, invalid
 from settlepoint.store import Store, require_actor
 
@@ -142,8 +142,7 @@ def _verdict(row: dict[str, Any], target: dict[str, Any] | None) -> dict[str, An
         if residual_alkalinity is not None
         else None,
         "target_code": target["code"] if target else None,
-        "problems": problems,
-        "compliant": not problems,
+        **entities.verdict_fields(problems),
     }
 
 
@@ -151,7 +150,7 @@ def record_reading(
     store: Store,
     actor: str | None,
     plant_code: str,
-    read_on: str,
+    reading_date: str,
     flow_m3d: float,
     influent_tn_mg_l: float,
     effluent_tn_mg_l: float,
@@ -170,7 +169,7 @@ def record_reading(
     alkalinity_mg_l: float | None = None,
 ) -> dict[str, Any]:
     actor = require_actor(actor)
-    day = specs.parse_date(read_on, "read_on").isoformat()
+    day = specs.parse_date(reading_date, "read_on").isoformat()
     required = {
         "flow_m3d": flow_m3d,
         "influent_tn_mg_l": influent_tn_mg_l,

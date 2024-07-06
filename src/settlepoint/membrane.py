@@ -13,8 +13,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import plants, ranking, specs
-from settlepoint.errors import conflict, duplicate, invalid
+from settlepoint import entities, plants, ranking, specs
+from settlepoint.errors import duplicate, invalid
 from settlepoint.store import Store, require_actor
 
 TEMP_CORRECTION_PER_C = 1.03
@@ -38,24 +38,21 @@ def create_train(
     design_flux_lmh: float,
     max_tmp_kpa: float,
 ) -> dict[str, Any]:
-    actor = require_actor(actor)
-    code = specs.require_code(code)
-    name = specs.require_text(name, "name")
-    area = specs.require_positive(membrane_area_m2, "membrane_area_m2")
-    flux = specs.require_positive(design_flux_lmh, "design_flux_lmh")
-    tmp = specs.require_positive(max_tmp_kpa, "max_tmp_kpa")
-    with store.transaction():
-        plant = plants.get_plant(store, plant_code)
-        if store.exists("membrane_trains", code):
-            raise duplicate("membrane train", code)
-        store.execute(
-            "INSERT INTO membrane_trains (code, plant_code, name,"
-            " membrane_area_m2, design_flux_lmh, max_tmp_kpa, status, created_at)"
-            " VALUES (?, ?, ?, ?, ?, ?, 'in_service', ?)",
-            (code, plant["code"], name, area, flux, tmp, specs.format_datetime(specs.now_utc())),
-        )
-        store.audit(actor, "create", "membrane_train", code, str(plant["code"]))
-    return get_train(store, code)
+    return entities.create_plant_entity(
+        store,
+        require_actor(actor),
+        entities.Registry("membrane_trains", "membrane train", "membrane_train"),
+        specs.require_code(code),
+        plant_code,
+        {
+            "name": specs.require_text(name, "name"),
+            "membrane_area_m2": specs.require_positive(membrane_area_m2, "membrane_area_m2"),
+            "design_flux_lmh": specs.require_positive(design_flux_lmh, "design_flux_lmh"),
+            "max_tmp_kpa": specs.require_positive(max_tmp_kpa, "max_tmp_kpa"),
+            "status": "in_service",
+        },
+        get_train,
+    )
 
 
 def get_train(store: Store, code: str) -> dict[str, Any]:
@@ -82,12 +79,10 @@ def list_trains(
 
 
 def set_status(store: Store, actor: str | None, code: str, status: str) -> dict[str, Any]:
-    return ranking.set_entity_status(
+    return entities.set_status(
         store,
         require_actor(actor),
-        "membrane_trains",
-        "membrane train",
-        "membrane_train",
+        entities.Registry("membrane_trains", "membrane train", "membrane_train"),
         TRANSITIONS,
         specs.MEMBRANE_TRAIN_STATUSES,
         get_train,
@@ -117,8 +112,7 @@ def _verdict(train: dict[str, Any], row: dict[str, Any]) -> dict[str, Any]:
         "corrected_flux_lmh": round(corrected_flux, 2),
         "permeability_lmh_per_kpa": round(permeability, 4) if permeability is not None else None,
         "recovery_pct": ranking.pct(float(row["permeate_m3"]), feed),
-        "problems": problems,
-        "performing": not problems,
+        **entities.verdict_fields(problems, "performing"),
     }
 
 
@@ -153,44 +147,26 @@ def record_reading(
         if turbidity_ntu is None
         else specs.require_non_negative(turbidity_ntu, "turbidity_ntu")
     )
-    with store.transaction():
-        train = store.fetch_code("membrane_trains", "membrane train", train_code)
-        if train["status"] == "out_of_service":
-            raise conflict("an out-of-service train cannot record production")
-        existing = store.query_one(
-            "SELECT 1 AS x FROM membrane_readings WHERE train_code = ? AND read_on = ?",
-            (train["code"], day),
-        )
-        if existing is not None:
-            raise duplicate("membrane reading", f"{train['code']}/{day}")
-        store.execute(
-            "INSERT INTO membrane_readings (train_code, read_on, permeate_m3,"
-            " feed_m3, tmp_kpa, temperature_c, run_hours, turbidity_ntu, created_at)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (
-                train["code"],
-                day,
-                permeate,
-                feed,
-                tmp,
-                temperature,
-                hours,
-                turbidity,
-                specs.format_datetime(specs.now_utc()),
-            ),
-        )
-        store.audit(actor, "record", "membrane", str(train["code"]), day)
-    row = {
-        "train_code": train["code"],
-        "read_on": day,
-        "permeate_m3": permeate,
-        "feed_m3": feed,
-        "tmp_kpa": tmp,
-        "temperature_c": temperature,
-        "run_hours": hours,
-        "turbidity_ntu": turbidity,
-    }
-    return {**row, **_verdict(train, row)}
+    return entities.record_reading(
+        store,
+        actor,
+        entities.Registry("membrane_trains", "membrane train", "membrane"),
+        "membrane_readings",
+        "train_code",
+        train_code,
+        day,
+        {
+            "permeate_m3": permeate,
+            "feed_m3": feed,
+            "tmp_kpa": tmp,
+            "temperature_c": temperature,
+            "run_hours": hours,
+            "turbidity_ntu": turbidity,
+        },
+        _verdict,
+        reading_label="membrane reading",
+        refused_message="an out-of-service train cannot record production",
+    )
 
 
 def list_readings(

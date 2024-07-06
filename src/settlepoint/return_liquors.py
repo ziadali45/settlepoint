@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import plants, ranking, specs
+from settlepoint import entities, plants, ranking, specs
 from settlepoint.errors import invalid
 from settlepoint.store import Store, require_actor
 
@@ -68,8 +68,7 @@ def _verdict(row: dict[str, Any]) -> dict[str, Any]:
         "return_flow_m3d": round(return_flow, 1),
         "influent_ammonia_kg": (round(influent_load, 1) if influent_load is not None else None),
         "return_share_pct": share,
-        "problems": problems,
-        "performing": not problems,
+        **entities.verdict_fields(problems, "performing"),
     }
 
 
@@ -142,8 +141,7 @@ def return_liquor_summary(
     store: Store, plant_code: str, since: str | None = None, until: str | None = None
 ) -> dict[str, Any]:
     """Return load, share of influent load and problem days."""
-    plant = plants.get_plant(store, plant_code)
-    days = list_readings(store, str(plant["code"]), since, until)
+    plant, days = ranking.plant_days(store, plant_code, list_readings, since, until)
     return_load = ranking.optional_total(days, "return_ammonia_kg", 1)
     influent_load = ranking.optional_total(days, "influent_ammonia_kg", 1)
     return {
@@ -166,11 +164,10 @@ def return_liquor_summary(
 
 def return_liquor_trend(store: Store, plant_code: str) -> dict[str, Any]:
     """Monthly return ammonia load and share."""
-    plant = plants.get_plant(store, plant_code)
-    return ranking.monthly_trend(
-        "plant_code",
-        plant["code"],
-        list_readings(store, str(plant["code"])),
+    return ranking.plant_trend(
+        store,
+        plant_code,
+        list_readings,
         lambda rows: {
             "return_ammonia_kg": ranking.optional_total(rows, "return_ammonia_kg", 1),
             "mean_return_share_pct": ranking.optional_mean(rows, "return_share_pct", 1),

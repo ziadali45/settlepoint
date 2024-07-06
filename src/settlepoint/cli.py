@@ -23,10 +23,22 @@ from pathlib import Path
 from settlepoint import permissions, transfer
 from settlepoint.cli_handlers_admin import ADMIN_HANDLERS
 from settlepoint.cli_handlers_analytics import ANALYTICS_HANDLERS
+from settlepoint.cli_handlers_billing import BILLING_HANDLERS
+from settlepoint.cli_handlers_chemicals import CHEMICAL_HANDLERS
+from settlepoint.cli_handlers_compliance import COMPLIANCE_HANDLERS
+from settlepoint.cli_handlers_dose import DOSE_HANDLERS
+from settlepoint.cli_handlers_energy import ENERGY_HANDLERS
+from settlepoint.cli_handlers_energy_plan import ENERGY_PLAN_HANDLERS
+from settlepoint.cli_handlers_hydro import HYDRO_HANDLERS
 from settlepoint.cli_handlers_network import NETWORK_HANDLERS
 from settlepoint.cli_handlers_ops import OPERATIONS_HANDLERS
 from settlepoint.cli_handlers_process import PROCESS_HANDLERS
 from settlepoint.cli_handlers_resources import RESOURCE_HANDLERS
+from settlepoint.cli_handlers_safety import SAFETY_HANDLERS
+from settlepoint.cli_handlers_sludge_routes import SLUDGE_ROUTE_HANDLERS
+from settlepoint.cli_handlers_solids import SOLIDS_HANDLERS
+from settlepoint.cli_handlers_treatment import TREATMENT_HANDLERS
+from settlepoint.cli_handlers_waste_streams import WASTE_STREAM_HANDLERS
 from settlepoint.cli_parser import build_parser, leaf_commands
 from settlepoint.cli_render import render_text
 from settlepoint.cli_support import Handler, ok
@@ -43,6 +55,18 @@ HANDLERS: dict[str, Handler] = {
     **ADMIN_HANDLERS,
     **ANALYTICS_HANDLERS,
     **PROCESS_HANDLERS,
+    **TREATMENT_HANDLERS,
+    **SOLIDS_HANDLERS,
+    **COMPLIANCE_HANDLERS,
+    **CHEMICAL_HANDLERS,
+    **BILLING_HANDLERS,
+    **SAFETY_HANDLERS,
+    **ENERGY_HANDLERS,
+    **WASTE_STREAM_HANDLERS,
+    **DOSE_HANDLERS,
+    **HYDRO_HANDLERS,
+    **SLUDGE_ROUTE_HANDLERS,
+    **ENERGY_PLAN_HANDLERS,
 }
 DEFAULT_DB = "settlepoint.db"
 

@@ -135,6 +135,7 @@ MANHOLE_STATUSES = ("operational", "blocked", "damaged", "sealed")
 PIPE_MATERIALS = ("clay", "concrete", "pvc", "hdpe", "cast_iron", "steel", "brick", "other")
 PIPE_STATUSES = ("in_service", "out_of_service", "collapsed", "abandoned")
 INSPECTION_METHODS = ("cctv", "sonar", "visual", "smoke_test", "dye_test")
+CALIBRATION_METHODS = ("flow_survey", "level_logger", "tracer", "pump_test", "model_audit")
 OVERFLOW_CAUSES = (
     "heavy_rainfall",
     "blockage",
@@ -158,6 +159,10 @@ CONSENT_STATUSES = ("active", "suspended", "expired", "revoked")
 CUSTODY_CONDITIONS = ("sealed", "intact", "damaged", "leaking", "temperature_breach")
 RENEWAL_STATUSES = ("draft", "submitted", "approved", "rejected", "withdrawn")
 MANIFEST_STATUSES = ("prepared", "in_transit", "delivered", "rejected", "cancelled")
+SLUDGE_OUTLET_STATUSES = ("active", "suspended", "closed")
+SLUDGE_PLAN_STATUSES = ("draft", "confirmed", "completed", "cancelled")
+WET_WEATHER_FORECAST_STATUSES = ("issued", "superseded", "verified")
+WET_WEATHER_RECOMMENDATIONS = ("none", "monitor", "drawdown", "urgent_drawdown")
 ACTOR_ROLES = ("viewer", "operator", "supervisor", "admin")
 CERTIFICATION_KINDS = (
     "plant_operation",
@@ -215,6 +220,14 @@ def require_text(value: str, field: str, *, max_length: int = 500) -> str:
     return text
 
 
+def optional_text(value: str, field: str, *, max_length: int = 500) -> str:
+    """Optional free text: stripped, blank allowed, length capped."""
+    text = value.strip()
+    if len(text) > max_length:
+        raise invalid(field, f"must be at most {max_length} characters")
+    return text
+
+
 def require_choice(value: str, choices: tuple[str, ...], field: str) -> str:
     normalised = value.strip().lower()
     if normalised not in choices:
@@ -230,6 +243,16 @@ def optional_choice(value: str | None, choices: tuple[str, ...], field: str) -> 
 def optional_code(value: str | None, field: str) -> str | None:
     """Validate an optional code filter; blank means no filter."""
     return require_code(value, field) if value else None
+
+
+def optional_positive(value: float | None, field: str) -> float | None:
+    """Validate an optional dimension; unmeasured stays ``None``.
+
+    Registry entities carry optional physical dimensions (depth,
+    area, volume) where ``None`` means "not recorded", which must
+    stay distinct from a measured zero the positive check refuses.
+    """
+    return require_positive(value, field) if value is not None else None
 
 
 def code_status_filters(
@@ -271,6 +294,68 @@ def require_positive(value: float, field: str) -> float:
         raise invalid(field, "must be a finite number")
     if value <= 0:
         raise invalid(field, "must be greater than zero")
+    return value
+
+
+def require_positive_at_most(value: float, field: str, maximum: float) -> float:
+    """A positive quantity with a stated ceiling (accuracy, share)."""
+    checked = require_positive(value, field)
+    if checked > maximum:
+        raise invalid(field, f"must be at most {maximum:g}")
+    return checked
+
+
+def require_positive_int(value: int, field: str) -> int:
+    """A whole-number count or interval of at least one.
+
+    Booleans are refused even though ``bool`` subclasses ``int``:
+    ``True`` as a service interval is a caller bug, not one day.
+    """
+    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+        raise invalid(field, "must be a positive whole number")
+    return value
+
+
+def require_finite(value: float, field: str) -> float:
+    """A signed quantity that must be a real number (distance, level)."""
+    if value != value or value in (float("inf"), float("-inf")):
+        raise invalid(field, "must be a finite number")
+    return value
+
+
+def require_low_below_high(low: float | None, high: float | None) -> float | None:
+    """A low alarm threshold, checked against its high partner.
+
+    Either threshold may be unset; when both are set the band must
+    have positive width or every reading breaches one side.
+    """
+    if low is not None and high is not None and low >= high:
+        raise invalid("low_threshold", "must be below high_threshold")
+    return low
+
+
+def require_non_negative_int(value: int, field: str) -> int:
+    """A whole-number count or cent amount that may be zero."""
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise invalid(field, "must be a whole number")
+    if value < 0:
+        raise invalid(field, "must not be negative")
+    return value
+
+
+def require_int_between(value: int, field: str, low: int, high: int) -> int:
+    """A whole number inside a stated inclusive range."""
+    if isinstance(value, bool) or not isinstance(value, int) or not low <= value <= high:
+        raise invalid(field, f"must be a whole number between {low} and {high}")
+    return value
+
+
+def require_condition_grade(value: int, field: str = "condition_grade") -> int:
+    """A 1-5 condition grade, whole numbers only (booleans refused)."""
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise invalid(field, "must be a whole number from 1 to 5")
+    if value < 1 or value > 5:
+        raise invalid(field, "must be between 1 and 5")
     return value
 
 
@@ -320,6 +405,15 @@ def format_datetime(value: datetime) -> str:
 def as_of_day(as_of: str | None) -> date:
     """The reference day for due/expiring queries: given, else today (UTC)."""
     return parse_date(as_of, "as_of") if as_of else now_utc().date()
+
+
+def require_whole(value: int, field: str, low: int, high: int, unit: str = "") -> int:
+    """A whole number inside a stated range; bools are not numbers here."""
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise invalid(field, f"must be a whole number{unit}")
+    if not low <= value <= high:
+        raise invalid(field, f"must be between {low} and {high}{unit}")
+    return value
 
 
 def require_within_days(within_days: int) -> int:

@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import specs
-from settlepoint.errors import duplicate, invalid, invalid_transition
+from settlepoint import entities, specs
+from settlepoint.errors import invalid, invalid_transition
 from settlepoint.plants import get_plant, get_unit
 from settlepoint.store import Store, require_actor
 
@@ -23,7 +23,7 @@ def create_asset(
     code: str,
     plant_code: str,
     name: str,
-    kind: str,
+    asset_kind: str,
     *,
     unit_code: str | None = None,
     criticality: str = "medium",
@@ -33,37 +33,37 @@ def create_asset(
     actor = require_actor(actor)
     code = specs.require_code(code)
     name = specs.require_text(name, "name")
-    kind = specs.require_choice(kind, specs.ASSET_KINDS, "kind")
+    asset_kind = specs.require_choice(asset_kind, specs.ASSET_KINDS, "kind")
     criticality = specs.require_choice(criticality, specs.CRITICALITIES, "criticality")
     installed = specs.parse_date(installed_on, "installed_on") if installed_on else None
     service = specs.parse_date(next_service_on, "next_service_on") if next_service_on else None
     if installed and service and service < installed:
         raise invalid("next_service_on", "must not precede installed_on")
-    with store.transaction():
-        plant = get_plant(store, plant_code)
+
+    def check(plant: dict[str, Any]) -> dict[str, Any]:
         unit = get_unit(store, unit_code) if unit_code else None
         if unit is not None and unit["plant_code"] != plant["code"]:
             raise invalid("unit", "belongs to a different plant")
-        if store.exists("assets", code):
-            raise duplicate("asset", code)
-        store.execute(
-            "INSERT INTO assets (code, plant_code, unit_code, name, kind, criticality,"
-            " status, installed_on, next_service_on, created_at)"
-            " VALUES (?, ?, ?, ?, ?, ?, 'operational', ?, ?, ?)",
-            (
-                code,
-                plant["code"],
-                unit["code"] if unit else None,
-                name,
-                kind,
-                criticality,
-                installed.isoformat() if installed else None,
-                service.isoformat() if service else None,
-                specs.format_datetime(specs.now_utc()),
-            ),
-        )
-        store.audit(actor, "create", "asset", code, f"plant={plant['code']}")
-    return get_asset(store, code)
+        return {"unit_code": unit["code"] if unit else None}
+
+    return entities.create_plant_entity(
+        store,
+        actor,
+        entities.Registry("assets", "asset", "asset"),
+        code,
+        plant_code,
+        {
+            "name": name,
+            "kind": asset_kind,
+            "criticality": criticality,
+            "status": "operational",
+            "installed_on": installed.isoformat() if installed else None,
+            "next_service_on": service.isoformat() if service else None,
+        },
+        get_asset,
+        audit_detail=f"plant={specs.require_code(plant_code, 'plant')}",
+        check=check,
+    )
 
 
 def get_asset(store: Store, code: str) -> dict[str, Any]:
