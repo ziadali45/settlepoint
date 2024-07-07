@@ -229,18 +229,19 @@ class Store:
     ) -> list[dict[str, Any]]:
         """All rows of a code table, optionally filtered by equality.
 
-        Table and column identifiers come only from closed allowlists /
-        strict patterns; filter values are bound, and a ``None`` filter
-        value means "no constraint" (the optional-filter shape every
-        list command shares).
+        Table and filter-column identifiers come only from the closed
+        schema allowlists; filter values are bound, and a ``None``
+        filter value means "no constraint" (the optional-filter shape
+        every list command shares).
         """
         table = self._check_table(table)
         if not _ORDER_BY.match(order_by):
             raise DomainError("schema_error", f"invalid ordering {order_by!r}")
+        known_columns = set(self.table_columns(table))
         clauses: list[str] = []
         params: list[Any] = []
         for column, value in (filters or {}).items():
-            if not _COLUMN_NAME.match(column):
+            if column not in known_columns:
                 raise DomainError("schema_error", f"invalid column {column!r}")
             clauses.append(f"(? IS NULL OR {column} = ?)")
             params.extend((value, value))
