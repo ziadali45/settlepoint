@@ -320,6 +320,19 @@ def test_import_roles_requires_admin_once_roles_exist(tmp_path: Path) -> None:
         assert permissions.role_of(target, "mallory") == "admin"
 
 
+def test_export_covers_every_schema_table(store: Store) -> None:
+    """A new migration must not silently drop a table from export."""
+    schema_tables = {
+        str(row["name"])
+        for row in store.query_all(
+            "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'"
+        )
+    } - {"schema_version"}  # migration bookkeeping, not operational data
+    bundle = transfer.export_bundle(store)
+    assert set(bundle["data"]) == schema_tables
+    assert len(bundle["data"]) == len(schema_tables)
+
+
 def test_restore_replaces_atomically_without_temp_files(tmp_path: Path) -> None:
     source = tmp_path / "source.db"
     dest = tmp_path / "dest.db"
