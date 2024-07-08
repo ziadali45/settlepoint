@@ -171,22 +171,22 @@ def dose_summary(
     store: Store,
     plant_code: str,
     chemical_code: str,
-    parameter: str,
+    parameter_name: str,
     since: str | None = None,
     until: str | None = None,
 ) -> Row:
     """Trial totals, load-weighted removal and unit cost for a series."""
     plant, chemical, rows = dose_opt.series_rows(
-        store, plant_code, chemical_code, parameter, since, until
+        store, plant_code, chemical_code, parameter_name, since, until
     )
     dressed, removed, costs = _dressed_totals(rows, chemical)
     priced = [row for row in dressed if row["cost_per_kg_removed_cents"] is not None]
     best = min(priced, key=lambda row: float(row["cost_per_kg_removed_cents"]), default=None)
-    fit = dose_opt.fit_response(store, plant_code, chemical_code, parameter, since, until)
+    fit = dose_opt.fit_response(store, plant_code, chemical_code, parameter_name, since, until)
     return {
         "plant_code": plant["code"],
         "chemical_code": chemical["code"],
-        "parameter": parameter.strip().lower(),
+        "parameter": parameter_name.strip().lower(),
         "trials": len(rows),
         "first_trial_on": rows[0]["trialled_on"] if rows else None,
         "last_trial_on": rows[-1]["trialled_on"] if rows else None,

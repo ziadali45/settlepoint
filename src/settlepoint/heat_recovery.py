@@ -14,7 +14,7 @@ from __future__ import annotations
 from typing import Any
 
 from settlepoint import entities, plants, ranking, specs
-from settlepoint.errors import duplicate, invalid
+from settlepoint.errors import invalid
 from settlepoint.store import Store, require_actor
 
 SOURCE_KINDS = ("jacket", "exhaust", "effluent", "other")
@@ -36,32 +36,13 @@ SURPLUS_DUMP_PCT = 20.0
 EFFECTIVENESS_FLOOR_PCT = 50.0
 
 
-def _register(store: Store, actor: str, table: str, label: str, values: dict[str, Any]) -> None:
-    """Insert one registry row, audited, inside the caller's transaction."""
-    if store.exists(table, str(values["code"])):
-        raise duplicate(label, str(values["code"]))
-    columns = list(values)
-    store.execute(
-        f"INSERT INTO {table} ({', '.join(columns)}, created_at)"
-        f" VALUES ({', '.join('?' for _ in columns)}, ?)",
-        (*values.values(), specs.format_datetime(specs.now_utc())),
-    )
-    store.audit(
-        actor,
-        "create",
-        label.replace(" ", "_"),
-        str(values["code"]),
-        f"plant={values['plant_code']} kind={values['kind']}",
-    )
-
-
 def create_source(
     store: Store,
     actor: str | None,
     code: str,
     plant_code: str,
     name: str,
-    kind: str,
+    source_kind: str,
     capacity_kw: float,
     efficiency_pct: float,
 ) -> dict[str, Any]:
@@ -70,24 +51,25 @@ def create_source(
     efficiency = specs.require_positive(efficiency_pct, "recovery_efficiency_pct")
     if efficiency > 100.0:
         raise invalid("recovery_efficiency_pct", "must not exceed 100")
-    with store.transaction():
-        plant = plants.get_plant(store, plant_code)
-        _register(
-            store,
-            actor,
-            "heat_sources",
-            "heat source",
-            {
-                "code": code,
-                "plant_code": plant["code"],
-                "name": specs.require_text(name, "name"),
-                "kind": specs.require_choice(kind, SOURCE_KINDS, "kind"),
-                "capacity_kw": specs.require_positive(capacity_kw, "capacity_kw"),
-                "recovery_efficiency_pct": efficiency,
-                "status": "in_service",
-            },
-        )
-    return get_source(store, code)
+    return entities.create_plant_entity(
+        store,
+        actor,
+        entities.Registry("heat_sources", "heat source", "heat_source"),
+        code,
+        plant_code,
+        {
+            "name": specs.require_text(name, "name"),
+            "kind": specs.require_choice(source_kind, SOURCE_KINDS, "kind"),
+            "capacity_kw": specs.require_positive(capacity_kw, "capacity_kw"),
+            "recovery_efficiency_pct": efficiency,
+            "status": "in_service",
+        },
+        get_source,
+        audit_detail=(
+            f"plant={specs.require_code(plant_code, 'plant')}"
+            f" kind={specs.require_choice(source_kind, SOURCE_KINDS, 'kind')}"
+        ),
+    )
 
 
 def _dress_source(row: dict[str, Any]) -> dict[str, Any]:
@@ -127,31 +109,32 @@ def create_sink(
     code: str,
     plant_code: str,
     name: str,
-    kind: str,
+    sink_kind: str,
     demand_kw: float,
     priority: int = 3,
 ) -> dict[str, Any]:
     actor = require_actor(actor)
     code = specs.require_code(code)
     priority = specs.require_whole(priority, "priority", 1, 5)
-    with store.transaction():
-        plant = plants.get_plant(store, plant_code)
-        _register(
-            store,
-            actor,
-            "heat_sinks",
-            "heat sink",
-            {
-                "code": code,
-                "plant_code": plant["code"],
-                "name": specs.require_text(name, "name"),
-                "kind": specs.require_choice(kind, SINK_KINDS, "kind"),
-                "demand_kw": specs.require_positive(demand_kw, "demand_kw"),
-                "priority": priority,
-                "status": "active",
-            },
-        )
-    return get_sink(store, code)
+    return entities.create_plant_entity(
+        store,
+        actor,
+        entities.Registry("heat_sinks", "heat sink", "heat_sink"),
+        code,
+        plant_code,
+        {
+            "name": specs.require_text(name, "name"),
+            "kind": specs.require_choice(sink_kind, SINK_KINDS, "kind"),
+            "demand_kw": specs.require_positive(demand_kw, "demand_kw"),
+            "priority": priority,
+            "status": "active",
+        },
+        get_sink,
+        audit_detail=(
+            f"plant={specs.require_code(plant_code, 'plant')}"
+            f" kind={specs.require_choice(sink_kind, SINK_KINDS, 'kind')}"
+        ),
+    )
 
 
 def get_sink(store: Store, code: str) -> dict[str, Any]:

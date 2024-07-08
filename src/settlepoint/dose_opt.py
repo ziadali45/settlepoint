@@ -117,14 +117,14 @@ def series_rows(
     store: Store,
     plant_code: str,
     chemical_code: str,
-    parameter: str,
+    parameter_name: str,
     since: str | None = None,
     until: str | None = None,
 ) -> tuple[Row, Row, list[Row]]:
     """Plant, chemical and their trial rows for one parameter, dated."""
     plant = plants.get_plant(store, plant_code)
     chemical = chemicals.get_chemical(store, chemical_code)
-    param = specs.require_choice(parameter, specs.PARAMETERS, "parameter")
+    param = specs.require_choice(parameter_name, specs.PARAMETERS, "parameter")
     rows = store.query_all(
         "SELECT * FROM dose_trials WHERE plant_code = ? AND chemical_code = ?"
         " AND parameter = ? AND (? IS NULL OR trialled_on >= ?)"
