@@ -278,6 +278,8 @@ def authorize_restore_source(source: str | Path, actor: str | None) -> None:
 
     Read-only: the backup file is never migrated or modified. A backup
     with no assigned roles is in bootstrap mode, like a fresh database.
+    A backup whose roles cannot be read is refused outright: failing
+    open here would let a damaged roles table bypass authorisation.
     """
     path = Path(source)
     if not path.is_file():
@@ -291,8 +293,10 @@ def authorize_restore_source(source: str | Path, actor: str | None) -> None:
         if "actor_roles" not in tables:
             return
         rows = conn.execute("SELECT actor, role FROM actor_roles").fetchall()
-    except sqlite3.Error:
-        return  # restore_database validates integrity and reports it
+    except sqlite3.Error as exc:
+        raise DomainError(
+            "permission_denied", "backup roles could not be verified; restore refused"
+        ) from exc
     finally:
         conn.close()
     if not rows:
