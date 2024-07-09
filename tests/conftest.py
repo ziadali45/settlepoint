@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from settlepoint import billing, compliance, plants
+from settlepoint import billing, compliance, network, plants
 from settlepoint.cli import main
 from settlepoint.store import Store
 
@@ -31,6 +31,12 @@ def seed_flow_days(store: Store, plant_code: str = "NORTH", flow_m3: float = 200
     """Two March days at a steady flow, for per-megalitre metrics."""
     billing.record_flow(store, ACTOR, plant_code, "2026-03-01", flow_m3)
     billing.record_flow(store, ACTOR, plant_code, "2026-03-02", flow_m3)
+
+
+def seed_catchments(store: Store, plant_code: str = "NORTH") -> None:
+    """North-east and south-west catchments of the seeded plant."""
+    network.create_catchment(store, ACTOR, "NE", plant_code, "North East", 100.0, 10000)
+    network.create_catchment(store, ACTOR, "SW", plant_code, "South West", 50.0, 4000)
 
 
 @pytest.fixture()
