@@ -2,6 +2,28 @@
 
 ## Unreleased
 
+## 0.7.0
+
+- Chemical dosing optimisation: dated dose-response trials, a
+  fitted diminishing-returns curve, target-effluent dose
+  recommendation with cost per kilogram removed, sensitivity and
+  over/under-dose flags. Permit compliance forecasting: limit
+  trend regression with headroom, breach date and probability,
+  risk-ranked watchlist, load-reduction scenarios and frozen
+  forecast snapshots.
+- Sludge route planning: outlets with capacity, gate fee, haul
+  rate and dry-solids bands; cheapest-feasible weekly plans with
+  splitting, scheduling, delivery actuals and variance.
+  Wet-weather flow management: plant profiles, runoff and peak
+  assessment against pass-forward and storm storage, forecast
+  issue/verification, accuracy, readiness watchlist and drawdown
+  plans.
+- CHP dispatch planning: unit registry with part-load efficiency
+  curves, greedy hourly merit-order allocation under minimum
+  load/run and start-cost rules, gas balance and plan-versus-
+  actual variance. Digester heat recovery: source/sink registries,
+  daily heat balance with boiler top-up, effectiveness trend,
+  capacity headroom and cold-snap outlook.
 - Hydraulic model calibration: modelled-versus-observed flow and
   level per pipe segment, bias/RMSE/tolerance statistics,
   material cohorts and method breakdowns, catchment
@@ -12,6 +34,14 @@
   infiltration, storm-event RDII volume with R-value and response
   lag, seasonal summary, storm-size response curve, and
   rehabilitation ranking. CSV datasets for both areas.
+- Schema migrations split into era modules and oversized CLI
+  parser/handler modules split at domain seams; shared registry
+  creation, status-transition and daily-reading shapes replacing
+  repeated module skeletons. Export now covers every schema
+  table, including the audit and chemical-movement ledgers;
+  list filter columns are validated against the schema allowlist
+  and restore authorisation fails closed when backup roles
+  cannot be read.
 
 ## 0.6.0
 
