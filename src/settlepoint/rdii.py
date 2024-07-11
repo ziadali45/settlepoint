@@ -291,11 +291,11 @@ def catchment_summary(
     catchment_code: str,
     since: str | None = None,
     until: str | None = None,
-    min_rain_mm: float = 5.0,
+    storm_threshold_mm: float = 5.0,
 ) -> dict[str, Any]:
     """Overall R-value and rehabilitation priority for a catchment."""
     catchment = get_catchment(store, catchment_code)
-    report = storm_events(store, str(catchment["code"]), since, until, min_rain_mm)
+    report = storm_events(store, str(catchment["code"]), since, until, storm_threshold_mm)
     events = report["events"]
     rdii_total = sum(float(event["rdii_volume_m3"]) for event in events)
     rain_volume = sum(float(event["rainfall_volume_m3"]) for event in events)

@@ -220,3 +220,11 @@ def test_order_by_rejects_operators_and_parentheses(store: Store) -> None:
             store.list_rows("plants", ordering)
     ranked = store.list_rows("plants", "CASE status WHEN 'active' THEN 0 ELSE 1 END, code")
     assert [row["code"] for row in ranked] == ["NORTH"]
+
+
+def test_list_filter_columns_must_exist_on_the_table(store: Store) -> None:
+    # A well-formed identifier that is not a column of the table is
+    # refused by the schema allowlist, not merely by identifier shape.
+    with pytest.raises(DomainError):
+        store.list_rows("plants", "code", {"not_a_column": "x"})
+    assert store.list_rows("plants", "code", {"status": None}) == []

@@ -4,16 +4,15 @@ from __future__ import annotations
 
 import pytest
 
-from settlepoint import calibration, calibration_report, network, network_assets
+from settlepoint import calibration, calibration_report, network_assets
 from settlepoint.errors import DomainError
 from settlepoint.store import Store
-from tests.conftest import ACTOR
+from tests.conftest import ACTOR, seed_catchments
 
 
 @pytest.fixture()
 def networked(store: Store, plant: dict[str, object]) -> Store:
-    network.create_catchment(store, ACTOR, "NE", "NORTH", "North East", 100.0, 10000)
-    network.create_catchment(store, ACTOR, "SW", "NORTH", "South West", 50.0, 4000)
+    seed_catchments(store)
     for code, cover, invert in (
         ("MH1", 52.4, 49.2),
         ("MH2", 51.8, 48.4),
