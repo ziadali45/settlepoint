@@ -14,8 +14,8 @@ from collections.abc import Sequence
 from itertools import pairwise
 from typing import Any
 
-from settlepoint import entities, plants, specs
-from settlepoint.errors import duplicate, invalid
+from settlepoint import entities, specs
+from settlepoint.errors import invalid
 from settlepoint.store import Store, require_actor
 
 UNIT_STATUSES = ("in_service", "standby", "maintenance", "out_of_service")
@@ -34,7 +34,7 @@ def create_unit(
     actor: str | None,
     code: str,
     plant_code: str,
-    name: str,
+    unit_name: str,
     capacity_kw: float,
     *,
     min_load_pct: float = 50.0,
@@ -45,7 +45,7 @@ def create_unit(
     """Register one engine; it cannot dispatch until a curve is set."""
     actor = require_actor(actor)
     code = specs.require_code(code)
-    name = specs.require_text(name, "name")
+    unit_name = specs.require_text(unit_name, "name")
     capacity = specs.require_positive(capacity_kw, "capacity_kw")
     floor = specs.require_positive(min_load_pct, "min_load_pct")
     if floor > 100.0:
@@ -55,28 +55,24 @@ def create_unit(
     ratio = specs.require_positive(heat_ratio, "heat_ratio")
     if ratio > MAX_HEAT_RATIO:
         raise invalid("heat_ratio", f"must not exceed {MAX_HEAT_RATIO:g} kWh heat per kWh")
-    with store.transaction():
-        plant = plants.get_plant(store, plant_code)
-        if store.exists("chp_units", code):
-            raise duplicate("CHP unit", code)
-        store.execute(
-            "INSERT INTO chp_units (code, plant_code, name, capacity_kw, min_load_pct,"
-            " min_run_hours, start_cost_cents, heat_ratio, status, created_at)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'in_service', ?)",
-            (
-                code,
-                plant["code"],
-                name,
-                capacity,
-                floor,
-                run_hours,
-                start_cost,
-                ratio,
-                specs.format_datetime(specs.now_utc()),
-            ),
-        )
-        store.audit(actor, "create", "chp_unit", code, f"plant={plant['code']}")
-    return get_unit(store, code)
+    return entities.create_plant_entity(
+        store,
+        actor,
+        entities.Registry("chp_units", "CHP unit", "chp_unit"),
+        code,
+        plant_code,
+        {
+            "name": unit_name,
+            "capacity_kw": capacity,
+            "min_load_pct": floor,
+            "min_run_hours": run_hours,
+            "start_cost_cents": start_cost,
+            "heat_ratio": ratio,
+            "status": "in_service",
+        },
+        get_unit,
+        audit_detail=f"plant={specs.require_code(plant_code, 'plant')}",
+    )
 
 
 def curve_points(store: Store, unit_code: str) -> list[dict[str, Any]]:

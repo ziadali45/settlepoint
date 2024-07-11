@@ -37,6 +37,7 @@ _TABLE_ORDER: tuple[str, ...] = (
     "lab_results",
     "chemicals",
     "chemical_stock",
+    "chemical_movements",
     "work_orders",
     "incidents",
     "operators",
@@ -164,6 +165,7 @@ _TABLE_ORDER: tuple[str, ...] = (
     "heat_sources",
     "heat_sinks",
     "heat_days",
+    "audit_log",
 )
 
 EXPORT_FORMAT = "settlepoint-export"
@@ -242,8 +244,16 @@ def import_bundle(store: Store, actor: str | None, bundle: Any) -> dict[str, Any
             if not isinstance(rows, list):
                 raise invalid(table, "must be a list of rows")
             imported[table] = 0
-            placeholders = ", ".join("?" for _ in columns)
-            sql = f"INSERT INTO {table} ({', '.join(columns)}) VALUES ({placeholders})"
+            # Append-only ledgers carry surrogate ids that mean nothing
+            # outside their home database; importing assigns fresh ids
+            # in bundle order instead of colliding with existing rows.
+            insert_columns = (
+                tuple(column for column in columns if column != "id")
+                if table in ("audit_log", "chemical_movements")
+                else columns
+            )
+            placeholders = ", ".join("?" for _ in insert_columns)
+            sql = f"INSERT INTO {table} ({', '.join(insert_columns)}) VALUES ({placeholders})"
             for index, raw in enumerate(rows):
                 if table == "actor_roles" and not may_import_roles:
                     failures.append(
@@ -257,7 +267,7 @@ def import_bundle(store: Store, actor: str | None, bundle: Any) -> dict[str, Any
                 try:
                     with store.savepoint("import_row"):
                         row = _validate_row(table, columns, raw)
-                        store.execute(sql, tuple(row[column] for column in columns))
+                        store.execute(sql, tuple(row[column] for column in insert_columns))
                 except (DomainError, sqlite3.IntegrityError) as exc:
                     failures.append({"table": table, "row": index, "error": str(exc)})
                 else:

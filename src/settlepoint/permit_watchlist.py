@@ -99,7 +99,7 @@ def add_snapshot(
     code: str,
     permit_code: str,
     parameter: str,
-    averaging: str = "daily",
+    averaging_period: str = "daily",
     lookback_days: int = 90,
     horizon_days: int = 90,
     as_of: str | None = None,
@@ -118,7 +118,7 @@ def add_snapshot(
                 permit_code,
                 parameter,
                 load_reduction_pct,
-                averaging,
+                averaging_period,
                 lookback_days,
                 horizon_days,
                 as_of,
@@ -126,7 +126,7 @@ def add_snapshot(
             assessed = outcome["scenario"]
         else:
             outcome = permit_forecast.forecast_permit(
-                store, permit_code, parameter, averaging, lookback_days, horizon_days, as_of
+                store, permit_code, parameter, averaging_period, lookback_days, horizon_days, as_of
             )
             assessed = outcome
         store.execute(

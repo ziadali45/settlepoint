@@ -12,6 +12,16 @@ from settlepoint.errors import DomainError
 from settlepoint.store import Store
 
 
+def test_restore_authorisation_fails_closed_on_unreadable_backup(tmp_path: Path) -> None:
+    garbage = tmp_path / "garbage.db"
+    garbage.write_bytes(b"not a sqlite database at all")
+    with pytest.raises(DomainError) as refused:
+        permissions.authorize_restore_source(garbage, "alice")
+    assert refused.value.code == "permission_denied"
+    # A missing file is still restore_database's error to report.
+    permissions.authorize_restore_source(tmp_path / "missing.db", "alice")
+
+
 def test_every_handler_is_classified() -> None:
     classified = (
         permissions.READ_HANDLERS | permissions.SUPERVISOR_HANDLERS | permissions.ADMIN_HANDLERS

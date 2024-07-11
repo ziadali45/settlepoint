@@ -7,13 +7,12 @@ import pytest
 from settlepoint import network, rdii, rdii_report
 from settlepoint.errors import DomainError
 from settlepoint.store import Store
-from tests.conftest import ACTOR
+from tests.conftest import ACTOR, seed_catchments
 
 
 @pytest.fixture()
 def catchments(store: Store, plant: dict[str, object]) -> Store:
-    network.create_catchment(store, ACTOR, "NE", "NORTH", "North East", 100.0, 10000)
-    network.create_catchment(store, ACTOR, "SW", "NORTH", "South West", 50.0, 4000)
+    seed_catchments(store)
     return store
 
 
