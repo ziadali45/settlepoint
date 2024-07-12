@@ -7,31 +7,30 @@ as imperative ``add_argument`` calls per group repeats the same
 registration logic dozens of times, so groups are declared as data
 tables instead and registered through :func:`register_group`.
 
-A group table is ``(group_name, group_help, leaves)`` and a leaf is
-``(name, handler, help, arguments)`` (arguments may be omitted).
-Each argument is either a plain name (``"code"``, ``"--plant"``) or a
-tuple whose second element says what kind of argument it is:
+A table is a :class:`CommandGroup` of :class:`Command` rows. Each
+argument in a row is either a plain name (``"code"``, ``"--plant"``)
+or an :class:`Arg` whose second element says what kind it is:
 
-- ``("--flow-m3d", float, True)``: required, converted with ``float``
-  (``int`` and ``str`` work the same way);
-- ``("--flow-m3d", float)``: optional typed argument, default ``None``;
-- ``("--plant", True)``: required string argument;
-- ``("--kind", "sand")``, ``("--max-sor-m-h", 1.5)``,
-  ``("--limit", 100)``: a default value; numeric defaults also set
-  the conversion type, exactly as ``type=`` plus ``default=`` would;
-- ``("--status", specs.PLANT_STATUSES)``: restricted to those choices,
-  with a third element of ``True`` for required or a value for the
-  default (``("--severity", specs.ALARM_SEVERITIES, "medium")``);
-- ``("--failed", bool)``: a ``store_true`` flag;
-- ``("--batch", list)``: a repeatable ``append`` argument, required
-  when a third element of ``True`` follows.
+- ``Arg("--flow-m3d", float, True)``: required, converted with
+  ``float`` (``int`` and ``str`` work the same way);
+- ``Arg("--flow-m3d", float)``: optional typed argument, default
+  ``None``;
+- ``Arg("--plant", True)``: required string argument;
+- ``Arg("--kind", "sand")``, ``Arg("--max-sor-m-h", 1.5)``,
+  ``Arg("--limit", 100)``: a default value; numeric defaults also
+  set the conversion type, as ``type=`` plus ``default=`` would;
+- ``Arg("--status", specs.PLANT_STATUSES)``: restricted to those
+  choices, with a third element of ``True`` for required or a value
+  for the default (``Arg("--severity", specs.ALARM_SEVERITIES,
+  "medium")``);
+- ``Arg("--failed", bool)``: a ``store_true`` flag;
+- ``Arg("--batch", list)``: a repeatable ``append`` argument,
+  required when a third element of ``True`` follows.
 
-A fourth element is the argument's help text and a fifth its ``dest``
-override, for the rare arguments that need them:
-``("--from", str, True, None, "handed_from")``.
-
-Argument order in a table is the order arguments are added, so help
-output and parsing behaviour match the imperative form exactly.
+Rare arguments take ``help_text=`` or ``dest=`` keywords:
+``Arg("--from", str, True, dest="handed_from")``. Argument order in
+a table is the order arguments are added, so help output and parsing
+behaviour match the imperative form exactly.
 """
 
 from __future__ import annotations
@@ -41,9 +40,9 @@ from typing import Any
 
 from settlepoint.cli_parser_ops import Group, Leaf
 
-# What may appear after an argument name in a table: a conversion type
-# (float/int/str), bool for a flag, list for a repeatable argument,
-# True for a required string, a default value, or a choices tuple.
+# What may follow an argument name: a conversion type (float/int/str),
+# bool for a flag, list for a repeatable argument, True for a required
+# string, a default value, or a choices tuple.
 ArgKind = (
     type[float]
     | type[int]
@@ -57,24 +56,63 @@ ArgKind = (
     | tuple[str, ...]
     | tuple[int, ...]
 )
-ArgSpec = (
-    str
-    | tuple[str, ArgKind]
-    | tuple[str, ArgKind, ArgKind]
-    | tuple[str, ArgKind, ArgKind, str | None]
-    | tuple[str, ArgKind, ArgKind, str | None, str]
-)
-LeafSpec = tuple[str, str, str] | tuple[str, str, str, tuple[ArgSpec, ...]]
-GroupSpec = tuple[str, str, tuple[LeafSpec, ...]]
+
+
+class Arg:
+    """One argument in a command table; see the module docstring."""
+
+    __slots__ = ("dest", "help_text", "kind", "name", "third")
+
+    def __init__(
+        self,
+        name: str,
+        kind: ArgKind | None = None,
+        third: ArgKind | None = None,
+        *,
+        help_text: str | None = None,
+        dest: str | None = None,
+    ) -> None:
+        self.name = name
+        self.kind = kind
+        self.third = third
+        self.help_text = help_text
+        self.dest = dest
+
+
+ArgSpec = str | Arg
+
+
+class Command:
+    """One leaf command: name, handler, help and its arguments."""
+
+    __slots__ = ("arguments", "handler", "help_text", "name")
+
+    def __init__(self, name: str, handler: str, help_text: str, *arguments: ArgSpec) -> None:
+        self.name = name
+        self.handler = handler
+        self.help_text = help_text
+        self.arguments = arguments
+
+
+class CommandGroup:
+    """A named group of leaf commands sharing a command prefix."""
+
+    __slots__ = ("commands", "help_text", "name")
+
+    def __init__(self, name: str, help_text: str, *commands: Command) -> None:
+        self.name = name
+        self.help_text = help_text
+        self.commands = commands
+
 
 # The argument shapes nearly every group repeats.
 CODE: ArgSpec = "code"
 PLANT: ArgSpec = "--plant"
-PLANT_REQUIRED: ArgSpec = ("--plant", True)
+PLANT_REQUIRED: ArgSpec = Arg("--plant", True)
 SINCE: ArgSpec = "--since"
 UNTIL: ArgSpec = "--until"
-SINCE_REQUIRED: ArgSpec = ("--since", True)
-UNTIL_REQUIRED: ArgSpec = ("--until", True)
+SINCE_REQUIRED: ArgSpec = Arg("--since", True)
+UNTIL_REQUIRED: ArgSpec = Arg("--until", True)
 AS_OF: ArgSpec = "--as-of"
 
 
@@ -82,13 +120,12 @@ def _add_argument(cmd: argparse.ArgumentParser, spec: ArgSpec) -> None:
     if isinstance(spec, str):
         cmd.add_argument(spec)
         return
-    name, kind = spec[0], spec[1]
-    third = spec[2] if len(spec) > 2 else None
+    kind, third = spec.kind, spec.third
     kwargs: dict[str, Any] = {}
-    if len(spec) > 3 and spec[3] is not None:
-        kwargs["help"] = spec[3]
-    if len(spec) > 4:
-        kwargs["dest"] = spec[4]
+    if spec.help_text is not None:
+        kwargs["help"] = spec.help_text
+    if spec.dest is not None:
+        kwargs["dest"] = spec.dest
     if kind is bool:
         kwargs["action"] = "store_true"
     elif kind is list:
@@ -107,13 +144,11 @@ def _add_argument(cmd: argparse.ArgumentParser, spec: ArgSpec) -> None:
             kwargs["required"] = True
         elif third is not None:
             kwargs["default"] = third
-    elif kind is str:
-        if third is True:
+    elif kind is str or kind is True:
+        if third is True or kind is True:
             kwargs["required"] = True
         elif third is not None:
             kwargs["default"] = third
-    elif kind is True:
-        kwargs["required"] = True
     else:
         # A bare default value; numeric defaults imply their type so
         # values from the command line are converted, not left as text.
@@ -122,21 +157,18 @@ def _add_argument(cmd: argparse.ArgumentParser, spec: ArgSpec) -> None:
             kwargs["type"] = float
         elif isinstance(kind, int):
             kwargs["type"] = int
-    cmd.add_argument(name, **kwargs)
+    cmd.add_argument(spec.name, **kwargs)
 
 
-def register_leaf(leaf: Leaf, parent: Any, spec: LeafSpec) -> None:
+def register_leaf(leaf: Leaf, parent: Any, command: Command) -> None:
     """Register one leaf command described by a table row."""
-    name, handler, help_text = spec[0], spec[1], spec[2]
-    cmd = leaf(parent, name, handler, help_text)
-    if len(spec) > 3:
-        for argument in spec[3]:
-            _add_argument(cmd, argument)
+    cmd = leaf(parent, command.name, command.handler, command.help_text)
+    for argument in command.arguments:
+        _add_argument(cmd, argument)
 
 
-def register_group(leaf: Leaf, group: Group, spec: GroupSpec) -> None:
+def register_group(leaf: Leaf, group: Group, spec: CommandGroup) -> None:
     """Register a whole command group described by a table."""
-    name, help_text, leaves = spec
-    parent = group(name, help_text)
-    for leaf_spec in leaves:
-        register_leaf(leaf, parent, leaf_spec)
+    parent = group(spec.name, spec.help_text)
+    for command in spec.commands:
+        register_leaf(leaf, parent, command)
