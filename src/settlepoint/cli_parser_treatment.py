@@ -8,54 +8,97 @@ at its place in the overall process command order.
 from __future__ import annotations
 
 from settlepoint import specs
-from settlepoint.cli_parser_ops import Group, Leaf, code_leaf, plant_arg, status_arg, status_filter
+from settlepoint.cli_parser_ops import Group, Leaf, code_leaf, plant_arg
+from settlepoint.cli_parser_spec import (
+    CODE,
+    PLANT,
+    PLANT_REQUIRED,
+    SINCE,
+    UNTIL,
+    Arg,
+    Command,
+    CommandGroup,
+    register_group,
+)
+
+MEMBRANE = CommandGroup(
+    "membrane",
+    "membrane and tertiary treatment",
+    Command(
+        "add",
+        "membrane_add",
+        "add a membrane train",
+        CODE,
+        PLANT_REQUIRED,
+        "name",
+        Arg("--membrane-area-m2", float, True),
+        Arg("--design-flux-lmh", float, True),
+        Arg("--max-tmp-kpa", float, True),
+    ),
+    Command(
+        "list",
+        "membrane_list",
+        "list membrane trains",
+        PLANT,
+        Arg("--status", specs.MEMBRANE_TRAIN_STATUSES),
+    ),
+    Command("show", "membrane_show", "show a membrane train", CODE),
+    Command(
+        "status",
+        "membrane_status",
+        "change train status",
+        CODE,
+        Arg("status", specs.MEMBRANE_TRAIN_STATUSES),
+    ),
+    Command(
+        "record",
+        "membrane_record",
+        "record a production day",
+        CODE,
+        Arg("--on-date", True),
+        Arg("--permeate-m3", float, True),
+        Arg("--feed-m3", float, True),
+        Arg("--tmp-kpa", float, True),
+        Arg("--temperature-c", 20.0),
+        Arg("--run-hours", 24.0),
+        Arg("--turbidity-ntu", float),
+    ),
+    Command("readings", "membrane_readings", "list production days", CODE, SINCE, UNTIL),
+    Command(
+        "clean",
+        "membrane_clean",
+        "record a membrane clean",
+        CODE,
+        "train",
+        Arg("--cleaned-on", True),
+        "clean_kind",
+        Arg("--chemical", ""),
+        Arg("--permeability-before", float),
+        Arg("--permeability-after", float),
+        Arg("--downtime-hours", 0.0),
+    ),
+    Command("cleans", "membrane_cleans", "list membrane cleans", "--train"),
+    Command("summary", "membrane_summary", "production and permeability", CODE, SINCE, UNTIL),
+    Command(
+        "fouling",
+        "membrane_fouling",
+        "cleaning threshold projection",
+        CODE,
+        Arg("--clean-threshold", float, True),
+    ),
+    Command("compare", "membrane_compare", "rank trains by permeability", PLANT_REQUIRED),
+    Command(
+        "capacity",
+        "membrane_capacity",
+        "design capacity vs requirement",
+        PLANT_REQUIRED,
+        Arg("--required-m3d", float, True),
+    ),
+)
 
 
 def register_membrane(leaf: Leaf, group: Group) -> None:
-    g = group("membrane", "membrane and tertiary treatment")
-    cmd = code_leaf(leaf, g, "add", "membrane_add", "add a membrane train")
-    plant_arg(cmd, required=True)
-    cmd.add_argument("name")
-    cmd.add_argument("--membrane-area-m2", type=float, required=True)
-    cmd.add_argument("--design-flux-lmh", type=float, required=True)
-    cmd.add_argument("--max-tmp-kpa", type=float, required=True)
-    cmd = leaf(g, "list", "membrane_list", "list membrane trains")
-    plant_arg(cmd)
-    status_filter(cmd, specs.MEMBRANE_TRAIN_STATUSES)
-    code_leaf(leaf, g, "show", "membrane_show", "show a membrane train")
-    cmd = code_leaf(leaf, g, "status", "membrane_status", "change train status")
-    status_arg(cmd, specs.MEMBRANE_TRAIN_STATUSES)
-    cmd = code_leaf(leaf, g, "record", "membrane_record", "record a production day")
-    cmd.add_argument("--on-date", required=True)
-    cmd.add_argument("--permeate-m3", type=float, required=True)
-    cmd.add_argument("--feed-m3", type=float, required=True)
-    cmd.add_argument("--tmp-kpa", type=float, required=True)
-    cmd.add_argument("--temperature-c", type=float, default=20.0)
-    cmd.add_argument("--run-hours", type=float, default=24.0)
-    cmd.add_argument("--turbidity-ntu", type=float)
-    cmd = code_leaf(leaf, g, "readings", "membrane_readings", "list production days")
-    cmd.add_argument("--since")
-    cmd.add_argument("--until")
-    cmd = code_leaf(leaf, g, "clean", "membrane_clean", "record a membrane clean")
-    cmd.add_argument("train")
-    cmd.add_argument("--cleaned-on", required=True)
-    cmd.add_argument("clean_kind")
-    cmd.add_argument("--chemical", default="")
-    cmd.add_argument("--permeability-before", type=float)
-    cmd.add_argument("--permeability-after", type=float)
-    cmd.add_argument("--downtime-hours", type=float, default=0.0)
-    cmd = leaf(g, "cleans", "membrane_cleans", "list membrane cleans")
-    cmd.add_argument("--train")
-    cmd = code_leaf(leaf, g, "summary", "membrane_summary", "production and permeability")
-    cmd.add_argument("--since")
-    cmd.add_argument("--until")
-    cmd = code_leaf(leaf, g, "fouling", "membrane_fouling", "cleaning threshold projection")
-    cmd.add_argument("--clean-threshold", type=float, required=True)
-    cmd = leaf(g, "compare", "membrane_compare", "rank trains by permeability")
-    plant_arg(cmd, required=True)
-    cmd = leaf(g, "capacity", "membrane_capacity", "design capacity vs requirement")
-    plant_arg(cmd, required=True)
-    cmd.add_argument("--required-m3d", type=float, required=True)
+    register_group(leaf, group, MEMBRANE)
 
 
 def register_clarifier(leaf: Leaf, group: Group) -> None:
