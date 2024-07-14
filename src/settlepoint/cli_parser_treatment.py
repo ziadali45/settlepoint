@@ -101,38 +101,51 @@ def register_membrane(leaf: Leaf, group: Group) -> None:
     register_group(leaf, group, MEMBRANE)
 
 
+CLARIFIER = CommandGroup(
+    "clarifier",
+    "secondary clarifier loading",
+    Command(
+        "add",
+        "clarifier_add",
+        "add a clarifier",
+        CODE,
+        PLANT_REQUIRED,
+        "name",
+        Arg("--surface-area-m2", float, True),
+        Arg("--depth-m", float),
+        Arg("--max-sor-m-h", 1.5),
+        Arg("--max-solids-loading-kg-m2-h", 6.0),
+    ),
+    Command("list", "clarifier_list", "list clarifiers", PLANT, "--status"),
+    Command("show", "clarifier_show", "show a clarifier", CODE),
+    Command("status", "clarifier_status", "change clarifier status", CODE, "status"),
+    Command(
+        "record",
+        "clarifier_record",
+        "record a clarifier day",
+        CODE,
+        Arg("--on-date", True),
+        Arg("--flow-m3d", float, True),
+        Arg("--mlss-mg-l", float, True),
+        Arg("--ras-flow-m3d", 0.0),
+        Arg("--blanket-depth-m", float),
+        Arg("--effluent-tss-mg-l", float),
+        Arg("--scraper-run-hours", float),
+    ),
+    Command("readings", "clarifier_readings", "list clarifier days", CODE, SINCE, UNTIL),
+    Command("summary", "clarifier_summary", "loading and problem days", CODE, SINCE, UNTIL),
+    Command(
+        "capacity",
+        "clarifier_capacity",
+        "hydraulic capacity vs peak flow",
+        PLANT_REQUIRED,
+        Arg("--peak-flow-m3d", float, True),
+    ),
+)
+
+
 def register_clarifier(leaf: Leaf, group: Group) -> None:
-    g = group("clarifier", "secondary clarifier loading")
-    cmd = code_leaf(leaf, g, "add", "clarifier_add", "add a clarifier")
-    plant_arg(cmd, required=True)
-    cmd.add_argument("name")
-    cmd.add_argument("--surface-area-m2", type=float, required=True)
-    cmd.add_argument("--depth-m", type=float)
-    cmd.add_argument("--max-sor-m-h", type=float, default=1.5)
-    cmd.add_argument("--max-solids-loading-kg-m2-h", type=float, default=6.0)
-    cmd = leaf(g, "list", "clarifier_list", "list clarifiers")
-    plant_arg(cmd)
-    cmd.add_argument("--status")
-    code_leaf(leaf, g, "show", "clarifier_show", "show a clarifier")
-    cmd = code_leaf(leaf, g, "status", "clarifier_status", "change clarifier status")
-    cmd.add_argument("status")
-    cmd = code_leaf(leaf, g, "record", "clarifier_record", "record a clarifier day")
-    cmd.add_argument("--on-date", required=True)
-    cmd.add_argument("--flow-m3d", type=float, required=True)
-    cmd.add_argument("--mlss-mg-l", type=float, required=True)
-    cmd.add_argument("--ras-flow-m3d", type=float, default=0.0)
-    cmd.add_argument("--blanket-depth-m", type=float)
-    cmd.add_argument("--effluent-tss-mg-l", type=float)
-    cmd.add_argument("--scraper-run-hours", type=float)
-    cmd = code_leaf(leaf, g, "readings", "clarifier_readings", "list clarifier days")
-    cmd.add_argument("--since")
-    cmd.add_argument("--until")
-    cmd = code_leaf(leaf, g, "summary", "clarifier_summary", "loading and problem days")
-    cmd.add_argument("--since")
-    cmd.add_argument("--until")
-    cmd = leaf(g, "capacity", "clarifier_capacity", "hydraulic capacity vs peak flow")
-    plant_arg(cmd, required=True)
-    cmd.add_argument("--peak-flow-m3d", type=float, required=True)
+    register_group(leaf, group, CLARIFIER)
 
 
 def register_filter(leaf: Leaf, group: Group) -> None:
