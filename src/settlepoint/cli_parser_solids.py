@@ -8,74 +8,104 @@ the overall process command order.
 from __future__ import annotations
 
 from settlepoint.cli_parser_ops import Group, Leaf, code_leaf, plant_arg
+from settlepoint.cli_parser_spec import (
+    CODE,
+    PLANT,
+    PLANT_REQUIRED,
+    SINCE,
+    SINCE_REQUIRED,
+    UNTIL,
+    UNTIL_REQUIRED,
+    Arg,
+    Command,
+    CommandGroup,
+    register_group,
+)
+
+SLUDGE_AGE = CommandGroup(
+    "sludge-age",
+    "sludge age, MLSS and wasting control",
+    Command(
+        "record",
+        "sludge_age_record",
+        "record a sludge age day",
+        PLANT_REQUIRED,
+        Arg("--on-date", True),
+        Arg("--basin-volume-m3", float, True),
+        Arg("--mlss-mg-l", float, True),
+        Arg("--waste-flow-m3d", float, True),
+        Arg("--effluent-flow-m3d", float, True),
+        Arg("--mlvss-mg-l", float),
+        Arg("--waste-solids-mg-l", float),
+        Arg("--effluent-tss-mg-l", float),
+        Arg("--influent-bod-kg", float),
+        Arg("--ras-flow-m3d", float),
+        Arg("--ras-solids-mg-l", float),
+        Arg("--svi-ml-g", float),
+        Arg("--temperature-c", 15.0),
+    ),
+    Command("readings", "sludge_age_readings", "list sludge age days", PLANT, SINCE, UNTIL),
+    Command(
+        "summary", "sludge_age_summary", "mean SRT and problem days", PLANT_REQUIRED, SINCE, UNTIL
+    ),
+    Command("trend", "sludge_age_trend", "monthly SRT and MLSS", PLANT_REQUIRED),
+    Command(
+        "wasting-plan",
+        "sludge_age_wasting_plan",
+        "waste flow for target SRT",
+        PLANT_REQUIRED,
+        Arg("--target-srt-days", float, True),
+    ),
+    Command(
+        "compare", "sludge_age_compare", "rank plants by mean SRT", SINCE_REQUIRED, UNTIL_REQUIRED
+    ),
+)
 
 
 def register_sludge_age(leaf: Leaf, group: Group) -> None:
-    g = group("sludge-age", "sludge age, MLSS and wasting control")
-    cmd = leaf(g, "record", "sludge_age_record", "record a sludge age day")
-    plant_arg(cmd, required=True)
-    cmd.add_argument("--on-date", required=True)
-    cmd.add_argument("--basin-volume-m3", type=float, required=True)
-    cmd.add_argument("--mlss-mg-l", type=float, required=True)
-    cmd.add_argument("--waste-flow-m3d", type=float, required=True)
-    cmd.add_argument("--effluent-flow-m3d", type=float, required=True)
-    cmd.add_argument("--mlvss-mg-l", type=float)
-    cmd.add_argument("--waste-solids-mg-l", type=float)
-    cmd.add_argument("--effluent-tss-mg-l", type=float)
-    cmd.add_argument("--influent-bod-kg", type=float)
-    cmd.add_argument("--ras-flow-m3d", type=float)
-    cmd.add_argument("--ras-solids-mg-l", type=float)
-    cmd.add_argument("--svi-ml-g", type=float)
-    cmd.add_argument("--temperature-c", type=float, default=15.0)
-    cmd = leaf(g, "readings", "sludge_age_readings", "list sludge age days")
-    plant_arg(cmd)
-    cmd.add_argument("--since")
-    cmd.add_argument("--until")
-    cmd = leaf(g, "summary", "sludge_age_summary", "mean SRT and problem days")
-    plant_arg(cmd, required=True)
-    cmd.add_argument("--since")
-    cmd.add_argument("--until")
-    cmd = leaf(g, "trend", "sludge_age_trend", "monthly SRT and MLSS")
-    plant_arg(cmd, required=True)
-    cmd = leaf(g, "wasting-plan", "sludge_age_wasting_plan", "waste flow for target SRT")
-    plant_arg(cmd, required=True)
-    cmd.add_argument("--target-srt-days", type=float, required=True)
-    cmd = leaf(g, "compare", "sludge_age_compare", "rank plants by mean SRT")
-    cmd.add_argument("--since", required=True)
-    cmd.add_argument("--until", required=True)
+    register_group(leaf, group, SLUDGE_AGE)
+
+
+THICKENER = CommandGroup(
+    "thickener",
+    "sludge thickening",
+    Command(
+        "add",
+        "thickener_add",
+        "add a thickener",
+        CODE,
+        PLANT_REQUIRED,
+        "name",
+        Arg("--kind", "gravity"),
+        Arg("--surface-area-m2", float),
+        Arg("--max-solids-loading-kg-m2-d", float),
+        Arg("--target-thickened-pct", 5.0),
+    ),
+    Command("list", "thickener_list", "list thickeners", PLANT, "--status"),
+    Command("show", "thickener_show", "show a thickener", CODE),
+    Command("status", "thickener_status", "change thickener status", CODE, "status"),
+    Command(
+        "record",
+        "thickener_record",
+        "record a thickener day",
+        CODE,
+        Arg("--on-date", True),
+        Arg("--feed-flow-m3d", float, True),
+        Arg("--feed-solids-pct", float, True),
+        Arg("--thickened-flow-m3d", float),
+        Arg("--thickened-solids-pct", float),
+        Arg("--supernatant-tss-mg-l", float),
+        Arg("--polymer-kg", 0.0),
+        Arg("--run-hours", float),
+    ),
+    Command("readings", "thickener_readings", "list thickener days", CODE, SINCE, UNTIL),
+    Command("summary", "thickener_summary", "capture and polymer use", CODE, SINCE, UNTIL),
+    Command("trend", "thickener_trend", "monthly thickening performance", CODE),
+)
 
 
 def register_thickener(leaf: Leaf, group: Group) -> None:
-    g = group("thickener", "sludge thickening")
-    cmd = code_leaf(leaf, g, "add", "thickener_add", "add a thickener")
-    plant_arg(cmd, required=True)
-    cmd.add_argument("name")
-    cmd.add_argument("--kind", default="gravity")
-    cmd.add_argument("--surface-area-m2", type=float)
-    cmd.add_argument("--max-solids-loading-kg-m2-d", type=float)
-    cmd.add_argument("--target-thickened-pct", type=float, default=5.0)
-    cmd = leaf(g, "list", "thickener_list", "list thickeners")
-    plant_arg(cmd)
-    cmd.add_argument("--status")
-    code_leaf(leaf, g, "show", "thickener_show", "show a thickener")
-    cmd = code_leaf(leaf, g, "status", "thickener_status", "change thickener status")
-    cmd.add_argument("status")
-    cmd = code_leaf(leaf, g, "record", "thickener_record", "record a thickener day")
-    cmd.add_argument("--on-date", required=True)
-    cmd.add_argument("--feed-flow-m3d", type=float, required=True)
-    cmd.add_argument("--feed-solids-pct", type=float, required=True)
-    cmd.add_argument("--thickened-flow-m3d", type=float)
-    cmd.add_argument("--thickened-solids-pct", type=float)
-    cmd.add_argument("--supernatant-tss-mg-l", type=float)
-    cmd.add_argument("--polymer-kg", type=float, default=0.0)
-    cmd.add_argument("--run-hours", type=float)
-    cmd = code_leaf(leaf, g, "readings", "thickener_readings", "list thickener days")
-    cmd.add_argument("--since")
-    cmd.add_argument("--until")
-    cmd = code_leaf(leaf, g, "summary", "thickener_summary", "capture and polymer use")
-    cmd.add_argument("--since")
-    cmd.add_argument("--until")
-    code_leaf(leaf, g, "trend", "thickener_trend", "monthly thickening performance")
+    register_group(leaf, group, THICKENER)
 
 
 def register_grit(leaf: Leaf, group: Group) -> None:
