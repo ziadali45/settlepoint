@@ -9,74 +9,137 @@ from __future__ import annotations
 
 from settlepoint import specs
 from settlepoint.cli_parser_ops import Group, Leaf, code_leaf, plant_arg, status_filter
+from settlepoint.cli_parser_spec import (
+    AS_OF,
+    CODE,
+    PLANT,
+    PLANT_REQUIRED,
+    Arg,
+    Command,
+    CommandGroup,
+    register_group,
+)
+
+ENTRY = CommandGroup(
+    "entry",
+    "confined-space entry permits",
+    Command(
+        "issue",
+        "entry_issue",
+        "issue a confined-space permit",
+        CODE,
+        PLANT_REQUIRED,
+        Arg("--location", True),
+        Arg("--work", True),
+        Arg("--entrants", int, True),
+        Arg("--attendant", True),
+        Arg("--rescue-plan", True),
+        Arg("--oxygen-pct", float, True),
+        Arg("--h2s-ppm", float, True),
+        Arg("--lel-pct", float, True),
+        Arg("--valid-from", True),
+        Arg("--valid-until", True),
+    ),
+    Command(
+        "list",
+        "entry_list",
+        "list entry permits",
+        PLANT,
+        Arg("--status", specs.ENTRY_PERMIT_STATUSES),
+    ),
+    Command(
+        "close",
+        "entry_close",
+        "close an entry permit",
+        CODE,
+        "--at",
+        Arg("--note", ""),
+        Arg("--cancelled", bool),
+    ),
+    Command("board", "entry_board", "live and expired-unclosed permits", PLANT, "--at"),
+)
 
 
 def register_entry(leaf: Leaf, group: Group) -> None:
-    g = group("entry", "confined-space entry permits")
-    cmd = code_leaf(leaf, g, "issue", "entry_issue", "issue a confined-space permit")
-    plant_arg(cmd, required=True)
-    cmd.add_argument("--location", required=True)
-    cmd.add_argument("--work", required=True)
-    cmd.add_argument("--entrants", type=int, required=True)
-    cmd.add_argument("--attendant", required=True)
-    cmd.add_argument("--rescue-plan", required=True)
-    cmd.add_argument("--oxygen-pct", type=float, required=True)
-    cmd.add_argument("--h2s-ppm", type=float, required=True)
-    cmd.add_argument("--lel-pct", type=float, required=True)
-    cmd.add_argument("--valid-from", required=True)
-    cmd.add_argument("--valid-until", required=True)
-    cmd = leaf(g, "list", "entry_list", "list entry permits")
-    plant_arg(cmd)
-    status_filter(cmd, specs.ENTRY_PERMIT_STATUSES)
-    cmd = code_leaf(leaf, g, "close", "entry_close", "close an entry permit")
-    cmd.add_argument("--at")
-    cmd.add_argument("--note", default="")
-    cmd.add_argument("--cancelled", action="store_true")
-    cmd = leaf(g, "board", "entry_board", "live and expired-unclosed permits")
-    plant_arg(cmd)
-    cmd.add_argument("--at")
+    register_group(leaf, group, ENTRY)
+
+
+LEGIONELLA = CommandGroup(
+    "legionella",
+    "water outlets and flushing control",
+    Command(
+        "outlet-add",
+        "legionella_outlet_add",
+        "register a water outlet",
+        CODE,
+        PLANT_REQUIRED,
+        Arg("--location", True),
+        Arg("--kind", specs.OUTLET_KINDS, True),
+        Arg("--flush-interval-days", 7),
+    ),
+    Command(
+        "outlets",
+        "legionella_outlets",
+        "list water outlets",
+        PLANT,
+        Arg("--status", specs.OUTLET_STATUSES),
+    ),
+    Command(
+        "flush",
+        "legionella_flush",
+        "record an outlet flush",
+        CODE,
+        Arg("--outlet", True),
+        Arg("--on-date", True),
+        Arg("--temperature-c", float),
+        Arg("--flushed-by", ""),
+    ),
+    Command("summary", "legionella_summary", "flushing currency and growth range", PLANT, AS_OF),
+)
 
 
 def register_legionella(leaf: Leaf, group: Group) -> None:
-    g = group("legionella", "water outlets and flushing control")
-    cmd = code_leaf(leaf, g, "outlet-add", "legionella_outlet_add", "register a water outlet")
-    plant_arg(cmd, required=True)
-    cmd.add_argument("--location", required=True)
-    cmd.add_argument("--kind", required=True, choices=specs.OUTLET_KINDS)
-    cmd.add_argument("--flush-interval-days", type=int, default=7)
-    cmd = leaf(g, "outlets", "legionella_outlets", "list water outlets")
-    plant_arg(cmd)
-    status_filter(cmd, specs.OUTLET_STATUSES)
-    cmd = code_leaf(leaf, g, "flush", "legionella_flush", "record an outlet flush")
-    cmd.add_argument("--outlet", required=True)
-    cmd.add_argument("--on-date", required=True)
-    cmd.add_argument("--temperature-c", type=float)
-    cmd.add_argument("--flushed-by", default="")
-    cmd = leaf(g, "summary", "legionella_summary", "flushing currency and growth range")
-    plant_arg(cmd)
-    cmd.add_argument("--as-of")
+    register_group(leaf, group, LEGIONELLA)
+
+
+LIFTING = CommandGroup(
+    "lifting",
+    "lifting equipment examinations",
+    Command(
+        "add",
+        "lifting_add",
+        "register lifting equipment",
+        CODE,
+        PLANT_REQUIRED,
+        "name",
+        Arg("--kind", specs.LIFTING_KINDS, True),
+        Arg("--swl-kg", float, True),
+        Arg("--lifts-people", bool),
+    ),
+    Command(
+        "list",
+        "lifting_list",
+        "list lifting equipment",
+        PLANT,
+        Arg("--status", specs.LIFTING_STATUSES),
+    ),
+    Command(
+        "examine",
+        "lifting_examine",
+        "record a thorough examination",
+        CODE,
+        Arg("--equipment", True),
+        Arg("--on-date", True),
+        Arg("--examiner", True),
+        Arg("--result", specs.EXAMINATION_RESULTS, True),
+        Arg("--defects", ""),
+    ),
+    Command("summary", "lifting_summary", "examination currency and fitness", PLANT, AS_OF),
+)
 
 
 def register_lifting(leaf: Leaf, group: Group) -> None:
-    g = group("lifting", "lifting equipment examinations")
-    cmd = code_leaf(leaf, g, "add", "lifting_add", "register lifting equipment")
-    plant_arg(cmd, required=True)
-    cmd.add_argument("name")
-    cmd.add_argument("--kind", required=True, choices=specs.LIFTING_KINDS)
-    cmd.add_argument("--swl-kg", type=float, required=True)
-    cmd.add_argument("--lifts-people", action="store_true")
-    cmd = leaf(g, "list", "lifting_list", "list lifting equipment")
-    plant_arg(cmd)
-    status_filter(cmd, specs.LIFTING_STATUSES)
-    cmd = code_leaf(leaf, g, "examine", "lifting_examine", "record a thorough examination")
-    cmd.add_argument("--equipment", required=True)
-    cmd.add_argument("--on-date", required=True)
-    cmd.add_argument("--examiner", required=True)
-    cmd.add_argument("--result", required=True, choices=specs.EXAMINATION_RESULTS)
-    cmd.add_argument("--defects", default="")
-    cmd = leaf(g, "summary", "lifting_summary", "examination currency and fitness")
-    plant_arg(cmd)
-    cmd.add_argument("--as-of")
+    register_group(leaf, group, LIFTING)
 
 
 def register_noise(leaf: Leaf, group: Group) -> None:
