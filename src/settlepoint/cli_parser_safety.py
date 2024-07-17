@@ -8,12 +8,14 @@ at its place in the administration command order.
 from __future__ import annotations
 
 from settlepoint import specs
-from settlepoint.cli_parser_ops import Group, Leaf, code_leaf, plant_arg, status_filter
+from settlepoint.cli_parser_ops import Group, Leaf
 from settlepoint.cli_parser_spec import (
     AS_OF,
     CODE,
     PLANT,
     PLANT_REQUIRED,
+    SINCE,
+    UNTIL,
     Arg,
     Command,
     CommandGroup,
@@ -59,11 +61,6 @@ ENTRY = CommandGroup(
     Command("board", "entry_board", "live and expired-unclosed permits", PLANT, "--at"),
 )
 
-
-def register_entry(leaf: Leaf, group: Group) -> None:
-    register_group(leaf, group, ENTRY)
-
-
 LEGIONELLA = CommandGroup(
     "legionella",
     "water outlets and flushing control",
@@ -96,11 +93,6 @@ LEGIONELLA = CommandGroup(
     ),
     Command("summary", "legionella_summary", "flushing currency and growth range", PLANT, AS_OF),
 )
-
-
-def register_legionella(leaf: Leaf, group: Group) -> None:
-    register_group(leaf, group, LEGIONELLA)
-
 
 LIFTING = CommandGroup(
     "lifting",
@@ -137,46 +129,89 @@ LIFTING = CommandGroup(
     Command("summary", "lifting_summary", "examination currency and fitness", PLANT, AS_OF),
 )
 
+NOISE = CommandGroup(
+    "noise",
+    "boundary noise monitoring",
+    Command(
+        "record",
+        "noise_record",
+        "record a boundary noise reading",
+        CODE,
+        PLANT_REQUIRED,
+        Arg("--location", True),
+        Arg("--on-date", True),
+        Arg("--period", specs.NOISE_PERIODS, True),
+        Arg("--laeq-db", float, True),
+        Arg("--background-db", float),
+        Arg("--source", ""),
+    ),
+    Command(
+        "list",
+        "noise_list",
+        "list noise readings",
+        PLANT,
+        Arg("--period", specs.NOISE_PERIODS),
+        Arg("--exceedances-only", bool),
+    ),
+    Command(
+        "summary",
+        "noise_summary",
+        "exceedances by period and location",
+        PLANT_REQUIRED,
+        SINCE,
+        UNTIL,
+    ),
+)
+
+FIRE = CommandGroup(
+    "fire",
+    "fire alarm call points and weekly tests",
+    Command(
+        "call-point-add",
+        "fire_call_point_add",
+        "register a call point",
+        CODE,
+        PLANT_REQUIRED,
+        Arg("--location", True),
+        Arg("--zone", True),
+    ),
+    Command(
+        "call-points",
+        "fire_call_points",
+        "list fire call points",
+        PLANT,
+        Arg("--status", specs.CALL_POINT_STATUSES),
+    ),
+    Command(
+        "test",
+        "fire_test",
+        "record a weekly fire test",
+        CODE,
+        Arg("--call-point", True),
+        Arg("--on-date", True),
+        Arg("--result", specs.FIRE_TEST_RESULTS, True),
+        Arg("--sounder-failed", bool),
+        Arg("--note", ""),
+    ),
+    Command("summary", "fire_summary", "rotation coverage and weekly gap", PLANT, AS_OF),
+)
+
+
+def register_entry(leaf: Leaf, group: Group) -> None:
+    register_group(leaf, group, ENTRY)
+
+
+def register_legionella(leaf: Leaf, group: Group) -> None:
+    register_group(leaf, group, LEGIONELLA)
+
 
 def register_lifting(leaf: Leaf, group: Group) -> None:
     register_group(leaf, group, LIFTING)
 
 
 def register_noise(leaf: Leaf, group: Group) -> None:
-    g = group("noise", "boundary noise monitoring")
-    cmd = code_leaf(leaf, g, "record", "noise_record", "record a boundary noise reading")
-    plant_arg(cmd, required=True)
-    cmd.add_argument("--location", required=True)
-    cmd.add_argument("--on-date", required=True)
-    cmd.add_argument("--period", required=True, choices=specs.NOISE_PERIODS)
-    cmd.add_argument("--laeq-db", type=float, required=True)
-    cmd.add_argument("--background-db", type=float)
-    cmd.add_argument("--source", default="")
-    cmd = leaf(g, "list", "noise_list", "list noise readings")
-    plant_arg(cmd)
-    cmd.add_argument("--period", choices=specs.NOISE_PERIODS)
-    cmd.add_argument("--exceedances-only", action="store_true")
-    cmd = leaf(g, "summary", "noise_summary", "exceedances by period and location")
-    plant_arg(cmd, required=True)
-    cmd.add_argument("--since")
-    cmd.add_argument("--until")
+    register_group(leaf, group, NOISE)
 
 
 def register_fire(leaf: Leaf, group: Group) -> None:
-    g = group("fire", "fire alarm call points and weekly tests")
-    cmd = code_leaf(leaf, g, "call-point-add", "fire_call_point_add", "register a call point")
-    plant_arg(cmd, required=True)
-    cmd.add_argument("--location", required=True)
-    cmd.add_argument("--zone", required=True)
-    cmd = leaf(g, "call-points", "fire_call_points", "list fire call points")
-    plant_arg(cmd)
-    status_filter(cmd, specs.CALL_POINT_STATUSES)
-    cmd = code_leaf(leaf, g, "test", "fire_test", "record a weekly fire test")
-    cmd.add_argument("--call-point", required=True)
-    cmd.add_argument("--on-date", required=True)
-    cmd.add_argument("--result", required=True, choices=specs.FIRE_TEST_RESULTS)
-    cmd.add_argument("--sounder-failed", action="store_true")
-    cmd.add_argument("--note", default="")
-    cmd = leaf(g, "summary", "fire_summary", "rotation coverage and weekly gap")
-    plant_arg(cmd)
-    cmd.add_argument("--as-of")
+    register_group(leaf, group, FIRE)
