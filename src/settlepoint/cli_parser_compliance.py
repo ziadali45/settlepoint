@@ -119,54 +119,81 @@ def register_permit(leaf: Leaf, group: Group) -> None:
     register_group(leaf, group, PERMIT)
 
 
+SAMPLE = CommandGroup(
+    "sample",
+    "samples and lab results",
+    Command(
+        "add",
+        "sample_add",
+        "record a sample",
+        CODE,
+        PLANT_REQUIRED,
+        Arg("--point", specs.SAMPLE_POINTS, True),
+        Arg("--sampled-at", True),
+        Arg("--sampler", True),
+        "--unit",
+    ),
+    Command(
+        "list",
+        "sample_list",
+        "list samples",
+        PLANT,
+        Arg("--point", specs.SAMPLE_POINTS),
+        Arg("--limit", 100),
+    ),
+    Command(
+        "result-add",
+        "result_add",
+        "add a lab result",
+        "sample",
+        Arg("parameter", specs.PARAMETERS),
+        Arg("value", float),
+        "unit",
+        Arg("--method", ""),
+    ),
+    Command("results", "result_list", "list lab results", "sample"),
+    Command(
+        "custody",
+        "sample_custody",
+        "record a custody hand-off",
+        "sample",
+        Arg("--from", str, True, dest="handed_from"),
+        Arg("--to", str, True, dest="handed_to"),
+        Arg("--at", True),
+        Arg("--condition", specs.CUSTODY_CONDITIONS, "sealed"),
+        Arg("--seal-code", ""),
+        Arg("--note", ""),
+    ),
+    Command("custody-chain", "sample_custody_chain", "show the custody chain", "sample"),
+    Command(
+        "qa-add",
+        "qa_add",
+        "record a laboratory QA check",
+        CODE,
+        PLANT_REQUIRED,
+        Arg("--parameter", specs.PARAMETERS, True),
+        Arg("--kind", specs.QA_KINDS, True),
+        Arg("--checked-on", True),
+        Arg("--expected", float, True),
+        Arg("--measured", float, True),
+        Arg("--analyst", ""),
+        Arg("--note", ""),
+    ),
+    Command(
+        "qa-list",
+        "qa_list",
+        "list laboratory QA checks",
+        PLANT,
+        Arg("--kind", specs.QA_KINDS),
+        Arg("--parameter", specs.PARAMETERS),
+        Arg("--failures-only", bool),
+    ),
+    Command("qa-summary", "qa_summary", "QA pass rates by kind and parameter", PLANT, SINCE, UNTIL),
+)
+
+
 def register_sample(leaf: Leaf, group: Group) -> None:
-    g = group("sample", "samples and lab results")
-    cmd = code_leaf(leaf, g, "add", "sample_add", "record a sample")
-    plant_arg(cmd, required=True)
-    cmd.add_argument("--point", required=True, choices=specs.SAMPLE_POINTS)
-    cmd.add_argument("--sampled-at", required=True)
-    cmd.add_argument("--sampler", required=True)
-    cmd.add_argument("--unit")
-    cmd = leaf(g, "list", "sample_list", "list samples")
-    plant_arg(cmd)
-    cmd.add_argument("--point", choices=specs.SAMPLE_POINTS)
-    cmd.add_argument("--limit", type=int, default=100)
-    cmd = leaf(g, "result-add", "result_add", "add a lab result")
-    cmd.add_argument("sample")
-    cmd.add_argument("parameter", choices=specs.PARAMETERS)
-    cmd.add_argument("value", type=float)
-    cmd.add_argument("unit")
-    cmd.add_argument("--method", default="")
-    cmd = leaf(g, "results", "result_list", "list lab results")
-    cmd.add_argument("sample")
-    cmd = leaf(g, "custody", "sample_custody", "record a custody hand-off")
-    cmd.add_argument("sample")
-    cmd.add_argument("--from", dest="handed_from", required=True)
-    cmd.add_argument("--to", dest="handed_to", required=True)
-    cmd.add_argument("--at", required=True)
-    cmd.add_argument("--condition", default="sealed", choices=specs.CUSTODY_CONDITIONS)
-    cmd.add_argument("--seal-code", default="")
-    cmd.add_argument("--note", default="")
-    cmd = leaf(g, "custody-chain", "sample_custody_chain", "show the custody chain")
-    cmd.add_argument("sample")
-    cmd = code_leaf(leaf, g, "qa-add", "qa_add", "record a laboratory QA check")
-    plant_arg(cmd, required=True)
-    cmd.add_argument("--parameter", required=True, choices=specs.PARAMETERS)
-    cmd.add_argument("--kind", required=True, choices=specs.QA_KINDS)
-    cmd.add_argument("--checked-on", required=True)
-    cmd.add_argument("--expected", type=float, required=True)
-    cmd.add_argument("--measured", type=float, required=True)
-    cmd.add_argument("--analyst", default="")
-    cmd.add_argument("--note", default="")
-    cmd = leaf(g, "qa-list", "qa_list", "list laboratory QA checks")
-    plant_arg(cmd)
-    cmd.add_argument("--kind", choices=specs.QA_KINDS)
-    cmd.add_argument("--parameter", choices=specs.PARAMETERS)
-    cmd.add_argument("--failures-only", action="store_true")
-    cmd = leaf(g, "qa-summary", "qa_summary", "QA pass rates by kind and parameter")
-    plant_arg(cmd)
-    cmd.add_argument("--since")
-    cmd.add_argument("--until")
+    register_group(leaf, group, SAMPLE)
 
 
 def register_schedule(leaf: Leaf, group: Group) -> None:
