@@ -10,58 +10,113 @@ from __future__ import annotations
 from typing import Any
 
 from settlepoint import specs
-from settlepoint.cli_parser_ops import Group, Leaf, code_leaf, plant_arg, status_arg, status_filter
+from settlepoint.cli_parser_ops import Group, Leaf, code_leaf, plant_arg
+from settlepoint.cli_parser_spec import (
+    AS_OF,
+    CODE,
+    PLANT,
+    PLANT_REQUIRED,
+    SINCE,
+    UNTIL,
+    Arg,
+    Command,
+    CommandGroup,
+    register_group,
+)
+
+PERMIT = CommandGroup(
+    "permit",
+    "discharge permits",
+    Command(
+        "add",
+        "permit_add",
+        "add a permit",
+        CODE,
+        PLANT_REQUIRED,
+        Arg("--authority", True),
+        Arg("--issued-on", True),
+        Arg("--expires-on", True),
+    ),
+    Command("list", "permit_list", "list permits", PLANT, Arg("--status", specs.PERMIT_STATUSES)),
+    Command(
+        "status",
+        "permit_status",
+        "change permit status",
+        CODE,
+        Arg("status", specs.PERMIT_STATUSES),
+    ),
+    Command(
+        "limit-add",
+        "permit_limit_add",
+        "add a permit limit",
+        "permit",
+        Arg("parameter", specs.PARAMETERS),
+        Arg("limit_value", float),
+        "unit",
+        Arg("--averaging", specs.AVERAGING_PERIODS, "daily"),
+    ),
+    Command("limits", "permit_limits", "list permit limits", "permit"),
+    Command(
+        "renewal-add",
+        "permit_renewal_add",
+        "draft a permit renewal",
+        CODE,
+        Arg("--permit", True),
+        Arg("--requested-expires-on", True),
+    ),
+    Command(
+        "renewals",
+        "permit_renewals",
+        "list permit renewals",
+        "--permit",
+        Arg("--status", specs.RENEWAL_STATUSES),
+    ),
+    Command(
+        "renewal-transition",
+        "permit_renewal_transition",
+        "move a renewal",
+        CODE,
+        Arg("status", specs.RENEWAL_STATUSES),
+        "--on-date",
+        Arg("--note", ""),
+    ),
+    Command(
+        "expiring", "permit_expiring", "permits expiring soon", Arg("--within-days", 180), AS_OF
+    ),
+    Command(
+        "renewal-forecast",
+        "permit_renewal_forecast",
+        "renewal start-by forecast",
+        AS_OF,
+        Arg("--lead-days", int),
+        Arg("--buffer-days", 30),
+        Arg("--horizon-days", 730),
+    ),
+    Command(
+        "renewal-worklist",
+        "permit_renewal_worklist",
+        "renewals to start soon",
+        AS_OF,
+        Arg("--lead-days", int),
+        Arg("--buffer-days", 30),
+        Arg("--within-days", 90),
+    ),
+    Command(
+        "statistics",
+        "permit_statistics",
+        "percentile/rolling compliance",
+        CODE,
+        Arg("--parameter", specs.PARAMETERS, True),
+        Arg("--percentile", 95.0),
+        Arg("--rolling-window", 7),
+        SINCE,
+        UNTIL,
+    ),
+)
 
 
 def register_permit(leaf: Leaf, group: Group) -> None:
-    g = group("permit", "discharge permits")
-    cmd = code_leaf(leaf, g, "add", "permit_add", "add a permit")
-    plant_arg(cmd, required=True)
-    cmd.add_argument("--authority", required=True)
-    cmd.add_argument("--issued-on", required=True)
-    cmd.add_argument("--expires-on", required=True)
-    cmd = leaf(g, "list", "permit_list", "list permits")
-    plant_arg(cmd)
-    status_filter(cmd, specs.PERMIT_STATUSES)
-    cmd = code_leaf(leaf, g, "status", "permit_status", "change permit status")
-    status_arg(cmd, specs.PERMIT_STATUSES)
-    cmd = leaf(g, "limit-add", "permit_limit_add", "add a permit limit")
-    cmd.add_argument("permit")
-    cmd.add_argument("parameter", choices=specs.PARAMETERS)
-    cmd.add_argument("limit_value", type=float)
-    cmd.add_argument("unit")
-    cmd.add_argument("--averaging", default="daily", choices=specs.AVERAGING_PERIODS)
-    cmd = leaf(g, "limits", "permit_limits", "list permit limits")
-    cmd.add_argument("permit")
-    cmd = code_leaf(leaf, g, "renewal-add", "permit_renewal_add", "draft a permit renewal")
-    cmd.add_argument("--permit", required=True)
-    cmd.add_argument("--requested-expires-on", required=True)
-    cmd = leaf(g, "renewals", "permit_renewals", "list permit renewals")
-    cmd.add_argument("--permit")
-    status_filter(cmd, specs.RENEWAL_STATUSES)
-    cmd = code_leaf(leaf, g, "renewal-transition", "permit_renewal_transition", "move a renewal")
-    status_arg(cmd, specs.RENEWAL_STATUSES)
-    cmd.add_argument("--on-date")
-    cmd.add_argument("--note", default="")
-    cmd = leaf(g, "expiring", "permit_expiring", "permits expiring soon")
-    cmd.add_argument("--within-days", type=int, default=180)
-    cmd.add_argument("--as-of")
-    cmd = leaf(g, "renewal-forecast", "permit_renewal_forecast", "renewal start-by forecast")
-    cmd.add_argument("--as-of")
-    cmd.add_argument("--lead-days", type=int)
-    cmd.add_argument("--buffer-days", type=int, default=30)
-    cmd.add_argument("--horizon-days", type=int, default=730)
-    cmd = leaf(g, "renewal-worklist", "permit_renewal_worklist", "renewals to start soon")
-    cmd.add_argument("--as-of")
-    cmd.add_argument("--lead-days", type=int)
-    cmd.add_argument("--buffer-days", type=int, default=30)
-    cmd.add_argument("--within-days", type=int, default=90)
-    cmd = code_leaf(leaf, g, "statistics", "permit_statistics", "percentile/rolling compliance")
-    cmd.add_argument("--parameter", required=True, choices=specs.PARAMETERS)
-    cmd.add_argument("--percentile", type=float, default=95.0)
-    cmd.add_argument("--rolling-window", type=int, default=7)
-    cmd.add_argument("--since")
-    cmd.add_argument("--until")
+    register_group(leaf, group, PERMIT)
 
 
 def register_sample(leaf: Leaf, group: Group) -> None:
