@@ -8,7 +8,7 @@ overall administration command order.
 from __future__ import annotations
 
 from settlepoint import specs
-from settlepoint.cli_parser_ops import Group, Leaf, code_leaf, plant_arg
+from settlepoint.cli_parser_ops import Group, Leaf
 from settlepoint.cli_parser_spec import (
     AS_OF,
     CODE,
@@ -123,28 +123,60 @@ def register_invoice(leaf: Leaf, group: Group) -> None:
     register_group(leaf, group, INVOICE)
 
 
+BUDGET = CommandGroup(
+    "budget",
+    "operating budgets",
+    Command(
+        "set",
+        "budget_set",
+        "set a monthly category budget",
+        CODE,
+        PLANT_REQUIRED,
+        Arg("--category", specs.BUDGET_CATEGORIES, True),
+        Arg("--period", str, True, help_text="YYYY-MM"),
+        Arg("--amount", str, True, help_text="USD amount"),
+    ),
+    Command(
+        "actual",
+        "budget_actual",
+        "record actual spend",
+        CODE,
+        PLANT_REQUIRED,
+        Arg("--category", specs.BUDGET_CATEGORIES, True),
+        Arg("--spent-on", True),
+        Arg("--amount", str, True, help_text="USD amount, negative for credits"),
+        Arg("--description", ""),
+    ),
+    Command(
+        "variance",
+        "budget_variance",
+        "budget vs actual by category",
+        PLANT_REQUIRED,
+        Arg("--period", str, True, help_text="YYYY-MM"),
+    ),
+    Command(
+        "derived",
+        "budget_derived",
+        "actuals derived from operational ledgers",
+        PLANT_REQUIRED,
+        Arg("--period", str, True, help_text="YYYY-MM"),
+    ),
+    Command(
+        "reconcile",
+        "budget_reconcile",
+        "derived versus recorded actuals",
+        PLANT_REQUIRED,
+        Arg("--period", str, True, help_text="YYYY-MM"),
+    ),
+    Command(
+        "post-derived",
+        "budget_post_derived",
+        "post derived actuals (idempotent)",
+        PLANT_REQUIRED,
+        Arg("--period", str, True, help_text="YYYY-MM"),
+    ),
+)
+
+
 def register_budget(leaf: Leaf, group: Group) -> None:
-    g = group("budget", "operating budgets")
-    cmd = code_leaf(leaf, g, "set", "budget_set", "set a monthly category budget")
-    plant_arg(cmd, required=True)
-    cmd.add_argument("--category", required=True, choices=specs.BUDGET_CATEGORIES)
-    cmd.add_argument("--period", required=True, help="YYYY-MM")
-    cmd.add_argument("--amount", required=True, help="USD amount")
-    cmd = code_leaf(leaf, g, "actual", "budget_actual", "record actual spend")
-    plant_arg(cmd, required=True)
-    cmd.add_argument("--category", required=True, choices=specs.BUDGET_CATEGORIES)
-    cmd.add_argument("--spent-on", required=True)
-    cmd.add_argument("--amount", required=True, help="USD amount, negative for credits")
-    cmd.add_argument("--description", default="")
-    cmd = leaf(g, "variance", "budget_variance", "budget vs actual by category")
-    plant_arg(cmd, required=True)
-    cmd.add_argument("--period", required=True, help="YYYY-MM")
-    cmd = leaf(g, "derived", "budget_derived", "actuals derived from operational ledgers")
-    plant_arg(cmd, required=True)
-    cmd.add_argument("--period", required=True, help="YYYY-MM")
-    cmd = leaf(g, "reconcile", "budget_reconcile", "derived versus recorded actuals")
-    plant_arg(cmd, required=True)
-    cmd.add_argument("--period", required=True, help="YYYY-MM")
-    cmd = leaf(g, "post-derived", "budget_post_derived", "post derived actuals (idempotent)")
-    plant_arg(cmd, required=True)
-    cmd.add_argument("--period", required=True, help="YYYY-MM")
+    register_group(leaf, group, BUDGET)
