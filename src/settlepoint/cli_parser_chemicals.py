@@ -8,13 +8,16 @@ operations command order.
 from __future__ import annotations
 
 from settlepoint import specs
-from settlepoint.cli_parser_ops import Group, Leaf, plant_arg
+from settlepoint.cli_parser_ops import Group, Leaf
 from settlepoint.cli_parser_spec import (
     AS_OF,
     CODE,
+    PLANT,
     PLANT_REQUIRED,
     SINCE,
+    SINCE_REQUIRED,
     UNTIL,
+    UNTIL_REQUIRED,
     Arg,
     Command,
     CommandGroup,
@@ -84,53 +87,83 @@ CHEMICAL = CommandGroup(
     ),
 )
 
+STOCK = CommandGroup(
+    "stock",
+    "chemical stock",
+    Command(
+        "receive",
+        "stock_receive",
+        "receive a delivery",
+        PLANT_REQUIRED,
+        Arg("--chemical", True),
+        Arg("quantity", float),
+        Arg("--note", ""),
+    ),
+    Command(
+        "dose",
+        "stock_dose",
+        "dose from stock",
+        PLANT_REQUIRED,
+        Arg("--chemical", True),
+        Arg("quantity", float),
+        Arg("--note", ""),
+    ),
+    Command(
+        "adjust",
+        "stock_adjust",
+        "adjust stock by a signed delta",
+        PLANT_REQUIRED,
+        Arg("--chemical", True),
+        Arg("delta", float),
+        Arg("--reason", specs.MOVEMENT_REASONS, True),
+        Arg("--note", ""),
+    ),
+    Command("list", "stock_list", "list stock levels", PLANT),
+    Command("reorder", "stock_reorder", "stock at or below reorder level", PLANT),
+    Command("movements", "stock_movements", "stock movement history", PLANT, Arg("--limit", 100)),
+    Command(
+        "dosing-target",
+        "dosing_target",
+        "set a flow-proportional dosing target",
+        PLANT_REQUIRED,
+        Arg("--chemical", True),
+        Arg("--target-mg-per-l", float, True),
+        Arg("--tolerance-pct", 10.0),
+    ),
+    Command(
+        "dosing-check",
+        "dosing_check",
+        "check dosing against flow",
+        PLANT_REQUIRED,
+        Arg("--chemical", True),
+        SINCE_REQUIRED,
+        UNTIL_REQUIRED,
+    ),
+    Command(
+        "forecast",
+        "stock_forecast",
+        "forecast chemical stock cover",
+        PLANT_REQUIRED,
+        Arg("--chemical", True),
+        Arg("--window-days", 28),
+        Arg("--horizon-days", 30),
+        Arg("--safety-pct", 20.0),
+        Arg("--lead-time-days", 7),
+    ),
+    Command(
+        "forecast-all",
+        "stock_forecast_all",
+        "forecast all plant chemicals",
+        PLANT_REQUIRED,
+        Arg("--window-days", 28),
+        Arg("--horizon-days", 30),
+    ),
+)
+
 
 def register_chemical(leaf: Leaf, group: Group) -> None:
     register_group(leaf, group, CHEMICAL)
 
 
 def register_stock(leaf: Leaf, group: Group) -> None:
-    g = group("stock", "chemical stock")
-    for name, handler, help_text in (
-        ("receive", "stock_receive", "receive a delivery"),
-        ("dose", "stock_dose", "dose from stock"),
-    ):
-        cmd = leaf(g, name, handler, help_text)
-        plant_arg(cmd, required=True)
-        cmd.add_argument("--chemical", required=True)
-        cmd.add_argument("quantity", type=float)
-        cmd.add_argument("--note", default="")
-    cmd = leaf(g, "adjust", "stock_adjust", "adjust stock by a signed delta")
-    plant_arg(cmd, required=True)
-    cmd.add_argument("--chemical", required=True)
-    cmd.add_argument("delta", type=float)
-    cmd.add_argument("--reason", required=True, choices=specs.MOVEMENT_REASONS)
-    cmd.add_argument("--note", default="")
-    cmd = leaf(g, "list", "stock_list", "list stock levels")
-    plant_arg(cmd)
-    cmd = leaf(g, "reorder", "stock_reorder", "stock at or below reorder level")
-    plant_arg(cmd)
-    cmd = leaf(g, "movements", "stock_movements", "stock movement history")
-    plant_arg(cmd)
-    cmd.add_argument("--limit", type=int, default=100)
-    cmd = leaf(g, "dosing-target", "dosing_target", "set a flow-proportional dosing target")
-    plant_arg(cmd, required=True)
-    cmd.add_argument("--chemical", required=True)
-    cmd.add_argument("--target-mg-per-l", type=float, required=True)
-    cmd.add_argument("--tolerance-pct", type=float, default=10.0)
-    cmd = leaf(g, "dosing-check", "dosing_check", "check dosing against flow")
-    plant_arg(cmd, required=True)
-    cmd.add_argument("--chemical", required=True)
-    cmd.add_argument("--since", required=True)
-    cmd.add_argument("--until", required=True)
-    cmd = leaf(g, "forecast", "stock_forecast", "forecast chemical stock cover")
-    plant_arg(cmd, required=True)
-    cmd.add_argument("--chemical", required=True)
-    cmd.add_argument("--window-days", type=int, default=28)
-    cmd.add_argument("--horizon-days", type=int, default=30)
-    cmd.add_argument("--safety-pct", type=float, default=20.0)
-    cmd.add_argument("--lead-time-days", type=int, default=7)
-    cmd = leaf(g, "forecast-all", "stock_forecast_all", "forecast all plant chemicals")
-    plant_arg(cmd, required=True)
-    cmd.add_argument("--window-days", type=int, default=28)
-    cmd.add_argument("--horizon-days", type=int, default=30)
+    register_group(leaf, group, STOCK)
