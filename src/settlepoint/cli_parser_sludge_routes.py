@@ -11,11 +11,13 @@ from __future__ import annotations
 from typing import Any
 
 from settlepoint import specs
-from settlepoint.cli_parser_ops import Group, Leaf, code_leaf, plant_arg, status_filter
+from settlepoint.cli_parser_ops import Group, Leaf
 from settlepoint.cli_parser_spec import (
     CODE,
     PLANT,
     PLANT_REQUIRED,
+    SINCE,
+    UNTIL,
     Arg,
     Command,
     CommandGroup,
@@ -122,47 +124,80 @@ def register_sludge_routes(sub: Any, leaf: Leaf, group: Group) -> None:
     register_group(leaf, group, SLUDGE_ROUTE)
 
 
+WET_WEATHER = CommandGroup(
+    "wet-weather",
+    "wet-weather flow management",
+    Command(
+        "profile-set",
+        "wet_weather_profile_set",
+        "set a plant profile",
+        CODE,
+        PLANT_REQUIRED,
+        Arg("--pass-forward-m3h", float, True),
+        Arg("--dry-weather-flow-m3h", float, True),
+        Arg("--runoff-coefficient", float, True),
+        Arg("--catchment-area-ha", float),
+    ),
+    Command("profiles", "wet_weather_profiles", "list plant profiles"),
+    Command("profile-show", "wet_weather_profile_show", "show a plant profile", CODE),
+    Command(
+        "assess",
+        "wet_weather_assess",
+        "assess a storm without recording it",
+        PLANT_REQUIRED,
+        Arg("--rainfall-mm", float, True),
+        Arg("--duration-hours", float, True),
+        Arg("--wetness-index", 0.5),
+    ),
+    Command(
+        "forecast-add",
+        "wet_weather_forecast_add",
+        "issue a forecast",
+        CODE,
+        PLANT_REQUIRED,
+        Arg("--issued-at", True),
+        Arg("--starts-at", True),
+        Arg("--duration-hours", float, True),
+        Arg("--rainfall-mm", float, True),
+        Arg("--wetness-index", 0.5),
+    ),
+    Command(
+        "forecasts",
+        "wet_weather_forecasts",
+        "list forecasts",
+        PLANT,
+        Arg("--status", specs.WET_WEATHER_FORECAST_STATUSES),
+    ),
+    Command("forecast-show", "wet_weather_forecast_show", "show a forecast", CODE),
+    Command(
+        "actual",
+        "wet_weather_actual",
+        "verify a forecast",
+        CODE,
+        Arg("--actual-peak-m3h", float, True),
+        Arg("--actual-rainfall-mm", float, True),
+        Arg("--observed-at", True),
+    ),
+    Command("accuracy", "wet_weather_accuracy", "forecast error statistics", PLANT, SINCE, UNTIL),
+    Command("trend", "wet_weather_trend", "monthly forecast error", PLANT_REQUIRED),
+    Command("watchlist", "wet_weather_watchlist", "plants ranked by live-forecast risk"),
+    Command(
+        "drawdown",
+        "wet_weather_drawdown",
+        "pre-emptive tank drawdown plan",
+        PLANT_REQUIRED,
+        "--forecast",
+    ),
+    Command(
+        "summary",
+        "wet_weather_summary",
+        "forecasts spills and peak flow",
+        PLANT_REQUIRED,
+        SINCE,
+        UNTIL,
+    ),
+)
+
+
 def register_wet_weather(sub: Any, leaf: Leaf, group: Group) -> None:
-    g = group("wet-weather", "wet-weather flow management")
-    cmd = code_leaf(leaf, g, "profile-set", "wet_weather_profile_set", "set a plant profile")
-    plant_arg(cmd, required=True)
-    cmd.add_argument("--pass-forward-m3h", type=float, required=True)
-    cmd.add_argument("--dry-weather-flow-m3h", type=float, required=True)
-    cmd.add_argument("--runoff-coefficient", type=float, required=True)
-    cmd.add_argument("--catchment-area-ha", type=float)
-    leaf(g, "profiles", "wet_weather_profiles", "list plant profiles")
-    code_leaf(leaf, g, "profile-show", "wet_weather_profile_show", "show a plant profile")
-    cmd = leaf(g, "assess", "wet_weather_assess", "assess a storm without recording it")
-    plant_arg(cmd, required=True)
-    cmd.add_argument("--rainfall-mm", type=float, required=True)
-    cmd.add_argument("--duration-hours", type=float, required=True)
-    cmd.add_argument("--wetness-index", type=float, default=0.5)
-    cmd = code_leaf(leaf, g, "forecast-add", "wet_weather_forecast_add", "issue a forecast")
-    plant_arg(cmd, required=True)
-    cmd.add_argument("--issued-at", required=True)
-    cmd.add_argument("--starts-at", required=True)
-    cmd.add_argument("--duration-hours", type=float, required=True)
-    cmd.add_argument("--rainfall-mm", type=float, required=True)
-    cmd.add_argument("--wetness-index", type=float, default=0.5)
-    cmd = leaf(g, "forecasts", "wet_weather_forecasts", "list forecasts")
-    plant_arg(cmd)
-    status_filter(cmd, specs.WET_WEATHER_FORECAST_STATUSES)
-    code_leaf(leaf, g, "forecast-show", "wet_weather_forecast_show", "show a forecast")
-    cmd = code_leaf(leaf, g, "actual", "wet_weather_actual", "verify a forecast")
-    cmd.add_argument("--actual-peak-m3h", type=float, required=True)
-    cmd.add_argument("--actual-rainfall-mm", type=float, required=True)
-    cmd.add_argument("--observed-at", required=True)
-    cmd = leaf(g, "accuracy", "wet_weather_accuracy", "forecast error statistics")
-    plant_arg(cmd)
-    cmd.add_argument("--since")
-    cmd.add_argument("--until")
-    cmd = leaf(g, "trend", "wet_weather_trend", "monthly forecast error")
-    plant_arg(cmd, required=True)
-    leaf(g, "watchlist", "wet_weather_watchlist", "plants ranked by live-forecast risk")
-    cmd = leaf(g, "drawdown", "wet_weather_drawdown", "pre-emptive tank drawdown plan")
-    plant_arg(cmd, required=True)
-    cmd.add_argument("--forecast")
-    cmd = leaf(g, "summary", "wet_weather_summary", "forecasts spills and peak flow")
-    plant_arg(cmd, required=True)
-    cmd.add_argument("--since")
-    cmd.add_argument("--until")
+    register_group(leaf, group, WET_WEATHER)
