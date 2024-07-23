@@ -123,6 +123,9 @@ def register_invoice(leaf: Leaf, group: Group) -> None:
     register_group(leaf, group, INVOICE)
 
 
+# The monthly period argument every budget report shares.
+_PERIOD = Arg("--period", str, True, help_text="YYYY-MM")
+
 BUDGET = CommandGroup(
     "budget",
     "operating budgets",
@@ -133,7 +136,7 @@ BUDGET = CommandGroup(
         CODE,
         PLANT_REQUIRED,
         Arg("--category", specs.BUDGET_CATEGORIES, True),
-        Arg("--period", str, True, help_text="YYYY-MM"),
+        _PERIOD,
         Arg("--amount", str, True, help_text="USD amount"),
     ),
     Command(
@@ -147,33 +150,23 @@ BUDGET = CommandGroup(
         Arg("--amount", str, True, help_text="USD amount, negative for credits"),
         Arg("--description", ""),
     ),
-    Command(
-        "variance",
-        "budget_variance",
-        "budget vs actual by category",
-        PLANT_REQUIRED,
-        Arg("--period", str, True, help_text="YYYY-MM"),
-    ),
+    Command("variance", "budget_variance", "budget vs actual by category", PLANT_REQUIRED, _PERIOD),
     Command(
         "derived",
         "budget_derived",
         "actuals derived from operational ledgers",
         PLANT_REQUIRED,
-        Arg("--period", str, True, help_text="YYYY-MM"),
+        _PERIOD,
     ),
     Command(
-        "reconcile",
-        "budget_reconcile",
-        "derived versus recorded actuals",
-        PLANT_REQUIRED,
-        Arg("--period", str, True, help_text="YYYY-MM"),
+        "reconcile", "budget_reconcile", "derived versus recorded actuals", PLANT_REQUIRED, _PERIOD
     ),
     Command(
         "post-derived",
         "budget_post_derived",
         "post derived actuals (idempotent)",
         PLANT_REQUIRED,
-        Arg("--period", str, True, help_text="YYYY-MM"),
+        _PERIOD,
     ),
 )
 

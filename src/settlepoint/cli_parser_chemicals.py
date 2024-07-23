@@ -1,8 +1,8 @@
 """Argument definitions for chemical and stock commands.
 
 Chemical, bund, delivery and stock commands register here;
-``cli_parser`` calls each group at its place in the overall
-operations command order.
+``cli_parser`` registers both groups among the operations
+commands, after compliance and before alarms.
 """
 
 from __future__ import annotations
@@ -87,27 +87,14 @@ CHEMICAL = CommandGroup(
     ),
 )
 
+# Receiving and dosing move a quantity of one chemical at one plant.
+_STOCK_MOVE = (PLANT_REQUIRED, Arg("--chemical", True), Arg("quantity", float), Arg("--note", ""))
+
 STOCK = CommandGroup(
     "stock",
     "chemical stock",
-    Command(
-        "receive",
-        "stock_receive",
-        "receive a delivery",
-        PLANT_REQUIRED,
-        Arg("--chemical", True),
-        Arg("quantity", float),
-        Arg("--note", ""),
-    ),
-    Command(
-        "dose",
-        "stock_dose",
-        "dose from stock",
-        PLANT_REQUIRED,
-        Arg("--chemical", True),
-        Arg("quantity", float),
-        Arg("--note", ""),
-    ),
+    Command("receive", "stock_receive", "receive a delivery", *_STOCK_MOVE),
+    Command("dose", "stock_dose", "dose from stock", *_STOCK_MOVE),
     Command(
         "adjust",
         "stock_adjust",
