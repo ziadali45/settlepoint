@@ -91,3 +91,104 @@ def require_transition(
         return
     if target not in transitions.get(current, ()):
         raise invalid_transition(entity, current, target)
+
+
+def optional_positive(value: float | None, field: str) -> float | None:
+    """Validate an optional dimension; unmeasured stays ``None``.
+
+    Registry entities carry optional physical dimensions (depth,
+    area, volume) where ``None`` means "not recorded", which must
+    stay distinct from a measured zero the positive check refuses.
+    """
+    return require_positive(value, field) if value is not None else None
+
+
+def require_positive(value: float, field: str) -> float:
+    if value != value or value in (float("inf"), float("-inf")):
+        raise invalid(field, "must be a finite number")
+    if value <= 0:
+        raise invalid(field, "must be greater than zero")
+    return value
+
+
+def require_positive_at_most(value: float, field: str, maximum: float) -> float:
+    """A positive quantity with a stated ceiling (accuracy, share)."""
+    checked = require_positive(value, field)
+    if checked > maximum:
+        raise invalid(field, f"must be at most {maximum:g}")
+    return checked
+
+
+def require_positive_int(value: int, field: str) -> int:
+    """A whole-number count or interval of at least one.
+
+    Booleans are refused even though ``bool`` subclasses ``int``:
+    ``True`` as a service interval is a caller bug, not one day.
+    """
+    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+        raise invalid(field, "must be a positive whole number")
+    return value
+
+
+def require_finite(value: float, field: str) -> float:
+    """A signed quantity that must be a real number (distance, level)."""
+    if value != value or value in (float("inf"), float("-inf")):
+        raise invalid(field, "must be a finite number")
+    return value
+
+
+def require_low_below_high(low: float | None, high: float | None) -> float | None:
+    """A low alarm threshold, checked against its high partner.
+
+    Either threshold may be unset; when both are set the band must
+    have positive width or every reading breaches one side.
+    """
+    if low is not None and high is not None and low >= high:
+        raise invalid("low_threshold", "must be below high_threshold")
+    return low
+
+
+def require_non_negative_int(value: int, field: str) -> int:
+    """A whole-number count or cent amount that may be zero."""
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise invalid(field, "must be a whole number")
+    if value < 0:
+        raise invalid(field, "must not be negative")
+    return value
+
+
+def require_int_between(value: int, field: str, low: int, high: int) -> int:
+    """A whole number inside a stated inclusive range."""
+    if isinstance(value, bool) or not isinstance(value, int) or not low <= value <= high:
+        raise invalid(field, f"must be a whole number between {low} and {high}")
+    return value
+
+
+def require_condition_grade(value: int, field: str = "condition_grade") -> int:
+    """A 1-5 condition grade, whole numbers only (booleans refused)."""
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise invalid(field, "must be a whole number from 1 to 5")
+    if value < 1 or value > 5:
+        raise invalid(field, "must be between 1 and 5")
+    return value
+
+
+def require_non_negative(value: float, field: str) -> float:
+    if value != value or value in (float("inf"), float("-inf")):
+        raise invalid(field, "must be a finite number")
+    if value < 0:
+        raise invalid(field, "must not be negative")
+    return value
+
+
+def optional_non_negative(values: dict[str, float | None]) -> dict[str, float | None]:
+    """Validate a bundle of optional non-negative measurements.
+
+    Daily-reading recorders accept several optional quantities;
+    each is either unmeasured (``None``, kept distinct from a
+    measured zero) or a finite non-negative number.
+    """
+    return {
+        name: None if value is None else require_non_negative(value, name)
+        for name, value in values.items()
+    }
