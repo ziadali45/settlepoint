@@ -3,15 +3,15 @@
 ``specs`` declares the allowed values (enumerations, units, limits);
 this module checks raw caller input against rules of that kind and
 turns it into checked values: codes, text, choices, numbers, dates
-and exact money amounts. Nothing here touches the database, so the
-same rules apply identically to the CLI, imports, and tests.
-``specs`` re-exports these helpers, so ``specs.require_code`` and
-friends keep working for existing callers.
+and exact money amounts. Nothing here touches the database.
+``specs`` re-exports these helpers for existing callers.
 """
 
 from __future__ import annotations
 
 import re
+from datetime import date, datetime, timezone
+from decimal import Decimal, InvalidOperation
 
 from settlepoint.errors import invalid, invalid_transition
 
@@ -192,3 +192,128 @@ def optional_non_negative(values: dict[str, float | None]) -> dict[str, float | 
         name: None if value is None else require_non_negative(value, name)
         for name, value in values.items()
     }
+
+
+def parse_date(value: str, field: str) -> date:
+    try:
+        return date.fromisoformat(value.strip())
+    except ValueError:
+        raise invalid(field, "must be an ISO date (YYYY-MM-DD)") from None
+
+
+def parse_datetime(value: str, field: str) -> datetime:
+    text = value.strip().replace("Z", "+00:00")
+    try:
+        parsed = datetime.fromisoformat(text)
+    except ValueError:
+        raise invalid(field, "must be an ISO datetime") from None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return parsed.astimezone(timezone.utc)
+
+
+def format_datetime(value: datetime) -> str:
+    return value.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
+
+
+def as_of_day(as_of: str | None) -> date:
+    """The reference day for due/expiring queries: given, else today (UTC)."""
+    return parse_date(as_of, "as_of") if as_of else now_utc().date()
+
+
+def require_whole(value: int, field: str, low: int, high: int, unit: str = "") -> int:
+    """A whole number inside a stated range; bools are not numbers here."""
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise invalid(field, f"must be a whole number{unit}")
+    if not low <= value <= high:
+        raise invalid(field, f"must be between {low} and {high}{unit}")
+    return value
+
+
+def require_within_days(within_days: int) -> int:
+    if within_days < 0 or within_days > 3650:
+        raise invalid("within_days", "must be between 0 and 3650")
+    return within_days
+
+
+def expiring_params(within_days: int, as_of: str | None) -> tuple[str, str, int]:
+    """SQL parameters for ``days_left`` + ``expires_on <= date(?, '+N days')``."""
+    day = as_of_day(as_of).isoformat()
+    return day, day, require_within_days(within_days)
+
+
+def require_date_range(since: str, until: str) -> tuple[str, str]:
+    """Validate a required since/until pair; return ISO dates."""
+    since_day = parse_date(since, "since")
+    until_day = parse_date(until, "until")
+    if until_day < since_day:
+        raise invalid("until", "must not precede since")
+    return since_day.isoformat(), until_day.isoformat()
+
+
+def optional_date_range(
+    since: str | None, until: str | None
+) -> tuple[str | None, str | None, str | None, str | None]:
+    """SQL parameters for ``(? IS NULL OR day >= ?) AND (? IS NULL OR day <= ?)``."""
+    since_day = parse_date(since, "since") if since else None
+    until_day = parse_date(until, "until") if until else None
+    if since_day and until_day and until_day < since_day:
+        raise invalid("until", "must not precede since")
+    since_iso = since_day.isoformat() if since_day else None
+    until_iso = until_day.isoformat() if until_day else None
+    return since_iso, since_iso, until_iso, until_iso
+
+
+def optional_datetime_range(
+    since: str | None, until: str | None
+) -> tuple[str | None, str | None, str | None, str | None]:
+    """Datetime counterpart of :func:`optional_date_range`."""
+    since_dt = parse_datetime(since, "since") if since else None
+    until_dt = parse_datetime(until, "until") if until else None
+    if since_dt and until_dt and until_dt < since_dt:
+        raise invalid("until", "must not precede since")
+    since_iso = format_datetime(since_dt) if since_dt else None
+    until_iso = format_datetime(until_dt) if until_dt else None
+    return since_iso, since_iso, until_iso, until_iso
+
+
+def now_utc() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def parse_money_cents(value: str, field: str, *, allow_negative: bool = False) -> int:
+    """Parse a USD amount into exact integer cents; fractional cents fail."""
+    try:
+        amount = Decimal(value.strip())
+    except InvalidOperation:
+        raise invalid(field, "must be a decimal amount") from None
+    cents = amount * 100
+    if cents != cents.to_integral_value():
+        raise invalid(field, "fractional cents are not accepted")
+    if cents < 0 and not allow_negative:
+        raise invalid(field, "must not be negative")
+    return int(cents)
+
+
+def parse_tariff_millicents(value: str, field: str) -> int:
+    """Parse a USD-per-unit tariff into exact milli-cents per unit.
+
+    Energy tariffs are fractions of a cent (for example $0.125/kWh), so
+    cents are too coarse; milli-cents keep the arithmetic exact.
+    """
+    try:
+        amount = Decimal(value.strip())
+    except InvalidOperation:
+        raise invalid(field, "must be a decimal amount") from None
+    millicents = amount * 100_000
+    if millicents != millicents.to_integral_value():
+        raise invalid(field, "tariff is finer than a milli-cent")
+    if millicents < 0:
+        raise invalid(field, "must not be negative")
+    return int(millicents)
+
+
+def format_money(cents: int) -> str:
+    sign = "-" if cents < 0 else ""
+    absolute = abs(cents)
+    return f"{sign}{absolute // 100}.{absolute % 100:02d}"
