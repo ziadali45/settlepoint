@@ -136,6 +136,8 @@ def test_register_group_from_table() -> None:
             Arg("--shiny", bool),
             Arg("--tag", list),
             Arg("--note", ""),
+            Arg("--ratio", float, 0.5),
+            Arg("--label", str, "standard"),
         ),
         Command("list", "widget_list", "list widgets"),
     )
@@ -146,4 +148,5 @@ def test_register_group_from_table() -> None:
     assert args.handler == "widget_add"
     assert (args.code, args.plant, args.size, args.count) == ("W1", "NORTH", 2.5, 3)
     assert (args.kind, args.shiny, args.tag, args.note) == ("small", True, ["a"], "")
+    assert (args.ratio, args.label) == (0.5, "standard")
     assert parser.parse_args(["widget", "list"]).handler == "widget_list"
