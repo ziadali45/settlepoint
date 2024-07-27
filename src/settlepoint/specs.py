@@ -163,6 +163,11 @@ SLUDGE_OUTLET_STATUSES = ("active", "suspended", "closed")
 SLUDGE_PLAN_STATUSES = ("draft", "confirmed", "completed", "cancelled")
 WET_WEATHER_FORECAST_STATUSES = ("issued", "superseded", "verified")
 WET_WEATHER_RECOMMENDATIONS = ("none", "monitor", "drawdown", "urgent_drawdown")
+DROUGHT_STAGES = ("normal", "watch", "restriction", "severe")
+DROUGHT_PLAN_STATUSES = ("active", "suspended")
+CSO_PROFILE_STATUSES = ("active", "suspended")
+CSO_FORECAST_STATUSES = ("issued", "superseded", "verified")
+CSO_SEVERITY_BANDS = ("low", "moderate", "high", "severe")
 ACTOR_ROLES = ("viewer", "operator", "supervisor", "admin")
 CERTIFICATION_KINDS = (
     "plant_operation",
