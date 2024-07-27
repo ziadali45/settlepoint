@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import specs
+from settlepoint import entities, specs
 from settlepoint.errors import conflict, duplicate, invalid, not_found
 from settlepoint.network import get_catchment
 from settlepoint.store import Store, require_actor
@@ -107,15 +107,18 @@ def list_manholes(
 
 
 def set_manhole_status(store: Store, actor: str | None, code: str, status: str) -> dict[str, Any]:
-    actor = require_actor(actor)
-    status = specs.require_choice(status, specs.MANHOLE_STATUSES, "status")
-    with store.transaction():
-        manhole = get_manhole(store, code)
-        current = str(manhole["status"])
-        specs.require_transition("manhole", _MANHOLE_TRANSITIONS, current, status, allow_same=True)
-        store.execute("UPDATE manholes SET status = ? WHERE code = ?", (status, manhole["code"]))
-        store.audit(actor, "status", "manhole", str(manhole["code"]), f"{current}->{status}")
-    return get_manhole(store, code)
+    return entities.set_status(
+        store,
+        require_actor(actor),
+        entities.Registry("manholes", "manhole", "manhole"),
+        _MANHOLE_TRANSITIONS,
+        specs.MANHOLE_STATUSES,
+        get_manhole,
+        code,
+        status,
+        allow_same=True,
+        audit_transition=True,
+    )
 
 
 _PIPE_TRANSITIONS: dict[str, tuple[str, ...]] = {
@@ -240,14 +243,15 @@ def list_pipes(
 
 
 def set_pipe_status(store: Store, actor: str | None, code: str, status: str) -> dict[str, Any]:
-    actor = require_actor(actor)
-    status = specs.require_choice(status, specs.PIPE_STATUSES, "status")
-    with store.transaction():
-        pipe = get_pipe(store, code)
-        current = str(pipe["status"])
-        specs.require_transition(
-            "pipe segment", _PIPE_TRANSITIONS, current, status, allow_same=True
-        )
-        store.execute("UPDATE pipe_segments SET status = ? WHERE code = ?", (status, pipe["code"]))
-        store.audit(actor, "status", "pipe_segment", str(pipe["code"]), f"{current}->{status}")
-    return get_pipe(store, code)
+    return entities.set_status(
+        store,
+        require_actor(actor),
+        entities.Registry("pipe_segments", "pipe segment", "pipe_segment"),
+        _PIPE_TRANSITIONS,
+        specs.PIPE_STATUSES,
+        get_pipe,
+        code,
+        status,
+        allow_same=True,
+        audit_transition=True,
+    )

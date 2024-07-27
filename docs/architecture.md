@@ -7,10 +7,12 @@ and `requirements-build.lock`.
 
 ## Layers
 
-1. **Declarations** (`specs.py`, `errors.py`) — enumerations, limits,
-   and parsers that turn raw input into checked values: codes, dates,
-   exact USD cents, milli-cent energy tariffs, parameter units. Typed
-   errors carry stable codes. Nothing here touches the database.
+1. **Declarations** (`specs.py`, `validation.py`, `errors.py`) —
+   `specs` declares enumerations, limits and parameter units;
+   `validation` holds the parsers that turn raw input into checked
+   values: codes, dates, exact USD cents, milli-cent energy tariffs.
+   `specs` re-exports the validation helpers for existing callers.
+   Typed errors carry stable codes. Nothing here touches the database.
 2. **Store** (`store.py`, `schema.py`) — append-only migrations in
    `schema` (currently version 70), applied by `store`. The migration
    SQL lives in era modules that `schema` aggregates in version
@@ -154,6 +156,7 @@ and `requirements-build.lock`.
      data-quality audit worklist (`data_quality`).
    Aggregations are set-based SQL, not whole-table loads.
 4. **CLI** — argument definitions (`cli_parser`, `cli_parser_ops`,
+   declarative group tables registered through `cli_parser_spec`,
    `cli_parser_network`, `cli_parser_resources`, `cli_parser_admin`,
    `cli_parser_analytics`, `cli_parser_process`,
    `cli_parser_treatment`, `cli_parser_solids`,
