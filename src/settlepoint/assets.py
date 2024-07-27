@@ -84,15 +84,18 @@ def list_assets(
 
 
 def set_asset_status(store: Store, actor: str | None, code: str, status: str) -> dict[str, Any]:
-    actor = require_actor(actor)
-    status = specs.require_choice(status, specs.ASSET_STATUSES, "status")
-    with store.transaction():
-        asset = get_asset(store, code)
-        current = str(asset["status"])
-        specs.require_transition("asset", _TRANSITIONS, current, status, allow_same=True)
-        store.execute("UPDATE assets SET status = ? WHERE code = ?", (status, asset["code"]))
-        store.audit(actor, "status", "asset", str(asset["code"]), f"{current}->{status}")
-    return get_asset(store, code)
+    return entities.set_status(
+        store,
+        require_actor(actor),
+        entities.Registry("assets", "asset", "asset"),
+        _TRANSITIONS,
+        specs.ASSET_STATUSES,
+        get_asset,
+        code,
+        status,
+        allow_same=True,
+        audit_transition=True,
+    )
 
 
 def record_service(

@@ -135,6 +135,9 @@ def set_status(
     get_fn: GetFn,
     code: str,
     status: str,
+    *,
+    allow_same: bool = False,
+    audit_transition: bool = False,
 ) -> Row:
     """Move one registry entity through its status lifecycle, audited.
 
@@ -142,15 +145,22 @@ def set_status(
     table); the validate-update-audit-return sequence is shared
     so no registry can forget the audit row. The table name comes
     from the module's own :class:`Registry` constant, never input.
+    ``allow_same`` covers registries where re-asserting the current
+    status is a no-op; ``audit_transition`` records the audit detail
+    as ``current->target`` instead of just the target.
     """
     target = specs.require_choice(status, statuses, "status")
     with store.transaction():
         entity = store.fetch_code(registry.table, registry.label, code)
-        specs.require_transition(registry.label, transitions, str(entity["status"]), target)
+        current = str(entity["status"])
+        specs.require_transition(
+            registry.label, transitions, current, target, allow_same=allow_same
+        )
         store.execute(
             f"UPDATE {registry.table} SET status = ? WHERE code = ?", (target, entity["code"])
         )
-        store.audit(actor, "status", registry.audit_entity, str(entity["code"]), target)
+        detail = f"{current}->{target}" if audit_transition else target
+        store.audit(actor, "status", registry.audit_entity, str(entity["code"]), detail)
     return get_fn(store, str(entity["code"]))
 
 
