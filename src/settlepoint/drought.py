@@ -291,3 +291,20 @@ def stage_history(store: Store, plan_code: str) -> list[Row]:
         "SELECT * FROM drought_stage_changes WHERE plan_code = ? ORDER BY changed_on, code",
         (plan["code"],),
     )
+
+
+def set_plan_status(store: Store, actor: str | None, code: str, status: str) -> Row:
+    actor = require_actor(actor)
+    target = specs.require_choice(status, specs.DROUGHT_PLAN_STATUSES, "status")
+    with store.transaction():
+        plan = get_plan(store, code)
+        if plan["status"] == target:
+            raise conflict(f"drought plan is already {target}")
+        store.execute(
+            "UPDATE drought_plans SET status = ?, updated_at = ? WHERE code = ?",
+            (target, specs.format_datetime(specs.now_utc()), plan["code"]),
+        )
+        store.audit(
+            actor, "status", "drought_plan", str(plan["code"]), f"{plan['status']}->{target}"
+        )
+    return get_plan(store, str(plan["code"]))
