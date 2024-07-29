@@ -15,7 +15,8 @@ from __future__ import annotations
 from datetime import date
 from typing import Any
 
-from settlepoint import drought, specs
+from settlepoint import drought, ranking, specs
+from settlepoint.network import get_catchment
 from settlepoint.store import Store
 
 Row = dict[str, Any]
@@ -112,3 +113,113 @@ def assess_plan(store: Store, plan_code: str) -> Row:
         "partial": slope is None,
     }
 
+
+def water_balance(
+    store: Store, plan_code: str, since: str | None = None, until: str | None = None
+) -> Row:
+    """Dry-day flow against expected sanitary flow for a catchment."""
+    plan = drought.get_plan(store, plan_code)
+    catchment = get_catchment(store, str(plan["catchment_code"]))
+    observations = drought.list_observations(store, str(plan["code"]), since, until)
+    dry = [o for o in observations if float(o["rainfall_mm"]) < drought.DRY_DAY_RAINFALL_MM]
+    population = int(catchment["population_equivalent"])
+    expected = population * float(plan["expected_per_capita_lpd"]) / 1000.0
+    mean_dry = ranking.mean(ranking.field_values(dry, "flow_m3d"), 1)
+    balance = round(mean_dry - expected, 1) if mean_dry is not None and expected else None
+    if balance is None:
+        classification = "unknown"
+    elif balance > 0.1 * expected:
+        classification = "infiltration_excess"
+    elif balance < -0.1 * expected:
+        classification = "exfiltration_or_under_registration"
+    else:
+        classification = "balanced"
+    return {
+        "plan_code": plan["code"],
+        "catchment_code": plan["catchment_code"],
+        "population_equivalent": population,
+        "expected_sanitary_flow_m3d": round(expected, 1),
+        "observations": len(observations),
+        "dry_days": len(dry),
+        "mean_dry_flow_m3d": mean_dry,
+        "balance_m3d": balance,
+        "balance_pct_of_expected": ranking.pct(balance, expected) if balance is not None else None,
+        "classification": classification,
+        "mean_flow_m3d": ranking.mean(ranking.field_values(observations, "flow_m3d"), 1),
+        "total_rainfall_mm": ranking.total(observations, "rainfall_mm", 1),
+        "partial": not dry or population == 0,
+    }
+
+
+def plan_summary(
+    store: Store, plan_code: str, since: str | None = None, until: str | None = None
+) -> Row:
+    """Period totals: stage days, flushing and risk-day counts."""
+    plan = drought.get_plan(store, plan_code)
+    observations = drought.list_observations(store, str(plan["code"]), since, until)
+    stage_days = dict.fromkeys(specs.DROUGHT_STAGES, 0)
+    for obs in observations:
+        stage_days[str(obs["implied_stage"])] += 1
+    flows = ranking.field_values(observations, "flow_m3d")
+    return {
+        "plan_code": plan["code"],
+        "catchment_code": plan["catchment_code"],
+        "current_stage": plan["current_stage"],
+        "observations": len(observations),
+        "mean_flow_m3d": ranking.mean(flows, 1),
+        "min_flow_m3d": min(flows) if flows else None,
+        "mean_flow_ratio_pct": ranking.mean(
+            ranking.field_values(observations, "flow_ratio_pct"), 1
+        ),
+        "stage_days": stage_days,
+        "flushing_due_days": sum(1 for o in observations if o["flushing_due"]),
+        "flushed_days": sum(1 for o in observations if int(o["flushed"])),
+        "high_sediment_days": sum(1 for o in observations if o["sediment_risk"] == "high"),
+        "high_odour_days": sum(1 for o in observations if o["odour_risk"] == "high"),
+        "total_rainfall_mm": ranking.total(observations, "rainfall_mm", 1),
+        "partial": not observations,
+    }
+
+
+def plan_trend(store: Store, plan_code: str) -> Row:
+    """Monthly mean flow, ratio and low-stage days for one plan."""
+    plan = drought.get_plan(store, plan_code)
+    observations = drought.list_observations(store, str(plan["code"]))
+
+    def metrics(rows: list[Row]) -> Row:
+        return {
+            "mean_flow_m3d": ranking.mean(ranking.field_values(rows, "flow_m3d"), 1),
+            "mean_flow_ratio_pct": ranking.mean(ranking.field_values(rows, "flow_ratio_pct"), 1),
+            "low_stage_days": sum(1 for o in rows if o["implied_stage"] != "normal"),
+            "total_rainfall_mm": ranking.total(rows, "rainfall_mm", 1),
+        }
+
+    entries = [
+        {"month": month, "days": len(rows), **metrics(rows)}
+        for month, rows in ranking.monthly_groups(observations, "observed_on")
+    ]
+    return {"plan_code": plan["code"], "months": entries, "partial": not entries}
+
+
+def compare_plans(store: Store, since: str, until: str) -> Row:
+    """All drought plans over one period, driest mean ratio first."""
+    start, end = specs.require_date_range(since, until)
+    summaries = [
+        plan_summary(store, str(plan["code"]), start, end) for plan in drought.list_plans(store)
+    ]
+    ranked = sorted(
+        summaries,
+        key=lambda s: (
+            s["mean_flow_ratio_pct"] is None,
+            s["mean_flow_ratio_pct"] or 0.0,
+            str(s["plan_code"]),
+        ),
+    )
+    measured = [s for s in ranked if s["mean_flow_ratio_pct"] is not None]
+    return {
+        "since": start,
+        "until": end,
+        "plans": ranked,
+        "driest_plan": measured[0]["plan_code"] if measured else None,
+        "partial": not ranked or any(s["partial"] for s in ranked),
+    }
