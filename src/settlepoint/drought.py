@@ -136,9 +136,158 @@ def create_plan(
 def get_plan(store: Store, code: str) -> Row:
     row = store.fetch_code("drought_plans", "drought plan", code)
     catchment = get_catchment(store, str(row["catchment_code"]))
-    latest = store.latest_row("drought_observations", "plan_code", code, "observed_on")
+    latest = store.latest_row("drought_observations", "plan_code", str(row["code"]), "observed_on")
     payload = {**row, "plant_code": catchment["plant_code"], "partial": latest is None}
     payload["latest_observation"] = (
         {**latest, **observation_verdict(row, latest)} if latest else None
     )
     return payload
+
+
+def list_plans(
+    store: Store, catchment_code: str | None = None, status: str | None = None
+) -> list[Row]:
+    catchment = specs.optional_code(catchment_code, "catchment")
+    plan_status = specs.optional_choice(status, specs.DROUGHT_PLAN_STATUSES, "status")
+    rows = store.query_all(
+        "SELECT code FROM drought_plans WHERE (? IS NULL OR catchment_code = ?)"
+        " AND (? IS NULL OR status = ?) ORDER BY catchment_code, code",
+        (catchment, catchment, plan_status, plan_status),
+    )
+    return [get_plan(store, str(row["code"])) for row in rows]
+
+
+def record_observation(
+    store: Store,
+    actor: str | None,
+    code: str,
+    plan_code: str,
+    observed_on: str,
+    drought_flow_m3d: float,
+    rainfall_mm: float = 0.0,
+    temperature_c: float = 15.0,
+    flushed: bool = False,
+    note: str = "",
+) -> Row:
+    """Record one dated low-flow observation; verdict merged in."""
+    actor = require_actor(actor)
+    code = specs.require_code(code)
+    day = specs.parse_date(observed_on, "observed_on").isoformat()
+    flow = specs.require_non_negative(drought_flow_m3d, "flow_m3d")
+    rain = specs.require_non_negative(rainfall_mm, "rainfall_mm")
+    temperature = specs.require_non_negative(temperature_c, "temperature_c")
+    if temperature > 45.0:
+        raise invalid("temperature_c", "must be between 0 and 45")
+    if not isinstance(flushed, bool):
+        raise invalid("flushed", "must be true or false")
+    with store.transaction():
+        plan = get_plan(store, plan_code)
+        if plan["status"] != "active":
+            raise conflict("drought plan is suspended; observations are refused")
+        if store.exists("drought_observations", code):
+            raise duplicate("drought observation", code)
+        same_day = store.query_one(
+            "SELECT code FROM drought_observations WHERE plan_code = ? AND observed_on = ?",
+            (plan["code"], day),
+        )
+        if same_day is not None:
+            raise conflict(f"plan already has observation {same_day['code']} on {day}")
+        store.execute(
+            "INSERT INTO drought_observations (code, plan_code, observed_on, flow_m3d,"
+            " rainfall_mm, temperature_c, flushed, note, created_at)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                code,
+                plan["code"],
+                day,
+                flow,
+                rain,
+                temperature,
+                int(flushed),
+                specs.optional_text(note, "note"),
+                specs.format_datetime(specs.now_utc()),
+            ),
+        )
+        store.audit(actor, "record", "drought_observation", code, str(plan["code"]))
+    row = store.fetch_code("drought_observations", "drought observation", code)
+    return {**row, **observation_verdict(plan, row)}
+
+
+def list_observations(
+    store: Store, plan_code: str | None = None, since: str | None = None, until: str | None = None
+) -> list[Row]:
+    plan = specs.optional_code(plan_code, "plan")
+    rows = store.query_all(
+        "SELECT * FROM drought_observations WHERE (? IS NULL OR plan_code = ?)"
+        " AND (? IS NULL OR observed_on >= ?) AND (? IS NULL OR observed_on <= ?)"
+        " ORDER BY observed_on, code",
+        (plan, plan, *specs.optional_date_range(since, until)),
+    )
+    plans = {str(p["code"]): p for p in store.query_all("SELECT * FROM drought_plans")}
+    return [{**row, **observation_verdict(plans[str(row["plan_code"])], row)} for row in rows]
+
+
+def set_stage(
+    store: Store,
+    actor: str | None,
+    code: str,
+    plan_code: str,
+    target_stage: str,
+    changed_on: str,
+    reason: str,
+) -> Row:
+    """Move a plan's stage; escalation may skip, recovery is one step."""
+    actor = require_actor(actor)
+    code = specs.require_code(code)
+    target = specs.require_choice(target_stage, specs.DROUGHT_STAGES, "stage")
+    day = specs.parse_date(changed_on, "changed_on")
+    reason_text = specs.require_text(reason, "reason")
+    with store.transaction():
+        plan = get_plan(store, plan_code)
+        if plan["status"] != "active":
+            raise conflict("drought plan is suspended; stage changes are refused")
+        current = str(plan["current_stage"])
+        if target == current:
+            raise conflict(f"drought plan is already at stage {target}")
+        if STAGE_ORDER[target] < STAGE_ORDER[current] - 1:
+            raise invalid("stage", "de-escalation moves one stage at a time")
+        if plan["stage_since"] and day < specs.parse_date(str(plan["stage_since"]), "stage_since"):
+            raise invalid("changed_on", "must not precede the current stage start")
+        latest = plan["latest_observation"]
+        if latest is None:
+            raise conflict("stage changes need at least one observation")
+        implied = STAGE_ORDER[str(latest["implied_stage"])]
+        if STAGE_ORDER[target] > STAGE_ORDER[current] and implied < STAGE_ORDER[target]:
+            raise conflict("latest observation does not imply the target stage")
+        if STAGE_ORDER[target] < STAGE_ORDER[current] and implied > STAGE_ORDER[target]:
+            raise conflict("flow has not recovered to the target stage")
+        if store.exists("drought_stage_changes", code):
+            raise duplicate("drought stage change", code)
+        store.execute(
+            "INSERT INTO drought_stage_changes (code, plan_code, changed_on,"
+            " from_stage, to_stage, reason, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (
+                code,
+                plan["code"],
+                day.isoformat(),
+                current,
+                target,
+                reason_text,
+                specs.format_datetime(specs.now_utc()),
+            ),
+        )
+        store.execute(
+            "UPDATE drought_plans SET current_stage = ?, stage_since = ?,"
+            " updated_at = ? WHERE code = ?",
+            (target, day.isoformat(), specs.format_datetime(specs.now_utc()), plan["code"]),
+        )
+        store.audit(actor, "stage", "drought_plan", str(plan["code"]), f"{current}->{target}")
+    return get_plan(store, str(plan["code"]))
+
+
+def stage_history(store: Store, plan_code: str) -> list[Row]:
+    plan = get_plan(store, plan_code)
+    return store.query_all(
+        "SELECT * FROM drought_stage_changes WHERE plan_code = ? ORDER BY changed_on, code",
+        (plan["code"],),
+    )
