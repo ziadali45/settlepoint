@@ -139,7 +139,12 @@ and `requirements-build.lock`.
      summaries (`dispatch_outcomes`), digester heat sources, sinks
      and daily heat balance (`heat_recovery`), heat-recovery
      summaries, effectiveness trend, plant comparison, capacity
-     headroom and cold-snap outlook (`heat_outlook`).
+     headroom and cold-snap outlook (`heat_outlook`), drought
+     low-flow plans, stage history and flushing risk (`drought`),
+     drought assessment and water balance (`drought_reports`),
+     CSO spill-risk profiles and frozen forecasts (`cso`), CSO
+     watchlist, scenarios and verification accuracy
+     (`cso_reports`).
      Shared summary, monthly-trend and
      plant-ranking shapes for the daily-reading modules live in
      `ranking`, so league-table rules (unmeasured plants last,
