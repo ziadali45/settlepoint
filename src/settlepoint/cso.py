@@ -13,6 +13,7 @@ later ties them to the overflow event that actually happened.
 
 from __future__ import annotations
 
+import math
 from typing import Any
 
 from settlepoint import specs
@@ -137,4 +138,144 @@ def set_profile_status(store: Store, actor: str | None, code: str, status: str) 
         )
     return get_profile(store, str(profile["code"]))
 
+
+def assess_spill(
+    store: Store,
+    profile_code: str,
+    rainfall_mm: float,
+    duration_hours: float,
+    wetness_index: float = 0.5,
+    extra_storage_m3: float = 0.0,
+    transfer_m3h: float = 0.0,
+    rainfall_uplift_pct: float = 0.0,
+) -> Row:
+    """Spill arithmetic for one storm, without recording a forecast."""
+    rain = specs.require_non_negative(rainfall_mm, "rainfall_mm")
+    duration = specs.require_positive(duration_hours, "duration_hours")
+    wetness = specs.require_non_negative(wetness_index, "wetness_index")
+    if wetness > 1:
+        raise invalid("wetness_index", "must not exceed 1")
+    extra = specs.require_non_negative(extra_storage_m3, "extra_storage_m3")
+    transfer = specs.require_non_negative(transfer_m3h, "transfer_m3h")
+    uplift = specs.require_non_negative(rainfall_uplift_pct, "rainfall_uplift_pct")
+    if uplift > 200.0:
+        raise invalid("rainfall_uplift_pct", "must not exceed 200")
+    profile = get_profile(store, profile_code)
+    area = float(profile["catchment_area_ha"])
+    effective = min(
+        MAX_EFFECTIVE_RUNOFF, float(profile["runoff_coefficient"]) * (0.7 + 0.6 * wetness)
+    )
+    effective_rain = rain * (1.0 + uplift / 100.0)
+    runoff = effective_rain * area * 10.0 * effective
+    dwf = float(profile["dry_weather_flow_m3h"])
+    pass_forward = float(profile["pass_forward_m3h"]) + transfer
+    storage = float(profile["storage_m3"]) + extra
+    inflow = runoff + dwf * duration
+    capacity = pass_forward * duration + storage
+    spill = max(0.0, inflow - capacity)
+    peak = dwf + 2.0 * runoff / duration
+    probability = 100.0 / (1.0 + math.exp(-8.0 * (inflow / capacity - 1.0)))
+    expected_duration = min(duration, spill / (peak - pass_forward)) if spill > 0 else 0.0
+    return {
+        "profile_code": profile["code"],
+        "catchment_code": profile["catchment_code"],
+        "plant_code": profile["plant_code"],
+        "rainfall_mm": rain,
+        "effective_rainfall_mm": round(effective_rain, 2),
+        "duration_hours": duration,
+        "wetness_index": wetness,
+        "catchment_area_ha": area,
+        "effective_runoff_coefficient": round(effective, 4),
+        "predicted_runoff_m3": round(runoff, 1),
+        "inflow_m3": round(inflow, 1),
+        "capacity_m3": round(capacity, 1),
+        "predicted_spill_m3": round(spill, 1),
+        "headroom_m3": round(capacity - inflow, 1),
+        "storage_available_m3": storage,
+        "pass_forward_m3h": pass_forward,
+        "predicted_peak_m3h": round(peak, 1),
+        "spill_probability_pct": round(probability, 1),
+        "severity_band": severity_band(probability),
+        "expected_duration_hours": round(expected_duration, 2),
+        "storage_needed_to_avoid_spill_m3": round(spill, 1),
+        "partial": profile["status"] != "active",
+    }
+
+
+def issue_forecast(
+    store: Store,
+    actor: str | None,
+    code: str,
+    profile_code: str,
+    issued_at: str,
+    starts_at: str,
+    rainfall_mm: float,
+    duration_hours: float,
+    wetness_index: float = 0.5,
+    note: str = "",
+) -> Row:
+    """Freeze a spill forecast, superseding the profile's live one."""
+    actor = require_actor(actor)
+    code = specs.require_code(code)
+    issued = specs.parse_datetime(issued_at, "issued_at")
+    starts = specs.parse_datetime(starts_at, "starts_at")
+    if starts < issued:
+        raise invalid("starts_at", "must not precede issued_at")
+    note_text = specs.optional_text(note, "note")
+    with store.transaction():
+        result = assess_spill(store, profile_code, rainfall_mm, duration_hours, wetness_index)
+        if result["partial"]:
+            raise conflict("CSO profile is suspended; forecasts are refused")
+        if store.exists("cso_forecasts", code):
+            raise duplicate("CSO forecast", code)
+        store.execute(
+            "UPDATE cso_forecasts SET status = 'superseded'"
+            " WHERE profile_code = ? AND status = 'issued'",
+            (result["profile_code"],),
+        )
+        store.execute(
+            "INSERT INTO cso_forecasts (code, profile_code, issued_at, starts_at,"
+            " duration_hours, rainfall_mm, wetness_index, predicted_runoff_m3,"
+            " predicted_spill_m3, spill_probability_pct, severity_band,"
+            " expected_duration_hours, headroom_m3, status, note, created_at)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'issued', ?, ?)",
+            (
+                code,
+                result["profile_code"],
+                specs.format_datetime(issued),
+                specs.format_datetime(starts),
+                result["duration_hours"],
+                result["rainfall_mm"],
+                result["wetness_index"],
+                result["predicted_runoff_m3"],
+                result["predicted_spill_m3"],
+                result["spill_probability_pct"],
+                result["severity_band"],
+                result["expected_duration_hours"],
+                result["headroom_m3"],
+                note_text,
+                specs.format_datetime(specs.now_utc()),
+            ),
+        )
+        store.audit(actor, "issue", "cso_forecast", code, str(result["severity_band"]))
+    return get_forecast(store, code)
+
+
+def get_forecast(store: Store, code: str) -> Row:
+    row = store.fetch_code("cso_forecasts", "CSO forecast", code)
+    profile = get_profile(store, str(row["profile_code"]))
+    lead = specs.parse_datetime(str(row["starts_at"]), "starts_at") - specs.parse_datetime(
+        str(row["issued_at"]), "issued_at"
+    )
+    payload = {
+        **row,
+        "catchment_code": profile["catchment_code"],
+        "plant_code": profile["plant_code"],
+        "lead_hours": round(lead.total_seconds() / 3600.0, 2),
+    }
+    if row["actual_spill_m3"] is not None:
+        payload["spill_error_m3"] = round(
+            float(row["actual_spill_m3"]) - float(row["predicted_spill_m3"]), 1
+        )
+    return payload
 
