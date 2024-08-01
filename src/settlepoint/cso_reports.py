@@ -1,11 +1,8 @@
 """CSO forecast verification, watchlist, scenarios and accuracy.
 
-Verification closes the loop the frozen forecast opened: either
-the overflow event that actually spilled, checked to belong to
-the same catchment and window, or explicit measured actuals for
-a storm that did not spill. Accuracy then scores probability
-with a Brier score and volume with signed bias, so a profile
-that always cries wolf is visible as such.
+Verification ties a frozen forecast to the overflow event that
+spilled (same catchment and window) or to explicit actuals;
+accuracy scores probability (Brier) and volume bias.
 """
 
 from __future__ import annotations
@@ -13,7 +10,7 @@ from __future__ import annotations
 from datetime import timedelta
 from typing import Any
 
-from settlepoint import cso, specs
+from settlepoint import cso, ranking, specs
 from settlepoint.errors import conflict, invalid
 from settlepoint.network_overflows import get_overflow
 from settlepoint.store import Store, require_actor
@@ -131,3 +128,155 @@ def verify_forecast(
         else "correct_rejection"
     )
     return payload
+
+
+def watchlist(
+    store: Store,
+    rainfall_mm: float,
+    duration_hours: float,
+    wetness_index: float = 0.5,
+    plant_code: str | None = None,
+) -> Row:
+    """Active CSO profiles ranked by spill risk for one storm."""
+    plant = specs.optional_code(plant_code, "plant")
+    assessed = [
+        cso.assess_spill(store, str(p["code"]), rainfall_mm, duration_hours, wetness_index)
+        for p in cso.list_profiles(store, status="active")
+        if plant is None or p["plant_code"] == plant
+    ]
+    ranked = sorted(
+        assessed,
+        key=lambda a: (
+            -float(a["spill_probability_pct"]),
+            -float(a["predicted_spill_m3"]),
+            str(a["profile_code"]),
+        ),
+    )
+    band_counts = dict.fromkeys(specs.CSO_SEVERITY_BANDS, 0)
+    for entry in ranked:
+        band_counts[str(entry["severity_band"])] += 1
+    return {
+        "rainfall_mm": rainfall_mm,
+        "duration_hours": duration_hours,
+        "wetness_index": wetness_index,
+        "plant_code": plant,
+        "profiles": ranked,
+        "band_counts": band_counts,
+        "highest_risk_profile": ranked[0]["profile_code"] if ranked else None,
+        "total_predicted_spill_m3": ranking.total(ranked, "predicted_spill_m3", 1),
+        "partial": not ranked,
+    }
+
+
+def scenario(
+    store: Store,
+    profile_code: str,
+    rainfall_mm: float,
+    duration_hours: float,
+    wetness_index: float = 0.5,
+    extra_storage_m3: float = 0.0,
+    transfer_m3h: float = 0.0,
+    rainfall_uplift_pct: float = 0.0,
+) -> Row:
+    """Base storm against extra storage, transfer or heavier rain."""
+    if extra_storage_m3 == 0 and transfer_m3h == 0 and rainfall_uplift_pct == 0:
+        raise invalid("extra_storage_m3", "a scenario needs storage, transfer or rainfall uplift")
+    base = cso.assess_spill(store, profile_code, rainfall_mm, duration_hours, wetness_index)
+    changed = cso.assess_spill(
+        store,
+        profile_code,
+        rainfall_mm,
+        duration_hours,
+        wetness_index,
+        extra_storage_m3=extra_storage_m3,
+        transfer_m3h=transfer_m3h,
+        rainfall_uplift_pct=rainfall_uplift_pct,
+    )
+    return {
+        "profile_code": base["profile_code"],
+        "base": base,
+        "scenario": changed,
+        "spill_change_m3": round(
+            float(changed["predicted_spill_m3"]) - float(base["predicted_spill_m3"]), 1
+        ),
+        "probability_change_pct_points": round(
+            float(changed["spill_probability_pct"]) - float(base["spill_probability_pct"]), 1
+        ),
+        "avoids_spill": float(base["predicted_spill_m3"]) > 0
+        and float(changed["predicted_spill_m3"]) == 0,
+        "partial": bool(base["partial"]),
+    }
+
+
+def accuracy(store: Store, profile_code: str | None = None) -> Row:
+    """Brier score, outcome counts and volume bias of verified forecasts."""
+    verified = list_forecasts(store, profile_code, "verified")
+    outcomes = {"hit": 0, "miss": 0, "false_alarm": 0, "correct_rejection": 0}
+    brier: list[float] = []
+    errors: list[float] = []
+    for forecast in verified:
+        probability = float(forecast["spill_probability_pct"]) / 100.0
+        spilled = int(forecast["spilled"] or 0)
+        brier.append((probability - spilled) ** 2)
+        errors.append(
+            float(forecast["actual_spill_m3"] or 0.0) - float(forecast["predicted_spill_m3"])
+        )
+        key = (
+            "hit"
+            if spilled and probability >= 0.5
+            else "miss"
+            if spilled
+            else "false_alarm"
+            if probability >= 0.5
+            else "correct_rejection"
+        )
+        outcomes[key] += 1
+    return {
+        "profile_code": specs.optional_code(profile_code, "profile"),
+        "verified_forecasts": len(verified),
+        "outcomes": outcomes,
+        "brier_score": ranking.mean(brier, 4),
+        "volume_bias_m3": ranking.mean(errors, 1),
+        "mean_absolute_volume_error_m3": ranking.mean([abs(error) for error in errors], 1),
+        "spill_rate_pct": ranking.pct(sum(int(f["spilled"] or 0) for f in verified), len(verified)),
+        "partial": len(verified) < 3,
+    }
+
+
+def profile_summary(store: Store, profile_code: str, year: int) -> Row:
+    """Forecast counts and consent headroom for one calendar year."""
+    checked_year = specs.require_int_between(year, "year", 2000, 2100)
+    profile = cso.get_profile(store, profile_code)
+    forecasts = store.query_one_required(
+        "SELECT COUNT(*) AS total,"
+        " SUM(CASE WHEN status = 'verified' THEN 1 ELSE 0 END) AS verified,"
+        " SUM(CASE WHEN spilled = 1 THEN 1 ELSE 0 END) AS verified_spills,"
+        " COALESCE(SUM(predicted_spill_m3), 0) AS predicted_spill_m3"
+        " FROM cso_forecasts WHERE profile_code = ?"
+        " AND substr(starts_at, 1, 4) = ?",
+        (profile["code"], str(checked_year)),
+    )
+    events = store.query_one_required(
+        "SELECT COUNT(*) AS spills,"
+        " COALESCE(SUM(estimated_volume_m3), 0) AS spill_volume_m3"
+        " FROM overflow_events WHERE catchment_code = ?"
+        " AND substr(started_at, 1, 4) = ?",
+        (profile["catchment_code"], str(checked_year)),
+    )
+    consent = int(profile["consent_spills_per_year"])
+    spills = int(events["spills"])
+    return {
+        "profile_code": profile["code"],
+        "catchment_code": profile["catchment_code"],
+        "year": checked_year,
+        "forecasts": int(forecasts["total"]),
+        "verified_forecasts": int(forecasts["verified"] or 0),
+        "verified_spills": int(forecasts["verified_spills"] or 0),
+        "predicted_spill_m3": round(float(forecasts["predicted_spill_m3"]), 1),
+        "overflow_events": spills,
+        "overflow_volume_m3": round(float(events["spill_volume_m3"]), 1),
+        "consent_spills_per_year": consent,
+        "consent_headroom_spills": consent - spills,
+        "over_consent": spills > consent,
+        "partial": int(forecasts["total"]) == 0,
+    }
