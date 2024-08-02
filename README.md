@@ -12,8 +12,10 @@ It also covers rainfall/infiltration analysis, trade-effluent
 consents, sampling schedules and chain-of-custody, asset depreciation
 and replacement forecasting, permit renewals, operator
 certifications, sludge transfer manifests, dated energy tariffs,
-flow-proportional dosing checks, actor roles with permission
-enforcement, and CSV dataset exports.
+flow-proportional dosing checks, drought low-flow stage
+management, CSO spill-risk forecasting with verification against
+overflow events, actor roles with permission enforcement, and
+CSV dataset exports.
 
 ## Quick start
 
