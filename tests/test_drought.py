@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from settlepoint import drought
+from settlepoint import drought, drought_reports
 from settlepoint.errors import DomainError
 from settlepoint.store import Store
 from tests.conftest import ACTOR, seed_catchments
@@ -129,3 +129,109 @@ def test_observation_refusals(store: Store, plant: dict[str, object]) -> None:
         drought.set_plan_status(store, ACTOR, "DRY-NE", "suspended")
     assert again.value.code == "conflict"
     assert drought.set_plan_status(store, ACTOR, "DRY-NE", "active")["status"] == "active"
+
+
+def test_stage_transitions_follow_observations(store: Store, plant: dict[str, object]) -> None:
+    seed_catchments(store)
+    seed_plan(store)
+    with pytest.raises(DomainError) as no_obs:
+        drought.set_stage(store, ACTOR, "S1", "DRY-NE", "watch", "2026-07-01", "dry spell")
+    assert no_obs.value.code == "conflict"
+    observe(store, "O1", "2026-07-01", 900.0)
+    with pytest.raises(DomainError) as too_far:
+        drought.set_stage(store, ACTOR, "S1", "DRY-NE", "severe", "2026-07-01", "dry spell")
+    assert too_far.value.code == "conflict"
+    plan = drought.set_stage(
+        store,
+        ACTOR,
+        "S1",
+        "DRY-NE",
+        "restriction",
+        "2026-07-01",
+        "flow below restriction threshold",
+    )
+    assert plan["current_stage"] == "restriction"
+    assert plan["stage_since"] == "2026-07-01"
+    with pytest.raises(DomainError) as same:
+        drought.set_stage(store, ACTOR, "S2", "DRY-NE", "restriction", "2026-07-02", "again")
+    assert same.value.code == "conflict"
+    with pytest.raises(DomainError) as skip_down:
+        drought.set_stage(store, ACTOR, "S2", "DRY-NE", "normal", "2026-07-02", "recovered")
+    assert skip_down.value.code == "invalid_input"
+    with pytest.raises(DomainError) as not_recovered:
+        drought.set_stage(store, ACTOR, "S2", "DRY-NE", "watch", "2026-07-02", "recovered")
+    assert not_recovered.value.code == "conflict"
+    observe(store, "O2", "2026-07-03", 1400.0)
+    with pytest.raises(DomainError) as backdated:
+        drought.set_stage(store, ACTOR, "S2", "DRY-NE", "watch", "2026-06-30", "recovered")
+    assert backdated.value.code == "invalid_input"
+    plan = drought.set_stage(
+        store, ACTOR, "S2", "DRY-NE", "watch", "2026-07-03", "flow recovered to watch"
+    )
+    assert plan["current_stage"] == "watch"
+    history = drought.stage_history(store, "DRY-NE")
+    assert [(h["from_stage"], h["to_stage"]) for h in history] == [
+        ("normal", "restriction"),
+        ("restriction", "watch"),
+    ]
+    assert history[0]["reason"] == "flow below restriction threshold"
+    with pytest.raises(DomainError) as dup:
+        observe(store, "O3", "2026-07-04", 500.0)
+        drought.set_stage(store, ACTOR, "S2", "DRY-NE", "severe", "2026-07-04", "collapse")
+    assert dup.value.code == "duplicate"
+
+
+def test_assessment_recommendation_streak_and_slope(store: Store, plant: dict[str, object]) -> None:
+    seed_catchments(store)
+    seed_plan(store)
+    empty = drought_reports.assess_plan(store, "DRY-NE")
+    assert empty["recommendation"] == "insufficient_data"
+    assert empty["partial"] is True
+    observe(store, "O1", "2026-07-01", 1800.0)
+    observe(store, "O2", "2026-07-02", 1400.0, flushed=True)
+    observe(store, "O3", "2026-07-03", 1200.0)
+    observe(store, "O4", "2026-07-04", 1000.0)
+    result = drought_reports.assess_plan(store, "DRY-NE")
+    assert result["current_stage"] == "normal"
+    assert result["implied_stage"] == "restriction"
+    assert result["recommendation"] == "escalate"
+    assert result["recommended_stage"] == "restriction"
+    assert result["low_flow_streak_days"] == 3
+    assert result["flow_slope_m3d_per_day"] == pytest.approx(-260.0, abs=0.01)
+    assert result["days_to_severe_at_slope"] == pytest.approx(1.5, abs=0.05)
+    assert result["days_since_flush"] == 2
+    assert result["flushing_due"] is True
+    assert result["partial"] is False
+    drought.set_stage(store, ACTOR, "S1", "DRY-NE", "restriction", "2026-07-04", "escalated")
+    observe(store, "O5", "2026-07-05", 1900.0)
+    recovered = drought_reports.assess_plan(store, "DRY-NE")
+    assert recovered["recommendation"] == "de_escalate"
+    assert recovered["recommended_stage"] == "watch"
+    assert recovered["low_flow_streak_days"] == 0
+
+
+def test_water_balance_classifications(store: Store, plant: dict[str, object]) -> None:
+    seed_catchments(store)
+    seed_plan(store)
+    empty = drought_reports.water_balance(store, "DRY-NE")
+    assert empty["classification"] == "unknown"
+    assert empty["expected_sanitary_flow_m3d"] == 1500.0
+    assert empty["partial"] is True
+    observe(store, "O1", "2026-07-01", 1800.0, rainfall_mm=0.0)
+    observe(store, "O2", "2026-07-02", 1900.0, rainfall_mm=0.5)
+    observe(store, "O3", "2026-07-03", 2600.0, rainfall_mm=12.0)
+    excess = drought_reports.water_balance(store, "DRY-NE")
+    assert excess["dry_days"] == 2
+    assert excess["mean_dry_flow_m3d"] == 1850.0
+    assert excess["balance_m3d"] == 350.0
+    assert excess["balance_pct_of_expected"] == pytest.approx(23.3, abs=0.05)
+    assert excess["classification"] == "infiltration_excess"
+    assert excess["total_rainfall_mm"] == 12.5
+    assert excess["partial"] is False
+    observe(store, "O4", "2026-08-01", 1000.0, rainfall_mm=0.0)
+    deficit = drought_reports.water_balance(store, "DRY-NE", "2026-08-01", "2026-08-31")
+    assert deficit["balance_m3d"] == -500.0
+    assert deficit["classification"] == "exfiltration_or_under_registration"
+    observe(store, "O5", "2026-09-01", 1550.0, rainfall_mm=0.0)
+    balanced = drought_reports.water_balance(store, "DRY-NE", "2026-09-01", "2026-09-30")
+    assert balanced["classification"] == "balanced"
