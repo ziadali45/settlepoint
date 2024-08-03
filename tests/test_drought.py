@@ -1,0 +1,131 @@
+"""Drought plans, low-flow observations and stage transitions."""
+
+from __future__ import annotations
+
+import pytest
+
+from settlepoint import drought
+from settlepoint.errors import DomainError
+from settlepoint.store import Store
+from tests.conftest import ACTOR, seed_catchments
+
+
+def seed_plan(store: Store, code: str = "DRY-NE", catchment: str = "NE") -> dict:
+    return drought.create_plan(
+        store,
+        ACTOR,
+        code,
+        catchment,
+        2000.0,
+        1500.0,
+        1000.0,
+        600.0,
+        200,
+        min_velocity_ms=0.6,
+        expected_per_capita_lpd=150.0,
+    )
+
+
+def observe(store: Store, code: str, day: str, flow: float, **kw: object) -> dict:
+    return drought.record_observation(store, ACTOR, code, "DRY-NE", day, flow, **kw)  # type: ignore[arg-type]
+
+
+def test_plan_creation_and_threshold_refusals(store: Store, plant: dict[str, object]) -> None:
+    seed_catchments(store)
+    plan = seed_plan(store)
+    assert plan["catchment_code"] == "NE"
+    assert plan["plant_code"] == "NORTH"
+    assert plan["current_stage"] == "normal"
+    assert plan["stage_since"] is None
+    assert plan["latest_observation"] is None
+    assert plan["partial"] is True
+    with pytest.raises(DomainError) as dup:
+        seed_plan(store)
+    assert dup.value.code == "duplicate"
+    with pytest.raises(DomainError) as second:
+        seed_plan(store, code="DRY-2")
+    assert second.value.code == "conflict"
+    with pytest.raises(DomainError) as order:
+        drought.create_plan(store, ACTOR, "DRY-SW", "SW", 2000.0, 900.0, 1000.0, 600.0, 200)
+    assert order.value.code == "invalid_input"
+    with pytest.raises(DomainError) as missing:
+        drought.create_plan(store, ACTOR, "DRY-X", "NOWHERE", 2000.0, 1500.0, 1000.0, 600.0, 200)
+    assert missing.value.code == "not_found"
+    with pytest.raises(DomainError) as actor:
+        drought.create_plan(store, None, "DRY-Y", "SW", 2000.0, 1500.0, 1000.0, 600.0, 200)
+    assert actor.value.code == "actor_required"
+    with pytest.raises(DomainError) as velocity:
+        drought.create_plan(
+            store, ACTOR, "DRY-Z", "SW", 2000.0, 1500.0, 1000.0, 600.0, 200, min_velocity_ms=9.0
+        )
+    assert velocity.value.code == "invalid_input"
+    plans = drought.list_plans(store, catchment_code="NE", status="active")
+    assert [p["code"] for p in plans] == ["DRY-NE"]
+    assert drought.list_plans(store, status="suspended") == []
+    with pytest.raises(DomainError) as bad_status:
+        drought.list_plans(store, status="archived")
+    assert bad_status.value.code == "invalid_input"
+
+
+def test_observation_verdicts_across_stages(store: Store, plant: dict[str, object]) -> None:
+    seed_catchments(store)
+    seed_plan(store)
+    normal = observe(store, "O1", "2026-07-01", 2000.0, temperature_c=18.0)
+    assert normal["implied_stage"] == "normal"
+    assert normal["flow_ratio_pct"] == 100.0
+    assert normal["velocity_ms"] == pytest.approx(0.737, abs=0.001)
+    assert normal["sediment_risk"] == "low"
+    assert normal["odour_risk"] == "low"
+    assert normal["flushing_due"] is False
+    assert normal["problems"] == []
+    watch = observe(store, "O2", "2026-07-02", 1500.0, temperature_c=16.0)
+    assert watch["implied_stage"] == "watch"
+    assert watch["sediment_risk"] == "moderate"
+    assert watch["odour_risk"] == "moderate"
+    assert watch["flushing_due"] is True
+    severe = observe(store, "O3", "2026-07-03", 500.0, temperature_c=24.0)
+    assert severe["implied_stage"] == "severe"
+    assert severe["flow_ratio_pct"] == 25.0
+    assert severe["sediment_risk"] == "high"
+    assert severe["odour_risk"] == "high"
+    assert severe["problems"] == ["sediment_deposition", "septicity_odour"]
+    flushed = observe(store, "O4", "2026-07-04", 500.0, temperature_c=10.0, flushed=True)
+    assert flushed["flushing_due"] is False
+    assert flushed["odour_risk"] == "low"
+    dry = observe(store, "O5", "2026-07-05", 0.0, temperature_c=10.0)
+    assert dry["problems"] == ["sediment_deposition", "no_flow_recorded"]
+    listed = drought.list_observations(store, "DRY-NE", "2026-07-02", "2026-07-03")
+    assert [row["code"] for row in listed] == ["O2", "O3"]
+    plan = drought.get_plan(store, "dry-ne")
+    assert plan["latest_observation"]["code"] == "O5"
+    assert plan["partial"] is False
+
+
+def test_observation_refusals(store: Store, plant: dict[str, object]) -> None:
+    seed_catchments(store)
+    seed_plan(store)
+    observe(store, "O1", "2026-07-01", 1200.0)
+    with pytest.raises(DomainError) as dup:
+        observe(store, "O1", "2026-07-02", 1200.0)
+    assert dup.value.code == "duplicate"
+    with pytest.raises(DomainError) as same_day:
+        observe(store, "O2", "2026-07-01", 1100.0)
+    assert same_day.value.code == "conflict"
+    with pytest.raises(DomainError) as hot:
+        observe(store, "O3", "2026-07-03", 1100.0, temperature_c=46.0)
+    assert hot.value.code == "invalid_input"
+    with pytest.raises(DomainError) as negative:
+        observe(store, "O4", "2026-07-04", -1.0)
+    assert negative.value.code == "invalid_input"
+    with pytest.raises(DomainError) as flushed:
+        observe(store, "O5", "2026-07-05", 1100.0, flushed="yes")
+    assert flushed.value.code == "invalid_input"
+    suspended = drought.set_plan_status(store, ACTOR, "DRY-NE", "suspended")
+    assert suspended["status"] == "suspended"
+    with pytest.raises(DomainError) as refused:
+        observe(store, "O6", "2026-07-06", 1100.0)
+    assert refused.value.code == "conflict"
+    with pytest.raises(DomainError) as again:
+        drought.set_plan_status(store, ACTOR, "DRY-NE", "suspended")
+    assert again.value.code == "conflict"
+    assert drought.set_plan_status(store, ACTOR, "DRY-NE", "active")["status"] == "active"
