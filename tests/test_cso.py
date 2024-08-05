@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from settlepoint import cso, cso_reports
+from settlepoint import cso, cso_reports, network_overflows
 from settlepoint.errors import DomainError
 from settlepoint.store import Store
 from tests.conftest import ACTOR, seed_catchments
@@ -131,3 +131,145 @@ def test_forecast_freezing_and_superseding(store: Store, plant: dict[str, object
     assert refused.value.code == "conflict"
     assessed = cso.assess_spill(store, "CSO-NE", 5.0, 6.0)
     assert assessed["partial"] is True
+
+
+def issue(store: Store, code: str, day: str, rainfall: float) -> dict:
+    return cso.issue_forecast(
+        store, ACTOR, code, "CSO-NE", f"{day}T00:00:00Z", f"{day}T06:00:00Z", rainfall, 6.0, 0.5
+    )
+
+
+def test_verify_against_overflow_event(store: Store, plant: dict[str, object]) -> None:
+    seed_catchments(store)
+    seed_profile(store)
+    issue(store, "F1", "2026-07-01", 20.0)
+    network_overflows.create_overflow(
+        store,
+        ACTOR,
+        "OV1",
+        "NE",
+        "2026-07-01T08:00:00Z",
+        "heavy_rainfall",
+        estimated_volume_m3=6000.0,
+        ended_at="2026-07-01T10:30:00Z",
+    )
+    verified = cso_reports.verify_forecast(
+        store, ACTOR, "F1", "2026-07-02T00:00:00Z", overflow_event_code="OV1"
+    )
+    assert verified["status"] == "verified"
+    assert verified["overflow_event_code"] == "OV1"
+    assert verified["actual_spill_m3"] == 6000.0
+    assert verified["actual_duration_hours"] == 2.5
+    assert verified["spilled"] == 1
+    assert verified["spill_error_m3"] == -600.0
+    assert verified["outcome"] == "hit"
+    assert verified["brier_score"] == pytest.approx(0.0, abs=0.001)
+    with pytest.raises(DomainError) as again:
+        cso_reports.verify_forecast(
+            store,
+            ACTOR,
+            "F1",
+            "2026-07-02T00:00:00Z",
+            actual_spill_m3=0.0,
+            actual_duration_hours=0.0,
+        )
+    assert again.value.code == "conflict"
+    issue(store, "F2", "2026-07-05", 20.0)
+    with pytest.raises(DomainError) as reused:
+        cso_reports.verify_forecast(
+            store, ACTOR, "F2", "2026-07-06T00:00:00Z", overflow_event_code="OV1"
+        )
+    assert reused.value.code == "conflict"
+
+
+def test_verify_refusals(store: Store, plant: dict[str, object]) -> None:
+    seed_catchments(store)
+    seed_profile(store)
+    issue(store, "F1", "2026-07-01", 20.0)
+    with pytest.raises(DomainError) as both:
+        cso_reports.verify_forecast(
+            store,
+            ACTOR,
+            "F1",
+            "2026-07-02T00:00:00Z",
+            overflow_event_code="OV1",
+            actual_spill_m3=1.0,
+        )
+    assert both.value.code == "invalid_input"
+    with pytest.raises(DomainError) as neither:
+        cso_reports.verify_forecast(store, ACTOR, "F1", "2026-07-02T00:00:00Z")
+    assert neither.value.code == "invalid_input"
+    with pytest.raises(DomainError) as early:
+        cso_reports.verify_forecast(
+            store,
+            ACTOR,
+            "F1",
+            "2026-07-01T00:00:00Z",
+            actual_spill_m3=0.0,
+            actual_duration_hours=0.0,
+        )
+    assert early.value.code == "invalid_input"
+    with pytest.raises(DomainError) as zero_duration:
+        cso_reports.verify_forecast(
+            store,
+            ACTOR,
+            "F1",
+            "2026-07-02T00:00:00Z",
+            actual_spill_m3=10.0,
+            actual_duration_hours=0.0,
+        )
+    assert zero_duration.value.code == "invalid_input"
+    with pytest.raises(DomainError) as phantom:
+        cso_reports.verify_forecast(
+            store,
+            ACTOR,
+            "F1",
+            "2026-07-02T00:00:00Z",
+            actual_spill_m3=0.0,
+            actual_duration_hours=2.0,
+        )
+    assert phantom.value.code == "invalid_input"
+    network_overflows.create_overflow(
+        store,
+        ACTOR,
+        "OV-SW",
+        "SW",
+        "2026-07-01T08:00:00Z",
+        "heavy_rainfall",
+        estimated_volume_m3=100.0,
+        ended_at="2026-07-01T09:00:00Z",
+    )
+    with pytest.raises(DomainError) as wrong_catchment:
+        cso_reports.verify_forecast(
+            store, ACTOR, "F1", "2026-07-02T00:00:00Z", overflow_event_code="OV-SW"
+        )
+    assert wrong_catchment.value.code == "conflict"
+    network_overflows.create_overflow(
+        store,
+        ACTOR,
+        "OV-OPEN",
+        "NE",
+        "2026-07-01T08:00:00Z",
+        "heavy_rainfall",
+        estimated_volume_m3=100.0,
+    )
+    with pytest.raises(DomainError) as open_event:
+        cso_reports.verify_forecast(
+            store, ACTOR, "F1", "2026-07-02T00:00:00Z", overflow_event_code="OV-OPEN"
+        )
+    assert open_event.value.code == "conflict"
+    network_overflows.create_overflow(
+        store,
+        ACTOR,
+        "OV-LATE",
+        "NE",
+        "2026-07-03T08:00:00Z",
+        "heavy_rainfall",
+        estimated_volume_m3=100.0,
+        ended_at="2026-07-03T09:00:00Z",
+    )
+    with pytest.raises(DomainError) as late:
+        cso_reports.verify_forecast(
+            store, ACTOR, "F1", "2026-07-04T00:00:00Z", overflow_event_code="OV-LATE"
+        )
+    assert late.value.code == "conflict"
