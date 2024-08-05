@@ -235,3 +235,70 @@ def test_water_balance_classifications(store: Store, plant: dict[str, object]) -
     observe(store, "O5", "2026-09-01", 1550.0, rainfall_mm=0.0)
     balanced = drought_reports.water_balance(store, "DRY-NE", "2026-09-01", "2026-09-30")
     assert balanced["classification"] == "balanced"
+
+
+def test_summary_trend_and_compare(store: Store, plant: dict[str, object]) -> None:
+    seed_catchments(store)
+    seed_plan(store)
+    seed_plan(store, code="DRY-SW", catchment="SW")
+    empty = drought_reports.plan_summary(store, "DRY-SW")
+    assert empty["observations"] == 0
+    assert empty["mean_flow_m3d"] is None
+    assert empty["partial"] is True
+    observe(store, "O1", "2026-07-01", 2000.0, rainfall_mm=2.0)
+    observe(store, "O2", "2026-07-02", 500.0, temperature_c=24.0)
+    observe(store, "O3", "2026-08-01", 1000.0, flushed=True)
+    drought.record_observation(store, ACTOR, "O4", "DRY-SW", "2026-07-01", 1900.0)
+    summary = drought_reports.plan_summary(store, "DRY-NE")
+    assert summary["observations"] == 3
+    assert summary["mean_flow_m3d"] == pytest.approx(1166.7, abs=0.05)
+    assert summary["min_flow_m3d"] == 500.0
+    assert summary["stage_days"] == {"normal": 1, "watch": 0, "restriction": 1, "severe": 1}
+    assert summary["flushing_due_days"] == 1
+    assert summary["flushed_days"] == 1
+    assert summary["high_sediment_days"] == 1
+    assert summary["high_odour_days"] == 1
+    assert summary["partial"] is False
+    trend = drought_reports.plan_trend(store, "DRY-NE")
+    assert [m["month"] for m in trend["months"]] == ["2026-07", "2026-08"]
+    assert trend["months"][0]["days"] == 2
+    assert trend["months"][0]["mean_flow_m3d"] == 1250.0
+    assert trend["months"][0]["low_stage_days"] == 1
+    assert trend["months"][1]["mean_flow_ratio_pct"] == 50.0
+    compared = drought_reports.compare_plans(store, "2026-07-01", "2026-07-31")
+    assert compared["driest_plan"] == "DRY-NE"
+    assert [p["plan_code"] for p in compared["plans"]] == ["DRY-NE", "DRY-SW"]
+    assert compared["partial"] is False
+    with pytest.raises(DomainError) as reversed_range:
+        drought_reports.compare_plans(store, "2026-08-01", "2026-07-01")
+    assert reversed_range.value.code == "invalid_input"
+
+
+def test_assessment_edges_and_decommissioned_catchment(
+    store: Store, plant: dict[str, object]
+) -> None:
+    from settlepoint import network
+
+    seed_catchments(store)
+    seed_plan(store)
+    observe(store, "O1", "2026-07-01", 900.0)
+    observe(store, "O2", "2026-07-03", 800.0)
+    thin = drought_reports.assess_plan(store, "DRY-NE")
+    assert thin["flow_slope_m3d_per_day"] is None
+    assert thin["days_to_severe_at_slope"] is None
+    assert thin["low_flow_streak_days"] == 1
+    assert thin["days_since_flush"] is None
+    assert thin["partial"] is True
+    observe(store, "O3", "2026-07-04", 500.0)
+    severe = drought_reports.assess_plan(store, "DRY-NE")
+    assert severe["days_to_severe_at_slope"] == 0.0
+    assert severe["implied_stage"] == "severe"
+    network.create_catchment(store, ACTOR, "OLD", "NORTH", "Old Town", 10.0, 100)
+    network.set_catchment_status(store, ACTOR, "OLD", "decommissioned")
+    with pytest.raises(DomainError) as refused:
+        drought.create_plan(store, ACTOR, "DRY-OLD", "OLD", 2000.0, 1500.0, 1000.0, 600.0, 200)
+    assert refused.value.code == "conflict"
+    drought.set_plan_status(store, ACTOR, "DRY-NE", "suspended")
+    with pytest.raises(DomainError) as stage_refused:
+        drought.set_stage(store, ACTOR, "S9", "DRY-NE", "severe", "2026-07-04", "collapse")
+    assert stage_refused.value.code == "conflict"
