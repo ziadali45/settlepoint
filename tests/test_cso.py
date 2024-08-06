@@ -273,3 +273,114 @@ def test_verify_refusals(store: Store, plant: dict[str, object]) -> None:
             store, ACTOR, "F1", "2026-07-04T00:00:00Z", overflow_event_code="OV-LATE"
         )
     assert late.value.code == "conflict"
+
+
+def test_verify_manual_actuals_and_outcomes(store: Store, plant: dict[str, object]) -> None:
+    seed_catchments(store)
+    seed_profile(store)
+    issue(store, "F1", "2026-07-01", 20.0)
+    false_alarm = cso_reports.verify_forecast(
+        store, ACTOR, "F1", "2026-07-02T00:00:00Z", actual_spill_m3=0.0, actual_duration_hours=0.0
+    )
+    assert false_alarm["spilled"] == 0
+    assert false_alarm["outcome"] == "false_alarm"
+    assert false_alarm["brier_score"] == pytest.approx(1.0, abs=0.001)
+    issue(store, "F2", "2026-07-03", 2.0)
+    miss = cso_reports.verify_forecast(
+        store, ACTOR, "F2", "2026-07-04T00:00:00Z", actual_spill_m3=300.0, actual_duration_hours=1.0
+    )
+    assert miss["outcome"] == "miss"
+    issue(store, "F3", "2026-07-05", 2.0)
+    correct = cso_reports.verify_forecast(
+        store, ACTOR, "F3", "2026-07-06T00:00:00Z", actual_spill_m3=0.0, actual_duration_hours=0.0
+    )
+    assert correct["outcome"] == "correct_rejection"
+
+
+def test_watchlist_and_scenario(store: Store, plant: dict[str, object]) -> None:
+    seed_catchments(store)
+    empty = cso_reports.watchlist(store, 20.0, 6.0, 0.5)
+    assert empty["profiles"] == []
+    assert empty["highest_risk_profile"] is None
+    assert empty["partial"] is True
+    seed_profile(store)
+    cso.create_profile(store, ACTOR, "CSO-SW", "SW", 500.0, 100.0, 5000.0, 0.5, 3)
+    result = cso_reports.watchlist(store, 20.0, 6.0, 0.5, plant_code="NORTH")
+    assert [p["profile_code"] for p in result["profiles"]] == ["CSO-NE", "CSO-SW"]
+    assert result["highest_risk_profile"] == "CSO-NE"
+    assert result["band_counts"]["severe"] == 1
+    assert result["total_predicted_spill_m3"] == pytest.approx(6600.0, abs=0.05)
+    assert result["partial"] is False
+    stored = cso_reports.scenario(store, "CSO-NE", 20.0, 6.0, 0.5, extra_storage_m3=6600.0)
+    assert stored["base"]["predicted_spill_m3"] == 6600.0
+    assert stored["scenario"]["predicted_spill_m3"] == 0.0
+    assert stored["spill_change_m3"] == -6600.0
+    assert stored["avoids_spill"] is True
+    transferred = cso_reports.scenario(store, "CSO-NE", 8.0, 6.0, 0.5, transfer_m3h=100.0)
+    assert transferred["base"]["predicted_spill_m3"] == 600.0
+    assert transferred["scenario"]["predicted_spill_m3"] == 0.0
+    uplifted = cso_reports.scenario(store, "CSO-NE", 5.0, 6.0, 0.5, rainfall_uplift_pct=100.0)
+    assert uplifted["scenario"]["effective_rainfall_mm"] == 10.0
+    assert uplifted["scenario"]["predicted_spill_m3"] == 1600.0
+    assert uplifted["probability_change_pct_points"] > 0
+    with pytest.raises(DomainError) as empty_scenario:
+        cso_reports.scenario(store, "CSO-NE", 5.0, 6.0, 0.5)
+    assert empty_scenario.value.code == "invalid_input"
+
+
+def test_accuracy_and_consent_summary(store: Store, plant: dict[str, object]) -> None:
+    seed_catchments(store)
+    seed_profile(store)
+    thin = cso_reports.accuracy(store, "CSO-NE")
+    assert thin["verified_forecasts"] == 0
+    assert thin["brier_score"] is None
+    assert thin["partial"] is True
+    issue(store, "F1", "2026-07-01", 20.0)
+    cso_reports.verify_forecast(
+        store,
+        ACTOR,
+        "F1",
+        "2026-07-02T00:00:00Z",
+        actual_spill_m3=6000.0,
+        actual_duration_hours=2.5,
+    )
+    issue(store, "F2", "2026-07-03", 2.0)
+    cso_reports.verify_forecast(
+        store, ACTOR, "F2", "2026-07-04T00:00:00Z", actual_spill_m3=0.0, actual_duration_hours=0.0
+    )
+    issue(store, "F3", "2026-07-05", 20.0)
+    cso_reports.verify_forecast(
+        store, ACTOR, "F3", "2026-07-06T00:00:00Z", actual_spill_m3=0.0, actual_duration_hours=0.0
+    )
+    accuracy = cso_reports.accuracy(store)
+    assert accuracy["verified_forecasts"] == 3
+    assert accuracy["outcomes"] == {"hit": 1, "miss": 0, "false_alarm": 1, "correct_rejection": 1}
+    assert accuracy["brier_score"] == pytest.approx(0.3333, abs=0.001)
+    assert accuracy["volume_bias_m3"] == pytest.approx(-2400.0, abs=0.05)
+    assert accuracy["spill_rate_pct"] == pytest.approx(33.3, abs=0.05)
+    assert accuracy["partial"] is False
+    for index in range(4):
+        network_overflows.create_overflow(
+            store,
+            ACTOR,
+            f"OV{index}",
+            "NE",
+            f"2026-08-0{index + 1}T08:00:00Z",
+            "heavy_rainfall",
+            estimated_volume_m3=100.0,
+            ended_at=f"2026-08-0{index + 1}T09:00:00Z",
+        )
+    summary = cso_reports.profile_summary(store, "CSO-NE", 2026)
+    assert summary["forecasts"] == 3
+    assert summary["verified_spills"] == 1
+    assert summary["overflow_events"] == 4
+    assert summary["overflow_volume_m3"] == 400.0
+    assert summary["consent_headroom_spills"] == -1
+    assert summary["over_consent"] is True
+    assert summary["partial"] is False
+    quiet = cso_reports.profile_summary(store, "CSO-NE", 2025)
+    assert quiet["forecasts"] == 0
+    assert quiet["partial"] is True
+    with pytest.raises(DomainError) as bad_year:
+        cso_reports.profile_summary(store, "CSO-NE", 1999)
+    assert bad_year.value.code == "invalid_input"
