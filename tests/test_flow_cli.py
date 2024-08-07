@@ -111,3 +111,99 @@ def test_drought_cli_flow(cli_ok: CliRunner, cli: CliRunner) -> None:
     assert compared["driest_plan"] == "DRY-NE"
     suspended = cli_ok("drought", "plan-status", "DRY-NE", "suspended")
     assert suspended["status"] == "suspended"
+
+
+def seed_cso(cli_ok: CliRunner) -> None:
+    seed_catchment(cli_ok)
+    cli_ok(
+        "cso",
+        "profile-add",
+        "CSO-NE",
+        "--catchment",
+        "NE",
+        "--pass-forward-m3h",
+        "500",
+        "--dry-weather-flow-m3h",
+        "100",
+        "--storage-m3",
+        "1000",
+        "--runoff-coefficient",
+        "0.5",
+        "--consent-spills-per-year",
+        "3",
+        "--receiving-water",
+        "River North",
+    )
+
+
+def test_cso_cli_flow(cli_ok: CliRunner, cli: CliRunner) -> None:
+    seed_cso(cli_ok)
+    code, shown = cli("cso", "profile-show", "CSO-NE")
+    assert code == 1
+    assert shown["partial"] is True
+    assert cli_ok("cso", "profiles")[0]["code"] == "CSO-NE"
+    calm = cli_ok(
+        "cso", "assess", "--profile", "CSO-NE", "--rainfall-mm", "5", "--duration-hours", "6"
+    )
+    assert calm["severity_band"] == "moderate"
+    code, storm = cli(
+        "cso", "assess", "--profile", "CSO-NE", "--rainfall-mm", "20", "--duration-hours", "6"
+    )
+    assert code == 1
+    assert storm["predicted_spill_m3"] == 6600.0
+    code, forecast = cli(
+        "cso",
+        "forecast-add",
+        "F1",
+        "--profile",
+        "CSO-NE",
+        "--issued-at",
+        "2026-07-01T00:00:00Z",
+        "--starts-at",
+        "2026-07-01T06:00:00Z",
+        "--rainfall-mm",
+        "20",
+        "--duration-hours",
+        "6",
+    )
+    assert code == 1
+    assert forecast["severity_band"] == "severe"
+    assert cli_ok("cso", "forecast-show", "F1")["lead_hours"] == 6.0
+    assert cli_ok("cso", "forecasts", "--status", "issued")[0]["code"] == "F1"
+    verified = cli_ok(
+        "cso",
+        "verify",
+        "F1",
+        "--verified-at",
+        "2026-07-02T00:00:00Z",
+        "--actual-spill-m3",
+        "6000",
+        "--actual-duration-hours",
+        "2.5",
+    )
+    assert verified["outcome"] == "hit"
+    code, watch = cli("cso", "watchlist", "--rainfall-mm", "20", "--duration-hours", "6")
+    assert code == 1
+    assert watch["highest_risk_profile"] == "CSO-NE"
+    code, scenario = cli(
+        "cso",
+        "scenario",
+        "--profile",
+        "CSO-NE",
+        "--rainfall-mm",
+        "20",
+        "--duration-hours",
+        "6",
+        "--extra-storage-m3",
+        "6600",
+    )
+    assert code == 1
+    assert scenario["avoids_spill"] is True
+    assert scenario["scenario"]["spill_probability_pct"] == 50.0
+    code, accuracy = cli("cso", "accuracy", "--profile", "CSO-NE")
+    assert code == 1
+    assert accuracy["verified_forecasts"] == 1
+    summary = cli_ok("cso", "summary", "--profile", "CSO-NE", "--year", "2026")
+    assert summary["consent_headroom_spills"] == 3
+    suspended = cli_ok("cso", "profile-status", "CSO-NE", "suspended")
+    assert suspended["status"] == "suspended"
