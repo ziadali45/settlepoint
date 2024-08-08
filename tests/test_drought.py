@@ -127,7 +127,7 @@ def test_observation_refusals(store: Store, plant: dict[str, object]) -> None:
     assert refused.value.code == "conflict"
     with pytest.raises(DomainError) as again:
         drought.set_plan_status(store, ACTOR, "DRY-NE", "suspended")
-    assert again.value.code == "conflict"
+    assert again.value.code == "invalid_transition"
     assert drought.set_plan_status(store, ACTOR, "DRY-NE", "active")["status"] == "active"
 
 

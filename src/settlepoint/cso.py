@@ -278,4 +278,3 @@ def get_forecast(store: Store, code: str) -> Row:
             float(row["actual_spill_m3"]) - float(row["predicted_spill_m3"]), 1
         )
     return payload
-
