@@ -10,7 +10,7 @@ from __future__ import annotations
 import math
 from typing import Any
 
-from settlepoint import ranking, specs
+from settlepoint import entities, ranking, specs
 from settlepoint.errors import conflict, duplicate, invalid
 from settlepoint.network import get_catchment
 from settlepoint.store import Store, require_actor
@@ -18,6 +18,8 @@ from settlepoint.store import Store, require_actor
 Row = dict[str, Any]
 STAGE_ORDER = {stage: index for index, stage in enumerate(specs.DROUGHT_STAGES)}
 DRY_DAY_RAINFALL_MM = 1.0
+PLAN_REGISTRY = entities.Registry("drought_plans", "drought plan", "drought_plan")
+PLAN_TRANSITIONS: dict[str, tuple[str, ...]] = {"active": ("suspended",), "suspended": ("active",)}
 
 
 def stage_for_flow(plan: Row, drought_flow_m3d: float) -> str:
@@ -101,36 +103,38 @@ def create_plan(
     per_capita = specs.require_positive_at_most(
         expected_per_capita_lpd, "expected_per_capita_lpd", 1000.0
     )
-    with store.transaction():
-        catchment = get_catchment(store, catchment_code)
+
+    def check_catchment(catchment: Row) -> None:
         if catchment["status"] == "decommissioned":
             raise conflict(f"catchment {catchment['code']} is decommissioned")
-        if store.exists("drought_plans", code):
-            raise duplicate("drought plan", code)
         existing = store.query_one(
             "SELECT code FROM drought_plans WHERE catchment_code = ?", (catchment["code"],)
         )
-        if existing is not None:
+        if existing is not None and existing["code"] != code:
             raise conflict(f"catchment already has drought plan {existing['code']}")
-        now = specs.format_datetime(specs.now_utc())
-        store.insert_row(
-            "drought_plans",
-            {
-                "code": code,
-                "catchment_code": catchment["code"],
-                "normal_flow_m3d": normal,
-                "watch_flow_m3d": watch,
-                "restriction_flow_m3d": restriction,
-                "severe_flow_m3d": severe,
-                "trunk_diameter_mm": diameter,
-                "min_velocity_ms": velocity,
-                "expected_per_capita_lpd": per_capita,
-                "created_at": now,
-                "updated_at": now,
-            },
-        )
-        store.audit(actor, "create", "drought_plan", code, f"catchment={catchment['code']}")
-    return get_plan(store, code)
+
+    return entities.create_child_entity(
+        store,
+        actor,
+        PLAN_REGISTRY,
+        code,
+        get_catchment,
+        catchment_code,
+        "catchment_code",
+        {
+            "normal_flow_m3d": normal,
+            "watch_flow_m3d": watch,
+            "restriction_flow_m3d": restriction,
+            "severe_flow_m3d": severe,
+            "trunk_diameter_mm": diameter,
+            "min_velocity_ms": velocity,
+            "expected_per_capita_lpd": per_capita,
+            "updated_at": specs.format_datetime(specs.now_utc()),
+        },
+        get_plan,
+        audit_prefix="catchment",
+        check=check_catchment,
+    )
 
 
 def get_plan(store: Store, code: str) -> Row:
@@ -147,14 +151,15 @@ def get_plan(store: Store, code: str) -> Row:
 def list_plans(
     store: Store, catchment_code: str | None = None, status: str | None = None
 ) -> list[Row]:
-    catchment = specs.optional_code(catchment_code, "catchment")
-    plan_status = specs.optional_choice(status, specs.DROUGHT_PLAN_STATUSES, "status")
-    rows = store.query_all(
-        "SELECT code FROM drought_plans WHERE (? IS NULL OR catchment_code = ?)"
-        " AND (? IS NULL OR status = ?) ORDER BY catchment_code, code",
-        (catchment, catchment, plan_status, plan_status),
+    return entities.list_child_entities(
+        store,
+        PLAN_REGISTRY,
+        "catchment_code",
+        specs.DROUGHT_PLAN_STATUSES,
+        get_plan,
+        catchment_code,
+        status,
     )
-    return [get_plan(store, str(row["code"])) for row in rows]
 
 
 def record_observation(
@@ -294,17 +299,13 @@ def stage_history(store: Store, plan_code: str) -> list[Row]:
 
 
 def set_plan_status(store: Store, actor: str | None, code: str, status: str) -> Row:
-    actor = require_actor(actor)
-    target = specs.require_choice(status, specs.DROUGHT_PLAN_STATUSES, "status")
-    with store.transaction():
-        plan = get_plan(store, code)
-        if plan["status"] == target:
-            raise conflict(f"drought plan is already {target}")
-        store.execute(
-            "UPDATE drought_plans SET status = ?, updated_at = ? WHERE code = ?",
-            (target, specs.format_datetime(specs.now_utc()), plan["code"]),
-        )
-        store.audit(
-            actor, "status", "drought_plan", str(plan["code"]), f"{plan['status']}->{target}"
-        )
-    return get_plan(store, str(plan["code"]))
+    return entities.set_status(
+        store,
+        require_actor(actor),
+        PLAN_REGISTRY,
+        PLAN_TRANSITIONS,
+        specs.DROUGHT_PLAN_STATUSES,
+        get_plan,
+        code,
+        status,
+    )

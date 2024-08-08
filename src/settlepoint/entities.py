@@ -147,9 +147,15 @@ def set_status(
     with store.transaction():
         entity = store.fetch_code(registry.table, registry.label, code)
         specs.require_transition(registry.label, transitions, str(entity["status"]), target)
-        store.execute(
-            f"UPDATE {registry.table} SET status = ? WHERE code = ?", (target, entity["code"])
-        )
+        if "updated_at" in store.table_columns(registry.table):
+            store.execute(
+                f"UPDATE {registry.table} SET status = ?, updated_at = ? WHERE code = ?",
+                (target, specs.format_datetime(specs.now_utc()), entity["code"]),
+            )
+        else:
+            store.execute(
+                f"UPDATE {registry.table} SET status = ? WHERE code = ?", (target, entity["code"])
+            )
         store.audit(actor, "status", registry.audit_entity, str(entity["code"]), target)
     return get_fn(store, str(entity["code"]))
 
@@ -190,6 +196,31 @@ def create_child_entity(
             get_fn,
             f"{audit_prefix}={parent['code']}",
         )
+
+
+def list_child_entities(
+    store: Store,
+    registry: Registry,
+    parent_column: str,
+    statuses: tuple[str, ...],
+    get_fn: GetFn,
+    parent_code: str | None = None,
+    status: str | None = None,
+) -> list[Row]:
+    """Child-owned registry rows filtered by parent/status, dressed.
+
+    The parent column name is a module constant from the caller,
+    never input; filter values stay bound parameters.
+    """
+    parent = specs.optional_code(parent_code, "parent")
+    wanted = specs.optional_choice(status, statuses, "status")
+    rows = store.query_all(
+        f"SELECT code FROM {registry.table}"
+        f" WHERE (? IS NULL OR {parent_column} = ?) AND (? IS NULL OR status = ?)"
+        f" ORDER BY {parent_column}, code",
+        (parent, parent, wanted, wanted),
+    )
+    return [get_fn(store, str(row["code"])) for row in rows]
 
 
 def record_reading(
