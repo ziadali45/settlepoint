@@ -16,13 +16,18 @@ from __future__ import annotations
 import math
 from typing import Any
 
-from settlepoint import specs
+from settlepoint import entities, specs
 from settlepoint.errors import conflict, duplicate, invalid
 from settlepoint.network import get_catchment
 from settlepoint.store import Store, require_actor
 
 Row = dict[str, Any]
 MAX_EFFECTIVE_RUNOFF = 0.95
+PROFILE_REGISTRY = entities.Registry("cso_profiles", "CSO profile", "cso_profile")
+PROFILE_TRANSITIONS: dict[str, tuple[str, ...]] = {
+    "active": ("suspended",),
+    "suspended": ("active",),
+}
 
 
 def severity_band(probability_pct: float) -> str:
@@ -58,38 +63,37 @@ def create_profile(
     coefficient = specs.require_positive_at_most(runoff_coefficient, "runoff_coefficient", 1.0)
     consent = specs.require_non_negative_int(consent_spills_per_year, "consent_spills_per_year")
     water = specs.optional_text(receiving_water, "receiving_water")
-    with store.transaction():
-        catchment = get_catchment(store, catchment_code)
+
+    def check_catchment(catchment: Row) -> None:
         if catchment["status"] == "decommissioned":
             raise conflict(f"catchment {catchment['code']} is decommissioned")
-        if store.exists("cso_profiles", code):
-            raise duplicate("CSO profile", code)
         existing = store.query_one(
             "SELECT code FROM cso_profiles WHERE catchment_code = ?", (catchment["code"],)
         )
-        if existing is not None:
+        if existing is not None and existing["code"] != code:
             raise conflict(f"catchment already has CSO profile {existing['code']}")
-        now = specs.format_datetime(specs.now_utc())
-        store.execute(
-            "INSERT INTO cso_profiles (code, catchment_code, receiving_water,"
-            " pass_forward_m3h, dry_weather_flow_m3h, storage_m3,"
-            " runoff_coefficient, consent_spills_per_year, status,"
-            " created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?)",
-            (
-                code,
-                catchment["code"],
-                water,
-                pass_forward,
-                dwf,
-                storage,
-                coefficient,
-                consent,
-                now,
-                now,
-            ),
-        )
-        store.audit(actor, "create", "cso_profile", code, f"catchment={catchment['code']}")
-    return get_profile(store, code)
+
+    return entities.create_child_entity(
+        store,
+        actor,
+        PROFILE_REGISTRY,
+        code,
+        get_catchment,
+        catchment_code,
+        "catchment_code",
+        {
+            "receiving_water": water,
+            "pass_forward_m3h": pass_forward,
+            "dry_weather_flow_m3h": dwf,
+            "storage_m3": storage,
+            "runoff_coefficient": coefficient,
+            "consent_spills_per_year": consent,
+            "updated_at": specs.format_datetime(specs.now_utc()),
+        },
+        get_profile,
+        audit_prefix="catchment",
+        check=check_catchment,
+    )
 
 
 def get_profile(store: Store, code: str) -> Row:
@@ -112,31 +116,28 @@ def get_profile(store: Store, code: str) -> Row:
 def list_profiles(
     store: Store, catchment_code: str | None = None, status: str | None = None
 ) -> list[Row]:
-    catchment = specs.optional_code(catchment_code, "catchment")
-    profile_status = specs.optional_choice(status, specs.CSO_PROFILE_STATUSES, "status")
-    rows = store.query_all(
-        "SELECT code FROM cso_profiles WHERE (? IS NULL OR catchment_code = ?)"
-        " AND (? IS NULL OR status = ?) ORDER BY catchment_code, code",
-        (catchment, catchment, profile_status, profile_status),
+    return entities.list_child_entities(
+        store,
+        PROFILE_REGISTRY,
+        "catchment_code",
+        specs.CSO_PROFILE_STATUSES,
+        get_profile,
+        catchment_code,
+        status,
     )
-    return [get_profile(store, str(row["code"])) for row in rows]
 
 
 def set_profile_status(store: Store, actor: str | None, code: str, status: str) -> Row:
-    actor = require_actor(actor)
-    target = specs.require_choice(status, specs.CSO_PROFILE_STATUSES, "status")
-    with store.transaction():
-        profile = get_profile(store, code)
-        if profile["status"] == target:
-            raise conflict(f"CSO profile is already {target}")
-        store.execute(
-            "UPDATE cso_profiles SET status = ?, updated_at = ? WHERE code = ?",
-            (target, specs.format_datetime(specs.now_utc()), profile["code"]),
-        )
-        store.audit(
-            actor, "status", "cso_profile", str(profile["code"]), f"{profile['status']}->{target}"
-        )
-    return get_profile(store, str(profile["code"]))
+    return entities.set_status(
+        store,
+        require_actor(actor),
+        PROFILE_REGISTRY,
+        PROFILE_TRANSITIONS,
+        specs.CSO_PROFILE_STATUSES,
+        get_profile,
+        code,
+        status,
+    )
 
 
 def assess_spill(

@@ -44,7 +44,7 @@ def test_profile_creation_and_refusals(store: Store, plant: dict[str, object]) -
     assert suspended["status"] == "suspended"
     with pytest.raises(DomainError) as again:
         cso.set_profile_status(store, ACTOR, "CSO-NE", "suspended")
-    assert again.value.code == "conflict"
+    assert again.value.code == "invalid_transition"
     assert cso.set_profile_status(store, ACTOR, "CSO-NE", "active")["status"] == "active"
 
 
