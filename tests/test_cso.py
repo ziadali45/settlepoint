@@ -311,15 +311,17 @@ def test_watchlist_and_scenario(store: Store, plant: dict[str, object]) -> None:
     assert result["band_counts"]["severe"] == 1
     assert result["total_predicted_spill_m3"] == pytest.approx(6600.0, abs=0.05)
     assert result["partial"] is False
-    stored = cso_reports.scenario(store, "CSO-NE", 20.0, 6.0, 0.5, extra_storage_m3=6600.0)
+    stored = cso_reports.scenario(store, "CSO-NE", 20.0, 6.0, 0.5, scenario_extra_storage_m3=6600.0)
     assert stored["base"]["predicted_spill_m3"] == 6600.0
     assert stored["scenario"]["predicted_spill_m3"] == 0.0
     assert stored["spill_change_m3"] == -6600.0
     assert stored["avoids_spill"] is True
-    transferred = cso_reports.scenario(store, "CSO-NE", 8.0, 6.0, 0.5, transfer_m3h=100.0)
+    transferred = cso_reports.scenario(store, "CSO-NE", 8.0, 6.0, 0.5, scenario_transfer_m3h=100.0)
     assert transferred["base"]["predicted_spill_m3"] == 600.0
     assert transferred["scenario"]["predicted_spill_m3"] == 0.0
-    uplifted = cso_reports.scenario(store, "CSO-NE", 5.0, 6.0, 0.5, rainfall_uplift_pct=100.0)
+    uplifted = cso_reports.scenario(
+        store, "CSO-NE", 5.0, 6.0, 0.5, scenario_rainfall_uplift_pct=100.0
+    )
     assert uplifted["scenario"]["effective_rainfall_mm"] == 10.0
     assert uplifted["scenario"]["predicted_spill_m3"] == 1600.0
     assert uplifted["probability_change_pct_points"] > 0

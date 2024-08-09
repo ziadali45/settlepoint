@@ -118,29 +118,34 @@ def verify_forecast(
     payload = cso.get_forecast(store, str(forecast["code"]))
     probability = float(payload["spill_probability_pct"]) / 100.0
     payload["brier_score"] = round((probability - spilled) ** 2, 4)
-    payload["outcome"] = (
-        "hit"
-        if spilled and probability >= 0.5
-        else "miss"
-        if spilled
-        else "false_alarm"
-        if probability >= 0.5
-        else "correct_rejection"
-    )
+    payload["outcome"] = outcome_label(probability, spilled)
     return payload
+
+
+def outcome_label(probability: float, spilled: int) -> str:
+    """Hit/miss/false-alarm label at the 50% probability threshold."""
+    if spilled:
+        return "hit" if probability >= 0.5 else "miss"
+    return "false_alarm" if probability >= 0.5 else "correct_rejection"
 
 
 def watchlist(
     store: Store,
-    rainfall_mm: float,
-    duration_hours: float,
-    wetness_index: float = 0.5,
+    watchlist_rainfall_mm: float,
+    watchlist_duration_hours: float,
+    watchlist_wetness_index: float = 0.5,
     plant_code: str | None = None,
 ) -> Row:
     """Active CSO profiles ranked by spill risk for one storm."""
     plant = specs.optional_code(plant_code, "plant")
     assessed = [
-        cso.assess_spill(store, str(p["code"]), rainfall_mm, duration_hours, wetness_index)
+        cso.assess_spill(
+            store,
+            str(p["code"]),
+            watchlist_rainfall_mm,
+            watchlist_duration_hours,
+            watchlist_wetness_index,
+        )
         for p in cso.list_profiles(store, status="active")
         if plant is None or p["plant_code"] == plant
     ]
@@ -156,9 +161,9 @@ def watchlist(
     for entry in ranked:
         band_counts[str(entry["severity_band"])] += 1
     return {
-        "rainfall_mm": rainfall_mm,
-        "duration_hours": duration_hours,
-        "wetness_index": wetness_index,
+        "rainfall_mm": watchlist_rainfall_mm,
+        "duration_hours": watchlist_duration_hours,
+        "wetness_index": watchlist_wetness_index,
         "plant_code": plant,
         "profiles": ranked,
         "band_counts": band_counts,
@@ -170,27 +175,37 @@ def watchlist(
 
 def scenario(
     store: Store,
-    profile_code: str,
-    rainfall_mm: float,
-    duration_hours: float,
-    wetness_index: float = 0.5,
-    extra_storage_m3: float = 0.0,
-    transfer_m3h: float = 0.0,
-    rainfall_uplift_pct: float = 0.0,
+    scenario_profile_code: str,
+    scenario_rainfall_mm: float,
+    scenario_duration_hours: float,
+    scenario_wetness_index: float = 0.5,
+    scenario_extra_storage_m3: float = 0.0,
+    scenario_transfer_m3h: float = 0.0,
+    scenario_rainfall_uplift_pct: float = 0.0,
 ) -> Row:
     """Base storm against extra storage, transfer or heavier rain."""
-    if extra_storage_m3 == 0 and transfer_m3h == 0 and rainfall_uplift_pct == 0:
+    if (
+        scenario_extra_storage_m3 == 0
+        and scenario_transfer_m3h == 0
+        and scenario_rainfall_uplift_pct == 0
+    ):
         raise invalid("extra_storage_m3", "a scenario needs storage, transfer or rainfall uplift")
-    base = cso.assess_spill(store, profile_code, rainfall_mm, duration_hours, wetness_index)
+    base = cso.assess_spill(
+        store,
+        scenario_profile_code,
+        scenario_rainfall_mm,
+        scenario_duration_hours,
+        scenario_wetness_index,
+    )
     changed = cso.assess_spill(
         store,
-        profile_code,
-        rainfall_mm,
-        duration_hours,
-        wetness_index,
-        extra_storage_m3=extra_storage_m3,
-        transfer_m3h=transfer_m3h,
-        rainfall_uplift_pct=rainfall_uplift_pct,
+        scenario_profile_code,
+        scenario_rainfall_mm,
+        scenario_duration_hours,
+        scenario_wetness_index,
+        extra_storage_m3=scenario_extra_storage_m3,
+        transfer_m3h=scenario_transfer_m3h,
+        rainfall_uplift_pct=scenario_rainfall_uplift_pct,
     )
     return {
         "profile_code": base["profile_code"],
@@ -221,16 +236,7 @@ def accuracy(store: Store, profile_code: str | None = None) -> Row:
         errors.append(
             float(forecast["actual_spill_m3"] or 0.0) - float(forecast["predicted_spill_m3"])
         )
-        key = (
-            "hit"
-            if spilled and probability >= 0.5
-            else "miss"
-            if spilled
-            else "false_alarm"
-            if probability >= 0.5
-            else "correct_rejection"
-        )
-        outcomes[key] += 1
+        outcomes[outcome_label(probability, spilled)] += 1
     return {
         "profile_code": specs.optional_code(profile_code, "profile"),
         "verified_forecasts": len(verified),

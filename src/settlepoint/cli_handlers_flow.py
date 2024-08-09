@@ -132,9 +132,9 @@ FLOW_HANDLERS: dict[str, Handler] = {
         "rainfall_mm",
         "duration_hours",
         "wetness_index",
-        extra_storage_m3="extra_storage_m3",
-        transfer_m3h="transfer_m3h",
-        rainfall_uplift_pct="rainfall_uplift_pct",
+        scenario_extra_storage_m3="extra_storage_m3",
+        scenario_transfer_m3h="transfer_m3h",
+        scenario_rainfall_uplift_pct="rainfall_uplift_pct",
     ),
     "cso_accuracy": call_negative(cso_reports.accuracy, "partial", "profile"),
     "cso_summary": call_negative(
