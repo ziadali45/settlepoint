@@ -52,9 +52,8 @@ def _flow_slope(observations: list[Row]) -> float | None:
     ]
     mean_x = sum(x for x, _ in points) / len(points)
     mean_y = sum(y for _, y in points) / len(points)
+    # Observation dates are unique per plan, so denom is positive.
     denom = sum((x - mean_x) ** 2 for x, _ in points)
-    if denom == 0:
-        return None
     return sum((x - mean_x) * (y - mean_y) for x, y in points) / denom
 
 
