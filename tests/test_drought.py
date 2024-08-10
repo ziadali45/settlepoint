@@ -302,3 +302,16 @@ def test_assessment_edges_and_decommissioned_catchment(
     with pytest.raises(DomainError) as stage_refused:
         drought.set_stage(store, ACTOR, "S9", "DRY-NE", "severe", "2026-07-04", "collapse")
     assert stage_refused.value.code == "conflict"
+
+
+def test_assessment_maintain_when_stage_matches(store: Store, plant: dict[str, object]) -> None:
+    seed_catchments(store)
+    seed_plan(store)
+    observe(store, "O1", "2026-07-01", 1900.0)
+    observe(store, "O2", "2026-07-02", 1950.0)
+    observe(store, "O3", "2026-07-03", 2000.0)
+    result = drought_reports.assess_plan(store, "DRY-NE")
+    assert result["recommendation"] == "maintain"
+    assert result["recommended_stage"] == "normal"
+    assert result["days_to_severe_at_slope"] is None
+    assert result["flushing_due"] is False

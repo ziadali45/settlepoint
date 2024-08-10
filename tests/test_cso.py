@@ -386,3 +386,16 @@ def test_accuracy_and_consent_summary(store: Store, plant: dict[str, object]) ->
     with pytest.raises(DomainError) as bad_year:
         cso_reports.profile_summary(store, "CSO-NE", 1999)
     assert bad_year.value.code == "invalid_input"
+
+
+def test_profile_refused_for_decommissioned_catchment(
+    store: Store, plant: dict[str, object]
+) -> None:
+    from settlepoint import network
+
+    seed_catchments(store)
+    network.create_catchment(store, ACTOR, "OLD", "NORTH", "Old Town", 10.0, 100)
+    network.set_catchment_status(store, ACTOR, "OLD", "decommissioned")
+    with pytest.raises(DomainError) as refused:
+        cso.create_profile(store, ACTOR, "CSO-OLD", "OLD", 500.0, 100.0, 1000.0, 0.5, 3)
+    assert refused.value.code == "conflict"
