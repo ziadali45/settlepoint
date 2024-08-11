@@ -549,6 +549,37 @@ profile/forecast gaps named), `wet-weather drawdown`
 by emptying rates), `wet-weather summary` (forecasts, spills
 and peak recorded flow).
 
+Drought: `drought plan-add` (one low-flow plan per catchment:
+normal flow, watch/restriction/severe thresholds, trunk diameter
+and self-cleansing velocity; supervisor), `drought plans`,
+`drought plan-show` (exit 1 with no observation yet),
+`drought plan-status`, `drought observe` (dated flow, rainfall,
+temperature and flushing; exit 1 on sediment/odour/no-flow
+problems), `drought observations`, `drought assess` (escalate,
+hold or step down, low-flow streak, slope days to severe and
+flushing due; exit 1 when action is needed), `drought stage-set`
+(escalation may skip stages, recovery is one step; supervisor),
+`drought stage-history`, `drought water-balance` (dry-day flow
+against expected sanitary flow; exit 1 unless balanced),
+`drought summary`, `drought trend`, `drought compare` (plans
+ranked driest first).
+
+CSO: `cso profile-add` (one spill profile per catchment:
+pass-forward, dry-weather flow, storage, runoff coefficient and
+consent spills per year; supervisor), `cso profiles`,
+`cso profile-show`, `cso profile-status`, `cso assess` (rainfall
+and antecedent wetness to spill volume, probability and severity
+band; exit 1 on high/severe), `cso forecast-add` (freezes the
+assessment and supersedes the live forecast), `cso forecasts`,
+`cso forecast-show`, `cso verify` (against a closed overflow
+event in the same catchment and window, or explicit actuals;
+exit 1 on a miss or false alarm), `cso watchlist` (active
+profiles ranked by spill risk for one storm), `cso scenario`
+(extra storage, flow transfer or rainfall uplift against the
+base storm), `cso accuracy` (Brier score, outcome counts and
+volume bias; exit 1 with fewer than three verified),
+`cso summary` (forecast counts and consent headroom by year).
+
 Carbon: `carbon report` (kg CO2e per m3 treated and per kg BOD
 removed, factors stated in the output; `--electricity-factor`
 overrides the grid factor; exit 1 when flow or BOD data is missing),

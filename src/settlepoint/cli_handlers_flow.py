@@ -1,0 +1,143 @@
+"""Handlers for drought and CSO forecast commands."""
+
+from __future__ import annotations
+
+from settlepoint import cso, cso_reports, drought, drought_reports
+from settlepoint.cli_support import Handler, call, call_negative
+
+_HIGH_BANDS = {"high", "severe"}
+
+FLOW_HANDLERS: dict[str, Handler] = {
+    "drought_plan_add": call(
+        drought.create_plan,
+        "actor",
+        "code",
+        "catchment",
+        "normal_flow_m3d",
+        "watch_flow_m3d",
+        "restriction_flow_m3d",
+        "severe_flow_m3d",
+        "trunk_diameter_mm",
+        min_velocity_ms="min_velocity_ms",
+        expected_per_capita_lpd="expected_per_capita_lpd",
+    ),
+    "drought_plans": call(drought.list_plans, "catchment", "status"),
+    "drought_plan_show": call_negative(drought.get_plan, "partial", "code"),
+    "drought_plan_status": call(drought.set_plan_status, "actor", "code", "status"),
+    "drought_observe": call_negative(
+        drought.record_observation,
+        lambda r: bool(r["problems"]),
+        "actor",
+        "code",
+        "plan",
+        "on_date",
+        "flow_m3d",
+        rainfall_mm="rainfall_mm",
+        temperature_c="temperature_c",
+        flushed="flushed",
+        note="note",
+    ),
+    "drought_observations": call_negative(
+        drought.list_observations,
+        lambda rows: any(row["problems"] for row in rows),
+        "plan",
+        "since",
+        "until",
+    ),
+    "drought_assess": call_negative(
+        drought_reports.assess_plan,
+        lambda r: r["partial"] or r["recommendation"] != "maintain" or bool(r.get("flushing_due")),
+        "plan",
+    ),
+    "drought_stage_set": call(
+        drought.set_stage, "actor", "code", "plan", "stage", "on_date", "reason"
+    ),
+    "drought_stage_history": call(drought.stage_history, "plan"),
+    "drought_water_balance": call_negative(
+        drought_reports.water_balance,
+        lambda r: r["partial"] or r["classification"] != "balanced",
+        "plan",
+        "since",
+        "until",
+    ),
+    "drought_summary": call_negative(
+        drought_reports.plan_summary,
+        lambda r: r["partial"] or bool(r["high_sediment_days"] or r["high_odour_days"]),
+        "plan",
+        "since",
+        "until",
+    ),
+    "drought_trend": call_negative(drought_reports.plan_trend, "partial", "plan"),
+    "drought_compare": call_negative(drought_reports.compare_plans, "partial", "since", "until"),
+    "cso_profile_add": call(
+        cso.create_profile,
+        "actor",
+        "code",
+        "catchment",
+        "pass_forward_m3h",
+        "dry_weather_flow_m3h",
+        "storage_m3",
+        "runoff_coefficient",
+        "consent_spills_per_year",
+        receiving_water="receiving_water",
+    ),
+    "cso_profiles": call(cso.list_profiles, "catchment", "status"),
+    "cso_profile_show": call_negative(cso.get_profile, "partial", "code"),
+    "cso_profile_status": call(cso.set_profile_status, "actor", "code", "status"),
+    "cso_assess": call_negative(
+        cso.assess_spill,
+        lambda r: r["partial"] or r["severity_band"] in _HIGH_BANDS,
+        "profile",
+        "rainfall_mm",
+        "duration_hours",
+        "wetness_index",
+    ),
+    "cso_forecast_add": call_negative(
+        cso.issue_forecast,
+        lambda r: r["severity_band"] in _HIGH_BANDS,
+        "actor",
+        "code",
+        "profile",
+        "issued_at",
+        "starts_at",
+        "rainfall_mm",
+        "duration_hours",
+        wetness_index="wetness_index",
+        note="note",
+    ),
+    "cso_forecasts": call(cso_reports.list_forecasts, "profile", "status"),
+    "cso_forecast_show": call(cso.get_forecast, "code"),
+    "cso_verify": call_negative(
+        cso_reports.verify_forecast,
+        lambda r: r["outcome"] in {"miss", "false_alarm"},
+        "actor",
+        "code",
+        "verified_at",
+        overflow_event_code="overflow_event",
+        actual_spill_m3="actual_spill_m3",
+        actual_duration_hours="actual_duration_hours",
+    ),
+    "cso_watchlist": call_negative(
+        cso_reports.watchlist,
+        lambda r: r["partial"] or bool(r["band_counts"]["high"] or r["band_counts"]["severe"]),
+        "rainfall_mm",
+        "duration_hours",
+        "wetness_index",
+        "plant",
+    ),
+    "cso_scenario": call_negative(
+        cso_reports.scenario,
+        lambda r: r["partial"] or r["scenario"]["severity_band"] in _HIGH_BANDS,
+        "profile",
+        "rainfall_mm",
+        "duration_hours",
+        "wetness_index",
+        scenario_extra_storage_m3="extra_storage_m3",
+        scenario_transfer_m3h="transfer_m3h",
+        scenario_rainfall_uplift_pct="rainfall_uplift_pct",
+    ),
+    "cso_accuracy": call_negative(cso_reports.accuracy, "partial", "profile"),
+    "cso_summary": call_negative(
+        cso_reports.profile_summary, lambda r: r["partial"] or r["over_consent"], "profile", "year"
+    ),
+}
