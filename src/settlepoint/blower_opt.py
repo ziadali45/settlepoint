@@ -111,3 +111,64 @@ def set_blower_status(store: Store, actor: str | None, code: str, status: str) -
         )
         store.audit(actor, "status", "blower", str(blower["code"]), f"{blower['status']}->{target}")
     return get_blower(store, code)
+
+
+def observation_verdict(row: Row, blower: Row) -> Row:
+    """Derived transfer, specific-energy and cost figures for one day."""
+    airflow = float(row["airflow_nm3_h"])
+    power = float(row["power_kw"])
+    hours = float(row["run_hours"])
+    energy_kwh = power * hours
+    air_nm3 = airflow * hours
+    o2_supplied = air_nm3 * O2_KG_PER_NM3_AIR
+    bod_kg = float(row["bod_removed_kg"])
+    nitrogen_kg = float(row["nitrogen_removed_kg"])
+    demand = oxygen_demand_kg(bod_kg, nitrogen_kg)
+    ote_pct = 100.0 * demand / o2_supplied if o2_supplied > 0 else None
+    specific_o2 = energy_kwh / demand if demand > 0 else None
+    rated_airflow = float(blower["rated_airflow_nm3_h"])
+    saturation = do_saturation_mg_l(float(row["temperature_c"]))
+    problems: list[str] = []
+    if float(row["do_mg_l"]) > DO_HIGH_MG_L:
+        problems.append("over_aeration")
+    if float(row["do_mg_l"]) < DO_LOW_MG_L and demand > 0:
+        problems.append("under_aeration")
+    if airflow > rated_airflow:
+        problems.append("above_rated_airflow")
+    if power > float(blower["rated_power_kw"]):
+        problems.append("above_rated_power")
+    if 0 < airflow < rated_airflow * float(blower["min_turndown_pct"]) / 100.0:
+        problems.append("below_turndown")
+    if airflow == 0 and demand > 0:
+        problems.append("blower_off_with_load")
+    if airflow > 0 and demand == 0:
+        problems.append("air_without_load")
+    if power > 0 and airflow == 0:
+        problems.append("power_without_air")
+    if airflow > 0 and power == 0:
+        problems.append("air_without_power")
+    if ote_pct is not None and ote_pct > MAX_PLAUSIBLE_OTE_PCT:
+        problems.append("implausible_transfer_efficiency")
+    elif ote_pct is not None and ote_pct < LOW_OTE_FRACTION_OF_DESIGN * float(
+        blower["design_ote_pct"]
+    ):
+        problems.append("low_transfer_efficiency")
+    if specific_o2 is not None and specific_o2 > HIGH_SPECIFIC_KWH_PER_KG_O2:
+        problems.append("high_specific_energy")
+    return {
+        "energy_kwh": round(energy_kwh, 3),
+        "air_nm3": round(air_nm3, 3),
+        "oxygen_supplied_kg": round(o2_supplied, 3),
+        "oxygen_demand_kg": round(demand, 3),
+        "ote_pct": round(ote_pct, 2) if ote_pct is not None else None,
+        "kwh_per_kg_o2": round(specific_o2, 4) if specific_o2 is not None else None,
+        "kwh_per_kg_bod": round(energy_kwh / bod_kg, 4) if bod_kg > 0 else None,
+        "kwh_per_kg_nitrogen": round(energy_kwh / nitrogen_kg, 4) if nitrogen_kg > 0 else None,
+        "kwh_per_nm3_air": round(energy_kwh / air_nm3, 5) if air_nm3 > 0 else None,
+        "energy_cost_cents": round(energy_kwh * int(row["tariff_millicents_per_kwh"]) / 1000.0),
+        "airflow_load_pct": round(100.0 * airflow / rated_airflow, 2),
+        "power_load_pct": round(100.0 * power / float(blower["rated_power_kw"]), 2),
+        "do_saturation_mg_l": round(saturation, 3),
+        "do_saturation_pct": round(100.0 * float(row["do_mg_l"]) / saturation, 2),
+        "problems": problems,
+    }
