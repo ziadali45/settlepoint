@@ -17,7 +17,7 @@ from __future__ import annotations
 from typing import Any
 
 from settlepoint import plants, specs
-from settlepoint.errors import duplicate
+from settlepoint.errors import conflict, duplicate, invalid
 from settlepoint.store import Store, require_actor
 
 Row = dict[str, Any]
@@ -172,3 +172,124 @@ def observation_verdict(row: Row, blower: Row) -> Row:
         "do_saturation_pct": round(100.0 * float(row["do_mg_l"]) / saturation, 2),
         "problems": problems,
     }
+
+
+def _bounded(value: float, field: str, maximum: float) -> float:
+    checked = specs.require_non_negative(value, field)
+    if checked > maximum:
+        raise invalid(field, f"must be at most {maximum:g}")
+    return checked
+
+
+def record_observation(
+    store: Store,
+    actor: str | None,
+    code: str,
+    blower_code: str,
+    observed_on: str,
+    airflow_nm3_h: float,
+    power_kw: float,
+    do_mg_l: float,
+    bod_removed_kg: float,
+    nitrogen_removed_kg: float,
+    *,
+    run_hours: float = 24.0,
+    temperature_c: float = 15.0,
+    flow_m3d: float = 0.0,
+    tariff_millicents_per_kwh: int = 0,
+    note: str = "",
+) -> Row:
+    """Record one dated DO/airflow/power observation for a blower."""
+    actor = require_actor(actor)
+    code = specs.require_code(code)
+    day = specs.parse_date(observed_on, "observed_on").isoformat()
+    airflow = specs.require_non_negative(airflow_nm3_h, "airflow_nm3_h")
+    power = specs.require_non_negative(power_kw, "power_kw")
+    dissolved = _bounded(do_mg_l, "do_mg_l", 20.0)
+    bod = specs.require_non_negative(bod_removed_kg, "bod_removed_kg")
+    nitrogen = specs.require_non_negative(nitrogen_removed_kg, "nitrogen_removed_kg")
+    hours = specs.require_positive_at_most(run_hours, "run_hours", 24.0)
+    temperature = _bounded(temperature_c, "temperature_c", 40.0)
+    flow = specs.require_non_negative(flow_m3d, "flow_m3d")
+    tariff = specs.require_non_negative_int(tariff_millicents_per_kwh, "tariff_millicents_per_kwh")
+    note = specs.optional_text(note, "note")
+    with store.transaction():
+        blower = get_blower(store, blower_code)
+        if blower["status"] in ("maintenance", "retired"):
+            raise conflict(f"blower {blower['code']} is {blower['status']}; no observation")
+        if store.exists("blower_observations", code):
+            raise duplicate("blower observation", code)
+        same_day = store.query_one(
+            "SELECT code FROM blower_observations WHERE blower_code = ? AND observed_on = ?",
+            (blower["code"], day),
+        )
+        if same_day is not None:
+            raise conflict(f"blower {blower['code']} already observed on {day}")
+        store.execute(
+            "INSERT INTO blower_observations (code, blower_code, plant_code, observed_on,"
+            " airflow_nm3_h, power_kw, run_hours, do_mg_l, temperature_c, flow_m3d,"
+            " bod_removed_kg, nitrogen_removed_kg, tariff_millicents_per_kwh, note,"
+            " created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                code,
+                blower["code"],
+                blower["plant_code"],
+                day,
+                airflow,
+                power,
+                hours,
+                dissolved,
+                temperature,
+                flow,
+                bod,
+                nitrogen,
+                tariff,
+                note,
+                specs.format_datetime(specs.now_utc()),
+            ),
+        )
+        store.audit(actor, "record", "blower_observation", code, str(blower["code"]))
+    row = store.fetch_code("blower_observations", "blower observation", code)
+    return {**row, **observation_verdict(row, blower)}
+
+
+def list_observations(
+    store: Store,
+    plant_code: str | None = None,
+    blower_code: str | None = None,
+    since: str | None = None,
+    until: str | None = None,
+) -> list[Row]:
+    """Observations matching the filters, verdict merged into each."""
+    plant = specs.optional_code(plant_code, "plant")
+    blower = specs.optional_code(blower_code, "blower")
+    rows = store.query_all(
+        "SELECT o.*, b.rated_airflow_nm3_h, b.rated_power_kw, b.min_turndown_pct,"
+        " b.design_ote_pct FROM blower_observations o"
+        " JOIN blowers b ON b.code = o.blower_code"
+        " WHERE (? IS NULL OR o.plant_code = ?) AND (? IS NULL OR o.blower_code = ?)"
+        " AND (? IS NULL OR o.observed_on >= ?) AND (? IS NULL OR o.observed_on <= ?)"
+        " ORDER BY o.observed_on, o.blower_code, o.code",
+        (plant, plant, blower, blower, *specs.optional_date_range(since, until)),
+    )
+    dressed = []
+    for row in rows:
+        registry = {
+            key: row.pop(key)
+            for key in (
+                "rated_airflow_nm3_h",
+                "rated_power_kw",
+                "min_turndown_pct",
+                "design_ote_pct",
+            )
+        }
+        dressed.append({**row, **observation_verdict(row, registry)})
+    return dressed
+
+
+def plant_observations(
+    store: Store, plant_code: str, since: str | None = None, until: str | None = None
+) -> tuple[Row, list[Row]]:
+    """Canonical plant plus its verdict-dressed observations."""
+    plant = plants.get_plant(store, plant_code)
+    return plant, list_observations(store, str(plant["code"]), None, since, until)
