@@ -174,7 +174,8 @@ def observation_verdict(row: Row, blower: Row) -> Row:
     }
 
 
-def _bounded(value: float, field: str, maximum: float) -> float:
+def bounded_measurement(value: float, field: str, maximum: float) -> float:
+    """A non-negative measurement with a stated physical ceiling."""
     checked = specs.require_non_negative(value, field)
     if checked > maximum:
         raise invalid(field, f"must be at most {maximum:g}")
@@ -205,11 +206,11 @@ def record_observation(
     day = specs.parse_date(observed_on, "observed_on").isoformat()
     airflow = specs.require_non_negative(airflow_nm3_h, "airflow_nm3_h")
     power = specs.require_non_negative(power_kw, "power_kw")
-    dissolved = _bounded(do_mg_l, "do_mg_l", 20.0)
+    dissolved = bounded_measurement(do_mg_l, "do_mg_l", 20.0)
     bod = specs.require_non_negative(bod_removed_kg, "bod_removed_kg")
     nitrogen = specs.require_non_negative(nitrogen_removed_kg, "nitrogen_removed_kg")
     hours = specs.require_positive_at_most(run_hours, "run_hours", 24.0)
-    temperature = _bounded(temperature_c, "temperature_c", 40.0)
+    temperature = bounded_measurement(temperature_c, "temperature_c", 40.0)
     flow = specs.require_non_negative(flow_m3d, "flow_m3d")
     tariff = specs.require_non_negative_int(tariff_millicents_per_kwh, "tariff_millicents_per_kwh")
     note = specs.optional_text(note, "note")
