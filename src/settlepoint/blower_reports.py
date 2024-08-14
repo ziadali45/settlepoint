@@ -15,9 +15,11 @@ is the measured optimum of that stated model, not a greedy guess.
 
 from __future__ import annotations
 
+from itertools import combinations
 from typing import Any
 
 from settlepoint import blower_opt, plants, specs
+from settlepoint.errors import invalid
 from settlepoint.store import Store
 
 Row = dict[str, Any]
@@ -144,4 +146,134 @@ def recommend_setpoint(
             flags.append("under_aeration")
         else:
             flags.append("do_near_setpoint")
+    return payload
+
+
+def _subset_power(subset: tuple[Row, ...], required_airflow: float) -> float | None:
+    """Power for a subset at proportional loading, None if infeasible."""
+    rated = sum(float(b["rated_airflow_nm3_h"]) for b in subset)
+    if required_airflow > rated:
+        return None
+    fraction = required_airflow / rated
+    for blower in subset:
+        if fraction * 100.0 < float(blower["min_turndown_pct"]):
+            return None
+    return sum(
+        float(b["rated_power_kw"])
+        * (NO_LOAD_POWER_FRACTION + (1.0 - NO_LOAD_POWER_FRACTION) * fraction)
+        for b in subset
+    )
+
+
+def _staging_detail(subset: tuple[Row, ...], required_airflow: float, power_kw: float) -> Row:
+    rated = sum(float(b["rated_airflow_nm3_h"]) for b in subset)
+    fraction = required_airflow / rated
+    return {
+        "blowers": [
+            {
+                "code": b["code"],
+                "airflow_nm3_h": round(fraction * float(b["rated_airflow_nm3_h"]), 2),
+                "load_pct": round(100.0 * fraction, 2),
+                "power_kw": round(
+                    float(b["rated_power_kw"])
+                    * (NO_LOAD_POWER_FRACTION + (1.0 - NO_LOAD_POWER_FRACTION) * fraction),
+                    3,
+                ),
+            }
+            for b in subset
+        ],
+        "total_power_kw": round(power_kw, 3),
+        "energy_kwh_d": round(power_kw * 24.0, 3),
+    }
+
+
+def staging_analysis(
+    store: Store,
+    plant_code: str,
+    required_airflow_nm3_h: float,
+    *,
+    current_blowers: str | None = None,
+    tariff_millicents_per_kwh: int = 0,
+) -> Row:
+    """Cheapest feasible blower combination for a required airflow."""
+    required = specs.require_positive(required_airflow_nm3_h, "required_airflow_nm3_h")
+    tariff = specs.require_non_negative_int(tariff_millicents_per_kwh, "tariff_millicents_per_kwh")
+    plant = plants.get_plant(store, plant_code)
+    available = _available_blowers(store, str(plant["code"]))
+    if len(available) > MAX_STAGING_BLOWERS:
+        raise invalid(
+            "plant", f"exact staging supports at most {MAX_STAGING_BLOWERS} available blowers"
+        )
+    rated_total = sum(float(b["rated_airflow_nm3_h"]) for b in available)
+    minimum_total = sum(
+        float(b["rated_airflow_nm3_h"]) * float(b["min_turndown_pct"]) / 100.0 for b in available
+    )
+    best: tuple[float, int, tuple[str, ...], tuple[Row, ...]] | None = None
+    feasible = 0
+    for size in range(1, len(available) + 1):
+        for subset in combinations(available, size):
+            power = _subset_power(subset, required)
+            if power is None:
+                continue
+            feasible += 1
+            candidate = (power, size, tuple(str(b["code"]) for b in subset), subset)
+            if best is None or candidate[:3] < best[:3]:
+                best = candidate
+    flags: list[str] = []
+    if not available:
+        flags.append("no_blowers_registered")
+    elif required > rated_total:
+        flags.append("required_airflow_above_capacity")
+    elif best is None:
+        flags.append("below_minimum_turndown")
+    payload: Row = {
+        "plant_code": plant["code"],
+        "required_airflow_nm3_h": required,
+        "available_blowers": [b["code"] for b in available],
+        "rated_capacity_nm3_h": round(rated_total, 2),
+        "minimum_stable_airflow_nm3_h": round(
+            min(
+                (
+                    float(b["rated_airflow_nm3_h"]) * float(b["min_turndown_pct"]) / 100.0
+                    for b in available
+                ),
+                default=0.0,
+            ),
+            2,
+        ),
+        "plant_turndown_ratio": round(rated_total / minimum_total, 3) if minimum_total else None,
+        "feasible_combinations": feasible,
+        "recommended": None,
+        "flags": flags,
+        "partial": best is None,
+    }
+    if best is not None:
+        detail = _staging_detail(best[3], required, best[0])
+        detail["cost_cents_d"] = round(best[0] * 24.0 * tariff / 1000.0)
+        payload["recommended"] = detail
+    if current_blowers:
+        codes = [specs.require_code(part, "current_blowers") for part in current_blowers.split(",")]
+        if len(set(codes)) != len(codes):
+            raise invalid("current_blowers", "must not repeat a blower")
+        by_code = {str(b["code"]): b for b in available}
+        unknown = [code for code in codes if code not in by_code]
+        if unknown:
+            raise invalid("current_blowers", f"not available at this plant: {', '.join(unknown)}")
+        subset = tuple(by_code[code] for code in codes)
+        power = _subset_power(subset, required)
+        if power is None:
+            payload["current"] = {"blowers": codes, "feasible": False}
+            flags.append("current_staging_infeasible")
+            payload["partial"] = True
+        else:
+            detail = _staging_detail(subset, required, power)
+            detail["feasible"] = True
+            detail["cost_cents_d"] = round(power * 24.0 * tariff / 1000.0)
+            payload["current"] = detail
+            if best is not None:
+                saving_kwh = (power - best[0]) * 24.0
+                payload["saving_kwh_d"] = round(saving_kwh, 3)
+                payload["saving_cents_d"] = round(saving_kwh * tariff / 1000.0)
+                if saving_kwh > 0:
+                    flags.append("restaging_saves_energy")
     return payload
