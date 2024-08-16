@@ -107,3 +107,59 @@ def route_limits(route: str) -> Row:
             for parameter, (kind, limit) in ROUTE_LIMITS[checked].items()
         ],
     }
+
+
+def _assess(parameter: str, value: float | None, kind: str, limit: float) -> Row:
+    if value is None:
+        return {
+            "parameter": parameter,
+            "value": None,
+            "kind": kind,
+            "limit": limit,
+            "ratio_to_limit": None,
+            "state": "conditional",
+        }
+    if kind == "max":
+        ratio = value / limit if limit > 0 else (None if value == 0 else float("inf"))
+    else:
+        ratio = limit / value if value > 0 else float("inf")
+    if ratio is not None and ratio > 1.0:
+        state = "fail"
+    elif ratio is not None and ratio >= CONDITIONAL_RATIO:
+        state = "conditional"
+    else:
+        state = "pass"
+    return {
+        "parameter": parameter,
+        "value": value,
+        "kind": kind,
+        "limit": limit,
+        "ratio_to_limit": round(ratio, 4) if ratio is not None and ratio != float("inf") else None,
+        "state": state,
+    }
+
+
+def sample_verdict(row: Row, route: str | None = None) -> Row:
+    """Worst-parameter verdict of one sample against a route."""
+    checked = specs.require_choice(route or str(row["route"]), specs.DISPOSAL_ROUTES, "route")
+    assessments = [
+        _assess(parameter, None if row[parameter] is None else float(row[parameter]), kind, limit)
+        for parameter, (kind, limit) in ROUTE_LIMITS[checked].items()
+    ]
+    failed = [a["parameter"] for a in assessments if a["state"] == "fail"]
+    conditional = [a["parameter"] for a in assessments if a["state"] == "conditional"]
+    verdict = "fail" if failed else "conditional" if conditional else "pass"
+    worst = max(
+        assessments, key=lambda a: (_STATE_RANK[str(a["state"])], a["ratio_to_limit"] or 0.0)
+    )
+    return {
+        "assessed_route": checked,
+        "verdict": verdict,
+        "worst_parameter": worst["parameter"],
+        "worst_ratio_to_limit": worst["ratio_to_limit"],
+        "failed_parameters": failed,
+        "conditional_parameters": conditional,
+        "assessments": assessments,
+        "nitrogen_kg_per_dry_tonne": round(float(row["nitrogen_pct_ds"]) * 10.0, 3),
+        "phosphorus_kg_per_dry_tonne": round(float(row["phosphorus_pct_ds"]) * 10.0, 3),
+    }
