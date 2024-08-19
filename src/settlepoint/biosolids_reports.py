@@ -15,7 +15,8 @@ from __future__ import annotations
 from typing import Any
 
 from settlepoint import biosolids_qa, sludge, specs
-from settlepoint.store import Store
+from settlepoint.errors import conflict, duplicate, invalid
+from settlepoint.store import Store, require_actor
 
 Row = dict[str, Any]
 DECISIONS = ("released", "held", "rejected")
@@ -123,3 +124,76 @@ def batch_qa(store: Store, batch_code: str) -> Row:
             dry_tonnes * float(sample["phosphorus_kg_per_dry_tonne"]), 3
         )
     return payload
+
+
+def decide_batch(
+    store: Store,
+    actor: str | None,
+    code: str,
+    batch_code: str,
+    decision: str,
+    decided_on: str,
+    *,
+    reason: str = "",
+) -> Row:
+    """Release, hold or reject a batch on its latest QA sample."""
+    actor = require_actor(actor)
+    code = specs.require_code(code)
+    target = specs.require_choice(decision, DECISIONS, "decision")
+    day = specs.parse_date(decided_on, "decided_on")
+    reason = specs.optional_text(reason, "reason")
+    with store.transaction():
+        batch = sludge.get_sludge_batch(store, batch_code)
+        sample = latest_sample(store, str(batch["code"]))
+        if sample is None:
+            raise conflict(f"batch {batch['code']} has no QA sample to decide on")
+        if day < specs.parse_date(str(sample["sampled_on"]), "sampled_on"):
+            raise invalid("decided_on", "must not precede the latest sample")
+        previous = latest_decision(store, str(batch["code"]))
+        current = str(previous["decision"]) if previous else ""
+        specs.require_transition("biosolids batch decision", _DECISION_TRANSITIONS, current, target)
+        if target == "released" and sample["verdict"] == "fail":
+            raise conflict(
+                f"batch {batch['code']} failed QA on {sample['worst_parameter']}; cannot release"
+            )
+        if target == "released" and sample["verdict"] == "conditional" and not reason:
+            raise invalid("reason", "releasing a conditional batch requires a stated reason")
+        if target == "rejected" and not reason:
+            raise invalid("reason", "rejecting a batch requires a stated reason")
+        if store.exists("biosolids_batch_decisions", code):
+            raise duplicate("biosolids batch decision", code)
+        store.execute(
+            "INSERT INTO biosolids_batch_decisions"
+            " (code, batch_code, sample_code, decision, decided_on, reason, created_at)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (
+                code,
+                batch["code"],
+                sample["code"],
+                target,
+                day.isoformat(),
+                reason,
+                specs.format_datetime(specs.now_utc()),
+            ),
+        )
+        store.audit(actor, "decide", "biosolids_batch", str(batch["code"]), target)
+    row = store.fetch_code("biosolids_batch_decisions", "biosolids batch decision", code)
+    return {
+        **row,
+        "sample_verdict": sample["verdict"],
+        "worst_parameter": sample["worst_parameter"],
+    }
+
+
+def list_decisions(
+    store: Store, batch_code: str | None = None, decision: str | None = None
+) -> list[Row]:
+    """Release decisions, optionally for one batch or outcome."""
+    batch = specs.optional_code(batch_code, "batch")
+    checked = specs.optional_choice(decision, DECISIONS, "decision")
+    return store.query_all(
+        "SELECT * FROM biosolids_batch_decisions"
+        " WHERE (? IS NULL OR batch_code = ?) AND (? IS NULL OR decision = ?)"
+        " ORDER BY decided_on, code",
+        (batch, batch, checked, checked),
+    )
