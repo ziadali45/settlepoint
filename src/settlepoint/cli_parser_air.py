@@ -1,0 +1,132 @@
+"""Argument definitions for blower optimisation and biosolids QA.
+
+Both areas pair a registry or batch with dated measurements and
+answer with derived verdicts, so they register together: air and
+oxygen on one side, sludge quality on the other.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from settlepoint import biosolids_qa, blower_opt, specs
+from settlepoint.cli_parser_ops import Group, Leaf, code_leaf, plant_arg, status_arg
+
+
+def _tariff_arg(cmd: Any) -> None:
+    cmd.add_argument("--tariff", default="0", help="USD per kWh, e.g. 0.125")
+
+
+def _dated_args(cmd: Any) -> None:
+    cmd.add_argument("--since")
+    cmd.add_argument("--until")
+
+
+def register_air(sub: Any, leaf: Leaf, group: Group) -> None:
+    g = group("blower", "blower and dissolved-oxygen optimisation")
+    cmd = code_leaf(leaf, g, "add", "blower_add", "register a blower")
+    plant_arg(cmd, required=True)
+    cmd.add_argument("name")
+    cmd.add_argument("--rated-airflow-nm3-h", type=float, required=True)
+    cmd.add_argument("--rated-power-kw", type=float, required=True)
+    cmd.add_argument("--basin", default="")
+    cmd.add_argument("--min-turndown-pct", type=float, default=40.0)
+    cmd.add_argument("--design-ote-pct", type=float, default=25.0)
+    cmd = leaf(g, "list", "blower_list", "list blowers")
+    plant_arg(cmd)
+    cmd.add_argument("--status", choices=blower_opt.BLOWER_STATUSES)
+    code_leaf(leaf, g, "show", "blower_show", "show a blower")
+    cmd = code_leaf(leaf, g, "status", "blower_status", "change blower status")
+    status_arg(cmd, blower_opt.BLOWER_STATUSES)
+    cmd = code_leaf(leaf, g, "observe", "blower_observe", "record a DO observation")
+    cmd.add_argument("--blower", required=True)
+    cmd.add_argument("--on-date", required=True)
+    cmd.add_argument("--airflow-nm3-h", type=float, required=True)
+    cmd.add_argument("--power-kw", type=float, required=True)
+    cmd.add_argument("--do-mg-l", type=float, required=True)
+    cmd.add_argument("--bod-removed-kg", type=float, required=True)
+    cmd.add_argument("--nitrogen-removed-kg", type=float, required=True)
+    cmd.add_argument("--run-hours", type=float, default=24.0)
+    cmd.add_argument("--temperature-c", type=float, default=15.0)
+    cmd.add_argument("--flow-m3d", type=float, default=0.0)
+    _tariff_arg(cmd)
+    cmd.add_argument("--note", default="")
+    cmd = leaf(g, "observations", "blower_observations", "list DO observations")
+    plant_arg(cmd)
+    cmd.add_argument("--blower")
+    _dated_args(cmd)
+    cmd = leaf(g, "setpoint", "blower_setpoint", "DO setpoint for a load")
+    plant_arg(cmd, required=True)
+    cmd.add_argument("--bod-load-kg-d", type=float, required=True)
+    cmd.add_argument("--nitrogen-load-kg-d", type=float, required=True)
+    cmd.add_argument("--temperature-c", type=float, required=True)
+    cmd.add_argument("--srt-days", type=float, default=10.0)
+    cmd.add_argument("--current-do-mg-l", type=float)
+    _tariff_arg(cmd)
+    cmd = leaf(g, "staging", "blower_staging", "cheapest blower combination")
+    plant_arg(cmd, required=True)
+    cmd.add_argument("--required-airflow-nm3-h", type=float, required=True)
+    cmd.add_argument("--current-blowers", help="comma-separated blower codes")
+    _tariff_arg(cmd)
+    cmd = leaf(g, "summary", "blower_summary", "aeration period summary")
+    plant_arg(cmd, required=True)
+    _dated_args(cmd)
+    cmd = leaf(g, "trend", "blower_trend", "monthly aeration trend")
+    plant_arg(cmd, required=True)
+    cmd = leaf(g, "compare", "blower_compare", "rank plants by specific energy")
+    cmd.add_argument("--since", required=True)
+    cmd.add_argument("--until", required=True)
+    _register_biosolids(leaf, group)
+
+
+def _register_biosolids(leaf: Leaf, group: Group) -> None:
+    g = group("biosolids-qa", "biosolids batch quality assurance")
+    cmd = code_leaf(leaf, g, "sample-add", "biosolids_sample_add", "record a QA sample")
+    cmd.add_argument("--batch", required=True)
+    cmd.add_argument("--on-date", required=True)
+    cmd.add_argument("--route", required=True, choices=specs.DISPOSAL_ROUTES)
+    cmd.add_argument("--dry-solids-pct", type=float, required=True)
+    cmd.add_argument("--volatile-solids-pct", type=float, required=True)
+    cmd.add_argument("--vs-reduction-pct", type=float)
+    cmd.add_argument("--e-coli-cfu-per-g-ds", type=float, required=True)
+    cmd.add_argument("--salmonella-detected", action="store_true")
+    cmd.add_argument("--cadmium-mg-kg-ds", type=float, required=True)
+    cmd.add_argument("--lead-mg-kg-ds", type=float, required=True)
+    cmd.add_argument("--zinc-mg-kg-ds", type=float, required=True)
+    cmd.add_argument("--copper-mg-kg-ds", type=float, required=True)
+    cmd.add_argument("--nickel-mg-kg-ds", type=float, required=True)
+    cmd.add_argument("--mercury-mg-kg-ds", type=float, required=True)
+    cmd.add_argument("--nitrogen-pct-ds", type=float, required=True)
+    cmd.add_argument("--phosphorus-pct-ds", type=float, required=True)
+    cmd.add_argument("--kind", choices=biosolids_qa.SAMPLE_KINDS, default="initial")
+    cmd.add_argument("--supersedes")
+    cmd.add_argument("--note", default="")
+    cmd = leaf(g, "samples", "biosolids_samples", "list QA samples")
+    plant_arg(cmd)
+    cmd.add_argument("--batch")
+    cmd.add_argument("--route", choices=specs.DISPOSAL_ROUTES)
+    cmd.add_argument("--verdict", choices=("pass", "conditional", "fail"))
+    _dated_args(cmd)
+    code_leaf(leaf, g, "sample-show", "biosolids_sample_show", "show a QA sample")
+    cmd = leaf(g, "limits", "biosolids_limits", "QA limits for a route")
+    cmd.add_argument("--route", required=True, choices=specs.DISPOSAL_ROUTES)
+    code_leaf(leaf, g, "batch", "biosolids_batch", "QA standing of a batch")
+    cmd = code_leaf(leaf, g, "decide", "biosolids_decide", "release, hold or reject")
+    cmd.add_argument("--batch", required=True)
+    cmd.add_argument("--decision", required=True, choices=("released", "held", "rejected"))
+    cmd.add_argument("--on-date", required=True)
+    cmd.add_argument("--reason", default="")
+    cmd = leaf(g, "decisions", "biosolids_decisions", "list release decisions")
+    cmd.add_argument("--batch")
+    cmd.add_argument("--decision", choices=("released", "held", "rejected"))
+    cmd = leaf(g, "summary", "biosolids_summary", "QA summary for a plant")
+    plant_arg(cmd, required=True)
+    _dated_args(cmd)
+    cmd = leaf(g, "trend", "biosolids_trend", "monthly QA trend")
+    plant_arg(cmd, required=True)
+    cmd = leaf(g, "cohorts", "biosolids_cohorts", "QA outcomes by route cohort")
+    plant_arg(cmd)
+    _dated_args(cmd)
+    cmd = leaf(g, "compare", "biosolids_compare", "rank plants by QA pass rate")
+    cmd.add_argument("--since", required=True)
+    cmd.add_argument("--until", required=True)
