@@ -11,7 +11,15 @@ from __future__ import annotations
 
 import argparse
 
-from settlepoint import blower_opt, blower_reports, blower_summary, specs
+from settlepoint import (
+    biosolids_qa,
+    biosolids_reports,
+    biosolids_summary,
+    blower_opt,
+    blower_reports,
+    blower_summary,
+    specs,
+)
 from settlepoint.cli_support import Handler, Result, call, call_negative, negative_if
 from settlepoint.store import Store
 
@@ -103,3 +111,79 @@ BLOWER_HANDLERS: dict[str, Handler] = {
         blower_summary.compare_aeration_plants, "partial", "since", "until"
     ),
 }
+
+
+BIOSOLIDS_HANDLERS: dict[str, Handler] = {
+    "biosolids_sample_add": call_negative(
+        biosolids_qa.record_sample,
+        lambda r: r["verdict"] != "pass",
+        "actor",
+        "code",
+        "batch",
+        "on_date",
+        "route",
+        "dry_solids_pct",
+        "volatile_solids_pct",
+        "e_coli_cfu_per_g_ds",
+        "cadmium_mg_kg_ds",
+        "lead_mg_kg_ds",
+        "zinc_mg_kg_ds",
+        "copper_mg_kg_ds",
+        "nickel_mg_kg_ds",
+        "mercury_mg_kg_ds",
+        "nitrogen_pct_ds",
+        "phosphorus_pct_ds",
+        vs_reduction_pct="vs_reduction_pct",
+        salmonella_detected="salmonella_detected",
+        sample_kind="kind",
+        supersedes_code="supersedes",
+        note="note",
+    ),
+    "biosolids_samples": call(
+        biosolids_reports.list_samples, "plant", "batch", "route", "verdict", "since", "until"
+    ),
+    "biosolids_sample_show": call_negative(
+        biosolids_qa.get_sample, lambda r: r["verdict"] != "pass", "code"
+    ),
+    "biosolids_limits": call(biosolids_qa.route_limits, "route"),
+    "biosolids_batch": call_negative(
+        biosolids_reports.batch_qa,
+        lambda r: bool(
+            r["partial"]
+            or r["release_state"] in {"held", "rejected"}
+            or (r["latest_sample"] and r["latest_sample"]["verdict"] != "pass")
+        ),
+        "code",
+    ),
+    "biosolids_decide": call_negative(
+        biosolids_reports.decide_batch,
+        lambda r: r["decision"] != "released",
+        "actor",
+        "code",
+        "batch",
+        "decision",
+        "on_date",
+        reason="reason",
+    ),
+    "biosolids_decisions": call(biosolids_reports.list_decisions, "batch", "decision"),
+    "biosolids_summary": call_negative(
+        biosolids_summary.qa_summary,
+        lambda r: r["partial"] or bool(r["verdict_counts"]["fail"]),
+        "plant",
+        "since",
+        "until",
+    ),
+    "biosolids_trend": call_negative(biosolids_summary.qa_trend, "partial", "plant"),
+    "biosolids_cohorts": call_negative(
+        biosolids_summary.route_cohorts,
+        lambda r: r["partial"] or any(c["verdict_counts"]["fail"] for c in r["cohorts"]),
+        "plant",
+        "since",
+        "until",
+    ),
+    "biosolids_compare": call_negative(
+        biosolids_summary.compare_qa_plants, "partial", "since", "until"
+    ),
+}
+
+AIR_HANDLERS: dict[str, Handler] = {**BLOWER_HANDLERS, **BIOSOLIDS_HANDLERS}
