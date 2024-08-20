@@ -36,7 +36,8 @@ grit, lab_sla, return_liquors, membrane, storm_events,
 flow_meter_checks, fog_services, lining, chlorination,
 dewatering, chp, digester, recycled, dose_trials,
 permit_forecast_snapshots, calibration, rdii, sludge_allocations,
-wet_weather_forecasts, dispatch, heat; optional
+wet_weather_forecasts, dispatch, heat, blower_observations,
+biosolids_qa; optional
 `--plant`/`--since`/`--until` filters),
 `import`, `backup`,
 `restore`, `audit`. Roles: `role set`, `role list`, `role remove`
@@ -369,6 +370,33 @@ reduction, with the reduction required to hold the horizon
 projection at the limit), `permit-forecast snapshot-add`
 (freeze a forecast with its assumptions; supervisor),
 `permit-forecast snapshots`.
+
+Blower optimisation: `blower add` (rated airflow/power, turndown
+floor, design transfer efficiency), `blower list`, `blower show`,
+`blower status`, `blower observe` (dated DO/airflow/power against
+BOD and nitrogen removed; exit 1 on over/under-aeration, rated or
+turndown breach, implausible or low transfer efficiency, high
+specific energy), `blower observations`, `blower setpoint`
+(nitrifier-kinetics DO setpoint with required airflow, power and
+cost; exit 1 when partial or over/under-aerating), `blower staging`
+(cheapest feasible combination under an affine part-load model,
+with turndown ratio and restaging saving), `blower summary`
+(load-weighted transfer efficiency and kWh per kg O2/BOD/nitrogen),
+`blower trend`, `blower compare` (rank plants by specific energy).
+
+Biosolids QA: `biosolids-qa sample-add` (pathogens, metals,
+nutrients, dry solids and stability judged worst-parameter
+against the disposal route; exit 1 unless pass; retests supersede
+a non-pass sample), `biosolids-qa samples`,
+`biosolids-qa sample-show`, `biosolids-qa limits`,
+`biosolids-qa batch` (latest
+verdict, eligible routes, release state), `biosolids-qa decide`
+(release/hold/reject on the latest sample; supervisor; a failed
+batch cannot be released), `biosolids-qa decisions`,
+`biosolids-qa summary`, `biosolids-qa trend`,
+`biosolids-qa cohorts` (outcomes by disposal route),
+`biosolids-qa compare`
+(rank plants by pass rate).
 
 Storm tanks: `storm-tank add`, `storm-tank list`,
 `storm-tank show`, `storm-tank status` (a tank holding stored

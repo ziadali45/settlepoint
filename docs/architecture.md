@@ -139,7 +139,15 @@ and `requirements-build.lock`.
      summaries (`dispatch_outcomes`), digester heat sources, sinks
      and daily heat balance (`heat_recovery`), heat-recovery
      summaries, effectiveness trend, plant comparison, capacity
-     headroom and cold-snap outlook (`heat_outlook`).
+     headroom and cold-snap outlook (`heat_outlook`), blower
+     registry and dated DO observations with transfer-efficiency
+     and specific-energy verdicts (`blower_opt`), DO setpoint and
+     staging analysis (`blower_reports`), aeration summaries and
+     plant ranking (`blower_summary`), biosolids QA samples judged
+     worst-parameter against disposal-route limits
+     (`biosolids_qa`), batch release decisions and QA standing
+     (`biosolids_reports`), QA summaries, route cohorts and plant
+     ranking (`biosolids_summary`).
      Shared summary, monthly-trend and
      plant-ranking shapes for the daily-reading modules live in
      `ranking`, so league-table rules (unmeasured plants last,
@@ -162,7 +170,7 @@ and `requirements-build.lock`.
    `cli_parser_alerts`, `cli_parser_billing`,
    `cli_parser_safety`, `cli_parser_energy`, `cli_parser_dose`,
    `cli_parser_hydro`, `cli_parser_sludge_routes`,
-   `cli_parser_energy_plan`),
+   `cli_parser_energy_plan`, `cli_parser_air`),
    thin handlers (`cli_handlers_ops`, `cli_handlers_network`,
    `cli_handlers_resources`, `cli_handlers_admin`,
    `cli_handlers_analytics`, `cli_handlers_process`,
@@ -172,6 +180,7 @@ and `requirements-build.lock`.
    `cli_handlers_energy`, `cli_handlers_waste_streams`,
    `cli_handlers_dose`, `cli_handlers_hydro`,
    `cli_handlers_sludge_routes`, `cli_handlers_energy_plan`,
+   `cli_handlers_air`,
    shared types in
    `cli_support`) that unpack arguments, call one domain function and
    decide the exit code, text rendering (`cli_render`), and the entry
