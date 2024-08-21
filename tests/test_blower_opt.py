@@ -1,0 +1,150 @@
+"""Blower registry, DO observations, setpoint, staging and summaries."""
+
+from __future__ import annotations
+
+import pytest
+
+from settlepoint import blower_opt
+from settlepoint.errors import DomainError
+from settlepoint.store import Store
+from tests.conftest import ACTOR
+
+
+@pytest.fixture()
+def blowers(store: Store, plant: dict[str, object]) -> Store:
+    create = blower_opt.create_blower
+    create(store, ACTOR, "B1", "NORTH", "Blower 1", 4000.0, 200.0, basin="Lane 1")
+    create(
+        store,
+        ACTOR,
+        "B2",
+        "NORTH",
+        "Blower 2",
+        3000.0,
+        120.0,
+        min_turndown_pct=30.0,
+        design_ote_pct=30.0,
+    )
+    create(store, ACTOR, "B3", "NORTH", "Blower 3", 2000.0, 90.0, min_turndown_pct=50.0)
+    return store
+
+
+def observe(
+    store: Store,
+    code: str,
+    on_date: str,
+    airflow: float,
+    power: float,
+    dissolved: float,
+    bod: float,
+    nitrogen: float,
+    blower: str = "B1",
+) -> dict[str, object]:
+    return blower_opt.record_observation(
+        store,
+        ACTOR,
+        code,
+        blower,
+        on_date,
+        airflow,
+        power,
+        dissolved,
+        bod,
+        nitrogen,
+        temperature_c=15.0,
+        flow_m3d=20000.0,
+        tariff_millicents_per_kwh=12500,
+    )
+
+
+def test_registry_and_status_transitions(blowers: Store) -> None:
+    listed = blower_opt.list_blowers(blowers, "NORTH", "in_service")
+    assert [row["code"] for row in listed] == ["B1", "B2", "B3"]
+    assert blower_opt.get_blower(blowers, "B1")["basin"] == "Lane 1"
+    assert blower_opt.set_blower_status(blowers, ACTOR, "B3", "standby")["status"] == "standby"
+    assert blower_opt.set_blower_status(blowers, ACTOR, "B3", "standby")["status"] == "standby"
+    blower_opt.set_blower_status(blowers, ACTOR, "B3", "maintenance")
+    blower_opt.set_blower_status(blowers, ACTOR, "B3", "retired")
+    with pytest.raises(DomainError) as exc:
+        blower_opt.set_blower_status(blowers, ACTOR, "B3", "in_service")
+    assert exc.value.code == "invalid_transition"
+    with pytest.raises(DomainError) as exc:
+        blower_opt.create_blower(blowers, ACTOR, "B1", "NORTH", "Copy", 1000.0, 50.0)
+    assert exc.value.code == "duplicate"
+    with pytest.raises(DomainError) as exc:
+        blower_opt.create_blower(blowers, ACTOR, "B9", "NOWHERE", "Ghost", 1000.0, 50.0)
+    assert exc.value.code == "not_found"
+    with pytest.raises(DomainError) as exc:
+        blower_opt.create_blower(
+            blowers, ACTOR, "B9", "NORTH", "Bad", 1000.0, 50.0, min_turndown_pct=101.0
+        )
+    assert exc.value.code == "invalid_input"
+    with pytest.raises(DomainError) as exc:
+        blower_opt.create_blower(blowers, None, "B9", "NORTH", "Bad", 1000.0, 50.0)
+    assert exc.value.code == "actor_required"
+
+
+def test_observation_derives_transfer_and_specific_energy(blowers: Store) -> None:
+    row = observe(blowers, "O1", "2026-03-01", 2600.0, 150.0, 2.0, 3000.0, 300.0)
+    assert row["energy_kwh"] == 3600.0
+    assert row["air_nm3"] == 62400.0
+    assert row["oxygen_supplied_kg"] == 18720.0
+    assert row["oxygen_demand_kg"] == 4671.0
+    assert row["ote_pct"] == 24.95
+    assert row["kwh_per_kg_o2"] == 0.7707
+    assert row["kwh_per_kg_bod"] == 1.2
+    assert row["kwh_per_kg_nitrogen"] == 12.0
+    assert row["kwh_per_nm3_air"] == 0.05769
+    assert row["energy_cost_cents"] == 45000
+    assert row["airflow_load_pct"] == 65.0
+    assert row["power_load_pct"] == 75.0
+    assert row["do_saturation_mg_l"] == 10.034
+    assert row["do_saturation_pct"] == 19.93
+    assert row["problems"] == []
+    over = observe(blowers, "O2", "2026-03-02", 3800.0, 190.0, 3.4, 3000.0, 300.0)
+    assert over["problems"] == ["over_aeration"]
+    assert over["ote_pct"] == 17.07
+
+
+def test_observation_problem_flags(blowers: Store) -> None:
+    under = observe(blowers, "O1", "2026-03-01", 1000.0, 40.0, 0.6, 3000.0, 300.0)
+    assert under["problems"] == [
+        "under_aeration",
+        "below_turndown",
+        "implausible_transfer_efficiency",
+    ]
+    assert under["ote_pct"] == 64.88
+    above = observe(blowers, "O2", "2026-03-02", 4500.0, 220.0, 2.0, 100.0, 10.0)
+    assert above["problems"] == [
+        "above_rated_airflow",
+        "above_rated_power",
+        "low_transfer_efficiency",
+        "high_specific_energy",
+    ]
+    off = observe(blowers, "O3", "2026-03-03", 0.0, 10.0, 0.5, 1000.0, 0.0)
+    assert off["problems"] == ["under_aeration", "blower_off_with_load", "power_without_air"]
+    assert off["ote_pct"] is None
+    assert off["kwh_per_kg_bod"] == 0.24
+    assert off["kwh_per_kg_nitrogen"] is None
+    idle = observe(blowers, "O4", "2026-03-04", 2000.0, 0.0, 2.0, 0.0, 0.0)
+    assert idle["problems"] == ["air_without_load", "air_without_power", "low_transfer_efficiency"]
+    assert idle["kwh_per_kg_o2"] is None
+    listed = blower_opt.list_observations(blowers, "NORTH", "B1", "2026-03-02", "2026-03-03")
+    assert [row["code"] for row in listed] == ["O2", "O3"]
+
+
+def test_observation_refusals(blowers: Store) -> None:
+    observe(blowers, "O1", "2026-03-01", 2600.0, 150.0, 2.0, 3000.0, 300.0)
+    with pytest.raises(DomainError) as exc:
+        observe(blowers, "O1", "2026-03-02", 2600.0, 150.0, 2.0, 3000.0, 300.0)
+    assert exc.value.code == "duplicate"
+    with pytest.raises(DomainError) as exc:
+        observe(blowers, "O2", "2026-03-01", 2600.0, 150.0, 2.0, 3000.0, 300.0)
+    assert exc.value.code == "conflict"
+    with pytest.raises(DomainError) as exc:
+        observe(blowers, "O2", "2026-03-02", 2600.0, 150.0, 21.0, 3000.0, 300.0)
+    assert exc.value.code == "invalid_input"
+    blower_opt.set_blower_status(blowers, ACTOR, "B2", "maintenance")
+    with pytest.raises(DomainError) as exc:
+        observe(blowers, "O2", "2026-03-02", 2000.0, 90.0, 2.0, 2000.0, 200.0, blower="B2")
+    assert exc.value.code == "conflict"
