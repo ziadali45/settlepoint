@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from settlepoint import blower_opt
+from settlepoint import blower_opt, blower_reports, plants
 from settlepoint.errors import DomainError
 from settlepoint.store import Store
 from tests.conftest import ACTOR
@@ -148,3 +148,71 @@ def test_observation_refusals(blowers: Store) -> None:
     with pytest.raises(DomainError) as exc:
         observe(blowers, "O2", "2026-03-02", 2000.0, 90.0, 2.0, 2000.0, 200.0, blower="B2")
     assert exc.value.code == "conflict"
+
+
+def test_setpoint_from_load_temperature_and_srt(blowers: Store) -> None:
+    # Only B1 in service for a clean capacity/efficiency basis.
+    blower_opt.set_blower_status(blowers, ACTOR, "B2", "maintenance")
+    blower_opt.set_blower_status(blowers, ACTOR, "B3", "maintenance")
+    result = blower_reports.recommend_setpoint(
+        blowers, "NORTH", 3000.0, 300.0, 15.0, tariff_millicents_per_kwh=12500
+    )
+    assert result["oxygen_demand_kg_d"] == 4671.0
+    assert result["nitrification_do_mg_l"] == pytest.approx(0.182, abs=0.01)
+    assert result["recommended_do_mg_l"] == 0.8
+    assert result["required_airflow_nm3_h"] == 2595.0
+    assert result["available_capacity_nm3_h"] == 4000.0
+    assert result["capacity_covers_load"] is True
+    assert result["estimated_power_kw"] == 129.75
+    assert result["estimated_energy_kwh_d"] == 3114.0
+    assert result["estimated_cost_cents_d"] == 38925
+    assert result["flags"] == []
+    assert result["partial"] is False
+    over = blower_reports.recommend_setpoint(
+        blowers, "NORTH", 3000.0, 300.0, 15.0, current_do_mg_l=2.0, tariff_millicents_per_kwh=12500
+    )
+    assert over["flags"] == ["over_aeration"]
+    assert over["estimated_saving_pct"] == pytest.approx(13.0, abs=0.1)
+    assert over["estimated_saving_kwh_d"] == pytest.approx(465.0, abs=2.0)
+    assert over["estimated_saving_cents_d"] == pytest.approx(5813, abs=30)
+    under = blower_reports.recommend_setpoint(
+        blowers, "NORTH", 3000.0, 300.0, 15.0, current_do_mg_l=0.5
+    )
+    assert under["flags"] == ["under_aeration"]
+    near = blower_reports.recommend_setpoint(
+        blowers, "NORTH", 3000.0, 300.0, 15.0, current_do_mg_l=0.85
+    )
+    assert near["flags"] == ["do_near_setpoint"]
+
+
+def test_setpoint_edge_cases(blowers: Store) -> None:
+    cold = blower_reports.recommend_setpoint(blowers, "NORTH", 3000.0, 300.0, 5.0, srt_days=2.0)
+    assert cold["recommended_do_mg_l"] is None
+    assert cold["flags"] == ["nitrification_not_sustainable_at_srt"]
+    assert cold["partial"] is True
+    carbon = blower_reports.recommend_setpoint(blowers, "NORTH", 1000.0, 0.0, 20.0)
+    assert carbon["nitrification_do_mg_l"] is None
+    assert carbon["recommended_do_mg_l"] == 0.8
+    idle = blower_reports.recommend_setpoint(blowers, "NORTH", 0.0, 0.0, 20.0)
+    assert idle["recommended_do_mg_l"] == 0.3
+    assert idle["flags"] == ["no_load"]
+    assert idle["partial"] is True
+    huge = blower_reports.recommend_setpoint(blowers, "NORTH", 20000.0, 2000.0, 20.0)
+    assert "required_airflow_above_capacity" in huge["flags"]
+    assert huge["capacity_covers_load"] is False
+    steep = blower_reports.recommend_setpoint(blowers, "NORTH", 1000.0, 300.0, 10.0, srt_days=3.0)
+    assert "setpoint_near_saturation" in steep["flags"]
+    assert steep["recommended_do_mg_l"] > steep["do_saturation_mg_l"]
+    plants.create_plant(blowers, ACTOR, "SOUTH", "South Works", 20000.0)
+    bare = blower_reports.recommend_setpoint(blowers, "SOUTH", 1000.0, 100.0, 15.0)
+    assert bare["flags"] == ["no_blowers_registered"]
+    assert bare["design_ote_pct_used"] == 25.0
+    assert bare["estimated_power_kw"] is None
+    assert bare["capacity_covers_load"] is None
+    assert bare["partial"] is True
+    with pytest.raises(DomainError) as exc:
+        blower_reports.recommend_setpoint(blowers, "NORTH", -1.0, 0.0, 15.0)
+    assert exc.value.code == "invalid_input"
+    with pytest.raises(DomainError) as exc:
+        blower_reports.recommend_setpoint(blowers, "NORTH", 0.0, 0.0, 41.0)
+    assert exc.value.code == "invalid_input"
