@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from settlepoint import blower_opt, blower_reports, plants
+from settlepoint import blower_opt, blower_reports, blower_summary, plants
 from settlepoint.errors import DomainError
 from settlepoint.store import Store
 from tests.conftest import ACTOR
@@ -216,3 +216,92 @@ def test_setpoint_edge_cases(blowers: Store) -> None:
     with pytest.raises(DomainError) as exc:
         blower_reports.recommend_setpoint(blowers, "NORTH", 0.0, 0.0, 41.0)
     assert exc.value.code == "invalid_input"
+
+
+def test_staging_picks_cheapest_feasible_combination(blowers: Store) -> None:
+    result = blower_reports.staging_analysis(
+        blowers, "NORTH", 2600.0, current_blowers="B1", tariff_millicents_per_kwh=12500
+    )
+    assert result["rated_capacity_nm3_h"] == 9000.0
+    assert result["minimum_stable_airflow_nm3_h"] == 900.0
+    assert result["plant_turndown_ratio"] == 2.571
+    assert result["feasible_combinations"] == 3
+    recommended = result["recommended"]
+    assert [entry["code"] for entry in recommended["blowers"]] == ["B2"]
+    assert recommended["blowers"][0]["airflow_nm3_h"] == 2600.0
+    assert recommended["blowers"][0]["load_pct"] == 86.67
+    assert recommended["total_power_kw"] == 107.2
+    assert recommended["energy_kwh_d"] == 2572.8
+    assert recommended["cost_cents_d"] == 32160
+    assert result["current"]["total_power_kw"] == 144.0
+    assert result["current"]["feasible"] is True
+    assert result["saving_kwh_d"] == 883.2
+    assert result["saving_cents_d"] == 11040
+    assert result["flags"] == ["restaging_saves_energy"]
+    assert result["partial"] is False
+    optimal = blower_reports.staging_analysis(blowers, "NORTH", 2600.0, current_blowers="B2")
+    assert optimal["saving_kwh_d"] == 0.0
+    assert optimal["flags"] == []
+
+
+def test_staging_infeasible_and_refusals(blowers: Store) -> None:
+    low = blower_reports.staging_analysis(blowers, "NORTH", 500.0)
+    assert low["recommended"] is None
+    assert low["flags"] == ["below_minimum_turndown"]
+    assert low["partial"] is True
+    high = blower_reports.staging_analysis(blowers, "NORTH", 9500.0)
+    assert high["flags"] == ["required_airflow_above_capacity"]
+    current = blower_reports.staging_analysis(blowers, "NORTH", 2600.0, current_blowers="B3")
+    assert current["current"] == {"blowers": ["B3"], "feasible": False}
+    assert "current_staging_infeasible" in current["flags"]
+    assert current["partial"] is True
+    plants.create_plant(blowers, ACTOR, "SOUTH", "South Works", 20000.0)
+    bare = blower_reports.staging_analysis(blowers, "SOUTH", 1000.0)
+    assert bare["flags"] == ["no_blowers_registered"]
+    assert bare["plant_turndown_ratio"] is None
+    with pytest.raises(DomainError) as exc:
+        blower_reports.staging_analysis(blowers, "NORTH", 2600.0, current_blowers="B1,B1")
+    assert exc.value.code == "invalid_input"
+    with pytest.raises(DomainError) as exc:
+        blower_reports.staging_analysis(blowers, "NORTH", 2600.0, current_blowers="B9")
+    assert exc.value.code == "invalid_input"
+    with pytest.raises(DomainError) as exc:
+        blower_reports.staging_analysis(blowers, "NORTH", 0.0)
+    assert exc.value.code == "invalid_input"
+
+
+def test_summary_trend_and_compare(blowers: Store) -> None:
+    observe(blowers, "O1", "2026-03-01", 2600.0, 150.0, 2.0, 3000.0, 300.0)
+    observe(blowers, "O2", "2026-03-02", 3800.0, 190.0, 3.4, 3000.0, 300.0)
+    observe(blowers, "O3", "2026-04-01", 2000.0, 80.0, 1.8, 2000.0, 200.0, blower="B2")
+    summary = blower_summary.aeration_summary(blowers, "NORTH", "2026-03-01", "2026-03-31")
+    assert summary["observations"] == 2
+    assert summary["energy_kwh"] == 8160.0
+    assert summary["oxygen_demand_kg"] == 9342.0
+    assert summary["ote_pct"] == 20.27
+    assert summary["kwh_per_kg_o2"] == 0.8735
+    assert summary["kwh_per_kg_bod"] == 1.36
+    assert summary["kwh_per_kg_nitrogen"] == 13.6
+    assert summary["energy_cost_cents"] == 102000
+    assert summary["mean_do_mg_l"] == 2.7
+    assert summary["over_aerated_days"] == 1
+    assert summary["under_aerated_days"] == 0
+    assert summary["problem_counts"] == {"over_aeration": 1}
+    assert summary["problem_days"] == ["2026-03-02"]
+    assert summary["most_efficient_blower"] == "B1"
+    assert summary["partial"] is False
+    trend = blower_summary.aeration_trend(blowers, "NORTH")
+    assert [month["month"] for month in trend["months"]] == ["2026-03", "2026-04"]
+    assert trend["months"][1]["observations"] == 1
+    assert trend["partial"] is False
+    plants.create_plant(blowers, ACTOR, "SOUTH", "South Works", 20000.0)
+    blower_opt.create_blower(blowers, ACTOR, "S1", "SOUTH", "South 1", 4000.0, 200.0)
+    observe(blowers, "O9", "2026-03-05", 2600.0, 100.0, 2.0, 3000.0, 300.0, blower="S1")
+    compared = blower_summary.compare_aeration_plants(blowers, "2026-03-01", "2026-03-31")
+    assert compared["most_efficient_plant"] == "SOUTH"
+    assert [row["plant_code"] for row in compared["plants"]] == ["SOUTH", "NORTH"]
+    assert compared["partial"] is False
+    empty = blower_summary.aeration_summary(blowers, "SOUTH", "2026-05-01", "2026-05-31")
+    assert empty["observations"] == 0
+    assert empty["kwh_per_kg_o2"] is None
+    assert empty["partial"] is True
