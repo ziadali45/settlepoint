@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from settlepoint import biosolids_qa, biosolids_reports, sludge
+from settlepoint import biosolids_qa, biosolids_reports, biosolids_summary, plants, sludge
 from settlepoint.errors import DomainError
 from settlepoint.store import Store
 from tests.conftest import ACTOR
@@ -246,3 +246,49 @@ def test_sample_refusals(batches: Store) -> None:
     assert exc.value.code == "conflict"
     listed = biosolids_reports.list_samples(batches, "NORTH", None, "land_application", "pass")
     assert [row["code"] for row in listed] == ["Q1"]
+
+
+def test_qa_summary_trend_cohorts_and_compare(batches: Store) -> None:
+    sample(batches, "Q1")
+    biosolids_reports.decide_batch(batches, ACTOR, "D1", "SB1", "released", "2026-03-11")
+    sample(batches, "Q2", batch="SB2", cadmium_mg_kg_ds=50.0)
+    sample(
+        batches, "Q3", batch="SB2", on_date="2026-04-02", sample_kind="retest", supersedes_code="Q2"
+    )
+    sample(batches, "Q4", on_date="2026-04-03", route="landfill", dry_solids_pct=30.0)
+    summary = biosolids_summary.qa_summary(batches, "NORTH", "2026-03-01", "2026-03-31")
+    assert summary["samples"] == 2
+    assert summary["batches_sampled"] == 2
+    assert summary["verdict_counts"] == {"pass": 1, "conditional": 0, "fail": 1}
+    assert summary["pass_rate_pct"] == 50.0
+    assert summary["retests"] == 0
+    assert summary["mean_dry_solids_pct"] == 25.0
+    assert summary["metal_maxima_mg_kg_ds"]["cadmium_mg_kg_ds"] == 50.0
+    assert summary["worst_parameter_frequency"] == [{"parameter": "cadmium_mg_kg_ds", "samples": 1}]
+    assert summary["decision_counts"] == {"released": 1, "held": 0, "rejected": 0}
+    assert summary["partial"] is False
+    trend = biosolids_summary.qa_trend(batches, "NORTH")
+    assert [month["month"] for month in trend["months"]] == ["2026-03", "2026-04"]
+    assert trend["months"][1]["retests"] == 1
+    assert trend["months"][1]["pass_rate_pct"] == 100.0
+    cohorts = biosolids_summary.route_cohorts(batches, "NORTH")
+    by_route = {cohort["route"]: cohort for cohort in cohorts["cohorts"]}
+    assert by_route["land_application"]["samples"] == 3
+    assert by_route["land_application"]["pass_rate_pct"] == 66.7
+    assert by_route["landfill"]["pass_rate_pct"] == 100.0
+    assert cohorts["weakest_route"] == "land_application"
+    assert cohorts["partial"] is False
+    plants.create_plant(batches, ACTOR, "SOUTH", "South Works", 20000.0)
+    sludge.create_sludge_batch(batches, ACTOR, "SB9", "SOUTH", "2026-03-01", 50.0, 25.0)
+    sample(batches, "Q9", batch="SB9")
+    compared = biosolids_summary.compare_qa_plants(batches, "2026-03-01", "2026-03-31")
+    assert compared["best_pass_rate_plant"] == "SOUTH"
+    assert [row["plant_code"] for row in compared["plants"]] == ["SOUTH", "NORTH"]
+    empty = biosolids_summary.qa_summary(batches, "SOUTH", "2026-05-01", "2026-05-31")
+    assert empty["samples"] == 0
+    assert empty["pass_rate_pct"] is None
+    assert empty["partial"] is True
+    no_cohorts = biosolids_summary.route_cohorts(batches, "SOUTH", "2026-05-01", "2026-05-31")
+    assert no_cohorts["cohorts"] == []
+    assert no_cohorts["weakest_route"] is None
+    assert no_cohorts["partial"] is True
