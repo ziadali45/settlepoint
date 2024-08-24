@@ -138,3 +138,111 @@ def test_retest_workflow(batches: Store) -> None:
             supersedes_code="Q4",
         )
     assert exc.value.code == "invalid_input"
+
+
+def test_batch_qa_standing(batches: Store) -> None:
+    empty = biosolids_reports.batch_qa(batches, "SB1")
+    assert empty["release_state"] == "no_sample"
+    assert empty["eligible_routes"] == []
+    assert empty["partial"] is True
+    sample(batches, "Q1")
+    standing = biosolids_reports.batch_qa(batches, "SB1")
+    assert standing["release_state"] == "awaiting_decision"
+    assert standing["dry_tonnes"] == 25.0
+    assert standing["nitrogen_kg_in_batch"] == 1000.0
+    assert standing["phosphorus_kg_in_batch"] == 500.0
+    routes = {entry["route"]: entry["verdict"] for entry in standing["eligible_routes"]}
+    assert routes == {
+        "land_application": "pass",
+        "composting": "fail",
+        "incineration": "conditional",
+        "landfill": "pass",
+        "external_digestion": "pass",
+        "other": "pass",
+    }
+    assert standing["partial"] is False
+
+
+def test_release_hold_reject_transitions(batches: Store) -> None:
+    with pytest.raises(DomainError) as exc:
+        biosolids_reports.decide_batch(batches, ACTOR, "D1", "SB1", "held", "2026-03-10")
+    assert exc.value.code == "conflict"
+    sample(batches, "Q1", cadmium_mg_kg_ds=50.0)
+    with pytest.raises(DomainError) as exc:
+        biosolids_reports.decide_batch(batches, ACTOR, "D1", "SB1", "released", "2026-03-11")
+    assert exc.value.code == "conflict"
+    held = biosolids_reports.decide_batch(
+        batches, ACTOR, "D1", "SB1", "held", "2026-03-11", reason="cadmium failure"
+    )
+    assert held["decision"] == "held"
+    assert held["sample_verdict"] == "fail"
+    assert held["worst_parameter"] == "cadmium_mg_kg_ds"
+    with pytest.raises(DomainError) as exc:
+        biosolids_reports.decide_batch(batches, ACTOR, "D2", "SB1", "held", "2026-03-12")
+    assert exc.value.code == "invalid_transition"
+    sample(batches, "Q2", on_date="2026-03-15", sample_kind="retest", supersedes_code="Q1")
+    released = biosolids_reports.decide_batch(batches, ACTOR, "D2", "SB1", "released", "2026-03-16")
+    assert released["sample_code"] == "Q2"
+    assert biosolids_reports.batch_qa(batches, "SB1")["release_state"] == "released"
+    recalled = biosolids_reports.decide_batch(
+        batches, ACTOR, "D3", "SB1", "held", "2026-03-17", reason="audit query"
+    )
+    assert recalled["decision"] == "held"
+    decisions = biosolids_reports.list_decisions(batches, "SB1")
+    assert [row["code"] for row in decisions] == ["D1", "D2", "D3"]
+    assert [row["code"] for row in biosolids_reports.list_decisions(batches, None, "held")] == [
+        "D1",
+        "D3",
+    ]
+
+
+def test_conditional_release_and_rejection_rules(batches: Store) -> None:
+    sample(batches, "Q1", cadmium_mg_kg_ds=36.0)
+    with pytest.raises(DomainError) as exc:
+        biosolids_reports.decide_batch(batches, ACTOR, "D1", "SB1", "released", "2026-03-11")
+    assert exc.value.code == "invalid_input"
+    released = biosolids_reports.decide_batch(
+        batches, ACTOR, "D1", "SB1", "released", "2026-03-11", reason="within ceiling limit"
+    )
+    assert released["sample_verdict"] == "conditional"
+    sample(batches, "Q2", batch="SB2", cadmium_mg_kg_ds=50.0)
+    with pytest.raises(DomainError) as exc:
+        biosolids_reports.decide_batch(batches, ACTOR, "D2", "SB2", "rejected", "2026-03-11")
+    assert exc.value.code == "invalid_input"
+    rejected = biosolids_reports.decide_batch(
+        batches, ACTOR, "D2", "SB2", "rejected", "2026-03-11", reason="cadmium failure"
+    )
+    assert rejected["decision"] == "rejected"
+    with pytest.raises(DomainError) as exc:
+        biosolids_reports.decide_batch(batches, ACTOR, "D3", "SB2", "held", "2026-03-12")
+    assert exc.value.code == "invalid_transition"
+    with pytest.raises(DomainError) as exc:
+        biosolids_reports.decide_batch(batches, ACTOR, "D1", "SB1", "held", "2026-03-09")
+    assert exc.value.code == "invalid_input"
+
+
+def test_sample_refusals(batches: Store) -> None:
+    sample(batches, "Q1")
+    with pytest.raises(DomainError) as exc:
+        sample(batches, "Q1", on_date="2026-03-11")
+    assert exc.value.code == "duplicate"
+    with pytest.raises(DomainError) as exc:
+        sample(batches, "Q2", on_date="2026-02-28")
+    assert exc.value.code == "invalid_input"
+    with pytest.raises(DomainError) as exc:
+        sample(batches, "Q2", dry_solids_pct=101.0)
+    assert exc.value.code == "invalid_input"
+    with pytest.raises(DomainError) as exc:
+        sample(batches, "Q2", cadmium_mg_kg_ds=-1.0)
+    assert exc.value.code == "invalid_input"
+    with pytest.raises(DomainError) as exc:
+        sample(batches, "Q2", salmonella_detected=1)
+    assert exc.value.code == "invalid_input"
+    sludge.transition_sludge_batch(
+        batches, ACTOR, "SB2", "disposed", disposal_route="landfill", disposed_on="2026-03-20"
+    )
+    with pytest.raises(DomainError) as exc:
+        sample(batches, "Q2", batch="SB2", on_date="2026-03-21")
+    assert exc.value.code == "conflict"
+    listed = biosolids_reports.list_samples(batches, "NORTH", None, "land_application", "pass")
+    assert [row["code"] for row in listed] == ["Q1"]
