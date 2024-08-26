@@ -88,3 +88,96 @@ def test_blower_cli(cli_ok: CliRunner, cli: CliRunner) -> None:
     assert compared["most_efficient_plant"] == "NORTH"
     status = cli_ok("blower", "status", "B2", "standby")
     assert status["status"] == "standby"
+
+
+def test_blower_setpoint_and_staging_cli(cli_ok: CliRunner, cli: CliRunner) -> None:
+    _seed_blowers(cli_ok)
+    setpoint = cli_ok(
+        "blower",
+        "setpoint",
+        "--plant",
+        "NORTH",
+        "--bod-load-kg-d",
+        "3000",
+        "--nitrogen-load-kg-d",
+        "300",
+        "--temperature-c",
+        "15",
+        "--tariff",
+        "0.125",
+    )
+    assert setpoint["recommended_do_mg_l"] == 0.8
+    assert setpoint["flags"] == []
+    code, over = cli(
+        "blower",
+        "setpoint",
+        "--plant",
+        "NORTH",
+        "--bod-load-kg-d",
+        "3000",
+        "--nitrogen-load-kg-d",
+        "300",
+        "--temperature-c",
+        "15",
+        "--current-do-mg-l",
+        "2.0",
+    )
+    assert code == 1
+    assert over["flags"] == ["over_aeration"]
+    code, staging = cli(
+        "blower",
+        "staging",
+        "--plant",
+        "NORTH",
+        "--required-airflow-nm3-h",
+        "2600",
+        "--current-blowers",
+        "B1",
+        "--tariff",
+        "0.125",
+    )
+    assert code == 1
+    assert staging["recommended"]["blowers"][0]["code"] == "B2"
+    assert staging["saving_cents_d"] == 11040
+    code, infeasible = cli(
+        "blower", "staging", "--plant", "NORTH", "--required-airflow-nm3-h", "500"
+    )
+    assert code == 1
+    assert infeasible["flags"] == ["below_minimum_turndown"]
+    code, payload = cli(
+        "blower",
+        "observe",
+        "O1",
+        "--blower",
+        "B9",
+        "--on-date",
+        "2026-03-01",
+        "--airflow-nm3-h",
+        "2600",
+        "--power-kw",
+        "150",
+        "--do-mg-l",
+        "2",
+        "--bod-removed-kg",
+        "3000",
+        "--nitrogen-removed-kg",
+        "300",
+    )
+    assert code == 2
+    assert payload["error"] == "not_found"
+    code, payload = cli(
+        "blower",
+        "setpoint",
+        "--plant",
+        "NORTH",
+        "--bod-load-kg-d",
+        "3000",
+        "--nitrogen-load-kg-d",
+        "300",
+        "--temperature-c",
+        "15",
+        "--tariff",
+        "0.123456",
+    )
+    assert code == 2
+    assert payload["error"] == "invalid_input"
