@@ -145,7 +145,7 @@ BIOSOLIDS_HANDLERS: dict[str, Handler] = {
     "biosolids_sample_show": call_negative(
         biosolids_qa.get_sample, lambda r: r["verdict"] != "pass", "code"
     ),
-    "biosolids_limits": call(biosolids_qa.route_limits, "route"),
+    "biosolids_limits": call(lambda _store, route: biosolids_qa.route_limits(route), "route"),
     "biosolids_batch": call_negative(
         biosolids_reports.batch_qa,
         lambda r: bool(
