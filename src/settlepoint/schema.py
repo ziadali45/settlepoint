@@ -9,6 +9,7 @@ add the next version instead, so existing databases upgrade cleanly.
 
 from __future__ import annotations
 
+from settlepoint.schema_air import MIGRATIONS as AIR_MIGRATIONS
 from settlepoint.schema_control import MIGRATIONS as CONTROL_MIGRATIONS
 from settlepoint.schema_dispatch import MIGRATIONS as DISPATCH_MIGRATIONS
 from settlepoint.schema_flow import MIGRATIONS as FLOW_MIGRATIONS
@@ -33,8 +34,9 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
     *OPTIMISATION_MIGRATIONS,
     *DISPATCH_MIGRATIONS,
     *FLOW_MIGRATIONS,
+    *AIR_MIGRATIONS,
 )
 
 # The version a fully migrated database reports; bump with each new
 # migration appended in the era modules.
-SCHEMA_VERSION = 72
+SCHEMA_VERSION = 74
