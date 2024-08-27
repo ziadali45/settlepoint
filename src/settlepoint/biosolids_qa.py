@@ -26,74 +26,61 @@ SAMPLE_KINDS = ("initial", "retest")
 CONDITIONAL_RATIO = 0.9
 _STATE_RANK = {"pass": 0, "not_assessed": 0, "conditional": 1, "fail": 2}
 
+# Metal tiers shared by routes: pollutant-concentration limits for
+# material going to land, ceiling limits for contained routes.
+_STRICT_METALS: dict[str, tuple[str, float]] = {
+    "cadmium_mg_kg_ds": ("max", 39.0),
+    "lead_mg_kg_ds": ("max", 300.0),
+    "zinc_mg_kg_ds": ("max", 2800.0),
+    "copper_mg_kg_ds": ("max", 1500.0),
+    "nickel_mg_kg_ds": ("max", 420.0),
+    "mercury_mg_kg_ds": ("max", 17.0),
+}
+_CEILING_METALS: dict[str, tuple[str, float]] = {
+    "cadmium_mg_kg_ds": ("max", 85.0),
+    "lead_mg_kg_ds": ("max", 840.0),
+    "zinc_mg_kg_ds": ("max", 7500.0),
+    "copper_mg_kg_ds": ("max", 4300.0),
+    "nickel_mg_kg_ds": ("max", 420.0),
+    "mercury_mg_kg_ds": ("max", 57.0),
+}
+_STRICT_PATHOGENS: dict[str, tuple[str, float]] = {
+    "vs_reduction_pct": ("min", 38.0),
+    "e_coli_cfu_per_g_ds": ("max", 1000.0),
+    "salmonella_detected": ("max", 0.0),
+}
+
 # route -> parameter -> (kind, limit); kind is "max" or "min".
 ROUTE_LIMITS: dict[str, dict[str, tuple[str, float]]] = {
     "land_application": {
         "dry_solids_pct": ("min", 18.0),
         "volatile_solids_pct": ("max", 75.0),
-        "vs_reduction_pct": ("min", 38.0),
-        "e_coli_cfu_per_g_ds": ("max", 1000.0),
-        "salmonella_detected": ("max", 0.0),
-        "cadmium_mg_kg_ds": ("max", 39.0),
-        "lead_mg_kg_ds": ("max", 300.0),
-        "zinc_mg_kg_ds": ("max", 2800.0),
-        "copper_mg_kg_ds": ("max", 1500.0),
-        "nickel_mg_kg_ds": ("max", 420.0),
-        "mercury_mg_kg_ds": ("max", 17.0),
+        **_STRICT_PATHOGENS,
+        **_STRICT_METALS,
     },
     "composting": {
         "dry_solids_pct": ("min", 40.0),
         "volatile_solids_pct": ("max", 65.0),
-        "vs_reduction_pct": ("min", 38.0),
-        "e_coli_cfu_per_g_ds": ("max", 1000.0),
-        "salmonella_detected": ("max", 0.0),
-        "cadmium_mg_kg_ds": ("max", 39.0),
-        "lead_mg_kg_ds": ("max", 300.0),
-        "zinc_mg_kg_ds": ("max", 2800.0),
-        "copper_mg_kg_ds": ("max", 1500.0),
-        "nickel_mg_kg_ds": ("max", 420.0),
-        "mercury_mg_kg_ds": ("max", 17.0),
+        **_STRICT_PATHOGENS,
+        **_STRICT_METALS,
     },
-    "incineration": {
-        "dry_solids_pct": ("min", 25.0),
-        "cadmium_mg_kg_ds": ("max", 85.0),
-        "lead_mg_kg_ds": ("max", 840.0),
-        "zinc_mg_kg_ds": ("max", 7500.0),
-        "copper_mg_kg_ds": ("max", 4300.0),
-        "nickel_mg_kg_ds": ("max", 420.0),
-        "mercury_mg_kg_ds": ("max", 57.0),
-    },
+    "incineration": {"dry_solids_pct": ("min", 25.0), **_CEILING_METALS},
     "landfill": {
         "dry_solids_pct": ("min", 20.0),
         "volatile_solids_pct": ("max", 75.0),
         "e_coli_cfu_per_g_ds": ("max", 2000000.0),
-        "cadmium_mg_kg_ds": ("max", 85.0),
-        "lead_mg_kg_ds": ("max", 840.0),
-        "zinc_mg_kg_ds": ("max", 7500.0),
-        "copper_mg_kg_ds": ("max", 4300.0),
-        "nickel_mg_kg_ds": ("max", 420.0),
-        "mercury_mg_kg_ds": ("max", 57.0),
+        **_CEILING_METALS,
     },
     "external_digestion": {
         "dry_solids_pct": ("min", 3.0),
         "e_coli_cfu_per_g_ds": ("max", 2000000.0),
-        "cadmium_mg_kg_ds": ("max", 39.0),
-        "lead_mg_kg_ds": ("max", 300.0),
-        "zinc_mg_kg_ds": ("max", 2800.0),
-        "copper_mg_kg_ds": ("max", 1500.0),
-        "nickel_mg_kg_ds": ("max", 420.0),
-        "mercury_mg_kg_ds": ("max", 17.0),
+        **_STRICT_METALS,
     },
     "other": {
         "dry_solids_pct": ("min", 10.0),
         "volatile_solids_pct": ("max", 85.0),
         "e_coli_cfu_per_g_ds": ("max", 2000000.0),
-        "cadmium_mg_kg_ds": ("max", 85.0),
-        "lead_mg_kg_ds": ("max", 840.0),
-        "zinc_mg_kg_ds": ("max", 7500.0),
-        "copper_mg_kg_ds": ("max", 4300.0),
-        "nickel_mg_kg_ds": ("max", 420.0),
-        "mercury_mg_kg_ds": ("max", 57.0),
+        **_CEILING_METALS,
     },
 }
 
