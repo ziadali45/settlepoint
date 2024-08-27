@@ -11,6 +11,7 @@ import argparse
 from typing import Any
 
 from settlepoint.cli_parser_admin import register_admin
+from settlepoint.cli_parser_air import register_air
 from settlepoint.cli_parser_alerts import register_alarm, register_odour
 from settlepoint.cli_parser_analytics import register_analytics
 from settlepoint.cli_parser_chemicals import register_chemical, register_stock
@@ -81,6 +82,7 @@ def build_parser() -> argparse.ArgumentParser:
     register_wet_weather(sub, leaf, group)
     register_energy_plan(sub, leaf, group)
     register_flow(sub, leaf, group)
+    register_air(sub, leaf, group)
     return parser
 
 

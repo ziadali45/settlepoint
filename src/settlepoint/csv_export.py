@@ -428,6 +428,57 @@ _DATASETS: dict[str, tuple[tuple[str, ...], str]] = {
             "boiler_heat_kwh",
         ),
     ),
+    "blower_observations": (
+        (
+            "plant_code",
+            "code",
+            "blower_code",
+            "observed_on",
+            "airflow_nm3_h",
+            "power_kw",
+            "run_hours",
+            "do_mg_l",
+            "temperature_c",
+            "flow_m3d",
+            "bod_removed_kg",
+            "nitrogen_removed_kg",
+        ),
+        "SELECT plant_code, code, blower_code, observed_on, airflow_nm3_h,"
+        " power_kw, run_hours, do_mg_l, temperature_c, flow_m3d,"
+        " bod_removed_kg, nitrogen_removed_kg FROM blower_observations"
+        " WHERE (? IS NULL OR plant_code = ?)"
+        " AND (? IS NULL OR observed_on >= ?) AND (? IS NULL OR observed_on <= ?)"
+        " ORDER BY observed_on, blower_code, code",
+    ),
+    "biosolids_qa": (
+        (
+            "plant_code",
+            "code",
+            "batch_code",
+            "sampled_on",
+            "route",
+            "sample_kind",
+            "dry_solids_pct",
+            "volatile_solids_pct",
+            "vs_reduction_pct",
+            "e_coli_cfu_per_g_ds",
+            "salmonella_detected",
+            "cadmium_mg_kg_ds",
+            "lead_mg_kg_ds",
+            "zinc_mg_kg_ds",
+            "copper_mg_kg_ds",
+            "nitrogen_pct_ds",
+            "phosphorus_pct_ds",
+        ),
+        "SELECT plant_code, code, batch_code, sampled_on, route, sample_kind,"
+        " dry_solids_pct, volatile_solids_pct, vs_reduction_pct,"
+        " e_coli_cfu_per_g_ds, salmonella_detected, cadmium_mg_kg_ds,"
+        " lead_mg_kg_ds, zinc_mg_kg_ds, copper_mg_kg_ds, nitrogen_pct_ds,"
+        " phosphorus_pct_ds FROM biosolids_qa_samples"
+        " WHERE (? IS NULL OR plant_code = ?)"
+        " AND (? IS NULL OR sampled_on >= ?) AND (? IS NULL OR sampled_on <= ?)"
+        " ORDER BY sampled_on, code",
+    ),
 }
 
 DATASETS = tuple(sorted(_DATASETS))
