@@ -12,6 +12,7 @@ from __future__ import annotations
 from settlepoint.schema_control import MIGRATIONS as CONTROL_MIGRATIONS
 from settlepoint.schema_dispatch import MIGRATIONS as DISPATCH_MIGRATIONS
 from settlepoint.schema_foundation import MIGRATIONS as FOUNDATION_MIGRATIONS
+from settlepoint.schema_network_ops import MIGRATIONS as NETWORK_OPS_MIGRATIONS
 from settlepoint.schema_operations import MIGRATIONS as OPERATIONS_MIGRATIONS
 from settlepoint.schema_optimisation import MIGRATIONS as OPTIMISATION_MIGRATIONS
 from settlepoint.schema_polishing import MIGRATIONS as POLISHING_MIGRATIONS
@@ -31,8 +32,9 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
     *POLISHING_MIGRATIONS,
     *OPTIMISATION_MIGRATIONS,
     *DISPATCH_MIGRATIONS,
+    *NETWORK_OPS_MIGRATIONS,
 )
 
 # The version a fully migrated database reports; bump with each new
 # migration appended in the era modules.
-SCHEMA_VERSION = 70
+SCHEMA_VERSION = 71

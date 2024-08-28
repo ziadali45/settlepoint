@@ -12,7 +12,7 @@ and `requirements-build.lock`.
    exact USD cents, milli-cent energy tariffs, parameter units. Typed
    errors carry stable codes. Nothing here touches the database.
 2. **Store** (`store.py`, `schema.py`) — append-only migrations in
-   `schema` (currently version 70), applied by `store`. The migration
+   `schema` (currently version 71), applied by `store`. The migration
    SQL lives in era modules that `schema` aggregates in version
    order: `schema_foundation` (versions 1-2), `schema_operations`
    (versions 3-10), `schema_control` (versions 11-19),
@@ -20,7 +20,10 @@ and `requirements-build.lock`.
    (versions 29-36), `schema_process` (versions 37-46),
    `schema_treatment` (versions 47-53), `schema_polishing`
    (versions 54-62), `schema_optimisation` (versions 63-68), and
-   `schema_dispatch` (versions 69-70).
+   `schema_dispatch` (versions 69-70), and `schema_network_ops`
+   (versions 71-72: sewer flushing routes, sediment observations
+   and flush events; standby fuel tanks, readings, deliveries,
+   consumption and quality tests).
    Transactions (`BEGIN IMMEDIATE`; nested calls
    join the outer transaction), savepoints, the audit trail, and
    closed allowlists for code-keyed tables and readable pragmas.
