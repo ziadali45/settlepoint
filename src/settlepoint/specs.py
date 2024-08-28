@@ -165,6 +165,9 @@ WET_WEATHER_FORECAST_STATUSES = ("issued", "superseded", "verified")
 WET_WEATHER_RECOMMENDATIONS = ("none", "monitor", "drawdown", "urgent_drawdown")
 FLUSH_ROUTE_STATUSES = ("active", "suspended", "retired")
 SEDIMENT_METHODS = ("cctv", "sonar", "manual", "jetting_return")
+FUEL_KINDS = ("diesel", "hvo", "kerosene", "lpg")
+FUEL_TANK_STATUSES = ("in_service", "maintenance", "out_of_service", "retired")
+FUEL_CONSUMPTION_REASONS = ("test", "outage", "exercise", "transfer", "other")
 ACTOR_ROLES = ("viewer", "operator", "supervisor", "admin")
 CERTIFICATION_KINDS = (
     "plant_operation",
