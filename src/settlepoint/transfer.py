@@ -165,6 +165,10 @@ _TABLE_ORDER: tuple[str, ...] = (
     "heat_sources",
     "heat_sinks",
     "heat_days",
+    "flush_routes",
+    "flush_route_segments",
+    "sediment_observations",
+    "flush_events",
     "audit_log",
 )
 
