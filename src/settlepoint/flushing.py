@@ -14,8 +14,8 @@ from __future__ import annotations
 import math
 from typing import Any
 
-from settlepoint import entities, network, specs
-from settlepoint.errors import conflict, not_found
+from settlepoint import entities, network, network_assets, ranking, specs
+from settlepoint.errors import conflict, duplicate, invalid, not_found
 from settlepoint.store import Store, require_actor
 
 Row = dict[str, Any]
@@ -123,3 +123,75 @@ def set_route_status(store: Store, actor: str | None, code: str, status: str) ->
         code,
         status,
     )
+
+
+_SEGMENT_SELECT = (
+    "SELECT s.*, p.catchment_code, p.diameter_mm, p.length_m, p.material,"
+    " p.status AS pipe_status, p.upstream_manhole_code, p.downstream_manhole_code,"
+    " up.invert_level_m AS upstream_invert_m, down.invert_level_m AS downstream_invert_m"
+    " FROM flush_route_segments s JOIN pipe_segments p ON p.code = s.pipe_code"
+    " JOIN manholes up ON up.code = p.upstream_manhole_code"
+    " JOIN manholes down ON down.code = p.downstream_manhole_code"
+)
+
+
+def _dress_segment(row: Row) -> Row:
+    fall = float(row["upstream_invert_m"]) - float(row["downstream_invert_m"])
+    row["gradient_pct"] = round(100.0 * fall / float(row["length_m"]), 3)
+    row["flat"] = row["gradient_pct"] < network_assets.MIN_GRADIENT_PCT
+    row["volume_m3"] = round(pipe_volume_m3(float(row["diameter_mm"]), float(row["length_m"])), 3)
+    return row
+
+
+def route_segments(store: Store, route_code: str) -> list[Row]:
+    """Ordered segments of one route, gradient and volume derived."""
+    route = get_route(store, route_code)
+    rows = store.query_all(
+        _SEGMENT_SELECT + " WHERE s.route_code = ? ORDER BY s.sequence_no", (route["code"],)
+    )
+    return [_dress_segment(row) for row in rows]
+
+
+def add_segment(
+    store: Store, actor: str | None, code: str, route_code: str, pipe_code: str, sequence_no: int
+) -> Row:
+    """Add one in-service pipe of the route's catchment at a sequence."""
+    actor = require_actor(actor)
+    code = specs.require_code(code)
+    sequence = specs.require_positive_int(sequence_no, "sequence_no")
+    with store.transaction():
+        route = get_route(store, route_code)
+        if route["status"] == "retired":
+            raise conflict(f"flush route {route['code']} is retired")
+        pipe = network_assets.get_pipe(store, pipe_code)
+        if pipe["catchment_code"] != route["catchment_code"]:
+            raise conflict("pipe belongs to a different catchment than the route")
+        if pipe["status"] != "in_service":
+            raise invalid("pipe", f"{pipe['code']} is {pipe['status']}, not in_service")
+        if store.exists("flush_route_segments", code):
+            raise duplicate("flush route segment", code)
+        clash = store.query_one(
+            "SELECT code FROM flush_route_segments WHERE route_code = ?"
+            " AND (pipe_code = ? OR sequence_no = ?)",
+            (route["code"], pipe["code"], sequence),
+        )
+        if clash is not None:
+            raise conflict(f"route already has segment {clash['code']} at that pipe or sequence")
+        store.insert_row(
+            "flush_route_segments",
+            {
+                "code": code,
+                "route_code": route["code"],
+                "pipe_code": pipe["code"],
+                "sequence_no": sequence,
+                "created_at": specs.format_datetime(specs.now_utc()),
+            },
+        )
+        store.audit(
+            actor, "add_segment", "flush_route", str(route["code"]), f"{sequence}:{pipe['code']}"
+        )
+    return next(s for s in route_segments(store, str(route["code"])) if s["code"] == code)
+
+
+def route_volume_m3(segments: list[Row]) -> float:
+    return ranking.total(segments, "volume_m3", 3)
