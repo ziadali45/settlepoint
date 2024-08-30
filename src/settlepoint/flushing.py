@@ -195,3 +195,84 @@ def add_segment(
 
 def route_volume_m3(segments: list[Row]) -> float:
     return ranking.total(segments, "volume_m3", 3)
+
+
+def sediment_band(depth_pct: float) -> str:
+    if depth_pct < 5:
+        return "clean"
+    if depth_pct < 15:
+        return "light"
+    if depth_pct < 30:
+        return "moderate"
+    return "heavy" if depth_pct < 50 else "severe"
+
+
+def sediment_verdict(row: Row) -> Row:
+    depth_pct = 100.0 * float(row["sediment_depth_mm"]) / float(row["diameter_mm"])
+    problems = []
+    if depth_pct >= 30:
+        problems.append("heavy_sediment")
+    if int(row["sediment_grade"]) >= 4:
+        problems.append("high_sediment_grade")
+    return {
+        "depth_pct_of_diameter": round(depth_pct, 2),
+        "band": sediment_band(depth_pct),
+        **entities.verdict_fields(problems, "acceptable"),
+    }
+
+
+def record_sediment(
+    store: Store,
+    actor: str | None,
+    code: str,
+    pipe_code: str,
+    observed_on: str,
+    sediment_depth_mm: float,
+    sediment_grade: int,
+    method: str,
+    *,
+    note: str = "",
+) -> Row:
+    """Record sediment depth and grade observed in one pipe."""
+    actor = require_actor(actor)
+    code = specs.require_code(code)
+    day = specs.parse_date(observed_on, "observed_on").isoformat()
+    depth = specs.require_non_negative(sediment_depth_mm, "sediment_depth_mm")
+    grade = specs.require_condition_grade(sediment_grade, "sediment_grade")
+    method = specs.require_choice(method, specs.SEDIMENT_METHODS, "method")
+    with store.transaction():
+        pipe = network_assets.get_pipe(store, pipe_code)
+        if depth > float(pipe["diameter_mm"]):
+            raise invalid("sediment_depth_mm", "cannot exceed the pipe diameter")
+        if store.exists("sediment_observations", code):
+            raise duplicate("sediment observation", code)
+        store.insert_row(
+            "sediment_observations",
+            {
+                "code": code,
+                "pipe_code": pipe["code"],
+                "observed_on": day,
+                "sediment_depth_mm": depth,
+                "sediment_grade": grade,
+                "method": method,
+                "note": specs.optional_text(note, "note"),
+                "created_at": specs.format_datetime(specs.now_utc()),
+            },
+        )
+        store.audit(actor, "record", "sediment", code, f"{pipe['code']} {depth:g}mm")
+    return next(o for o in list_sediment(store, str(pipe["code"])) if o["code"] == code)
+
+
+def list_sediment(
+    store: Store, pipe_code: str | None = None, since: str | None = None, until: str | None = None
+) -> list[Row]:
+    pipe = specs.optional_code(pipe_code, "pipe")
+    rows = store.query_all(
+        "SELECT o.*, p.diameter_mm, p.catchment_code FROM sediment_observations o"
+        " JOIN pipe_segments p ON p.code = o.pipe_code"
+        " WHERE (? IS NULL OR o.pipe_code = ?)"
+        " AND (? IS NULL OR o.observed_on >= ?) AND (? IS NULL OR o.observed_on <= ?)"
+        " ORDER BY o.observed_on, o.code",
+        (pipe, pipe, *specs.optional_date_range(since, until)),
+    )
+    return [{**row, **sediment_verdict(row)} for row in rows]
