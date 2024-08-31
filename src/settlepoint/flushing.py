@@ -276,3 +276,18 @@ def list_sediment(
         (pipe, pipe, *specs.optional_date_range(since, until)),
     )
     return [{**row, **sediment_verdict(row)} for row in rows]
+
+
+def segments_by_route(store: Store, catchment_code: str | None = None) -> dict[str, list[Row]]:
+    """Segments of every active route grouped by route, one query."""
+    catchment = specs.optional_code(catchment_code, "catchment")
+    rows = store.query_all(
+        _SEGMENT_SELECT + " JOIN flush_routes r ON r.code = s.route_code"
+        " WHERE r.status = 'active' AND (? IS NULL OR r.catchment_code = ?)"
+        " ORDER BY s.route_code, s.sequence_no",
+        (catchment, catchment),
+    )
+    grouped: dict[str, list[Row]] = {}
+    for row in rows:
+        grouped.setdefault(str(row["route_code"]), []).append(_dress_segment(row))
+    return grouped
