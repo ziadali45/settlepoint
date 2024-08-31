@@ -11,7 +11,7 @@ Criticality weights priority, not the underlying sediment risk.
 from __future__ import annotations
 
 import math
-from datetime import date
+from datetime import date, timedelta
 from typing import Any
 
 from settlepoint import flushing, specs
@@ -133,3 +133,109 @@ def effective_interval_days(interval_days: int, risk_score: float | None) -> int
     else:
         factor = 1.0
     return math.ceil(interval_days * factor)
+
+
+def _schedule_entries(store: Store, catchment_code: str | None, as_of: date) -> list[Row]:
+    """Active routes with risk, due state and resource estimates.
+
+    Four set-based queries cover every route: routes, segments,
+    latest sediment and last flush, however many routes exist.
+    """
+    routes = flushing.list_routes(store, catchment_code, "active")
+    grouped = flushing.segments_by_route(store, catchment_code)
+    latest = _latest_sediment(store, None, as_of)
+    last_rows = store.query_all(
+        "SELECT route_code, MAX(flushed_on) AS last_flushed_on FROM flush_events"
+        " WHERE flushed_on <= ? GROUP BY route_code",
+        (as_of.isoformat(),),
+    )
+    last_flush = {str(r["route_code"]): r["last_flushed_on"] for r in last_rows}
+    entries = []
+    for route in routes:
+        segments = grouped.get(str(route["code"]), [])
+        risk = _risk_payload(route, segments, latest, as_of)
+        interval = effective_interval_days(int(route["interval_days"]), risk["risk_score"])
+        last = last_flush.get(str(route["code"]))
+        next_due = (
+            specs.parse_date(str(last), "flushed_on") + timedelta(days=interval) if last else None
+        )
+        days_until = (next_due - as_of).days if next_due else None
+        if next_due is None:
+            state = "never_flushed"
+        elif days_until is not None and days_until < 0:
+            state = "overdue"
+        elif days_until is not None and days_until <= DUE_SOON_DAYS:
+            state = "due_soon"
+        else:
+            state = "scheduled"
+        volume = flushing.route_volume_m3(segments)
+        entries.append(
+            {
+                "route_code": route["code"],
+                "catchment_code": route["catchment_code"],
+                "criticality": route["criticality"],
+                "segments": len(segments),
+                "total_length_m": route["total_length_m"],
+                "risk_score": risk["risk_score"],
+                "band": risk["band"],
+                "priority_score": risk["priority_score"],
+                "interval_days": route["interval_days"],
+                "effective_interval_days": interval,
+                "last_flushed_on": last,
+                "next_due_on": next_due.isoformat() if next_due else None,
+                "days_until_due": days_until,
+                "days_overdue": -days_until if days_until is not None and days_until < 0 else 0,
+                "state": state,
+                "estimated_water_m3": round(FLUSH_VOLUMES * volume, 2),
+                "estimated_crew_hours": round(
+                    int(route["crew_size"])
+                    * (float(route["total_length_m"]) / 500.0 + 0.5 * len(segments)),
+                    2,
+                ),
+                "partial": risk["partial"],
+            }
+        )
+    entries.sort(
+        key=lambda e: (
+            e["priority_score"] is None,
+            -float(e["priority_score"] or 0.0),
+            str(e["route_code"]),
+        )
+    )
+    return entries
+
+
+def flushing_schedule(
+    store: Store, catchment_code: str | None = None, as_of: str | None = None
+) -> Row:
+    """Every active route by priority, with due state and estimates."""
+    reference = specs.as_of_day(as_of)
+    entries = _schedule_entries(store, catchment_code, reference)
+    return {
+        "as_of": reference.isoformat(),
+        "catchment_code": specs.optional_code(catchment_code, "catchment"),
+        "routes": entries,
+        "overdue": [e["route_code"] for e in entries if e["state"] in ("overdue", "never_flushed")],
+        "partial": not entries or any(e["partial"] for e in entries),
+    }
+
+
+def flushing_due(
+    store: Store, catchment_code: str | None = None, within_days: int = 30, as_of: str | None = None
+) -> Row:
+    """Routes never flushed, overdue, or due within the horizon."""
+    reference = specs.as_of_day(as_of)
+    horizon = specs.require_within_days(within_days)
+    entries = [
+        e
+        for e in _schedule_entries(store, catchment_code, reference)
+        if e["state"] in ("never_flushed", "overdue")
+        or (e["days_until_due"] is not None and int(e["days_until_due"]) <= horizon)
+    ]
+    return {
+        "as_of": reference.isoformat(),
+        "within_days": horizon,
+        "due": entries,
+        "overdue": sum(1 for e in entries if e["state"] in ("never_flushed", "overdue")),
+        "partial": any(e["partial"] for e in entries),
+    }
