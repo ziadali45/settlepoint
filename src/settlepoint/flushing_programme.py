@@ -239,3 +239,34 @@ def flushing_due(
         "overdue": sum(1 for e in entries if e["state"] in ("never_flushed", "overdue")),
         "partial": any(e["partial"] for e in entries),
     }
+
+
+def flushing_budget(
+    store: Store,
+    horizon_days: int,
+    water_cost_cents_per_m3: int,
+    crew_cost_cents_per_hour: int,
+    catchment_code: str | None = None,
+    as_of: str | None = None,
+) -> Row:
+    """Water, crew and cost to flush everything due in the horizon."""
+    horizon = specs.require_int_between(horizon_days, "horizon_days", 1, 365)
+    water_rate = specs.require_non_negative_int(water_cost_cents_per_m3, "water_cost_cents_per_m3")
+    crew_rate = specs.require_non_negative_int(crew_cost_cents_per_hour, "crew_cost_cents_per_hour")
+    due = flushing_due(store, catchment_code, horizon, as_of)
+    water = round(sum(float(e["estimated_water_m3"]) for e in due["due"]), 2)
+    crew_hours = round(sum(float(e["estimated_crew_hours"]) for e in due["due"]), 2)
+    water_cost = round(water * water_rate)
+    crew_cost = round(crew_hours * crew_rate)
+    return {
+        "as_of": due["as_of"],
+        "horizon_days": horizon,
+        "routes_due": len(due["due"]),
+        "route_codes": [e["route_code"] for e in due["due"]],
+        "estimated_water_m3": water,
+        "estimated_crew_hours": crew_hours,
+        "water_cost_cents": water_cost,
+        "crew_cost_cents": crew_cost,
+        "total_cost_cents": water_cost + crew_cost,
+        "partial": due["partial"],
+    }
