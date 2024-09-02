@@ -10,6 +10,7 @@ weather. Summary, trend and catchment comparison close the loop.
 
 from __future__ import annotations
 
+from datetime import timedelta
 from typing import Any
 
 from settlepoint import entities, flushing, ranking, specs
@@ -125,3 +126,51 @@ def list_events(
         (route, route, catchment, catchment, *specs.optional_date_range(since, until)),
     )
     return [{**row, **_event_verdict(row)} for row in rows]
+
+
+def _blockages(store: Store, catchment_code: str, since: str, until: str) -> int:
+    row = store.query_one_required(
+        "SELECT COUNT(*) AS n FROM overflow_events WHERE catchment_code = ?"
+        " AND cause = 'blockage' AND date(started_at) BETWEEN ? AND ?",
+        (catchment_code, since, until),
+    )
+    return int(row["n"])
+
+
+def flushing_effectiveness(store: Store, route_code: str, since: str, until: str) -> Row:
+    """Sediment removal and repeat-blockage change for one route."""
+    start, end = specs.require_date_range(since, until)
+    route = flushing.get_route(store, route_code)
+    events = list_events(store, str(route["code"]), None, start, end)
+    window_days = (specs.parse_date(end, "until") - specs.parse_date(start, "since")).days + 1
+    prior_until = specs.parse_date(start, "since") - timedelta(days=1)
+    prior_since = prior_until - timedelta(days=window_days - 1)
+    catchment = str(route["catchment_code"])
+    current = _blockages(store, catchment, start, end)
+    prior = _blockages(store, catchment, prior_since.isoformat(), prior_until.isoformat())
+    removals = ranking.optional_values(events, "sediment_removal_pct")
+    sediment_kg = ranking.total(events, "sediment_removed_kg")
+    cost = sum(int(e["cost_cents"]) for e in events)
+    return {
+        "route_code": route["code"],
+        "catchment_code": catchment,
+        "since": start,
+        "until": end,
+        "events": len(events),
+        "effective_events": sum(1 for e in events if e["effective"]),
+        "mean_sediment_removal_pct": ranking.mean(removals, 2),
+        "sediment_removed_kg": sediment_kg,
+        "water_volume_m3": ranking.total(events, "water_volume_m3"),
+        "crew_hours": ranking.total(events, "crew_hours"),
+        "cost_cents": cost,
+        "cost_per_kg_removed_cents": round(cost / sediment_kg, 2) if sediment_kg else None,
+        "velocity_target_met_pct": ranking.pct(
+            sum(1 for e in events if e["meets_velocity_target"]), len(events)
+        ),
+        "blockages_prior": prior,
+        "blockages_current": current,
+        "prior_since": prior_since.isoformat(),
+        "prior_until": prior_until.isoformat(),
+        "blockage_reduction_pct": ranking.pct(prior - current, prior),
+        "partial": not events,
+    }
