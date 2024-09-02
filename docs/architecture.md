@@ -80,7 +80,8 @@ and `requirements-build.lock`.
      scoring and budget programmes (`rehab`), catchment growth
      and load forecasting (`growth`), flood defence freeboard
      (`flood`), sewer flushing routes and sediment risk (`flushing`,
-     programme scheduling and effectiveness in `flushing_programme`),
+     programme scheduling in `flushing_programme`, flush events and
+     effectiveness in `flushing_reports`),
      standby fuel tanks and readings (`fuel`, autonomy and
      resilience in `fuel_resilience`).
    - Trade-effluent consents, strength limits and discharge compliance
