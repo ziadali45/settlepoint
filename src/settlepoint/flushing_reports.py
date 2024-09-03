@@ -13,7 +13,7 @@ from __future__ import annotations
 from datetime import timedelta
 from typing import Any
 
-from settlepoint import entities, flushing, ranking, specs
+from settlepoint import entities, flushing, flushing_programme, network, ranking, specs
 from settlepoint.errors import conflict, duplicate
 from settlepoint.store import Store, require_actor
 
@@ -173,4 +173,125 @@ def flushing_effectiveness(store: Store, route_code: str, since: str, until: str
         "prior_until": prior_until.isoformat(),
         "blockage_reduction_pct": ranking.pct(prior - current, prior),
         "partial": not events,
+    }
+
+
+def flushing_summary(
+    store: Store,
+    catchment_code: str | None = None,
+    since: str | None = None,
+    until: str | None = None,
+    as_of: str | None = None,
+) -> Row:
+    """Route fleet, flushing totals and overdue routes at a glance."""
+    routes = flushing.list_routes(store, catchment_code)
+    events = list_events(store, None, catchment_code, since, until)
+    schedule = flushing_programme.flushing_schedule(store, catchment_code, as_of)
+    removals = ranking.optional_values(events, "sediment_removal_pct")
+    risks = ranking.optional_values(schedule["routes"], "risk_score")
+    return {
+        "catchment_code": specs.optional_code(catchment_code, "catchment"),
+        "as_of": schedule["as_of"],
+        "routes": len(routes),
+        "active_routes": sum(1 for r in routes if r["status"] == "active"),
+        "segments": sum(int(r["segments"]) for r in routes),
+        "total_length_m": round(sum(float(r["total_length_m"]) for r in routes), 2),
+        "events": len(events),
+        "effective_events": sum(1 for e in events if e["effective"]),
+        "mean_sediment_removal_pct": ranking.mean(removals, 2),
+        "sediment_removed_kg": ranking.total(events, "sediment_removed_kg"),
+        "water_volume_m3": ranking.total(events, "water_volume_m3"),
+        "crew_hours": ranking.total(events, "crew_hours"),
+        "cost_cents": sum(int(e["cost_cents"]) for e in events),
+        "mean_risk_score": ranking.mean(risks, 2),
+        "overdue_routes": schedule["overdue"],
+        "partial": not routes or schedule["partial"],
+    }
+
+
+def flushing_trend(store: Store, catchment_code: str | None = None) -> Row:
+    """Monthly flush count, removal, water and cost."""
+    events = list_events(store, None, catchment_code)
+    months = []
+    for month, rows in ranking.monthly_groups(events, "flushed_on"):
+        months.append(
+            {
+                "month": month,
+                "events": len(rows),
+                "mean_sediment_removal_pct": ranking.mean(
+                    ranking.optional_values(rows, "sediment_removal_pct"), 2
+                ),
+                "sediment_removed_kg": ranking.total(rows, "sediment_removed_kg"),
+                "water_volume_m3": ranking.total(rows, "water_volume_m3"),
+                "cost_cents": sum(int(r["cost_cents"]) for r in rows),
+            }
+        )
+    return {
+        "catchment_code": specs.optional_code(catchment_code, "catchment"),
+        "months": months,
+        "partial": not months,
+    }
+
+
+def flushing_compare(store: Store, since: str, until: str) -> Row:
+    """Rank catchments by mean sediment removal over one period."""
+    start, end = specs.require_date_range(since, until)
+    events = list_events(store, None, None, start, end)
+    window_days = (specs.parse_date(end, "until") - specs.parse_date(start, "since")).days + 1
+    prior_until = specs.parse_date(start, "since") - timedelta(days=1)
+    prior_since = prior_until - timedelta(days=window_days - 1)
+    blockage_rows = store.query_all(
+        "SELECT catchment_code,"
+        " SUM(CASE WHEN date(started_at) BETWEEN ? AND ? THEN 1 ELSE 0 END) AS current_n,"
+        " SUM(CASE WHEN date(started_at) BETWEEN ? AND ? THEN 1 ELSE 0 END) AS prior_n"
+        " FROM overflow_events WHERE cause = 'blockage'"
+        " AND date(started_at) BETWEEN ? AND ? GROUP BY catchment_code",
+        (
+            start,
+            end,
+            prior_since.isoformat(),
+            prior_until.isoformat(),
+            prior_since.isoformat(),
+            end,
+        ),
+    )
+    blockages = {str(r["catchment_code"]): r for r in blockage_rows}
+    entries = []
+    for catchment in network.list_catchments(store):
+        code = str(catchment["code"])
+        own = [e for e in events if e["catchment_code"] == code]
+        counts = blockages.get(code, {"current_n": 0, "prior_n": 0})
+        entries.append(
+            {
+                "catchment_code": code,
+                "plant_code": catchment["plant_code"],
+                "events": len(own),
+                "mean_sediment_removal_pct": ranking.mean(
+                    ranking.optional_values(own, "sediment_removal_pct"), 2
+                ),
+                "sediment_removed_kg": ranking.total(own, "sediment_removed_kg"),
+                "water_volume_m3": ranking.total(own, "water_volume_m3"),
+                "cost_cents": sum(int(e["cost_cents"]) for e in own),
+                "blockages_prior": int(counts["prior_n"]),
+                "blockages_current": int(counts["current_n"]),
+                "blockage_reduction_pct": ranking.pct(
+                    int(counts["prior_n"]) - int(counts["current_n"]), int(counts["prior_n"])
+                ),
+                "partial": not own,
+            }
+        )
+    entries.sort(
+        key=lambda e: (
+            e["mean_sediment_removal_pct"] is None,
+            -float(e["mean_sediment_removal_pct"] or 0.0),
+            str(e["catchment_code"]),
+        )
+    )
+    best = entries[0]["catchment_code"] if entries and not entries[0]["partial"] else None
+    return {
+        "since": start,
+        "until": end,
+        "catchments": entries,
+        "best_catchment": best,
+        "partial": not entries or any(e["partial"] for e in entries),
     }
