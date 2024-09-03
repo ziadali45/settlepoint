@@ -1,0 +1,143 @@
+"""Standby fuel tanks, level readings, deliveries and consumption.
+
+A tank may serve one generator asset at its plant. Reserve is
+the level autonomy is measured above, reorder the level that
+triggers a delivery; both sit below capacity and reserve below
+reorder, refused otherwise rather than silently reordered.
+Deliveries are reconciled book-versus-dipped, consumption is
+checked against the burn expected at the stated load, and
+quality, autonomy and resilience live in ``fuel_resilience``.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from settlepoint import assets, entities, ranking, specs
+from settlepoint.errors import invalid, not_found
+from settlepoint.store import Store, require_actor
+
+Row = dict[str, Any]
+TANK_REGISTRY = entities.Registry("fuel_tanks", "fuel tank", "fuel_tank")
+TANK_TRANSITIONS: dict[str, tuple[str, ...]] = {
+    "in_service": ("maintenance", "out_of_service", "retired"),
+    "maintenance": ("in_service", "out_of_service", "retired"),
+    "out_of_service": ("in_service", "maintenance", "retired"),
+    "retired": (),
+}
+_TANK_SELECT = (
+    "SELECT t.*, (SELECT r.level_litres FROM fuel_readings r WHERE r.tank_code = t.code"
+    " ORDER BY r.read_on DESC, r.code DESC LIMIT 1) AS latest_level_litres,"
+    " (SELECT r.read_on FROM fuel_readings r WHERE r.tank_code = t.code"
+    " ORDER BY r.read_on DESC, r.code DESC LIMIT 1) AS latest_read_on"
+    " FROM fuel_tanks t"
+)
+
+
+def burn_at_load_litres_per_hour(tank: Row, load_pct: float) -> float:
+    """Burn at a load: a quarter at idle, rising linearly to full."""
+    load = specs.require_positive_at_most(load_pct, "load_pct", 110.0)
+    return float(tank["full_load_burn_litres_per_hour"]) * (0.25 + 0.75 * load / 100.0)
+
+
+def _dress_tank(row: Row) -> Row:
+    level = row["latest_level_litres"]
+    capacity = float(row["capacity_litres"])
+    pct = ranking.pct(float(level), capacity, 2) if level is not None else None
+    row["level_pct_of_capacity"] = pct
+    row["below_reserve"] = level is not None and float(level) <= float(row["reserve_litres"])
+    row["below_reorder"] = level is not None and float(level) <= float(row["reorder_litres"])
+    return row
+
+
+def create_tank(
+    store: Store,
+    actor: str | None,
+    code: str,
+    plant_code: str,
+    name: str,
+    fuel_kind: str,
+    capacity_litres: float,
+    reserve_litres: float,
+    reorder_litres: float,
+    full_load_burn_litres_per_hour: float,
+    rated_load_kw: float,
+    *,
+    asset_code: str | None = None,
+    unit_cost_cents_per_litre: int = 0,
+) -> Row:
+    """Create an in-service standby fuel tank at one plant."""
+    capacity = specs.require_positive(capacity_litres, "capacity_litres")
+    reserve = specs.require_non_negative(reserve_litres, "reserve_litres")
+    reorder = specs.require_positive(reorder_litres, "reorder_litres")
+    if reserve >= reorder:
+        raise invalid("reserve_litres", "must be below reorder_litres")
+    if reorder > capacity:
+        raise invalid("reorder_litres", "must not exceed capacity_litres")
+    values = {
+        "name": specs.require_text(name, "name"),
+        "fuel_kind": specs.require_choice(fuel_kind, specs.FUEL_KINDS, "fuel_kind"),
+        "capacity_litres": capacity,
+        "reserve_litres": reserve,
+        "reorder_litres": reorder,
+        "full_load_burn_litres_per_hour": specs.require_positive(
+            full_load_burn_litres_per_hour, "full_load_burn_litres_per_hour"
+        ),
+        "rated_load_kw": specs.require_positive(rated_load_kw, "rated_load_kw"),
+        "unit_cost_cents_per_litre": specs.require_non_negative_int(
+            unit_cost_cents_per_litre, "unit_cost_cents_per_litre"
+        ),
+        "status": "in_service",
+    }
+
+    def check(plant: Row) -> dict[str, Any]:
+        if not asset_code:
+            return {"asset_code": None}
+        asset = assets.get_asset(store, asset_code)
+        if asset["kind"] != "generator":
+            raise invalid("asset", f"{asset['code']} is a {asset['kind']}, not a generator")
+        if asset["plant_code"] != plant["code"]:
+            raise invalid("asset", "belongs to a different plant")
+        return {"asset_code": asset["code"]}
+
+    return entities.create_plant_entity(
+        store,
+        require_actor(actor),
+        TANK_REGISTRY,
+        specs.require_code(code),
+        plant_code,
+        values,
+        get_tank,
+        check=check,
+    )
+
+
+def get_tank(store: Store, code: str) -> Row:
+    row = store.query_one(_TANK_SELECT + " WHERE t.code = ?", (specs.require_code(code),))
+    if row is None:
+        raise not_found("fuel tank", specs.require_code(code))
+    return _dress_tank(row)
+
+
+def list_tanks(store: Store, plant_code: str | None = None, status: str | None = None) -> list[Row]:
+    plant = specs.optional_code(plant_code, "plant")
+    wanted = specs.optional_choice(status, specs.FUEL_TANK_STATUSES, "status")
+    rows = store.query_all(
+        _TANK_SELECT + " WHERE (? IS NULL OR t.plant_code = ?) AND (? IS NULL OR t.status = ?)"
+        " ORDER BY t.plant_code, t.code",
+        (plant, plant, wanted, wanted),
+    )
+    return [_dress_tank(row) for row in rows]
+
+
+def set_tank_status(store: Store, actor: str | None, code: str, status: str) -> Row:
+    return entities.set_status(
+        store,
+        require_actor(actor),
+        TANK_REGISTRY,
+        TANK_TRANSITIONS,
+        specs.FUEL_TANK_STATUSES,
+        get_tank,
+        code,
+        status,
+    )
