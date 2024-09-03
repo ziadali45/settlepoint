@@ -14,7 +14,7 @@ from __future__ import annotations
 from typing import Any
 
 from settlepoint import assets, entities, ranking, specs
-from settlepoint.errors import invalid, not_found
+from settlepoint.errors import conflict, duplicate, invalid, not_found
 from settlepoint.store import Store, require_actor
 
 Row = dict[str, Any]
@@ -141,3 +141,82 @@ def set_tank_status(store: Store, actor: str | None, code: str, status: str) -> 
         code,
         status,
     )
+
+
+def require_usable_tank(store: Store, tank_code: str) -> Row:
+    """Tank that may receive readings, deliveries or consumption."""
+    tank = get_tank(store, tank_code)
+    if tank["status"] == "retired":
+        raise conflict(f"fuel tank {tank['code']} is retired")
+    return tank
+
+
+def insert_fuel_row(
+    store: Store, actor: str, table: str, label: str, code: str, values: Row, detail: str
+) -> None:
+    """Duplicate-checked insert plus audit, shared by fuel records."""
+    if store.exists(table, code):
+        raise duplicate(label, code)
+    stamped = {"code": code, **values, "created_at": specs.format_datetime(specs.now_utc())}
+    store.insert_row(table, stamped)
+    store.audit(actor, "record", "fuel_tank", str(values["tank_code"]), detail)
+
+
+def _reading_verdict(row: Row) -> Row:
+    level = float(row["level_litres"])
+    problems = []
+    if level <= float(row["reserve_litres"]):
+        problems.append("below_reserve")
+    elif level <= float(row["reorder_litres"]):
+        problems.append("below_reorder")
+    return {
+        "level_pct_of_capacity": ranking.pct(level, float(row["capacity_litres"]), 2),
+        "headroom_litres": round(float(row["capacity_litres"]) - level, 2),
+        **entities.verdict_fields(problems, "healthy"),
+    }
+
+
+def record_reading(
+    store: Store,
+    actor: str | None,
+    code: str,
+    tank_code: str,
+    read_on: str,
+    level_litres: float,
+    *,
+    note: str = "",
+) -> Row:
+    """Record a dipped fuel level; above capacity is refused."""
+    actor = require_actor(actor)
+    code = specs.require_code(code)
+    day = specs.parse_date(read_on, "read_on").isoformat()
+    level = specs.require_non_negative(level_litres, "level_litres")
+    with store.transaction():
+        tank = require_usable_tank(store, tank_code)
+        if level > float(tank["capacity_litres"]):
+            raise invalid("level_litres", "cannot exceed tank capacity")
+        values = {
+            "tank_code": tank["code"],
+            "read_on": day,
+            "level_litres": level,
+            "note": specs.optional_text(note, "note"),
+        }
+        insert_fuel_row(
+            store, actor, "fuel_readings", "fuel reading", code, values, f"{day} {level:g}L"
+        )
+    return next(r for r in list_readings(store, str(tank["code"])) if r["code"] == code)
+
+
+def list_readings(
+    store: Store, tank_code: str | None = None, since: str | None = None, until: str | None = None
+) -> list[Row]:
+    tank = specs.optional_code(tank_code, "tank")
+    rows = store.query_all(
+        "SELECT r.*, t.plant_code, t.capacity_litres, t.reserve_litres, t.reorder_litres"
+        " FROM fuel_readings r JOIN fuel_tanks t ON t.code = r.tank_code"
+        " WHERE (? IS NULL OR r.tank_code = ?)"
+        " AND (? IS NULL OR r.read_on >= ?) AND (? IS NULL OR r.read_on <= ?)"
+        " ORDER BY r.read_on, r.code",
+        (tank, tank, *specs.optional_date_range(since, until)),
+    )
+    return [{**row, **_reading_verdict(row)} for row in rows]
