@@ -220,3 +220,87 @@ def list_readings(
         (tank, tank, *specs.optional_date_range(since, until)),
     )
     return [{**row, **_reading_verdict(row)} for row in rows]
+
+
+def delivery_verdict(row: Row) -> Row:
+    """Book-versus-dipped reconciliation for one delivery."""
+    invoiced = float(row["invoiced_litres"])
+    gain = float(row["dipped_after_litres"]) - float(row["dipped_before_litres"])
+    variance = gain - invoiced
+    variance_pct = ranking.pct(variance, invoiced, 2)
+    problems = []
+    if variance_pct is not None and variance_pct < -2:
+        problems.append("short_delivery")
+    elif variance_pct is not None and variance_pct > 2:
+        problems.append("over_delivery")
+    return {
+        "dipped_gain_litres": round(gain, 2),
+        "variance_litres": round(variance, 2),
+        "variance_pct": variance_pct,
+        "cost_cents": round(invoiced * int(row["unit_cost_cents_per_litre"])),
+        **entities.verdict_fields(problems, "reconciled"),
+    }
+
+
+def record_delivery(
+    store: Store,
+    actor: str | None,
+    code: str,
+    tank_code: str,
+    delivered_on: str,
+    invoiced_litres: float,
+    dipped_before_litres: float,
+    dipped_after_litres: float,
+    unit_cost_cents_per_litre: int,
+    *,
+    supplier: str = "",
+    note: str = "",
+) -> Row:
+    """Record a delivery with dipped levels either side of it."""
+    actor = require_actor(actor)
+    code = specs.require_code(code)
+    values: Row = {
+        "delivered_on": specs.parse_date(delivered_on, "delivered_on").isoformat(),
+        "invoiced_litres": specs.require_positive(invoiced_litres, "invoiced_litres"),
+        "dipped_before_litres": specs.require_non_negative(
+            dipped_before_litres, "dipped_before_litres"
+        ),
+        "dipped_after_litres": specs.require_positive(dipped_after_litres, "dipped_after_litres"),
+        "unit_cost_cents_per_litre": specs.require_non_negative_int(
+            unit_cost_cents_per_litre, "unit_cost_cents_per_litre"
+        ),
+        "supplier": specs.optional_text(supplier, "supplier", max_length=200),
+        "note": specs.optional_text(note, "note"),
+    }
+    if float(values["dipped_after_litres"]) <= float(values["dipped_before_litres"]):
+        raise invalid("dipped_after_litres", "must exceed dipped_before_litres")
+    with store.transaction():
+        tank = require_usable_tank(store, tank_code)
+        if float(values["dipped_after_litres"]) > float(tank["capacity_litres"]):
+            raise invalid("dipped_after_litres", "cannot exceed tank capacity")
+        detail = f"{values['delivered_on']} {values['invoiced_litres']:g}L"
+        insert_fuel_row(
+            store,
+            actor,
+            "fuel_deliveries",
+            "fuel delivery",
+            code,
+            {"tank_code": tank["code"], **values},
+            detail,
+        )
+    return next(d for d in list_deliveries(store, str(tank["code"])) if d["code"] == code)
+
+
+def list_deliveries(
+    store: Store, tank_code: str | None = None, since: str | None = None, until: str | None = None
+) -> list[Row]:
+    tank = specs.optional_code(tank_code, "tank")
+    rows = store.query_all(
+        "SELECT d.*, t.plant_code FROM fuel_deliveries d"
+        " JOIN fuel_tanks t ON t.code = d.tank_code"
+        " WHERE (? IS NULL OR d.tank_code = ?)"
+        " AND (? IS NULL OR d.delivered_on >= ?) AND (? IS NULL OR d.delivered_on <= ?)"
+        " ORDER BY d.delivered_on, d.code",
+        (tank, tank, *specs.optional_date_range(since, until)),
+    )
+    return [{**row, **delivery_verdict(row)} for row in rows]
