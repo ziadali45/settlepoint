@@ -11,6 +11,7 @@ presented as usable.
 
 from __future__ import annotations
 
+from datetime import timedelta
 from typing import Any
 
 from settlepoint import entities, fuel, ranking, specs
@@ -92,3 +93,72 @@ def list_consumption(
         (tank, tank, *specs.optional_date_range(since, until)),
     )
     return [{**row, **_consumption_verdict(row, row)} for row in rows]
+
+
+def quality_verdict(row: Row) -> Row:
+    problems = []
+    if float(row["water_content_ppm"]) > MAX_WATER_PPM:
+        problems.append("water_content_high")
+    if float(row["sediment_mg_l"]) > MAX_SEDIMENT_MG_L:
+        problems.append("sediment_high")
+    due = specs.parse_date(str(row["tested_on"]), "tested_on") + timedelta(
+        days=QUALITY_INTERVAL_DAYS
+    )
+    return {
+        "polished": float(row["polished_litres"]) > 0,
+        "next_due_on": due.isoformat(),
+        **entities.verdict_fields(problems, "passed"),
+    }
+
+
+def record_quality(
+    store: Store,
+    actor: str | None,
+    code: str,
+    tank_code: str,
+    tested_on: str,
+    water_content_ppm: float,
+    sediment_mg_l: float,
+    *,
+    polished_litres: float = 0.0,
+    note: str = "",
+) -> Row:
+    """Record a fuel quality test and any polishing it prompted."""
+    actor = require_actor(actor)
+    code = specs.require_code(code)
+    values: Row = {
+        "tested_on": specs.parse_date(tested_on, "tested_on").isoformat(),
+        "water_content_ppm": specs.require_non_negative(water_content_ppm, "water_content_ppm"),
+        "sediment_mg_l": specs.require_non_negative(sediment_mg_l, "sediment_mg_l"),
+        "polished_litres": specs.require_non_negative(polished_litres, "polished_litres"),
+        "note": specs.optional_text(note, "note"),
+    }
+    with store.transaction():
+        tank = fuel.require_usable_tank(store, tank_code)
+        if float(values["polished_litres"]) > float(tank["capacity_litres"]):
+            raise invalid("polished_litres", "cannot exceed tank capacity")
+        fuel.insert_fuel_row(
+            store,
+            actor,
+            "fuel_quality_tests",
+            "fuel quality test",
+            code,
+            {"tank_code": tank["code"], **values},
+            str(values["tested_on"]),
+        )
+    return next(q for q in list_quality(store, str(tank["code"])) if q["code"] == code)
+
+
+def list_quality(
+    store: Store, tank_code: str | None = None, since: str | None = None, until: str | None = None
+) -> list[Row]:
+    tank = specs.optional_code(tank_code, "tank")
+    rows = store.query_all(
+        "SELECT q.*, t.plant_code FROM fuel_quality_tests q"
+        " JOIN fuel_tanks t ON t.code = q.tank_code"
+        " WHERE (? IS NULL OR q.tank_code = ?)"
+        " AND (? IS NULL OR q.tested_on >= ?) AND (? IS NULL OR q.tested_on <= ?)"
+        " ORDER BY q.tested_on, q.code",
+        (tank, tank, *specs.optional_date_range(since, until)),
+    )
+    return [{**row, **quality_verdict(row)} for row in rows]
