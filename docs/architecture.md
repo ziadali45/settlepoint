@@ -83,7 +83,8 @@ and `requirements-build.lock`.
      programme scheduling in `flushing_programme`, flush events and
      effectiveness in `flushing_reports`),
      standby fuel tanks and readings (`fuel`, autonomy and
-     resilience in `fuel_resilience`).
+     resilience in `fuel_resilience`, reorder and resilience
+     reporting in `fuel_reports`).
    - Trade-effluent consents, strength limits and discharge compliance
      (`trade`), strength-based consent charging (`charging`); permit
      renewal workflow (`renewals`), renewal start-by forecasting
