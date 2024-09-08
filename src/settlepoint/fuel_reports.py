@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import fuel, fuel_resilience, plants, ranking, specs
+from settlepoint import fuel, fuel_resilience, ranking, specs
 from settlepoint.store import Store
 
 Row = dict[str, Any]
@@ -151,40 +151,3 @@ def fuel_trend(store: Store, plant_code: str | None = None) -> Row:
             }
         )
     return {"plant_code": plant, "months": entries, "partial": not entries}
-
-
-def fuel_compare(store: Store, as_of: str | None = None) -> Row:
-    """Rank plants by mean tank autonomy at 75% load."""
-    entries = []
-    for plant in plants.list_plants(store):
-        summary = fuel_summary(store, str(plant["code"]), as_of)
-        entries.append(
-            {
-                "plant_code": plant["code"],
-                "tanks": summary["tanks"],
-                "in_service_tanks": summary["in_service_tanks"],
-                "stored_litres": summary["stored_litres"],
-                "mean_autonomy_hours_at_75pct": summary["mean_autonomy_hours_at_75pct"],
-                "min_autonomy_hours_at_75pct": summary["min_autonomy_hours_at_75pct"],
-                "tanks_with_problems": summary["tanks_with_problems"],
-                "partial": summary["partial"],
-            }
-        )
-    entries.sort(
-        key=lambda e: (
-            e["mean_autonomy_hours_at_75pct"] is None,
-            -float(e["mean_autonomy_hours_at_75pct"] or 0.0),
-            str(e["plant_code"]),
-        )
-    )
-    best = (
-        entries[0]["plant_code"]
-        if entries and entries[0]["mean_autonomy_hours_at_75pct"] is not None
-        else None
-    )
-    return {
-        "as_of": specs.as_of_day(as_of).isoformat(),
-        "plants": entries,
-        "best_plant": best,
-        "partial": not entries or any(e["partial"] for e in entries),
-    }
