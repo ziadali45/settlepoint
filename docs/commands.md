@@ -359,6 +359,15 @@ unreachable, over- or under-dosing), `dose-opt summary`
 (monthly dose, removal and unit cost), `dose-opt compare`
 (rank plants by cost per kg removed).
 
+Sewer flushing: `flushing route-add` (ordered route over pipes
+in one catchment, with interval, target cleansing velocity,
+crew size and criticality), `flushing routes`,
+`flushing route-show`, `flushing route-status`,
+`flushing segment-add` (in-service pipe of the route's
+catchment at a sequence), `flushing segments`,
+`flushing sediment-add` (depth against diameter and grade;
+exit 1 on heavy sediment), `flushing sediment`.
+
 Permit forecasting: `permit-forecast forecast` (recent effluent
 lab trend bucketed by the limit averaging period, projected
 breach date, headroom, breach probability and risk band; exit 1

@@ -1,0 +1,57 @@
+"""Argument definitions for sewer flushing and standby fuel."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from settlepoint import specs
+from settlepoint.cli_parser_ops import Group, Leaf, code_leaf, status_arg
+
+
+def _opts(cmd: Any, *flags: str) -> None:
+    for flag in flags:
+        cmd.add_argument(flag)
+
+
+def _reqs(cmd: Any, kind: type, *flags: str) -> None:
+    for flag in flags:
+        cmd.add_argument(flag, type=kind, required=True)
+
+
+def _dated(cmd: Any) -> None:
+    _opts(cmd, "--since", "--until")
+
+
+def _req_str(cmd: Any, *flags: str) -> None:
+    for flag in flags:
+        cmd.add_argument(flag, required=True)
+
+
+def register_network_ops(sub: Any, leaf: Leaf, group: Group) -> None:
+    g = group("flushing", "sewer flushing programmes")
+    cmd = code_leaf(leaf, g, "route-add", "flushing_route_add", "add a flushing route")
+    cmd.add_argument("name")
+    _req_str(cmd, "--catchment")
+    _reqs(cmd, int, "--interval-days", "--crew-size")
+    _reqs(cmd, float, "--target-velocity-m-s")
+    cmd.add_argument("--criticality", choices=specs.CRITICALITIES, default="medium")
+    cmd = leaf(g, "routes", "flushing_routes", "list flushing routes")
+    _opts(cmd, "--catchment")
+    cmd.add_argument("--status", choices=specs.FLUSH_ROUTE_STATUSES)
+    code_leaf(leaf, g, "route-show", "flushing_route_show", "show a flushing route")
+    cmd = code_leaf(leaf, g, "route-status", "flushing_route_status", "change route status")
+    status_arg(cmd, specs.FLUSH_ROUTE_STATUSES)
+    cmd = code_leaf(leaf, g, "segment-add", "flushing_segment_add", "add a pipe to a route")
+    _req_str(cmd, "--route", "--pipe")
+    _reqs(cmd, int, "--sequence-no")
+    cmd = leaf(g, "segments", "flushing_segments", "list route segments in order")
+    cmd.add_argument("--route", required=True)
+    cmd = code_leaf(leaf, g, "sediment-add", "flushing_sediment_add", "record sediment depth")
+    _req_str(cmd, "--pipe", "--on-date")
+    _reqs(cmd, float, "--depth-mm")
+    _reqs(cmd, int, "--grade")
+    cmd.add_argument("--method", required=True, choices=specs.SEDIMENT_METHODS)
+    cmd.add_argument("--note", default="")
+    cmd = leaf(g, "sediment", "flushing_sediment", "list sediment observations")
+    _opts(cmd, "--pipe")
+    _dated(cmd)
