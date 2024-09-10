@@ -55,3 +55,16 @@ def register_network_ops(sub: Any, leaf: Leaf, group: Group) -> None:
     cmd = leaf(g, "sediment", "flushing_sediment", "list sediment observations")
     _opts(cmd, "--pipe")
     _dated(cmd)
+    cmd = code_leaf(leaf, g, "risk", "flushing_risk", "sediment risk for a route")
+    _opts(cmd, "--as-of")
+    for name, handler, help_text in (
+        ("schedule", "flushing_schedule", "active routes by flushing priority"),
+        ("due", "flushing_due", "routes never flushed, overdue or due soon"),
+    ):
+        cmd = leaf(g, name, handler, help_text)
+        _opts(cmd, "--catchment", "--as-of")
+        if name == "due":
+            cmd.add_argument("--within-days", type=int, default=30)
+    cmd = leaf(g, "budget", "flushing_budget", "crew and water budget for due routes")
+    _reqs(cmd, int, "--horizon-days", "--water-cost-cents-per-m3", "--crew-cost-cents-per-hour")
+    _opts(cmd, "--catchment", "--as-of")
