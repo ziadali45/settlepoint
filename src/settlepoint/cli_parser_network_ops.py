@@ -68,3 +68,30 @@ def register_network_ops(sub: Any, leaf: Leaf, group: Group) -> None:
     cmd = leaf(g, "budget", "flushing_budget", "crew and water budget for due routes")
     _reqs(cmd, int, "--horizon-days", "--water-cost-cents-per-m3", "--crew-cost-cents-per-hour")
     _opts(cmd, "--catchment", "--as-of")
+    cmd = code_leaf(leaf, g, "event-add", "flushing_event_add", "record a completed flush")
+    _req_str(cmd, "--route", "--on-date")
+    _reqs(
+        cmd,
+        float,
+        "--water-m3",
+        "--duration-min",
+        "--velocity-m-s",
+        "--sediment-removed-kg",
+        "--sediment-before-mm",
+        "--sediment-after-mm",
+        "--crew-hours",
+    )
+    _reqs(cmd, int, "--cost-cents")
+    cmd.add_argument("--note", default="")
+    cmd = leaf(g, "events", "flushing_events", "list flush events")
+    _opts(cmd, "--route", "--catchment")
+    _dated(cmd)
+    cmd = code_leaf(leaf, g, "effectiveness", "flushing_effectiveness", "route effectiveness")
+    _req_str(cmd, "--since", "--until")
+    cmd = leaf(g, "summary", "flushing_summary", "flushing fleet and totals")
+    _opts(cmd, "--catchment", "--as-of")
+    _dated(cmd)
+    cmd = leaf(g, "trend", "flushing_trend", "monthly flushing trend")
+    _opts(cmd, "--catchment")
+    cmd = leaf(g, "compare", "flushing_compare", "rank catchments by sediment removal")
+    _req_str(cmd, "--since", "--until")

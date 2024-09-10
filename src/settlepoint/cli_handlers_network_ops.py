@@ -11,7 +11,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
-from settlepoint import flushing, flushing_programme
+from settlepoint import flushing, flushing_programme, flushing_reports
 from settlepoint.cli_support import Handler, call, call_negative
 
 _Spec = tuple[Callable[..., Any], "str | Callable[[Any], bool] | None", str, dict[str, str]]
@@ -59,6 +59,28 @@ _SPECS: dict[str, _Spec] = {
         "horizon_days water_cost_cents_per_m3 crew_cost_cents_per_hour catchment as_of",
         {},
     ),
+    "flushing_event_add": (
+        flushing_reports.record_event,
+        lambda r: bool(r["problems"]),
+        "actor code route on_date water_m3 duration_min velocity_m_s sediment_removed_kg "
+        "sediment_before_mm sediment_after_mm crew_hours cost_cents",
+        {"note": "note"},
+    ),
+    "flushing_events": (flushing_reports.list_events, None, "route catchment since until", {}),
+    "flushing_effectiveness": (
+        flushing_reports.flushing_effectiveness,
+        "partial",
+        "code since until",
+        {},
+    ),
+    "flushing_summary": (
+        flushing_reports.flushing_summary,
+        lambda r: r["partial"] or bool(r["overdue_routes"]),
+        "catchment since until as_of",
+        {},
+    ),
+    "flushing_trend": (flushing_reports.flushing_trend, "partial", "catchment", {}),
+    "flushing_compare": (flushing_reports.flushing_compare, "partial", "since until", {}),
 }
 
 
