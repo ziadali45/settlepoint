@@ -373,7 +373,14 @@ risk; exit 1 when partial or high/severe), `flushing schedule`
 interval; exit 1 when overdue or partial), `flushing due`
 (never flushed, overdue or due within a horizon),
 `flushing budget` (water at three pipe volumes, crew hours
-and integer-cent cost for routes due in a horizon).
+and integer-cent cost for routes due in a horizon),
+`flushing event-add` (water volume, velocity reached, sediment
+depth before/after, crew hours and integer-cent cost; exit 1
+below target velocity or on low removal), `flushing events`,
+`flushing effectiveness` (removal and repeat-blockage change
+against the equally long prior period), `flushing summary`,
+`flushing trend` (monthly events, removal, water and cost),
+`flushing compare` (rank catchments by mean sediment removal).
 
 Permit forecasting: `permit-forecast forecast` (recent effluent
 lab trend bucketed by the limit averaging period, projected
