@@ -366,7 +366,14 @@ crew size and criticality), `flushing routes`,
 `flushing segment-add` (in-service pipe of the route's
 catchment at a sequence), `flushing segments`,
 `flushing sediment-add` (depth against diameter and grade;
-exit 1 on heavy sediment), `flushing sediment`.
+exit 1 on heavy sediment), `flushing sediment`,
+`flushing risk` (length-weighted and worst-segment sediment
+risk; exit 1 when partial or high/severe), `flushing schedule`
+(active routes by priority; high risk shortens the effective
+interval; exit 1 when overdue or partial), `flushing due`
+(never flushed, overdue or due within a horizon),
+`flushing budget` (water at three pipe volumes, crew hours
+and integer-cent cost for routes due in a horizon).
 
 Permit forecasting: `permit-forecast forecast` (recent effluent
 lab trend bucketed by the limit averaging period, projected
