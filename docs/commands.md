@@ -389,7 +389,17 @@ burn and integer-cent unit cost), `fuel tanks`,
 (dipped level; exit 1 at or below reserve/reorder),
 `fuel readings`, `fuel delivery-add` (invoiced litres against
 dipped gain; exit 1 beyond two-percent variance),
-`fuel deliveries`.
+`fuel deliveries`, `fuel consumption-add` (litres against
+expected burn at the stated load; exit 1 on excessive burn),
+`fuel consumption`, `fuel quality-add` (water and sediment
+against limits, with polishing litres; exit 1 on failure),
+`fuel quality`, `fuel autonomy` (hours above reserve at a
+stated load against a target), `fuel reorder` (fill volume,
+integer-cent order cost and days of cover), `fuel summary`,
+`fuel watchlist` (low, stale, untested or short-autonomy
+tanks, worst first), `fuel reconciliation` (book-versus-dipped
+totals over a period), `fuel trend` (monthly deliveries,
+consumption and delivery cost).
 
 Permit forecasting: `permit-forecast forecast` (recent effluent
 lab trend bucketed by the limit averaging period, projected
