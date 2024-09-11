@@ -11,7 +11,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
-from settlepoint import flushing, flushing_programme, flushing_reports
+from settlepoint import flushing, flushing_programme, flushing_reports, fuel
 from settlepoint.cli_support import Handler, call, call_negative
 
 _Spec = tuple[Callable[..., Any], "str | Callable[[Any], bool] | None", str, dict[str, str]]
@@ -81,6 +81,31 @@ _SPECS: dict[str, _Spec] = {
     ),
     "flushing_trend": (flushing_reports.flushing_trend, "partial", "catchment", {}),
     "flushing_compare": (flushing_reports.flushing_compare, "partial", "since until", {}),
+    "fuel_tank_add": (
+        fuel.create_tank,
+        None,
+        "actor code plant name kind capacity_litres reserve_litres reorder_litres "
+        "burn_litres_per_hour rated_load_kw",
+        {"asset_code": "asset", "unit_cost_cents_per_litre": "unit_cost_cents_per_litre"},
+    ),
+    "fuel_tanks": (fuel.list_tanks, None, "plant status", {}),
+    "fuel_tank_show": (fuel.get_tank, None, "code", {}),
+    "fuel_tank_status": (fuel.set_tank_status, None, "actor code status", {}),
+    "fuel_reading_add": (
+        fuel.record_reading,
+        lambda r: bool(r["problems"]),
+        "actor code tank on_date level_litres",
+        {"note": "note"},
+    ),
+    "fuel_readings": (fuel.list_readings, None, "tank since until", {}),
+    "fuel_delivery_add": (
+        fuel.record_delivery,
+        lambda r: bool(r["problems"]),
+        "actor code tank on_date invoiced_litres dipped_before_litres dipped_after_litres "
+        "unit_cost_cents_per_litre",
+        {"supplier": "supplier", "note": "note"},
+    ),
+    "fuel_deliveries": (fuel.list_deliveries, None, "tank since until", {}),
 }
 
 

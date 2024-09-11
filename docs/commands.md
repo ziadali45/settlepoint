@@ -382,6 +382,15 @@ against the equally long prior period), `flushing summary`,
 `flushing trend` (monthly events, removal, water and cost),
 `flushing compare` (rank catchments by mean sediment removal).
 
+Standby fuel: `fuel tank-add` (tank for a generator at a
+plant, with capacity, reserve and reorder levels, full-load
+burn and integer-cent unit cost), `fuel tanks`,
+`fuel tank-show`, `fuel tank-status`, `fuel reading-add`
+(dipped level; exit 1 at or below reserve/reorder),
+`fuel readings`, `fuel delivery-add` (invoiced litres against
+dipped gain; exit 1 beyond two-percent variance),
+`fuel deliveries`.
+
 Permit forecasting: `permit-forecast forecast` (recent effluent
 lab trend bucketed by the limit averaging period, projected
 breach date, headroom, breach probability and risk band; exit 1
