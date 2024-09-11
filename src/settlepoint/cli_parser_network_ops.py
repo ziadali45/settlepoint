@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from settlepoint import specs
-from settlepoint.cli_parser_ops import Group, Leaf, code_leaf, status_arg
+from settlepoint.cli_parser_ops import Group, Leaf, code_leaf, plant_arg, status_arg
 
 
 def _opts(cmd: Any, *flags: str) -> None:
@@ -95,3 +95,42 @@ def register_network_ops(sub: Any, leaf: Leaf, group: Group) -> None:
     _opts(cmd, "--catchment")
     cmd = leaf(g, "compare", "flushing_compare", "rank catchments by sediment removal")
     _req_str(cmd, "--since", "--until")
+
+    g = group("fuel", "standby fuel management")
+    cmd = code_leaf(leaf, g, "tank-add", "fuel_tank_add", "add a standby fuel tank")
+    cmd.add_argument("name")
+    plant_arg(cmd, required=True)
+    cmd.add_argument("--kind", required=True, choices=specs.FUEL_KINDS)
+    _reqs(
+        cmd,
+        float,
+        "--capacity-litres",
+        "--reserve-litres",
+        "--reorder-litres",
+        "--burn-litres-per-hour",
+        "--rated-load-kw",
+    )
+    _opts(cmd, "--asset")
+    cmd.add_argument("--unit-cost-cents-per-litre", type=int, default=0)
+    cmd = leaf(g, "tanks", "fuel_tanks", "list standby fuel tanks")
+    plant_arg(cmd)
+    cmd.add_argument("--status", choices=specs.FUEL_TANK_STATUSES)
+    code_leaf(leaf, g, "tank-show", "fuel_tank_show", "show a fuel tank")
+    cmd = code_leaf(leaf, g, "tank-status", "fuel_tank_status", "change tank status")
+    status_arg(cmd, specs.FUEL_TANK_STATUSES)
+    cmd = code_leaf(leaf, g, "reading-add", "fuel_reading_add", "record a dipped level")
+    _req_str(cmd, "--tank", "--on-date")
+    _reqs(cmd, float, "--level-litres")
+    cmd.add_argument("--note", default="")
+    cmd = leaf(g, "readings", "fuel_readings", "list fuel level readings")
+    _opts(cmd, "--tank")
+    _dated(cmd)
+    cmd = code_leaf(leaf, g, "delivery-add", "fuel_delivery_add", "record a fuel delivery")
+    _req_str(cmd, "--tank", "--on-date")
+    _reqs(cmd, float, "--invoiced-litres", "--dipped-before-litres", "--dipped-after-litres")
+    _reqs(cmd, int, "--unit-cost-cents-per-litre")
+    cmd.add_argument("--supplier", default="")
+    cmd.add_argument("--note", default="")
+    cmd = leaf(g, "deliveries", "fuel_deliveries", "list fuel deliveries")
+    _opts(cmd, "--tank")
+    _dated(cmd)
