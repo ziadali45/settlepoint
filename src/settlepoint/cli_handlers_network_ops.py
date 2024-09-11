@@ -11,7 +11,14 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
-from settlepoint import flushing, flushing_programme, flushing_reports, fuel
+from settlepoint import (
+    flushing,
+    flushing_programme,
+    flushing_reports,
+    fuel,
+    fuel_reports,
+    fuel_resilience,
+)
 from settlepoint.cli_support import Handler, call, call_negative
 
 _Spec = tuple[Callable[..., Any], "str | Callable[[Any], bool] | None", str, dict[str, str]]
@@ -106,6 +113,51 @@ _SPECS: dict[str, _Spec] = {
         {"supplier": "supplier", "note": "note"},
     ),
     "fuel_deliveries": (fuel.list_deliveries, None, "tank since until", {}),
+    "fuel_consumption_add": (
+        fuel_resilience.record_consumption,
+        lambda r: bool(r["problems"]),
+        "actor code tank on_date litres",
+        {"run_hours": "run_hours", "load_pct": "load_pct", "reason": "reason", "note": "note"},
+    ),
+    "fuel_consumption": (fuel_resilience.list_consumption, None, "tank since until", {}),
+    "fuel_quality_add": (
+        fuel_resilience.record_quality,
+        lambda r: bool(r["problems"]),
+        "actor code tank on_date water_ppm sediment_mg_l",
+        {"polished_litres": "polished_litres", "note": "note"},
+    ),
+    "fuel_quality": (fuel_resilience.list_quality, None, "tank since until", {}),
+    "fuel_autonomy": (
+        fuel_resilience.fuel_autonomy,
+        lambda r: r["partial"] or not r["meets_target"],
+        "code load_pct target_hours as_of",
+        {},
+    ),
+    "fuel_reorder": (
+        fuel_reports.fuel_reorder,
+        lambda r: r["partial"] or bool(r["reorder"]),
+        "plant as_of",
+        {},
+    ),
+    "fuel_summary": (
+        fuel_reports.fuel_summary,
+        lambda r: r["partial"] or bool(r["tanks_with_problems"]),
+        "plant as_of",
+        {},
+    ),
+    "fuel_watchlist": (
+        fuel_reports.fuel_watchlist,
+        lambda r: r["partial"] or bool(r["watchlist"]),
+        "plant as_of",
+        {},
+    ),
+    "fuel_reconciliation": (
+        fuel_reports.fuel_reconciliation,
+        lambda r: r["partial"] or bool(r["flagged"]),
+        "plant since until",
+        {},
+    ),
+    "fuel_trend": (fuel_reports.fuel_trend, "partial", "plant", {}),
 }
 
 
