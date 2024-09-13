@@ -4,7 +4,14 @@ from __future__ import annotations
 
 import pytest
 
-from settlepoint import flushing, flushing_programme, network, network_assets
+from settlepoint import (
+    flushing,
+    flushing_programme,
+    flushing_reports,
+    network,
+    network_assets,
+    network_overflows,
+)
 from settlepoint.errors import DomainError
 from settlepoint.store import Store
 from tests.conftest import ACTOR
@@ -142,3 +149,118 @@ def test_route_risk_exact(routed: Store) -> None:
     assert flushing_programme.effective_interval_days(90, 70.0) == 45
     assert flushing_programme.effective_interval_days(90, 40.0) == 68
     assert flushing_programme.effective_interval_days(90, None) == 90
+
+
+def seed_event(store: Store) -> dict[str, object]:
+    return flushing_reports.record_event(
+        store, ACTOR, "E1", "R1", "2026-03-01", 25.0, 60.0, 1.0, 120.0, 80.0, 20.0, 4.0, 6000
+    )
+
+
+def test_schedule_due_and_budget(routed: Store) -> None:
+    seed_sediment(routed)
+    schedule = flushing_programme.flushing_schedule(routed, "NE", "2026-03-01")
+    entry = schedule["routes"][0]
+    assert entry["state"] == "never_flushed"
+    assert entry["effective_interval_days"] == 68
+    assert entry["estimated_water_m3"] == 25.92
+    assert entry["estimated_crew_hours"] == 2.6
+    assert schedule["overdue"] == ["R1"] and schedule["partial"] is False
+    due = flushing_programme.flushing_due(routed, "NE", 30, "2026-03-01")
+    assert due["overdue"] == 1 and [d["route_code"] for d in due["due"]] == ["R1"]
+    budget = flushing_programme.flushing_budget(routed, 30, 100, 5000, "NE", "2026-03-01")
+    assert budget["estimated_water_m3"] == 25.92
+    assert (budget["water_cost_cents"], budget["crew_cost_cents"]) == (2592, 13000)
+    assert budget["total_cost_cents"] == 15592 and budget["route_codes"] == ["R1"]
+    seed_event(routed)
+    soon = flushing_programme.flushing_schedule(routed, None, "2026-05-01")["routes"][0]
+    assert (soon["next_due_on"], soon["state"], soon["days_until_due"]) == (
+        "2026-05-08",
+        "due_soon",
+        7,
+    )
+    late = flushing_programme.flushing_schedule(routed, None, "2026-05-20")["routes"][0]
+    assert (late["state"], late["days_overdue"]) == ("overdue", 12)
+    empty = flushing_programme.flushing_schedule(routed, "SW", "2026-03-01")
+    assert empty["routes"] == [] and empty["partial"] is True
+    expect("invalid_input", lambda: flushing_programme.flushing_budget(routed, 0, 100, 5000))
+    expect("invalid_input", lambda: flushing_programme.flushing_budget(routed, 30, -1, 5000))
+    expect("invalid_input", lambda: flushing_programme.flushing_due(routed, None, -1))
+
+
+def test_flush_event_verdicts_and_refusals(routed: Store) -> None:
+    event = seed_event(routed)
+    assert event["sediment_removal_pct"] == 75.0
+    assert event["water_litres_per_metre"] == 166.67
+    assert event["cost_per_kg_removed_cents"] == 50.0
+    assert event["effective"] is True and event["meets_velocity_target"] is True
+    poor = flushing_reports.record_event(
+        routed, ACTOR, "E2", "R1", "2026-04-01", 10.0, 30.0, 0.5, 0.0, 50.0, 60.0, 2.0, 1000
+    )
+    assert poor["problems"] == ["velocity_below_target", "sediment_increased"]
+    assert poor["cost_per_kg_removed_cents"] is None
+    low = flushing_reports.record_event(
+        routed, ACTOR, "E3", "R1", "2026-05-01", 10.0, 30.0, 1.0, 5.0, 50.0, 45.0, 2.0, 500
+    )
+    assert low["problems"] == ["low_sediment_removal"]
+    assert [e["code"] for e in flushing_reports.list_events(routed, "R1")] == ["E1", "E2", "E3"]
+    assert len(flushing_reports.list_events(routed, None, "NE", "2026-04-01", "2026-04-30")) == 1
+    record = flushing_reports.record_event
+    flushing.create_route(routed, ACTOR, "R2", "SW", "South", 60, 0.8, 2)
+    for code, route, water, velocity, error in (
+        ("E1", "R1", 10.0, 1.0, "duplicate"),
+        ("E9", "R1", 0.0, 1.0, "invalid_input"),
+        ("E9", "R1", 10.0, 9.0, "invalid_input"),
+        ("E9", "R2", 10.0, 1.0, "conflict"),
+    ):
+        expect(
+            error,
+            lambda c=code, r=route, w=water, v=velocity: record(
+                routed, ACTOR, c, r, "2026-06-01", w, 30.0, v, 5.0, 50.0, 10.0, 2.0, 500
+            ),
+        )
+    flushing.set_route_status(routed, ACTOR, "R1", "suspended")
+    expect(
+        "conflict",
+        lambda: record(
+            routed, ACTOR, "E9", "R1", "2026-06-01", 10.0, 30.0, 1.0, 5.0, 50.0, 10.0, 2.0, 500
+        ),
+    )
+
+
+def test_effectiveness_summary_trend_compare(routed: Store) -> None:
+    seed_sediment(routed)
+    seed_event(routed)
+    for code, started in (
+        ("B1", "2026-02-01T08:00:00Z"),
+        ("B2", "2026-02-10T08:00:00Z"),
+        ("B3", "2026-03-15T08:00:00Z"),
+        ("B4", "2026-03-20T08:00:00Z"),
+    ):
+        cause = "blockage" if code != "B4" else "heavy_rainfall"
+        network_overflows.create_overflow(routed, ACTOR, code, "NE", started, cause, 5.0)
+    effect = flushing_reports.flushing_effectiveness(routed, "R1", "2026-03-01", "2026-03-31")
+    assert effect["events"] == 1 and effect["mean_sediment_removal_pct"] == 75.0
+    assert (effect["blockages_prior"], effect["blockages_current"]) == (2, 1)
+    assert effect["blockage_reduction_pct"] == 50.0
+    assert (effect["prior_since"], effect["prior_until"]) == ("2026-01-29", "2026-02-28")
+    assert effect["cost_per_kg_removed_cents"] == 50.0
+    assert effect["velocity_target_met_pct"] == 100.0 and effect["partial"] is False
+    none = flushing_reports.flushing_effectiveness(routed, "R1", "2027-01-01", "2027-01-31")
+    assert none["partial"] is True and none["mean_sediment_removal_pct"] is None
+    summary = flushing_reports.flushing_summary(routed, "NE", None, None, "2026-03-02")
+    assert (summary["routes"], summary["segments"], summary["events"]) == (1, 2, 1)
+    assert summary["mean_risk_score"] == 63.9 and summary["overdue_routes"] == []
+    assert summary["cost_cents"] == 6000 and summary["partial"] is False
+    trend = flushing_reports.flushing_trend(routed, "NE")
+    assert trend["months"][0]["month"] == "2026-03"
+    assert trend["months"][0]["sediment_removed_kg"] == 120.0
+    assert flushing_reports.flushing_trend(routed, "SW")["partial"] is True
+    compare = flushing_reports.flushing_compare(routed, "2026-03-01", "2026-03-31")
+    assert compare["best_catchment"] == "NE"
+    assert compare["catchments"][0]["blockage_reduction_pct"] == 50.0
+    assert compare["partial"] is True
+    expect(
+        "invalid_input",
+        lambda: flushing_reports.flushing_compare(routed, "2026-03-31", "2026-03-01"),
+    )
