@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from settlepoint import assets, fuel, plants
+from settlepoint import assets, fuel, fuel_reports, fuel_resilience, plants
 from settlepoint.errors import DomainError
 from settlepoint.store import Store
 from tests.conftest import ACTOR
@@ -107,3 +107,107 @@ def test_readings_and_deliveries(tanked: Store) -> None:
         )
     fuel.set_tank_status(tanked, ACTOR, "T1", "retired")
     expect("conflict", lambda: fuel.record_reading(tanked, ACTOR, "R9", "T1", "2026-03-09", 100.0))
+
+
+def test_consumption_and_quality(tanked: Store) -> None:
+    record = fuel_resilience.record_consumption
+    used = record(
+        tanked,
+        ACTOR,
+        "C1",
+        "T1",
+        "2026-03-01",
+        90.0,
+        run_hours=2.0,
+        load_pct=100.0,
+        reason="outage",
+    )
+    assert used["expected_litres"] == 80.0 and used["variance_pct"] == 12.5
+    assert used["burn_litres_per_hour"] == 45.0 and used["expected_burn"] is True
+    greedy = record(tanked, ACTOR, "C2", "T1", "2026-03-02", 120.0, run_hours=2.0, load_pct=100.0)
+    assert greedy["problems"] == ["excessive_burn"] and greedy["variance_pct"] == 50.0
+    idle = record(tanked, ACTOR, "C3", "T1", "2026-03-03", 10.0)
+    assert idle["expected_litres"] is None and idle["burn_litres_per_hour"] is None
+    assert len(fuel_resilience.list_consumption(tanked, "T1", "2026-03-02")) == 2
+    expect(
+        "invalid_input",
+        lambda: record(tanked, ACTOR, "C9", "T1", "2026-03-04", 10.0, load_pct=120.0),
+    )
+    expect(
+        "invalid_input",
+        lambda: record(tanked, ACTOR, "C9", "T1", "2026-03-04", 10.0, reason="joyride"),
+    )
+    quality = fuel_resilience.record_quality(
+        tanked, ACTOR, "Q1", "T1", "2026-03-01", 100.0, 10.0, polished_litres=500.0
+    )
+    assert quality["passed"] is True and quality["polished"] is True
+    assert quality["next_due_on"] == "2026-08-28"
+    failed = fuel_resilience.record_quality(tanked, ACTOR, "Q2", "T1", "2026-03-02", 300.0, 30.0)
+    assert failed["problems"] == ["water_content_high", "sediment_high"]
+    assert len(fuel_resilience.list_quality(tanked, "T1", "2026-03-02")) == 1
+    expect(
+        "invalid_input",
+        lambda: fuel_resilience.record_quality(
+            tanked, ACTOR, "Q9", "T1", "2026-03-03", 10.0, 5.0, polished_litres=20000.0
+        ),
+    )
+
+
+def test_autonomy_exact(tanked: Store) -> None:
+    unknown = fuel_resilience.fuel_autonomy(tanked, "T1", as_of="2026-03-01")
+    assert unknown["partial"] is True and unknown["autonomy_hours"] is None
+    fuel.record_reading(tanked, ACTOR, "R1", "T1", "2026-03-01", 4000.0)
+    fuel_resilience.record_consumption(
+        tanked, ACTOR, "C1", "T1", "2026-02-15", 90.0, run_hours=2.0, load_pct=100.0
+    )
+    autonomy = fuel_resilience.fuel_autonomy(tanked, "T1", 75.0, 72.0, "2026-03-01")
+    assert autonomy["burn_litres_per_hour"] == 32.5
+    assert autonomy["usable_litres"] == 3000.0 and autonomy["deficit_litres"] == 0.0
+    assert autonomy["autonomy_hours"] == 92.31 and autonomy["autonomy_days"] == 3.85
+    assert autonomy["hours_to_empty"] == 123.08 and autonomy["meets_target"] is True
+    assert autonomy["measured_burn_litres_per_hour"] == 45.0
+    fuel.record_reading(tanked, ACTOR, "R2", "T1", "2026-03-02", 900.0)
+    low = fuel_resilience.fuel_autonomy(tanked, "T1", 75.0, 72.0, "2026-03-02")
+    assert low["usable_litres"] == -100.0 and low["deficit_litres"] == 100.0
+    assert low["autonomy_hours"] == 0.0 and low["meets_target"] is False
+    expect("invalid_input", lambda: fuel_resilience.fuel_autonomy(tanked, "T1", 75.0, 0.0))
+
+
+def test_reorder_reconciliation_summary_watchlist_trend(tanked: Store) -> None:
+    fuel.record_reading(tanked, ACTOR, "R1", "T1", "2026-03-01", 2000.0)
+    fuel.record_delivery(tanked, ACTOR, "D1", "T1", "2025-08-01", 3000.0, 0.0, 2900.0, 150)
+    fuel_resilience.record_consumption(tanked, ACTOR, "C1", "T1", "2026-02-01", 900.0)
+    reorder = fuel_reports.fuel_reorder(tanked, "NORTH", "2026-03-01")
+    entry = reorder["reorder"][0]
+    assert entry["state"] == "below_reorder"
+    assert entry["fill_to_capacity_litres"] == 8000.0
+    assert entry["order_cost_cents"] == 1200000
+    assert entry["days_of_cover"] == 200.0
+    assert entry["stale_fuel"] is True and entry["fuel_age_days"] == 212
+    assert "quality_never_tested" in entry["problems"]
+    assert "autonomy_below_72h" in entry["problems"]
+    reconciliation = fuel_reports.fuel_reconciliation(tanked, "NORTH")
+    assert reconciliation["invoiced_litres"] == 3000.0
+    assert reconciliation["dipped_gain_litres"] == 2900.0
+    assert reconciliation["variance_pct"] == -3.33
+    assert reconciliation["flagged"] == ["D1"] and reconciliation["cost_cents"] == 450000
+    assert fuel_reports.fuel_reconciliation(tanked, "SOUTH")["partial"] is True
+    summary = fuel_reports.fuel_summary(tanked, "NORTH", "2026-03-01")
+    assert summary["stored_litres"] == 2000.0 and summary["below_reorder"] == ["T1"]
+    assert summary["stale_fuel"] == ["T1"] and summary["quality_problems"] == ["T1"]
+    assert summary["mean_autonomy_hours_at_75pct"] == 30.77
+    assert summary["tanks_with_problems"] == 1 and summary["partial"] is False
+    watchlist = fuel_reports.fuel_watchlist(tanked, "NORTH", "2026-03-01")
+    assert [e["tank_code"] for e in watchlist["watchlist"]] == ["T1"]
+    trend = fuel_reports.fuel_trend(tanked, "NORTH")
+    assert [m["month"] for m in trend["months"]] == ["2025-08", "2026-02"]
+    assert trend["months"][0]["delivered_litres"] == 2900.0
+    assert trend["months"][1]["consumption_litres"] == 900.0
+    assert fuel_reports.fuel_trend(tanked, "SOUTH")["partial"] is True
+    fuel.create_tank(
+        tanked, ACTOR, "T2", "NORTH", "Day tank", "hvo", 1000.0, 100.0, 300.0, 10.0, 100.0
+    )
+    unknown = fuel_reports.fuel_reorder(tanked, "NORTH", "2026-03-01")
+    states = {e["tank_code"]: e["state"] for e in unknown["reorder"]}
+    assert states == {"T1": "below_reorder", "T2": "unknown"}
+    assert unknown["partial"] is True
