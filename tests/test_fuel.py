@@ -211,3 +211,33 @@ def test_reorder_reconciliation_summary_watchlist_trend(tanked: Store) -> None:
     states = {e["tank_code"]: e["state"] for e in unknown["reorder"]}
     assert states == {"T1": "below_reorder", "T2": "unknown"}
     assert unknown["partial"] is True
+
+
+def test_entry_problem_branches(tanked: Store) -> None:
+    fuel.record_reading(tanked, ACTOR, "R1", "T1", "2026-03-01", 900.0)
+    fuel_resilience.record_quality(tanked, ACTOR, "Q1", "T1", "2026-03-01", 300.0, 10.0)
+    fuel.create_tank(
+        tanked, ACTOR, "T2", "NORTH", "Day tank", "hvo", 1000.0, 100.0, 300.0, 10.0, 100.0
+    )
+    fuel.record_reading(tanked, ACTOR, "R2", "T2", "2026-04-25", 900.0)
+    fuel_resilience.record_quality(tanked, ACTOR, "Q2", "T2", "2025-01-01", 50.0, 5.0)
+    fuel.record_delivery(tanked, ACTOR, "D2", "T2", "2026-04-01", 100.0, 800.0, 900.0, 150)
+    fuel.create_tank(
+        tanked, ACTOR, "T3", "NORTH", "Spare", "kerosene", 500.0, 50.0, 150.0, 5.0, 50.0
+    )
+    reorder = fuel_reports.fuel_reorder(tanked, "NORTH", "2026-05-01")
+    by_code = {entry["tank_code"]: entry for entry in reorder["reorder"]}
+    assert set(by_code) == {"T1", "T3"}
+    assert by_code["T1"]["state"] == "below_reserve"
+    assert by_code["T1"]["problems"] == [
+        "stale_reading",
+        "below_reserve",
+        "quality_failed",
+        "never_delivered",
+        "autonomy_below_72h",
+    ]
+    assert by_code["T3"]["state"] == "unknown"
+    assert "no_reading" in by_code["T3"]["problems"]
+    watchlist = fuel_reports.fuel_watchlist(tanked, "NORTH", "2026-05-01")
+    watched = {entry["tank_code"]: entry["problems"] for entry in watchlist["watchlist"]}
+    assert watched["T2"] == ["quality_overdue"]
