@@ -233,9 +233,18 @@ def compliance_check(
     than silently counted as compliant.
     """
     plant = get_plant(store, plant_code)
+    # Overlapping active permits can match one result several times;
+    # the window keeps only the most stringent (lowest) limit per
+    # result, with unassessed (NULL limit) rows ranked last, so the
+    # dedupe happens in SQL rather than over rows pulled to Python.
     rows = store.query_all(
-        "SELECT s.code AS sample_code, s.sampled_at, r.parameter, r.value, r.unit,"
-        " p.code AS permit_code, l.limit_value, l.averaging"
+        "WITH matched AS ("
+        " SELECT s.code AS sample_code, s.sampled_at, r.parameter, r.value, r.unit,"
+        " p.code AS permit_code, l.limit_value, l.averaging,"
+        " ROW_NUMBER() OVER ("
+        "   PARTITION BY s.code, r.parameter"
+        "   ORDER BY l.limit_value IS NULL, l.limit_value, p.code"
+        " ) AS governing"
         " FROM samples s"
         " JOIN lab_results r ON r.sample_code = s.code"
         " LEFT JOIN permits p ON p.plant_code = s.plant_code AND p.status = 'active'"
@@ -244,27 +253,15 @@ def compliance_check(
         "   AND l.parameter = r.parameter AND l.unit = r.unit"
         " WHERE s.plant_code = ? AND s.point = 'effluent'"
         "   AND (? IS NULL OR s.sampled_at >= ?) AND (? IS NULL OR s.sampled_at <= ?)"
-        " ORDER BY s.sampled_at, r.parameter",
+        ") SELECT sample_code, sampled_at, parameter, value, unit,"
+        " permit_code, limit_value, averaging FROM matched WHERE governing = 1"
+        " ORDER BY sampled_at, parameter",
         (plant["code"], *specs.optional_datetime_range(since, until)),
     )
-    # Overlapping active permits can match one result several times;
-    # the most stringent (lowest) limit governs, counted once.
-    strictest: dict[tuple[str, str], dict[str, Any]] = {}
-    for row in rows:
-        key = (str(row["sample_code"]), str(row["parameter"]))
-        current = strictest.get(key)
-        if current is None or (
-            row["limit_value"] is not None
-            and (
-                current["limit_value"] is None
-                or float(row["limit_value"]) < float(current["limit_value"])
-            )
-        ):
-            strictest[key] = row
     violations: list[dict[str, Any]] = []
     unassessed: list[dict[str, Any]] = []
     assessed = 0
-    for row in strictest.values():
+    for row in rows:
         if row["limit_value"] is None:
             unassessed.append(row)
             continue
