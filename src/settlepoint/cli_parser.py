@@ -26,6 +26,7 @@ from settlepoint.cli_parser_energy_plan import register_energy_plan
 from settlepoint.cli_parser_flow import register_flow
 from settlepoint.cli_parser_hydro import register_hydro
 from settlepoint.cli_parser_network import register_network
+from settlepoint.cli_parser_network_ops import register_network_ops
 from settlepoint.cli_parser_ops import register_operations
 from settlepoint.cli_parser_process import register_process
 from settlepoint.cli_parser_resources import register_resources
@@ -83,6 +84,7 @@ def build_parser() -> argparse.ArgumentParser:
     register_energy_plan(sub, leaf, group)
     register_flow(sub, leaf, group)
     register_air(sub, leaf, group)
+    register_network_ops(sub, leaf, group)
     return parser
 
 

@@ -174,6 +174,15 @@ _TABLE_ORDER: tuple[str, ...] = (
     "blower_observations",
     "biosolids_qa_samples",
     "biosolids_batch_decisions",
+    "flush_routes",
+    "flush_route_segments",
+    "sediment_observations",
+    "flush_events",
+    "fuel_tanks",
+    "fuel_readings",
+    "fuel_deliveries",
+    "fuel_consumption",
+    "fuel_quality_tests",
     "audit_log",
 )
 

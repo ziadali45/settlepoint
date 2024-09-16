@@ -479,6 +479,58 @@ _DATASETS: dict[str, tuple[tuple[str, ...], str]] = {
         " AND (? IS NULL OR sampled_on >= ?) AND (? IS NULL OR sampled_on <= ?)"
         " ORDER BY sampled_on, code",
     ),
+    "flush_events": (
+        (
+            "plant_code",
+            "catchment_code",
+            "route_code",
+            "code",
+            "flushed_on",
+            "water_volume_m3",
+            "velocity_m_s",
+            "sediment_removed_kg",
+            "sediment_before_mm",
+            "sediment_after_mm",
+            "crew_hours",
+            "cost_cents",
+        ),
+        "SELECT c.plant_code, r.catchment_code, e.route_code, e.code, e.flushed_on,"
+        " e.water_volume_m3, e.velocity_m_s, e.sediment_removed_kg,"
+        " e.sediment_before_mm, e.sediment_after_mm, e.crew_hours, e.cost_cents"
+        " FROM flush_events e JOIN flush_routes r ON r.code = e.route_code"
+        " JOIN catchments c ON c.code = r.catchment_code"
+        " WHERE (? IS NULL OR c.plant_code = ?)"
+        " AND (? IS NULL OR e.flushed_on >= ?) AND (? IS NULL OR e.flushed_on <= ?)"
+        " ORDER BY e.flushed_on, e.code",
+    ),
+    "fuel_deliveries": (
+        (
+            "plant_code",
+            "tank_code",
+            "code",
+            "delivered_on",
+            "invoiced_litres",
+            "dipped_before_litres",
+            "dipped_after_litres",
+            "unit_cost_cents_per_litre",
+            "supplier",
+        ),
+        "SELECT t.plant_code, d.tank_code, d.code, d.delivered_on, d.invoiced_litres,"
+        " d.dipped_before_litres, d.dipped_after_litres,"
+        " d.unit_cost_cents_per_litre, d.supplier"
+        " FROM fuel_deliveries d JOIN fuel_tanks t ON t.code = d.tank_code"
+        " WHERE (? IS NULL OR t.plant_code = ?)"
+        " AND (? IS NULL OR d.delivered_on >= ?) AND (? IS NULL OR d.delivered_on <= ?)"
+        " ORDER BY d.delivered_on, d.code",
+    ),
+    "fuel_readings": (
+        ("plant_code", "tank_code", "code", "read_on", "level_litres"),
+        "SELECT t.plant_code, r.tank_code, r.code, r.read_on, r.level_litres"
+        " FROM fuel_readings r JOIN fuel_tanks t ON t.code = r.tank_code"
+        " WHERE (? IS NULL OR t.plant_code = ?)"
+        " AND (? IS NULL OR r.read_on >= ?) AND (? IS NULL OR r.read_on <= ?)"
+        " ORDER BY r.read_on, r.code",
+    ),
 }
 
 DATASETS = tuple(sorted(_DATASETS))

@@ -36,8 +36,9 @@ grit, lab_sla, return_liquors, membrane, storm_events,
 flow_meter_checks, fog_services, lining, chlorination,
 dewatering, chp, digester, recycled, dose_trials,
 permit_forecast_snapshots, calibration, rdii, sludge_allocations,
-wet_weather_forecasts, dispatch, heat, blower_observations,
-biosolids_qa; optional
+wet_weather_forecasts, dispatch, heat, drought_observations,
+cso_forecasts, blower_observations, biosolids_qa, flush_events,
+fuel_deliveries, fuel_readings; optional
 `--plant`/`--since`/`--until` filters),
 `import`, `backup`,
 `restore`, `audit`. Roles: `role set`, `role list`, `role remove`
@@ -359,6 +360,48 @@ unreachable, over- or under-dosing), `dose-opt summary`
 (load-weighted removal and unit cost), `dose-opt trend`
 (monthly dose, removal and unit cost), `dose-opt compare`
 (rank plants by cost per kg removed).
+
+Sewer flushing: `flushing route-add` (ordered route over pipes
+in one catchment, with interval, target cleansing velocity,
+crew size and criticality), `flushing routes`,
+`flushing route-show`, `flushing route-status`,
+`flushing segment-add` (in-service pipe of the route's
+catchment at a sequence), `flushing segments`,
+`flushing sediment-add` (depth against diameter and grade;
+exit 1 on heavy sediment), `flushing sediment`,
+`flushing risk` (length-weighted and worst-segment sediment
+risk; exit 1 when partial or high/severe), `flushing schedule`
+(active routes by priority; high risk shortens the effective
+interval; exit 1 when overdue or partial), `flushing due`
+(never flushed, overdue or due within a horizon),
+`flushing budget` (water at three pipe volumes, crew hours
+and integer-cent cost for routes due in a horizon),
+`flushing event-add` (water volume, velocity reached, sediment
+depth before/after, crew hours and integer-cent cost; exit 1
+below target velocity or on low removal), `flushing events`,
+`flushing effectiveness` (removal and repeat-blockage change
+against the equally long prior period), `flushing summary`,
+`flushing trend` (monthly events, removal, water and cost),
+`flushing compare` (rank catchments by mean sediment removal).
+
+Standby fuel: `fuel tank-add` (tank for a generator at a
+plant, with capacity, reserve and reorder levels, full-load
+burn and integer-cent unit cost), `fuel tanks`,
+`fuel tank-show`, `fuel tank-status`, `fuel reading-add`
+(dipped level; exit 1 at or below reserve/reorder),
+`fuel readings`, `fuel delivery-add` (invoiced litres against
+dipped gain; exit 1 beyond two-percent variance),
+`fuel deliveries`, `fuel consumption-add` (litres against
+expected burn at the stated load; exit 1 on excessive burn),
+`fuel consumption`, `fuel quality-add` (water and sediment
+against limits, with polishing litres; exit 1 on failure),
+`fuel quality`, `fuel autonomy` (hours above reserve at a
+stated load against a target), `fuel reorder` (fill volume,
+integer-cent order cost and days of cover), `fuel summary`,
+`fuel watchlist` (low, stale, untested or short-autonomy
+tanks, worst first), `fuel reconciliation` (book-versus-dipped
+totals over a period), `fuel trend` (monthly deliveries,
+consumption and delivery cost).
 
 Permit forecasting: `permit-forecast forecast` (recent effluent
 lab trend bucketed by the limit averaging period, projected
