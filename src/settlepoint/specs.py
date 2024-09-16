@@ -200,6 +200,11 @@ DROUGHT_PLAN_STATUSES = ("active", "suspended")
 CSO_PROFILE_STATUSES = ("active", "suspended")
 CSO_FORECAST_STATUSES = ("issued", "superseded", "verified")
 CSO_SEVERITY_BANDS = ("low", "moderate", "high", "severe")
+FLUSH_ROUTE_STATUSES = ("active", "suspended", "retired")
+SEDIMENT_METHODS = ("cctv", "sonar", "manual", "jetting_return")
+FUEL_KINDS = ("diesel", "hvo", "kerosene", "lpg")
+FUEL_TANK_STATUSES = ("in_service", "maintenance", "out_of_service", "retired")
+FUEL_CONSUMPTION_REASONS = ("test", "outage", "exercise", "transfer", "other")
 ACTOR_ROLES = ("viewer", "operator", "supervisor", "admin")
 CERTIFICATION_KINDS = (
     "plant_operation",

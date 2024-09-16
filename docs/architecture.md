@@ -14,7 +14,7 @@ and `requirements-build.lock`.
    `specs` re-exports the validation helpers for existing callers.
    Typed errors carry stable codes. Nothing here touches the database.
 2. **Store** (`store.py`, `schema.py`) — append-only migrations in
-   `schema` (currently version 74), applied by `store`. The migration
+   `schema` (currently version 76), applied by `store`. The migration
    SQL lives in era modules that `schema` aggregates in version
    order: `schema_foundation` (versions 1-2), `schema_operations`
    (versions 3-10), `schema_control` (versions 11-19),
@@ -23,7 +23,10 @@ and `requirements-build.lock`.
    `schema_treatment` (versions 47-53), `schema_polishing`
    (versions 54-62), `schema_optimisation` (versions 63-68), and
    `schema_dispatch` (versions 69-70), `schema_flow`
-   (versions 71-72), and `schema_air` (versions 73-74).
+   (versions 71-72), `schema_air` (versions 73-74), and
+   `schema_network_ops` (versions 75-76: sewer flushing routes,
+   sediment observations and flush events; standby fuel tanks,
+   readings, deliveries, consumption and quality tests).
    Transactions (`BEGIN IMMEDIATE`; nested calls
    join the outer transaction), savepoints, the audit trail, and
    closed allowlists for code-keyed tables and readable pragmas.
@@ -79,7 +82,12 @@ and `requirements-build.lock`.
      (`spill_compliance`), pipe rehabilitation prioritisation
      scoring and budget programmes (`rehab`), catchment growth
      and load forecasting (`growth`), flood defence freeboard
-     (`flood`).
+     (`flood`), sewer flushing routes and sediment risk (`flushing`,
+     programme scheduling in `flushing_programme`, flush events and
+     effectiveness in `flushing_reports`),
+     standby fuel tanks and readings (`fuel`, autonomy and
+     resilience in `fuel_resilience`, reorder and resilience
+     reporting in `fuel_reports`).
    - Trade-effluent consents, strength limits and discharge compliance
      (`trade`), strength-based consent charging (`charging`); permit
      renewal workflow (`renewals`), renewal start-by forecasting
@@ -179,7 +187,7 @@ and `requirements-build.lock`.
    `cli_parser_safety`, `cli_parser_energy`, `cli_parser_dose`,
    `cli_parser_hydro`, `cli_parser_sludge_routes`,
    `cli_parser_energy_plan`, `cli_parser_flow`,
-   `cli_parser_air`),
+   `cli_parser_air`, `cli_parser_network_ops`),
    thin handlers (`cli_handlers_ops`, `cli_handlers_network`,
    `cli_handlers_resources`, `cli_handlers_admin`,
    `cli_handlers_analytics`, `cli_handlers_process`,
@@ -189,7 +197,8 @@ and `requirements-build.lock`.
    `cli_handlers_energy`, `cli_handlers_waste_streams`,
    `cli_handlers_dose`, `cli_handlers_hydro`,
    `cli_handlers_sludge_routes`, `cli_handlers_energy_plan`,
-   `cli_handlers_flow`, `cli_handlers_air`, shared types in
+   `cli_handlers_flow`, `cli_handlers_air`,
+   `cli_handlers_network_ops`, shared types in
    `cli_support`) that unpack arguments, call one domain function and
    decide the exit code, text rendering (`cli_render`), and the entry
    point (`cli`) that resolves
