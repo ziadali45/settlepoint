@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import re
 from datetime import date, datetime, timezone
-from decimal import Decimal, InvalidOperation
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
 from settlepoint.errors import invalid, invalid_transition
 
@@ -311,6 +311,19 @@ def parse_tariff_millicents(value: str, field: str) -> int:
     if millicents < 0:
         raise invalid(field, "must not be negative")
     return int(millicents)
+
+
+def value_cents(quantity: float, unit_cost_cents: int) -> int:
+    """Value a measured quantity at an integer-cent unit cost.
+
+    Quantities are physical measurements (kilograms dosed, litres
+    in stock), so the product can land between cents; it is rounded
+    half-up to the nearest cent through Decimal on the quantity's
+    decimal spelling, never through binary-float multiplication,
+    and the result is integer cents like every stored amount.
+    """
+    exact = Decimal(str(quantity)) * unit_cost_cents
+    return int(exact.quantize(Decimal("1"), rounding=ROUND_HALF_UP))
 
 
 def format_money(cents: int) -> str:

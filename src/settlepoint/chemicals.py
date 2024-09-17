@@ -172,7 +172,7 @@ def stock_level(store: Store, plant_code: str, chemical_code: str) -> dict[str, 
         "unit": chemical["unit"],
         "reorder_level": chemical["reorder_level"],
         "below_reorder": quantity <= float(chemical["reorder_level"]),
-        "value_cents": round(quantity * int(chemical["unit_cost_cents"])),
+        "value_cents": specs.value_cents(quantity, int(chemical["unit_cost_cents"])),
     }
 
 
