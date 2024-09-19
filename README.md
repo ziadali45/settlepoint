@@ -20,6 +20,8 @@ CSV dataset exports.
 ## Quick start
 
 ```bash
+python -m venv .venv
+. .venv/bin/activate
 python -m pip install .
 settlepoint --db plant.db --actor alice init
 settlepoint --db plant.db --actor alice plant add NORTH "North Works" --design-flow-m3d 42000
