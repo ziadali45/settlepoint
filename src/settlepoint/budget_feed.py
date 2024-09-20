@@ -31,7 +31,7 @@ def _require_period(period: str) -> str:
 
 def _sum_cents(store: Store, sql: str, params: tuple[Any, ...]) -> tuple[int, int]:
     row = store.query_one_required(sql, params)
-    return round(float(row["cents"] or 0)), int(row["entries"] or 0)
+    return specs.value_cents(float(row["cents"] or 0), 1), int(row["entries"] or 0)
 
 
 def derived_actuals(store: Store, plant_code: str, period: str) -> dict[str, Any]:

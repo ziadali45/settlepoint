@@ -47,6 +47,14 @@ def test_format_money() -> None:
     assert specs.format_money(-250) == "-2.50"
 
 
+def test_value_cents_rounds_half_up_exactly() -> None:
+    # 0.025 units at 100 cents is exactly 2.5 cents: half-up gives 3,
+    # where binary-float round() would give 2 (banker's rounding).
+    assert specs.value_cents(0.025, 100) == 3
+    assert specs.value_cents(2.4, 100) == 240
+    assert specs.value_cents(0.0, 100) == 0
+
+
 def test_parse_datetime_assumes_utc_and_converts() -> None:
     parsed = specs.parse_datetime("2026-01-01T03:00:00+03:00", "at")
     assert specs.format_datetime(parsed) == "2026-01-01T00:00:00Z"
