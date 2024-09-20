@@ -44,6 +44,7 @@ from settlepoint.validation import require_text as require_text
 from settlepoint.validation import require_transition as require_transition
 from settlepoint.validation import require_whole as require_whole
 from settlepoint.validation import require_within_days as require_within_days
+from settlepoint.validation import value_cents as value_cents
 
 PLANT_STATUSES = ("active", "offline", "decommissioned")
 UNIT_KINDS = (

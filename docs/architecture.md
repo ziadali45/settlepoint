@@ -172,7 +172,8 @@ and `requirements-build.lock`.
    - Actor roles and write permissions (`permissions`).
    - Cross-entity reports and the operations digest (`reports`),
      JSON export/import and backup/restore (`transfer`), CSV dataset
-     exports (`csv_export`, datasets in `csv_datasets_operations`),
+     exports (`csv_export`, datasets in `csv_datasets_operations`
+     and `csv_datasets_resilience`),
      database health (`health`),
      Prometheus-format operational metrics (`metrics`),
      data-quality audit worklist (`data_quality`).
