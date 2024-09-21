@@ -80,4 +80,84 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
             ON valorisation_dispatches(outlet_code, dispatched_on, status);
         """,
     ),
+    (
+        72,
+        """
+        CREATE TABLE reuse_tiers (
+            code TEXT PRIMARY KEY,
+            plant_code TEXT NOT NULL REFERENCES plants(code),
+            name TEXT NOT NULL,
+            use_kind TEXT NOT NULL,
+            quality_rank INTEGER NOT NULL CHECK (quality_rank > 0),
+            status TEXT NOT NULL DEFAULT 'active',
+            created_at TEXT NOT NULL
+        );
+        CREATE UNIQUE INDEX idx_reuse_tiers_rank
+            ON reuse_tiers(plant_code, use_kind, quality_rank);
+        CREATE TABLE reuse_tier_limits (
+            tier_code TEXT NOT NULL REFERENCES reuse_tiers(code),
+            parameter TEXT NOT NULL,
+            comparator TEXT NOT NULL,
+            limit_value REAL NOT NULL CHECK (limit_value >= 0),
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            PRIMARY KEY (tier_code, parameter)
+        );
+        CREATE TABLE reuse_schemes (
+            code TEXT PRIMARY KEY,
+            plant_code TEXT NOT NULL REFERENCES plants(code),
+            tier_code TEXT NOT NULL REFERENCES reuse_tiers(code),
+            name TEXT NOT NULL,
+            customer TEXT NOT NULL,
+            use_kind TEXT NOT NULL,
+            contracted_demand_m3d REAL NOT NULL
+                CHECK (contracted_demand_m3d > 0),
+            price_cents_per_m3 INTEGER NOT NULL
+                CHECK (price_cents_per_m3 >= 0),
+            status TEXT NOT NULL DEFAULT 'active',
+            hold_reason TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX idx_reuse_schemes_plant
+            ON reuse_schemes(plant_code, status, use_kind);
+        CREATE TABLE reuse_assessments (
+            code TEXT PRIMARY KEY,
+            scheme_code TEXT NOT NULL REFERENCES reuse_schemes(code),
+            assessed_on TEXT NOT NULL,
+            supplied_m3 REAL NOT NULL CHECK (supplied_m3 >= 0),
+            demand_m3 REAL NOT NULL CHECK (demand_m3 >= 0),
+            verdict TEXT NOT NULL,
+            worst_parameter TEXT,
+            worst_ratio_pct REAL CHECK (worst_ratio_pct >= 0),
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX idx_reuse_assessments_scheme
+            ON reuse_assessments(scheme_code, assessed_on);
+        CREATE TABLE reuse_assessment_results (
+            assessment_code TEXT NOT NULL REFERENCES reuse_assessments(code),
+            parameter TEXT NOT NULL,
+            measured_value REAL NOT NULL CHECK (measured_value >= 0),
+            limit_value REAL NOT NULL CHECK (limit_value >= 0),
+            comparator TEXT NOT NULL,
+            ratio_pct REAL CHECK (ratio_pct >= 0),
+            passed INTEGER NOT NULL CHECK (passed IN (0, 1)),
+            PRIMARY KEY (assessment_code, parameter)
+        );
+        CREATE TABLE reuse_incidents (
+            code TEXT PRIMARY KEY,
+            scheme_code TEXT NOT NULL REFERENCES reuse_schemes(code),
+            opened_on TEXT NOT NULL,
+            severity TEXT NOT NULL,
+            kind TEXT NOT NULL,
+            description TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'open',
+            closed_on TEXT,
+            resolution TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL,
+            CHECK (closed_on IS NULL OR closed_on >= opened_on)
+        );
+        CREATE INDEX idx_reuse_incidents_scheme
+            ON reuse_incidents(scheme_code, status, opened_on);
+        """,
+    ),
 )
