@@ -139,7 +139,9 @@ and `requirements-build.lock`.
      summaries (`dispatch_outcomes`), digester heat sources, sinks
      and daily heat balance (`heat_recovery`), heat-recovery
      summaries, effectiveness trend, plant comparison, capacity
-     headroom and cold-snap outlook (`heat_outlook`).
+     headroom and cold-snap outlook (`heat_outlook`), washed grit
+     and screenings valorisation with grading, route acceptance
+     criteria and mass balance (`valorisation`).
      Shared summary, monthly-trend and
      plant-ranking shapes for the daily-reading modules live in
      `ranking`, so league-table rules (unmeasured plants last,
