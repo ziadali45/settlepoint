@@ -11,8 +11,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import plants, ranking, specs, valorisation
-from settlepoint.errors import duplicate, invalid
+from settlepoint import entities, plants, ranking, specs, valorisation
+from settlepoint.errors import conflict, duplicate, invalid
 from settlepoint.store import Store, require_actor
 
 Row = dict[str, Any]
@@ -121,3 +121,150 @@ def get_batch(store: Store, code: str) -> Row:
         "net_cents": int(totals["net_cents"]),
         "net_value": specs.format_money(int(totals["net_cents"])),
     }
+
+
+def list_batches(
+    store: Store,
+    plant_code: str | None = None,
+    material: str | None = None,
+    status: str | None = None,
+    since: str | None = None,
+    until: str | None = None,
+) -> list[Row]:
+    plant = specs.optional_code(plant_code, "plant")
+    checked_material = specs.optional_choice(material, valorisation.MATERIALS, "material")
+    checked_status = specs.optional_choice(status, valorisation.BATCH_STATUSES, "status")
+    rows = store.query_all(
+        "SELECT code FROM valorisation_batches"
+        " WHERE (? IS NULL OR plant_code = ?) AND (? IS NULL OR material = ?)"
+        " AND (? IS NULL OR status = ?)"
+        " AND (? IS NULL OR produced_on >= ?) AND (? IS NULL OR produced_on <= ?)"
+        " ORDER BY produced_on DESC, code",
+        (
+            plant,
+            plant,
+            checked_material,
+            checked_material,
+            checked_status,
+            checked_status,
+            *specs.optional_date_range(since, until),
+        ),
+    )
+    return [get_batch(store, str(row["code"])) for row in rows]
+
+
+def set_batch_status(store: Store, actor: str | None, code: str, status: str) -> Row:
+    return entities.set_status(
+        store,
+        require_actor(actor),
+        valorisation.BATCH_REGISTRY,
+        valorisation.BATCH_TRANSITIONS,
+        valorisation.BATCH_STATUSES,
+        get_batch,
+        code,
+        status,
+    )
+
+
+def _dispatch_row(row: Row) -> Row:
+    return {
+        **row,
+        "revenue": specs.format_money(int(row["revenue_cents"])),
+        "avoided_landfill": specs.format_money(int(row["avoided_landfill_cents"])),
+        "gate_fee": specs.format_money(int(row["gate_fee_cents"])),
+        "haul_cost": specs.format_money(int(row["haul_cost_cents"])),
+        "net_value": specs.format_money(int(row["net_cents"])),
+        "net_per_tonne": specs.format_money(
+            round(int(row["net_cents"]) / float(row["wet_tonnes"]))
+        ),
+        "diverted": row["route"] != "landfill" and row["status"] == "accepted",
+    }
+
+
+def record_dispatch(
+    store: Store,
+    actor: str | None,
+    code: str,
+    batch_code: str,
+    outlet_code: str,
+    dispatched_on: str,
+    dispatch_wet_tonnes: float,
+    *,
+    dispatch_outcome: str = "accepted",
+) -> Row:
+    """Dispatch product to an outlet; accepted loads must meet every
+    criterion and fit capacity, rejected loads record haul only."""
+    actor = require_actor(actor)
+    code = specs.require_code(code)
+    day = specs.parse_date(dispatched_on, "dispatched_on").isoformat()
+    tonnes = specs.require_positive(dispatch_wet_tonnes, "wet_tonnes")
+    outcome = specs.require_choice(dispatch_outcome, valorisation.DISPATCH_STATUSES, "outcome")
+    with store.transaction():
+        batch = store.fetch_code("valorisation_batches", "valorisation batch", batch_code)
+        outlet = store.fetch_code("valorisation_outlets", "valorisation outlet", outlet_code)
+        if store.exists("valorisation_dispatches", code):
+            raise duplicate("valorisation dispatch", code)
+        if day < str(batch["produced_on"]):
+            raise invalid("dispatched_on", "must not precede the batch production date")
+        if outlet["contract_start"] and day < str(outlet["contract_start"]):
+            raise conflict("dispatch date precedes the outlet contract")
+        if outlet["contract_end"] and day > str(outlet["contract_end"]):
+            raise conflict("dispatch date is after the outlet contract")
+        problems = valorisation.route_problems(batch, outlet)
+        blocking = [
+            p for p in problems if p in ("plant_mismatch", "outlet_not_active", "batch_not_stored")
+        ]
+        if blocking:
+            raise conflict(f"dispatch refused: {', '.join(blocking)}")
+        if outcome == "accepted" and problems:
+            raise conflict(f"batch does not meet acceptance criteria: {', '.join(problems)}")
+        if outcome == "accepted":
+            used = store.query_one_required(
+                "SELECT COALESCE(SUM(wet_tonnes), 0) AS tonnes FROM valorisation_dispatches"
+                " WHERE batch_code = ? AND status = 'accepted'",
+                (batch["code"],),
+            )
+            if float(used["tonnes"]) + tonnes > float(batch["washed_product_tonnes"]):
+                raise conflict("dispatch exceeds the batch remaining product")
+            month_used = store.query_one_required(
+                "SELECT COALESCE(SUM(wet_tonnes), 0) AS tonnes FROM valorisation_dispatches"
+                " WHERE outlet_code = ? AND status = 'accepted'"
+                " AND substr(dispatched_on, 1, 7) = substr(?, 1, 7)",
+                (outlet["code"], day),
+            )
+            if float(month_used["tonnes"]) + tonnes > float(outlet["monthly_capacity_tonnes"]):
+                raise conflict("dispatch exceeds the outlet monthly capacity")
+        accepted = outcome == "accepted"
+        revenue = round(tonnes * int(outlet["revenue_cents_per_tonne"])) if accepted else 0
+        avoided = (
+            round(tonnes * int(outlet["avoided_landfill_cents_per_tonne"]))
+            if accepted and outlet["route"] != "landfill"
+            else 0
+        )
+        gate = round(tonnes * int(outlet["gate_fee_cents_per_tonne"])) if accepted else 0
+        haul = round(tonnes * float(outlet["distance_km"]) * int(outlet["haul_cents_per_tonne_km"]))
+        store.insert_row(
+            "valorisation_dispatches",
+            {
+                "code": code,
+                "batch_code": batch["code"],
+                "outlet_code": outlet["code"],
+                "dispatched_on": day,
+                "wet_tonnes": tonnes,
+                "revenue_cents": revenue,
+                "avoided_landfill_cents": avoided,
+                "gate_fee_cents": gate,
+                "haul_cost_cents": haul,
+                "net_cents": revenue + avoided - gate - haul,
+                "status": outcome,
+                "created_at": specs.format_datetime(specs.now_utc()),
+            },
+        )
+        store.audit(actor, "dispatch", "valorisation_batch", str(batch["code"]), code)
+    row = store.query_one_required(
+        "SELECT d.*, o.route, o.plant_code, b.material FROM valorisation_dispatches d"
+        " JOIN valorisation_outlets o ON o.code = d.outlet_code"
+        " JOIN valorisation_batches b ON b.code = d.batch_code WHERE d.code = ?",
+        (code,),
+    )
+    return {**_dispatch_row(row), "problems": problems}
