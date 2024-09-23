@@ -166,7 +166,7 @@ def set_batch_status(store: Store, actor: str | None, code: str, status: str) ->
     )
 
 
-def _dispatch_row(row: Row) -> Row:
+def dispatch_row(row: Row) -> Row:
     return {
         **row,
         "revenue": specs.format_money(int(row["revenue_cents"])),
@@ -267,4 +267,4 @@ def record_dispatch(
         " JOIN valorisation_batches b ON b.code = d.batch_code WHERE d.code = ?",
         (code,),
     )
-    return {**_dispatch_row(row), "problems": problems}
+    return {**dispatch_row(row), "problems": problems}
