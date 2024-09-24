@@ -144,3 +144,70 @@ def valorisation_summary(store: Store, plant_code: str, since: str, until: str) 
         ],
         "partial": int(batches["batches"]) == 0 and int(dispatch["dispatches"]) == 0,
     }
+
+
+def valorisation_trend(store: Store, plant_code: str) -> Row:
+    """Monthly product, diversion and net value for one plant."""
+    plant = plants.get_plant(store, plant_code)
+    batch_rows = store.query_all(
+        "SELECT substr(produced_on, 1, 7) AS month, COUNT(*) AS batches,"
+        " SUM(inlet_wet_tonnes) AS inlet, SUM(washed_product_tonnes) AS product"
+        " FROM valorisation_batches WHERE plant_code = ? GROUP BY month ORDER BY month",
+        (plant["code"],),
+    )
+    dispatch_rows = store.query_all(
+        "SELECT substr(d.dispatched_on, 1, 7) AS month,"
+        " SUM(CASE WHEN d.status = 'accepted' THEN d.wet_tonnes ELSE 0 END) AS accepted,"
+        " SUM(CASE WHEN d.status = 'accepted' AND o.route <> 'landfill'"
+        " THEN d.wet_tonnes ELSE 0 END) AS diverted,"
+        " SUM(d.net_cents) AS net_cents, SUM(d.status = 'rejected') AS rejected_loads"
+        " FROM valorisation_dispatches d"
+        " JOIN valorisation_outlets o ON o.code = d.outlet_code"
+        " WHERE o.plant_code = ? GROUP BY month ORDER BY month",
+        (plant["code"],),
+    )
+    months: dict[str, Row] = {}
+    for row in batch_rows:
+        months[str(row["month"])] = {
+            "month": row["month"],
+            "batches": int(row["batches"]),
+            "inlet_wet_tonnes": round(float(row["inlet"]), 3),
+            "washed_product_tonnes": round(float(row["product"]), 3),
+            "product_yield_pct": ranking.pct(float(row["product"]), float(row["inlet"])),
+            "accepted_tonnes": 0.0,
+            "diverted_tonnes": 0.0,
+            "diversion_pct": None,
+            "rejected_loads": 0,
+            "net_cents": 0,
+            "net_value": "0.00",
+        }
+    for row in dispatch_rows:
+        entry = months.setdefault(
+            str(row["month"]),
+            {
+                "month": row["month"],
+                "batches": 0,
+                "inlet_wet_tonnes": 0.0,
+                "washed_product_tonnes": 0.0,
+                "product_yield_pct": None,
+            },
+        )
+        entry["accepted_tonnes"] = round(float(row["accepted"]), 3)
+        entry["diverted_tonnes"] = round(float(row["diverted"]), 3)
+        entry["diversion_pct"] = ranking.pct(float(row["diverted"]), float(row["accepted"]))
+        entry["rejected_loads"] = int(row["rejected_loads"])
+        entry["net_cents"] = int(row["net_cents"])
+        entry["net_value"] = specs.format_money(int(row["net_cents"]))
+    entries = [months[month] for month in sorted(months)]
+    return {
+        "plant_code": plant["code"],
+        "months": entries,
+        **ranking.best_worst_months(entries, "diversion_pct"),
+    }
+
+
+def compare_valorisation(store: Store, since: str, until: str) -> Row:
+    """Rank plants by diversion share over a shared period."""
+    return ranking.compare_plants(
+        store, since, until, valorisation_summary, "diversion_pct", "best_diversion"
+    )
