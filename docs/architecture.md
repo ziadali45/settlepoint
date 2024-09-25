@@ -142,7 +142,8 @@ and `requirements-build.lock`.
      headroom and cold-snap outlook (`heat_outlook`), washed grit
      and screenings valorisation with grading, route acceptance
      criteria and mass balance (`valorisation`,
-     `valorisation_batches`, reporting in `valorisation_reports`).
+     `valorisation_batches`, reporting in `valorisation_reports`),
+     effluent reuse quality tiers and supply schemes (`reuse_tiers`).
      Shared summary, monthly-trend and
      plant-ranking shapes for the daily-reading modules live in
      `ranking`, so league-table rules (unmeasured plants last,
