@@ -145,3 +145,150 @@ def set_tier_status(store: Store, actor: str | None, code: str, status: str) -> 
         code,
         status,
     )
+
+
+def list_tiers(
+    store: Store,
+    plant_code: str | None = None,
+    use_kind: str | None = None,
+    status: str | None = None,
+) -> list[Row]:
+    """Tiers with their limits, one joined query grouped in memory."""
+    plant = specs.optional_code(plant_code, "plant")
+    checked_use = specs.optional_choice(use_kind, USE_KINDS, "use_kind")
+    checked_status = specs.optional_choice(status, TIER_STATUSES, "status")
+    rows = store.query_all(
+        "SELECT t.*, l.parameter AS limit_parameter, l.comparator AS limit_comparator,"
+        " l.limit_value AS limit_value FROM reuse_tiers t"
+        " LEFT JOIN reuse_tier_limits l ON l.tier_code = t.code"
+        " WHERE (? IS NULL OR t.plant_code = ?) AND (? IS NULL OR t.use_kind = ?)"
+        " AND (? IS NULL OR t.status = ?)"
+        " ORDER BY t.plant_code, t.use_kind, t.quality_rank, l.parameter",
+        (plant, plant, checked_use, checked_use, checked_status, checked_status),
+    )
+    tiers: dict[str, Row] = {}
+    for row in rows:
+        tier = tiers.setdefault(
+            str(row["code"]),
+            {key: row[key] for key in row if not key.startswith("limit_")} | {"limits": []},
+        )
+        if row["limit_parameter"] is not None:
+            tier["limits"].append(
+                {
+                    "parameter": row["limit_parameter"],
+                    "comparator": row["limit_comparator"],
+                    "limit_value": row["limit_value"],
+                    "unit": specs.PARAMETER_UNITS[str(row["limit_parameter"])][0],
+                }
+            )
+    return list(tiers.values())
+
+
+def create_scheme(
+    store: Store,
+    actor: str | None,
+    code: str,
+    plant_code: str,
+    scheme_tier_code: str,
+    scheme_name: str,
+    scheme_customer: str,
+    scheme_contracted_demand_m3d: float,
+    *,
+    scheme_price_per_m3: str = "0",
+) -> Row:
+    """Register a reuse customer supplied against one tier."""
+    actor = require_actor(actor)
+    code = specs.require_code(code)
+    demand = specs.require_positive(scheme_contracted_demand_m3d, "contracted_demand_m3d")
+    price_cents = specs.parse_money_cents(scheme_price_per_m3, "price_per_m3")
+    with store.transaction():
+        plant = plants.get_plant(store, plant_code)
+        tier = store.fetch_code("reuse_tiers", "reuse tier", scheme_tier_code)
+        if tier["plant_code"] != plant["code"]:
+            raise invalid("tier", "tier belongs to another plant")
+        if tier["status"] != "active":
+            raise conflict("a scheme cannot start on a non-active tier")
+        if store.exists("reuse_schemes", code):
+            raise duplicate("reuse scheme", code)
+        store.insert_row(
+            "reuse_schemes",
+            {
+                "code": code,
+                "plant_code": plant["code"],
+                "tier_code": tier["code"],
+                "name": specs.require_text(scheme_name, "name"),
+                "customer": specs.require_text(scheme_customer, "customer"),
+                "use_kind": tier["use_kind"],
+                "contracted_demand_m3d": demand,
+                "price_cents_per_m3": price_cents,
+                "status": "active",
+                "hold_reason": "",
+                "created_at": specs.format_datetime(specs.now_utc()),
+            },
+        )
+        store.audit(actor, "create", "reuse_scheme", code, str(tier["code"]))
+    return get_scheme(store, code)
+
+
+def get_scheme(store: Store, code: str) -> Row:
+    scheme = store.fetch_code("reuse_schemes", "reuse scheme", code)
+    tier = store.fetch_code("reuse_tiers", "reuse tier", str(scheme["tier_code"]))
+    latest = store.query_one(
+        "SELECT assessed_on, verdict, worst_parameter FROM reuse_assessments"
+        " WHERE scheme_code = ? ORDER BY assessed_on DESC, code DESC LIMIT 1",
+        (scheme["code"],),
+    )
+    incidents = store.query_one_required(
+        "SELECT COALESCE(SUM(status <> 'closed'), 0) AS open_incidents"
+        " FROM reuse_incidents WHERE scheme_code = ?",
+        (scheme["code"],),
+    )
+    return {
+        **scheme,
+        "tier_name": tier["name"],
+        "tier_quality_rank": tier["quality_rank"],
+        "tier_status": tier["status"],
+        "price_per_m3": specs.format_money(int(scheme["price_cents_per_m3"])),
+        "latest_assessed_on": latest["assessed_on"] if latest else None,
+        "latest_verdict": latest["verdict"] if latest else None,
+        "latest_worst_parameter": latest["worst_parameter"] if latest else None,
+        "open_incidents": int(incidents["open_incidents"]),
+    }
+
+
+def list_schemes(
+    store: Store,
+    plant_code: str | None = None,
+    status: str | None = None,
+    use_kind: str | None = None,
+) -> list[Row]:
+    plant = specs.optional_code(plant_code, "plant")
+    checked_status = specs.optional_choice(status, SCHEME_STATUSES, "status")
+    checked_use = specs.optional_choice(use_kind, USE_KINDS, "use_kind")
+    rows = store.query_all(
+        "SELECT code FROM reuse_schemes WHERE (? IS NULL OR plant_code = ?)"
+        " AND (? IS NULL OR status = ?) AND (? IS NULL OR use_kind = ?)"
+        " ORDER BY plant_code, code",
+        (plant, plant, checked_status, checked_status, checked_use, checked_use),
+    )
+    return [get_scheme(store, str(row["code"])) for row in rows]
+
+
+def set_scheme_status(
+    store: Store, actor: str | None, code: str, status: str, *, hold_reason: str = ""
+) -> Row:
+    """Move a scheme through its lifecycle; a hold states its reason."""
+    actor = require_actor(actor)
+    target = specs.require_choice(status, SCHEME_STATUSES, "status")
+    reason = specs.optional_text(hold_reason, "hold_reason")
+    if target == "on_hold" and not reason:
+        raise invalid("hold_reason", "placing a scheme on hold requires a reason")
+    with store.transaction():
+        scheme = store.fetch_code("reuse_schemes", "reuse scheme", code)
+        specs.require_transition("reuse scheme", SCHEME_TRANSITIONS, str(scheme["status"]), target)
+        store.execute(
+            "UPDATE reuse_schemes SET status = ?, hold_reason = ? WHERE code = ?",
+            (target, reason if target == "on_hold" else "", scheme["code"]),
+        )
+        store.audit(actor, "status", "reuse_scheme", str(scheme["code"]), target)
+    return get_scheme(store, str(scheme["code"]))
