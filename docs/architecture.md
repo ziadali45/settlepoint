@@ -143,7 +143,8 @@ and `requirements-build.lock`.
      and screenings valorisation with grading, route acceptance
      criteria and mass balance (`valorisation`,
      `valorisation_batches`, reporting in `valorisation_reports`),
-     effluent reuse quality tiers and supply schemes (`reuse_tiers`).
+     effluent reuse quality tiers and supply schemes (`reuse_tiers`,
+     assessments and incidents in `reuse_quality`).
      Shared summary, monthly-trend and
      plant-ranking shapes for the daily-reading modules live in
      `ranking`, so league-table rules (unmeasured plants last,
