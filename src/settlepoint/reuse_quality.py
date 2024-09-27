@@ -11,7 +11,7 @@ from __future__ import annotations
 from typing import Any
 
 from settlepoint import ranking, reuse_tiers, specs
-from settlepoint.errors import conflict, duplicate, invalid
+from settlepoint.errors import conflict, duplicate, invalid, not_found
 from settlepoint.store import Store, require_actor
 
 Row = dict[str, Any]
@@ -183,3 +183,74 @@ def record_assessment(
             )
         store.audit(actor, "assess", "reuse_scheme", str(scheme["code"]), code)
     return assessment_payload(row, judged)
+
+
+_ASSESSMENT_SELECT = (
+    "SELECT a.*, s.plant_code, s.tier_code, s.status AS scheme_status,"
+    " s.price_cents_per_m3, r.parameter AS result_parameter,"
+    " r.measured_value, r.limit_value, r.comparator, r.ratio_pct, r.passed"
+    " FROM reuse_assessments a JOIN reuse_schemes s ON s.code = a.scheme_code"
+    " LEFT JOIN reuse_assessment_results r ON r.assessment_code = a.code"
+)
+
+
+def _group_assessments(rows: list[Row]) -> list[Row]:
+    grouped: dict[str, tuple[Row, list[Row]]] = {}
+    for row in rows:
+        entry = grouped.setdefault(str(row["code"]), (row, []))
+        if row["result_parameter"] is not None:
+            entry[1].append(
+                {
+                    "parameter": row["result_parameter"],
+                    "measured_value": row["measured_value"],
+                    "limit_value": row["limit_value"],
+                    "comparator": row["comparator"],
+                    "ratio_pct": row["ratio_pct"],
+                    "passed": row["passed"],
+                }
+            )
+    payloads = []
+    for row, results in grouped.values():
+        clean = {
+            key: row[key]
+            for key in row
+            if key
+            not in (
+                "result_parameter",
+                "measured_value",
+                "limit_value",
+                "comparator",
+                "ratio_pct",
+                "passed",
+            )
+        }
+        payloads.append(assessment_payload(clean, results))
+    return payloads
+
+
+def get_assessment(store: Store, code: str) -> Row:
+    rows = store.query_all(
+        _ASSESSMENT_SELECT + " WHERE a.code = ? ORDER BY r.parameter", (specs.require_code(code),)
+    )
+    if not rows:
+        raise not_found("reuse assessment", specs.require_code(code))
+    return _group_assessments(rows)[0]
+
+
+def list_assessments(
+    store: Store,
+    scheme_code: str | None = None,
+    verdict: str | None = None,
+    since: str | None = None,
+    until: str | None = None,
+) -> list[Row]:
+    scheme = specs.optional_code(scheme_code, "scheme")
+    checked = specs.optional_choice(verdict, VERDICTS, "verdict")
+    rows = store.query_all(
+        _ASSESSMENT_SELECT
+        + " WHERE (? IS NULL OR a.scheme_code = ?) AND (? IS NULL OR a.verdict = ?)"
+        " AND (? IS NULL OR a.assessed_on >= ?) AND (? IS NULL OR a.assessed_on <= ?)"
+        " ORDER BY a.assessed_on DESC, a.code, r.parameter",
+        (scheme, scheme, checked, checked, *specs.optional_date_range(since, until)),
+    )
+    return _group_assessments(rows)
