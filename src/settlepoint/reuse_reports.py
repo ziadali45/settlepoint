@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import reuse_quality, reuse_tiers
+from settlepoint import plants, ranking, reuse_quality, reuse_tiers, specs
 from settlepoint.store import Store
 
 Row = dict[str, Any]
@@ -88,3 +88,119 @@ def recommend_tier(store: Store, scheme_code: str) -> Row:
         "tier_evaluations": evaluations,
         "partial": action == "hold_and_investigate" or current is None,
     }
+
+
+def reuse_summary(store: Store, plant_code: str, since: str, until: str) -> Row:
+    """Compliance, supply fulfilment and revenue for one plant period."""
+    start, end = specs.require_date_range(since, until)
+    plant = plants.get_plant(store, plant_code)
+    schemes = store.query_one_required(
+        "SELECT COUNT(*) AS schemes,"
+        " COALESCE(SUM(status = 'active'), 0) AS active_schemes,"
+        " COALESCE(SUM(status = 'on_hold'), 0) AS on_hold_schemes,"
+        " COALESCE(SUM(CASE WHEN status IN ('active', 'on_hold')"
+        " THEN contracted_demand_m3d ELSE 0 END), 0) AS contracted_demand_m3d"
+        " FROM reuse_schemes WHERE plant_code = ?",
+        (plant["code"],),
+    )
+    assessed = store.query_one_required(
+        "SELECT COUNT(*) AS assessments,"
+        " COALESCE(SUM(a.verdict = 'compliant'), 0) AS compliant,"
+        " COALESCE(SUM(a.verdict = 'noncompliant'), 0) AS noncompliant,"
+        " COALESCE(SUM(a.verdict = 'incomplete'), 0) AS incomplete,"
+        " COALESCE(SUM(a.supplied_m3), 0) AS supplied_m3,"
+        " COALESCE(SUM(a.demand_m3), 0) AS demand_m3,"
+        " COALESCE(SUM(a.supplied_m3 * s.price_cents_per_m3), 0) AS revenue_cents"
+        " FROM reuse_assessments a JOIN reuse_schemes s ON s.code = a.scheme_code"
+        " WHERE s.plant_code = ? AND a.assessed_on BETWEEN ? AND ?",
+        (plant["code"], start, end),
+    )
+    worst_rows = store.query_all(
+        "SELECT a.worst_parameter AS parameter, COUNT(*) AS assessments,"
+        " MAX(a.worst_ratio_pct) AS max_ratio_pct"
+        " FROM reuse_assessments a JOIN reuse_schemes s ON s.code = a.scheme_code"
+        " WHERE s.plant_code = ? AND a.assessed_on BETWEEN ? AND ?"
+        " AND a.worst_parameter IS NOT NULL"
+        " GROUP BY a.worst_parameter ORDER BY assessments DESC, parameter",
+        (plant["code"], start, end),
+    )
+    incidents = store.query_one_required(
+        "SELECT COUNT(*) AS incidents,"
+        " COALESCE(SUM(i.status <> 'closed'), 0) AS open_incidents"
+        " FROM reuse_incidents i JOIN reuse_schemes s ON s.code = i.scheme_code"
+        " WHERE s.plant_code = ? AND i.opened_on BETWEEN ? AND ?",
+        (plant["code"], start, end),
+    )
+    total = int(assessed["assessments"])
+    supplied, demand = float(assessed["supplied_m3"]), float(assessed["demand_m3"])
+    revenue = round(float(assessed["revenue_cents"]))
+    return {
+        "plant_code": plant["code"],
+        "since": start,
+        "until": end,
+        "schemes": int(schemes["schemes"]),
+        "active_schemes": int(schemes["active_schemes"]),
+        "on_hold_schemes": int(schemes["on_hold_schemes"]),
+        "contracted_demand_m3d": round(float(schemes["contracted_demand_m3d"]), 3),
+        "assessments": total,
+        "compliant_assessments": int(assessed["compliant"]),
+        "noncompliant_assessments": int(assessed["noncompliant"]),
+        "incomplete_assessments": int(assessed["incomplete"]),
+        "compliance_pct": ranking.pct(int(assessed["compliant"]), total),
+        "supplied_m3": round(supplied, 3),
+        "demand_m3": round(demand, 3),
+        "fulfilment_pct": ranking.pct(supplied, demand),
+        "shortfall_m3": round(max(demand - supplied, 0.0), 3),
+        "revenue_cents": revenue,
+        "revenue": specs.format_money(revenue),
+        "worst_parameters": [
+            {
+                "parameter": row["parameter"],
+                "assessments": int(row["assessments"]),
+                "max_ratio_pct": row["max_ratio_pct"],
+            }
+            for row in worst_rows
+        ],
+        "incidents": int(incidents["incidents"]),
+        "open_incidents": int(incidents["open_incidents"]),
+        "partial": total == 0,
+    }
+
+
+def reuse_trend(store: Store, plant_code: str) -> Row:
+    """Monthly compliance and supply fulfilment for one plant."""
+    plant = plants.get_plant(store, plant_code)
+    rows = store.query_all(
+        "SELECT substr(a.assessed_on, 1, 7) AS month, COUNT(*) AS assessments,"
+        " SUM(a.verdict = 'compliant') AS compliant,"
+        " SUM(a.supplied_m3) AS supplied_m3, SUM(a.demand_m3) AS demand_m3,"
+        " SUM(a.supplied_m3 * s.price_cents_per_m3) AS revenue_cents"
+        " FROM reuse_assessments a JOIN reuse_schemes s ON s.code = a.scheme_code"
+        " WHERE s.plant_code = ? GROUP BY month ORDER BY month",
+        (plant["code"],),
+    )
+    months = [
+        {
+            "month": row["month"],
+            "assessments": int(row["assessments"]),
+            "compliant_assessments": int(row["compliant"]),
+            "compliance_pct": ranking.pct(int(row["compliant"]), int(row["assessments"])),
+            "supplied_m3": round(float(row["supplied_m3"]), 3),
+            "demand_m3": round(float(row["demand_m3"]), 3),
+            "fulfilment_pct": ranking.pct(float(row["supplied_m3"]), float(row["demand_m3"])),
+            "revenue_cents": round(float(row["revenue_cents"])),
+        }
+        for row in rows
+    ]
+    return {
+        "plant_code": plant["code"],
+        "months": months,
+        **ranking.best_worst_months(months, "compliance_pct"),
+    }
+
+
+def compare_reuse(store: Store, since: str, until: str) -> Row:
+    """Rank plants by reuse compliance over a shared period."""
+    return ranking.compare_plants(
+        store, since, until, reuse_summary, "compliance_pct", "best_compliance"
+    )
