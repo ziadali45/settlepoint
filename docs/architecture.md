@@ -145,7 +145,7 @@ and `requirements-build.lock`.
      `valorisation_batches`, reporting in `valorisation_reports`),
      effluent reuse quality tiers and supply schemes (`reuse_tiers`,
      assessments in `reuse_quality`, incidents in
-     `reuse_incidents`).
+     `reuse_incidents`, reporting in `reuse_reports`).
      Shared summary, monthly-trend and
      plant-ranking shapes for the daily-reading modules live in
      `ranking`, so league-table rules (unmeasured plants last,
