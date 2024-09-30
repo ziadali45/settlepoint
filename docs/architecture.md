@@ -168,7 +168,7 @@ and `requirements-build.lock`.
    `cli_parser_alerts`, `cli_parser_billing`,
    `cli_parser_safety`, `cli_parser_energy`, `cli_parser_dose`,
    `cli_parser_hydro`, `cli_parser_sludge_routes`,
-   `cli_parser_energy_plan`),
+   `cli_parser_energy_plan`, `cli_parser_reuse`),
    thin handlers (`cli_handlers_ops`, `cli_handlers_network`,
    `cli_handlers_resources`, `cli_handlers_admin`,
    `cli_handlers_analytics`, `cli_handlers_process`,
