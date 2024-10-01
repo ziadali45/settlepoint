@@ -2,8 +2,47 @@
 
 from __future__ import annotations
 
-from settlepoint import valorisation, valorisation_batches, valorisation_reports
-from settlepoint.cli_support import Handler, call, call_negative
+import argparse
+
+from settlepoint import (
+    reuse_incidents,
+    reuse_quality,
+    reuse_reports,
+    reuse_tiers,
+    valorisation,
+    valorisation_batches,
+    valorisation_reports,
+)
+from settlepoint.cli_support import Handler, Result, call, call_negative, negative_if
+from settlepoint.errors import invalid
+from settlepoint.store import Store
+
+
+def _assess(store: Store, args: argparse.Namespace) -> Result:
+    results: dict[str, float] = {}
+    for entry in args.result:
+        parameter, separator, raw_value = str(entry).partition("=")
+        if not separator or not parameter.strip():
+            raise invalid("result", "must be parameter=value")
+        try:
+            value = float(raw_value)
+        except ValueError:
+            raise invalid("result", f"{parameter.strip()} value must be a number") from None
+        if parameter.strip() in results:
+            raise invalid("result", f"duplicate parameter {parameter.strip()}")
+        results[parameter.strip()] = value
+    payload = reuse_quality.record_assessment(
+        store,
+        args.actor,
+        args.code,
+        args.scheme,
+        args.assessed_on,
+        args.supplied_m3,
+        results,
+        assessment_demand_m3=args.demand_m3,
+    )
+    return negative_if(payload, bool(payload["problems"]))
+
 
 REUSE_HANDLERS: dict[str, Handler] = {
     "valorisation_outlet_add": call(
@@ -87,4 +126,80 @@ REUSE_HANDLERS: dict[str, Handler] = {
     "valorisation_compare": call_negative(
         valorisation_reports.compare_valorisation, "partial", "since", "until"
     ),
+    "reuse_tier_add": call(
+        reuse_tiers.create_tier, "actor", "code", "plant", "name", "use_kind", "quality_rank"
+    ),
+    "reuse_tier_limit": call(
+        reuse_tiers.set_tier_limit,
+        "actor",
+        "code",
+        "parameter",
+        "limit_value",
+        limit_comparator="comparator",
+    ),
+    "reuse_tier_list": call(reuse_tiers.list_tiers, "plant", "use_kind", "status"),
+    "reuse_tier_show": call(reuse_tiers.get_tier, "code"),
+    "reuse_tier_status": call_negative(
+        reuse_tiers.set_tier_status, lambda r: r["status"] == "retired", "actor", "code", "status"
+    ),
+    "reuse_scheme_add": call(
+        reuse_tiers.create_scheme,
+        "actor",
+        "code",
+        "plant",
+        "tier",
+        "name",
+        "customer",
+        "contracted_demand_m3d",
+        scheme_price_per_m3="price_per_m3",
+    ),
+    "reuse_scheme_list": call(reuse_tiers.list_schemes, "plant", "status", "use_kind"),
+    "reuse_scheme_show": call(reuse_tiers.get_scheme, "code"),
+    "reuse_scheme_status": call_negative(
+        reuse_tiers.set_scheme_status,
+        lambda r: r["status"] == "on_hold",
+        "actor",
+        "code",
+        "status",
+        hold_reason="hold_reason",
+    ),
+    "reuse_assess": _assess,
+    "reuse_assessments": call(
+        reuse_quality.list_assessments, "scheme", "verdict", "since", "until"
+    ),
+    "reuse_incident_add": call_negative(
+        reuse_incidents.create_incident,
+        lambda r: True,
+        "actor",
+        "code",
+        "scheme",
+        "opened_on",
+        "severity",
+        "kind",
+        "description",
+        incident_hold_scheme="hold",
+    ),
+    "reuse_incidents": call(reuse_incidents.list_incidents, "scheme", "status"),
+    "reuse_incident_status": call(
+        reuse_incidents.set_incident_status,
+        "actor",
+        "code",
+        "status",
+        incident_closed_on="closed_on",
+        incident_resolution="resolution",
+    ),
+    "reuse_recommend": call_negative(
+        reuse_reports.recommend_tier,
+        lambda r: r["action"] in ("downgrade", "hold_and_investigate", "assess_first"),
+        "scheme",
+    ),
+    "reuse_summary": call_negative(
+        reuse_reports.reuse_summary,
+        lambda r: r["partial"] or bool(r["noncompliant_assessments"] or r["on_hold_schemes"]),
+        "plant",
+        "since",
+        "until",
+    ),
+    "reuse_trend": call_negative(reuse_reports.reuse_trend, "partial", "plant"),
+    "reuse_compare": call_negative(reuse_reports.compare_reuse, "partial", "since", "until"),
 }
