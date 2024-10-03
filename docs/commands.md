@@ -36,7 +36,8 @@ grit, lab_sla, return_liquors, membrane, storm_events,
 flow_meter_checks, fog_services, lining, chlorination,
 dewatering, chp, digester, recycled, dose_trials,
 permit_forecast_snapshots, calibration, rdii, sludge_allocations,
-wet_weather_forecasts, dispatch, heat; optional
+wet_weather_forecasts, dispatch, heat, valorisation_dispatches,
+reuse_assessments; optional
 `--plant`/`--since`/`--until` filters),
 `import`, `backup`,
 `restore`, `audit`. Roles: `role set`, `role list`, `role remove`
