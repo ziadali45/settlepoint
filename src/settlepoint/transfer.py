@@ -165,6 +165,15 @@ _TABLE_ORDER: tuple[str, ...] = (
     "heat_sources",
     "heat_sinks",
     "heat_days",
+    "valorisation_outlets",
+    "valorisation_batches",
+    "valorisation_dispatches",
+    "reuse_tiers",
+    "reuse_tier_limits",
+    "reuse_schemes",
+    "reuse_assessments",
+    "reuse_assessment_results",
+    "reuse_incidents",
     "audit_log",
 )
 
