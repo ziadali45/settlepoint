@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import pytest
+
 from settlepoint import plants, valorisation, valorisation_batches, valorisation_reports
+from settlepoint.errors import DomainError
 from settlepoint.store import Store
 from tests.conftest import ACTOR
 
@@ -102,3 +105,65 @@ def test_summary_trend_compare(store: Store, plant: dict[str, object]) -> None:
     compared = valorisation_reports.compare_valorisation(store, "2026-03-01", "2026-03-31")
     assert compared["best_diversion"] == "NORTH"
     assert compared["partial"] is True
+
+
+def test_rejected_load_and_refusals(store: Store, plant: dict[str, object]) -> None:
+    _outlet(store)
+    _batch(store, "DIRTY", organic=20.0)
+    check = valorisation.check_route(store, "DIRTY", "AGG")
+    assert check["eligible"] is False
+    assert "organic_above_route_limit" in check["problems"]
+    assert "reject_grade" in check["problems"]
+    with pytest.raises(DomainError) as exc:
+        valorisation_batches.record_dispatch(store, ACTOR, "D1", "DIRTY", "AGG", "2026-03-05", 10.0)
+    assert exc.value.code == "conflict"
+    rejected = valorisation_batches.record_dispatch(
+        store, ACTOR, "D2", "DIRTY", "AGG", "2026-03-05", 10.0, dispatch_outcome="rejected"
+    )
+    assert rejected["status"] == "rejected"
+    assert rejected["revenue_cents"] == 0
+    assert rejected["haul_cost_cents"] == 1000
+    assert rejected["net_cents"] == -1000
+    batch = valorisation_batches.get_batch(store, "DIRTY")
+    assert batch["remaining_product_tonnes"] == 70.0
+    with pytest.raises(DomainError):
+        valorisation_batches.create_batch(
+            store,
+            ACTOR,
+            "OVER",
+            "NORTH",
+            "washed_grit",
+            "2026-03-01",
+            10.0,
+            8.0,
+            5.0,
+            10.0,
+            2.0,
+            0.5,
+        )
+    with pytest.raises(DomainError):
+        valorisation_batches.record_dispatch(store, ACTOR, "D3", "DIRTY", "AGG", "2026-02-01", 1.0)
+    valorisation.set_outlet_status(store, ACTOR, "AGG", "suspended")
+    with pytest.raises(DomainError):
+        valorisation_batches.record_dispatch(store, ACTOR, "D4", "DIRTY", "AGG", "2026-03-06", 1.0)
+    assert len(valorisation.list_outlets(store, "NORTH", "suspended")) == 1
+    assert len(valorisation_batches.list_batches(store, "NORTH", "washed_grit")) == 1
+    assert len(valorisation_reports.list_dispatches(store, "NORTH", status="rejected")) == 1
+
+
+def test_compost_route_screenings(store: Store, plant: dict[str, object]) -> None:
+    _outlet(store, "COMP", "compost_feedstock")
+    batch = valorisation_batches.create_batch(
+        store, ACTOR, "SCR1", "NORTH", "screenings", "2026-03-01", 50.0, 40.0, 5.0, 50.0, 45.0, 3.0
+    )
+    assert batch["grade"] == "B"
+    assert batch["organic_tonnes"] == 18.0
+    check = valorisation.check_route(store, "SCR1", "COMP")
+    assert check["eligible"] is True
+    dispatch = valorisation_batches.record_dispatch(
+        store, ACTOR, "D1", "SCR1", "COMP", "2026-03-04", 40.0
+    )
+    assert dispatch["diverted"] is True
+    summary = valorisation_reports.valorisation_summary(store, "NORTH", "2026-03-01", "2026-03-31")
+    assert summary["by_route"][0]["route"] == "compost_feedstock"
+    assert summary["diversion_pct"] == 100.0
