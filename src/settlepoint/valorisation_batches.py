@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import entities, plants, ranking, specs, valorisation
+from settlepoint import entities, ranking, specs, valorisation
 from settlepoint.errors import conflict, duplicate, invalid
 from settlepoint.store import Store, require_actor
 
@@ -35,8 +35,6 @@ def create_batch(
     batch_grit_unit_code: str | None = None,
 ) -> Row:
     """Record one washed lot; product plus rejects cannot exceed inlet."""
-    actor = require_actor(actor)
-    code = specs.require_code(code)
     material = specs.require_choice(batch_material, valorisation.MATERIALS, "material")
     produced = specs.parse_date(batch_produced_on, "produced_on").isoformat()
     inlet = specs.require_positive(batch_inlet_wet_tonnes, "inlet_wet_tonnes")
@@ -56,26 +54,25 @@ def create_batch(
         "status": "stored",
         "grit_unit_code": None,
     }
-    with store.transaction():
-        plant = plants.get_plant(store, plant_code)
-        if batch_grit_unit_code:
-            unit = store.fetch_code("grit_units", "grit unit", batch_grit_unit_code)
-            if unit["plant_code"] != plant["code"]:
-                raise invalid("grit_unit", "grit unit belongs to another plant")
-            values["grit_unit_code"] = unit["code"]
-        if store.exists("valorisation_batches", code):
-            raise duplicate("valorisation batch", code)
-        store.insert_row(
-            "valorisation_batches",
-            {
-                "code": code,
-                "plant_code": plant["code"],
-                **values,
-                "created_at": specs.format_datetime(specs.now_utc()),
-            },
-        )
-        store.audit(actor, "create", "valorisation_batch", code, str(plant["code"]))
-    return get_batch(store, code)
+
+    def grit_unit_checked(plant: Row) -> Row | None:
+        if not batch_grit_unit_code:
+            return None
+        unit = store.fetch_code("grit_units", "grit unit", batch_grit_unit_code)
+        if unit["plant_code"] != plant["code"]:
+            raise invalid("grit_unit", "grit unit belongs to another plant")
+        return {"grit_unit_code": unit["code"]}
+
+    return entities.create_plant_entity(
+        store,
+        require_actor(actor),
+        valorisation.BATCH_REGISTRY,
+        specs.require_code(code),
+        plant_code,
+        values,
+        get_batch,
+        check=grit_unit_checked,
+    )
 
 
 def batch_balance(batch: Row, accepted_tonnes: float, diverted_tonnes: float) -> Row:
@@ -100,27 +97,36 @@ def batch_balance(batch: Row, accepted_tonnes: float, diverted_tonnes: float) ->
     }
 
 
-def get_batch(store: Store, code: str) -> Row:
-    batch = store.fetch_code("valorisation_batches", "valorisation batch", code)
-    totals = store.query_one_required(
-        "SELECT COALESCE(SUM(CASE WHEN d.status = 'accepted' THEN d.wet_tonnes ELSE 0 END), 0)"
-        " AS accepted_tonnes,"
-        " COALESCE(SUM(CASE WHEN d.status = 'accepted' AND o.route <> 'landfill'"
-        " THEN d.wet_tonnes ELSE 0 END), 0) AS diverted_tonnes,"
-        " COALESCE(SUM(d.net_cents), 0) AS net_cents, COUNT(d.code) AS dispatches"
-        " FROM valorisation_batches b"
-        " LEFT JOIN valorisation_dispatches d ON d.batch_code = b.code"
-        " LEFT JOIN valorisation_outlets o ON o.code = d.outlet_code"
-        " WHERE b.code = ?",
-        (batch["code"],),
-    )
+_BATCH_TOTALS = (
+    f"{valorisation.ACCEPTED_TONNES_SQL} AS accepted_tonnes,"
+    f" {valorisation.DIVERTED_TONNES_SQL} AS diverted_total_tonnes,"
+    " COALESCE(SUM(d.net_cents), 0) AS net_cents, COUNT(d.code) AS dispatches"
+)
+_BATCH_JOINS = (
+    " FROM valorisation_batches b"
+    " LEFT JOIN valorisation_dispatches d ON d.batch_code = b.code"
+    " LEFT JOIN valorisation_outlets o ON o.code = d.outlet_code"
+)
+
+
+def _batch_payload(batch: Row, totals: Row) -> Row:
     return {
         **batch,
-        **batch_balance(batch, float(totals["accepted_tonnes"]), float(totals["diverted_tonnes"])),
+        **batch_balance(
+            batch, float(totals["accepted_tonnes"]), float(totals["diverted_total_tonnes"])
+        ),
         "dispatches": int(totals["dispatches"]),
         "net_cents": int(totals["net_cents"]),
         "net_value": specs.format_money(int(totals["net_cents"])),
     }
+
+
+def get_batch(store: Store, code: str) -> Row:
+    batch = store.fetch_code("valorisation_batches", "valorisation batch", code)
+    totals = store.query_one_required(
+        f"SELECT {_BATCH_TOTALS}{_BATCH_JOINS} WHERE b.code = ?", (batch["code"],)
+    )
+    return _batch_payload(batch, totals)
 
 
 def list_batches(
@@ -135,11 +141,11 @@ def list_batches(
     checked_material = specs.optional_choice(material, valorisation.MATERIALS, "material")
     checked_status = specs.optional_choice(status, valorisation.BATCH_STATUSES, "status")
     rows = store.query_all(
-        "SELECT code FROM valorisation_batches"
-        " WHERE (? IS NULL OR plant_code = ?) AND (? IS NULL OR material = ?)"
-        " AND (? IS NULL OR status = ?)"
-        " AND (? IS NULL OR produced_on >= ?) AND (? IS NULL OR produced_on <= ?)"
-        " ORDER BY produced_on DESC, code",
+        f"SELECT b.*, {_BATCH_TOTALS}{_BATCH_JOINS}"
+        " WHERE (? IS NULL OR b.plant_code = ?) AND (? IS NULL OR b.material = ?)"
+        " AND (? IS NULL OR b.status = ?)"
+        " AND (? IS NULL OR b.produced_on >= ?) AND (? IS NULL OR b.produced_on <= ?)"
+        " GROUP BY b.code ORDER BY b.produced_on DESC, b.code",
         (
             plant,
             plant,
@@ -150,20 +156,15 @@ def list_batches(
             *specs.optional_date_range(since, until),
         ),
     )
-    return [get_batch(store, str(row["code"])) for row in rows]
+    return [_batch_payload(row, row) for row in rows]
 
 
-def set_batch_status(store: Store, actor: str | None, code: str, status: str) -> Row:
-    return entities.set_status(
-        store,
-        require_actor(actor),
-        valorisation.BATCH_REGISTRY,
-        valorisation.BATCH_TRANSITIONS,
-        valorisation.BATCH_STATUSES,
-        get_batch,
-        code,
-        status,
-    )
+set_batch_status = entities.status_setter(
+    valorisation.BATCH_REGISTRY,
+    valorisation.BATCH_TRANSITIONS,
+    valorisation.BATCH_STATUSES,
+    get_batch,
+)
 
 
 def dispatch_row(row: Row) -> Row:
