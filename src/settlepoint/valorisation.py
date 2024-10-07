@@ -46,6 +46,16 @@ OUTLET_REGISTRY = entities.Registry(
 BATCH_REGISTRY = entities.Registry(
     "valorisation_batches", "valorisation batch", "valorisation_batch"
 )
+# Dispatch aggregate fragments shared by outlet, batch and reports;
+# ``d`` is the dispatch alias and ``o`` its outlet in every query.
+ACCEPTED_TONNES_SQL = (
+    "COALESCE(SUM(CASE WHEN d.status = 'accepted' THEN d.wet_tonnes ELSE 0 END), 0)"
+)
+DIVERTED_TONNES_SQL = (
+    "COALESCE(SUM(CASE WHEN d.status = 'accepted' AND o.route <> 'landfill'"
+    " THEN d.wet_tonnes ELSE 0 END), 0)"
+)
+REJECTED_LOADS_SQL = "COALESCE(SUM(CASE WHEN d.status = 'rejected' THEN 1 ELSE 0 END), 0)"
 
 
 def require_pct(pct_value: float, field_name: str) -> float:
@@ -166,6 +176,27 @@ def create_outlet(
     end = specs.parse_date(outlet_contract_end, "contract_end") if outlet_contract_end else None
     if start is not None and end is not None and end < start:
         raise invalid("contract_end", "must not precede contract_start")
+    ceilings = {
+        field: require_pct(value, field)
+        for field, value in (
+            ("max_organic_pct", outlet_max_organic_pct),
+            ("max_contamination_pct", outlet_max_contamination_pct),
+            ("max_moisture_pct", outlet_max_moisture_pct),
+        )
+    }
+    prices = {
+        column: specs.parse_money_cents(value, field)
+        for column, field, value in (
+            ("revenue_cents_per_tonne", "revenue_per_tonne", outlet_revenue_per_tonne),
+            ("gate_fee_cents_per_tonne", "gate_fee_per_tonne", outlet_gate_fee_per_tonne),
+            ("haul_cents_per_tonne_km", "haul_per_tonne_km", outlet_haul_per_tonne_km),
+            (
+                "avoided_landfill_cents_per_tonne",
+                "avoided_landfill_per_tonne",
+                outlet_avoided_landfill_per_tonne,
+            ),
+        )
+    }
     return entities.create_plant_entity(
         store,
         require_actor(actor),
@@ -180,23 +211,8 @@ def create_outlet(
             "monthly_capacity_tonnes": specs.require_positive(
                 outlet_monthly_capacity_tonnes, "monthly_capacity_tonnes"
             ),
-            "max_organic_pct": require_pct(outlet_max_organic_pct, "max_organic_pct"),
-            "max_contamination_pct": require_pct(
-                outlet_max_contamination_pct, "max_contamination_pct"
-            ),
-            "max_moisture_pct": require_pct(outlet_max_moisture_pct, "max_moisture_pct"),
-            "revenue_cents_per_tonne": specs.parse_money_cents(
-                outlet_revenue_per_tonne, "revenue_per_tonne"
-            ),
-            "gate_fee_cents_per_tonne": specs.parse_money_cents(
-                outlet_gate_fee_per_tonne, "gate_fee_per_tonne"
-            ),
-            "haul_cents_per_tonne_km": specs.parse_money_cents(
-                outlet_haul_per_tonne_km, "haul_per_tonne_km"
-            ),
-            "avoided_landfill_cents_per_tonne": specs.parse_money_cents(
-                outlet_avoided_landfill_per_tonne, "avoided_landfill_per_tonne"
-            ),
+            **ceilings,
+            **prices,
             "contract_start": start.isoformat() if start else None,
             "contract_end": end.isoformat() if end else None,
         },
@@ -204,26 +220,19 @@ def create_outlet(
     )
 
 
-def get_outlet(store: Store, code: str) -> Row:
-    """One outlet with lifetime accepted tonnage and net value."""
-    outlet = store.fetch_code("valorisation_outlets", "valorisation outlet", code)
-    totals = store.query_one_required(
-        "SELECT COUNT(*) AS dispatches,"
-        " COALESCE(SUM(CASE WHEN status = 'accepted' THEN wet_tonnes ELSE 0 END), 0)"
-        " AS accepted_tonnes,"
-        " COALESCE(SUM(CASE WHEN status = 'rejected' THEN 1 ELSE 0 END), 0) AS rejected_loads,"
-        " COALESCE(SUM(net_cents), 0) AS net_cents"
-        " FROM valorisation_dispatches WHERE outlet_code = ?",
-        (outlet["code"],),
-    )
+def _outlet_payload(outlet: Row, totals: Row) -> Row:
+    formatted_prices = {
+        field: specs.format_money(int(outlet[column]))
+        for field, column in (
+            ("revenue_per_tonne", "revenue_cents_per_tonne"),
+            ("gate_fee_per_tonne", "gate_fee_cents_per_tonne"),
+            ("haul_per_tonne_km", "haul_cents_per_tonne_km"),
+            ("avoided_landfill_per_tonne", "avoided_landfill_cents_per_tonne"),
+        )
+    }
     return {
         **outlet,
-        "revenue_per_tonne": specs.format_money(int(outlet["revenue_cents_per_tonne"])),
-        "gate_fee_per_tonne": specs.format_money(int(outlet["gate_fee_cents_per_tonne"])),
-        "haul_per_tonne_km": specs.format_money(int(outlet["haul_cents_per_tonne_km"])),
-        "avoided_landfill_per_tonne": specs.format_money(
-            int(outlet["avoided_landfill_cents_per_tonne"])
-        ),
+        **formatted_prices,
         "dispatches": int(totals["dispatches"]),
         "accepted_tonnes": round(float(totals["accepted_tonnes"]), 3),
         "rejected_loads": int(totals["rejected_loads"]),
@@ -232,30 +241,42 @@ def get_outlet(store: Store, code: str) -> Row:
     }
 
 
+_OUTLET_TOTALS = (
+    "COUNT(d.code) AS dispatches,"
+    f" {ACCEPTED_TONNES_SQL} AS accepted_tonnes,"
+    f" {REJECTED_LOADS_SQL} AS rejected_loads,"
+    " COALESCE(SUM(d.net_cents), 0) AS net_cents"
+)
+
+
+def get_outlet(store: Store, code: str) -> Row:
+    """One outlet with lifetime accepted tonnage and net value."""
+    outlet = store.fetch_code("valorisation_outlets", "valorisation outlet", code)
+    totals = store.query_one_required(
+        f"SELECT {_OUTLET_TOTALS} FROM valorisation_dispatches d WHERE d.outlet_code = ?",
+        (outlet["code"],),
+    )
+    return _outlet_payload(outlet, totals)
+
+
 def list_outlets(
     store: Store, plant_code: str | None = None, status: str | None = None, route: str | None = None
 ) -> list[Row]:
-    """Outlets filtered by plant, status and route, each dressed."""
-    rows = store.list_rows(
-        "valorisation_outlets",
-        "plant_code, route, code",
-        {
-            "plant_code": specs.optional_code(plant_code, "plant"),
-            "status": specs.optional_choice(status, OUTLET_STATUSES, "status"),
-            "route": specs.optional_choice(route, ROUTES, "route"),
-        },
+    """Outlets filtered by plant, status and route, totals in one query."""
+    plant = specs.optional_code(plant_code, "plant")
+    checked_status = specs.optional_choice(status, OUTLET_STATUSES, "status")
+    checked_route = specs.optional_choice(route, ROUTES, "route")
+    rows = store.query_all(
+        f"SELECT o.*, {_OUTLET_TOTALS} FROM valorisation_outlets o"
+        " LEFT JOIN valorisation_dispatches d ON d.outlet_code = o.code"
+        " WHERE (? IS NULL OR o.plant_code = ?) AND (? IS NULL OR o.status = ?)"
+        " AND (? IS NULL OR o.route = ?) GROUP BY o.code"
+        " ORDER BY o.plant_code, o.route, o.code",
+        (plant, plant, checked_status, checked_status, checked_route, checked_route),
     )
-    return [get_outlet(store, str(row["code"])) for row in rows]
+    return [_outlet_payload(row, row) for row in rows]
 
 
-def set_outlet_status(store: Store, actor: str | None, code: str, status: str) -> Row:
-    return entities.set_status(
-        store,
-        require_actor(actor),
-        OUTLET_REGISTRY,
-        OUTLET_TRANSITIONS,
-        OUTLET_STATUSES,
-        get_outlet,
-        code,
-        status,
-    )
+set_outlet_status = entities.status_setter(
+    OUTLET_REGISTRY, OUTLET_TRANSITIONS, OUTLET_STATUSES, get_outlet
+)
