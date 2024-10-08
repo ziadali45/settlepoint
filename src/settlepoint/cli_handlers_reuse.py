@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import argparse
+from collections.abc import Callable
+from typing import Any
 
 from settlepoint import (
     reuse_incidents,
@@ -44,6 +46,26 @@ def _assess(store: Store, args: argparse.Namespace) -> Result:
     return negative_if(payload, bool(payload["problems"]))
 
 
+def _status_handler(setter: Callable[..., Any], negative_statuses: tuple[str, ...]) -> Handler:
+    return call_negative(
+        setter, lambda result: result["status"] in negative_statuses, "actor", "code", "status"
+    )
+
+
+def _report_handlers(
+    prefix: str,
+    summary_fn: Callable[..., Any],
+    trend_fn: Callable[..., Any],
+    compare_fn: Callable[..., Any],
+    summary_negative: Callable[[Any], bool],
+) -> dict[str, Handler]:
+    return {
+        f"{prefix}_summary": call_negative(summary_fn, summary_negative, "plant", "since", "until"),
+        f"{prefix}_trend": call_negative(trend_fn, "partial", "plant"),
+        f"{prefix}_compare": call_negative(compare_fn, "partial", "since", "until"),
+    }
+
+
 REUSE_HANDLERS: dict[str, Handler] = {
     "valorisation_outlet_add": call(
         valorisation.create_outlet,
@@ -66,9 +88,7 @@ REUSE_HANDLERS: dict[str, Handler] = {
     ),
     "valorisation_outlet_list": call(valorisation.list_outlets, "plant", "status", "route"),
     "valorisation_outlet_show": call(valorisation.get_outlet, "code"),
-    "valorisation_outlet_status": call_negative(
-        valorisation.set_outlet_status, lambda r: r["status"] == "closed", "actor", "code", "status"
-    ),
+    "valorisation_outlet_status": _status_handler(valorisation.set_outlet_status, ("closed",)),
     "valorisation_batch_add": call_negative(
         valorisation_batches.create_batch,
         lambda r: r["grade"] == "reject",
@@ -89,12 +109,8 @@ REUSE_HANDLERS: dict[str, Handler] = {
         valorisation_batches.list_batches, "plant", "material", "status", "since", "until"
     ),
     "valorisation_batch_show": call(valorisation_batches.get_batch, "code"),
-    "valorisation_batch_status": call_negative(
-        valorisation_batches.set_batch_status,
-        lambda r: r["status"] in ("quarantined", "rejected"),
-        "actor",
-        "code",
-        "status",
+    "valorisation_batch_status": _status_handler(
+        valorisation_batches.set_batch_status, ("quarantined", "rejected")
     ),
     "valorisation_route_check": call_negative(
         valorisation.check_route, lambda r: not r["eligible"], "batch", "outlet"
@@ -113,18 +129,12 @@ REUSE_HANDLERS: dict[str, Handler] = {
     "valorisation_dispatches": call(
         valorisation_reports.list_dispatches, "plant", "batch", "outlet", "status", "since", "until"
     ),
-    "valorisation_summary": call_negative(
+    **_report_handlers(
+        "valorisation",
         valorisation_reports.valorisation_summary,
-        lambda r: r["partial"] or bool(r["rejected_loads"]),
-        "plant",
-        "since",
-        "until",
-    ),
-    "valorisation_trend": call_negative(
-        valorisation_reports.valorisation_trend, "partial", "plant"
-    ),
-    "valorisation_compare": call_negative(
-        valorisation_reports.compare_valorisation, "partial", "since", "until"
+        valorisation_reports.valorisation_trend,
+        valorisation_reports.compare_valorisation,
+        lambda result: result["partial"] or bool(result["rejected_loads"]),
     ),
     "reuse_tier_add": call(
         reuse_tiers.create_tier, "actor", "code", "plant", "name", "use_kind", "quality_rank"
@@ -139,9 +149,7 @@ REUSE_HANDLERS: dict[str, Handler] = {
     ),
     "reuse_tier_list": call(reuse_tiers.list_tiers, "plant", "use_kind", "status"),
     "reuse_tier_show": call(reuse_tiers.get_tier, "code"),
-    "reuse_tier_status": call_negative(
-        reuse_tiers.set_tier_status, lambda r: r["status"] == "retired", "actor", "code", "status"
-    ),
+    "reuse_tier_status": _status_handler(reuse_tiers.set_tier_status, ("retired",)),
     "reuse_scheme_add": call(
         reuse_tiers.create_scheme,
         "actor",
@@ -193,13 +201,14 @@ REUSE_HANDLERS: dict[str, Handler] = {
         lambda r: r["action"] in ("downgrade", "hold_and_investigate", "assess_first"),
         "scheme",
     ),
-    "reuse_summary": call_negative(
+    **_report_handlers(
+        "reuse",
         reuse_reports.reuse_summary,
-        lambda r: r["partial"] or bool(r["noncompliant_assessments"] or r["on_hold_schemes"]),
-        "plant",
-        "since",
-        "until",
+        reuse_reports.reuse_trend,
+        reuse_reports.compare_reuse,
+        lambda result: (
+            result["partial"]
+            or bool(result["noncompliant_assessments"] or result["on_hold_schemes"])
+        ),
     ),
-    "reuse_trend": call_negative(reuse_reports.reuse_trend, "partial", "plant"),
-    "reuse_compare": call_negative(reuse_reports.compare_reuse, "partial", "since", "until"),
 }
