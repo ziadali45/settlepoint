@@ -154,19 +154,21 @@ def record_assessment(
             "price_cents_per_m3": scheme["price_cents_per_m3"],
             "unmeasured_parameters": unmeasured,
         }
+        stored = {
+            key: row[key]
+            for key in (
+                "code",
+                "scheme_code",
+                "assessed_on",
+                "supplied_m3",
+                "demand_m3",
+                "verdict",
+                "worst_parameter",
+                "worst_ratio_pct",
+            )
+        }
         store.insert_row(
-            "reuse_assessments",
-            {
-                "code": code,
-                "scheme_code": scheme["code"],
-                "assessed_on": day,
-                "supplied_m3": supplied,
-                "demand_m3": demand_m3,
-                "verdict": verdict_name,
-                "worst_parameter": worst["parameter"],
-                "worst_ratio_pct": worst["ratio_pct"],
-                "created_at": specs.format_datetime(specs.now_utc()),
-            },
+            "reuse_assessments", {**stored, "created_at": specs.format_datetime(specs.now_utc())}
         )
         for item in judged:
             store.insert_reading(

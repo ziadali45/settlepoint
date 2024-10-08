@@ -10,8 +10,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import entities, plants, specs
-from settlepoint.errors import conflict, duplicate, invalid
+from settlepoint import entities, specs
+from settlepoint.errors import conflict, invalid, not_found
 from settlepoint.store import Store, require_actor
 
 Row = dict[str, Any]
@@ -44,14 +44,10 @@ def create_tier(
     tier_quality_rank: int,
 ) -> Row:
     """Register one quality tier; rank is unique per plant and use."""
-    actor = require_actor(actor)
-    code = specs.require_code(code)
     use_kind = specs.require_choice(tier_use_kind, USE_KINDS, "use_kind")
     rank = specs.require_positive_int(tier_quality_rank, "quality_rank")
-    with store.transaction():
-        plant = plants.get_plant(store, plant_code)
-        if store.exists("reuse_tiers", code):
-            raise duplicate("reuse tier", code)
+
+    def rank_free(plant: Row) -> None:
         clash = store.query_one(
             "SELECT code FROM reuse_tiers WHERE plant_code = ? AND use_kind = ?"
             " AND quality_rank = ?",
@@ -59,20 +55,22 @@ def create_tier(
         )
         if clash is not None:
             raise conflict(f"quality rank {rank} is already held by tier {clash['code']}")
-        store.insert_row(
-            "reuse_tiers",
-            {
-                "code": code,
-                "plant_code": plant["code"],
-                "name": specs.require_text(tier_name, "name"),
-                "use_kind": use_kind,
-                "quality_rank": rank,
-                "status": "active",
-                "created_at": specs.format_datetime(specs.now_utc()),
-            },
-        )
-        store.audit(actor, "create", "reuse_tier", code, str(plant["code"]))
-    return get_tier(store, code)
+
+    return entities.create_plant_entity(
+        store,
+        require_actor(actor),
+        TIER_REGISTRY,
+        specs.require_code(code),
+        plant_code,
+        {
+            "name": specs.require_text(tier_name, "name"),
+            "use_kind": use_kind,
+            "quality_rank": rank,
+            "status": "active",
+        },
+        get_tier,
+        check=rank_free,
+    )
 
 
 def tier_limits(store: Store, tier_code: str) -> list[Row]:
@@ -134,17 +132,7 @@ def set_tier_limit(
     return get_tier(store, str(tier["code"]))
 
 
-def set_tier_status(store: Store, actor: str | None, code: str, status: str) -> Row:
-    return entities.set_status(
-        store,
-        require_actor(actor),
-        TIER_REGISTRY,
-        TIER_TRANSITIONS,
-        TIER_STATUSES,
-        get_tier,
-        code,
-        status,
-    )
+set_tier_status = entities.status_setter(TIER_REGISTRY, TIER_TRANSITIONS, TIER_STATUSES, get_tier)
 
 
 def list_tiers(
@@ -197,63 +185,65 @@ def create_scheme(
     scheme_price_per_m3: str = "0",
 ) -> Row:
     """Register a reuse customer supplied against one tier."""
-    actor = require_actor(actor)
-    code = specs.require_code(code)
     demand = specs.require_positive(scheme_contracted_demand_m3d, "contracted_demand_m3d")
     price_cents = specs.parse_money_cents(scheme_price_per_m3, "price_per_m3")
-    with store.transaction():
-        plant = plants.get_plant(store, plant_code)
+
+    def tier_checked(plant: Row) -> Row:
         tier = store.fetch_code("reuse_tiers", "reuse tier", scheme_tier_code)
         if tier["plant_code"] != plant["code"]:
             raise invalid("tier", "tier belongs to another plant")
         if tier["status"] != "active":
             raise conflict("a scheme cannot start on a non-active tier")
-        if store.exists("reuse_schemes", code):
-            raise duplicate("reuse scheme", code)
-        store.insert_row(
-            "reuse_schemes",
-            {
-                "code": code,
-                "plant_code": plant["code"],
-                "tier_code": tier["code"],
-                "name": specs.require_text(scheme_name, "name"),
-                "customer": specs.require_text(scheme_customer, "customer"),
-                "use_kind": tier["use_kind"],
-                "contracted_demand_m3d": demand,
-                "price_cents_per_m3": price_cents,
-                "status": "active",
-                "hold_reason": "",
-                "created_at": specs.format_datetime(specs.now_utc()),
-            },
-        )
-        store.audit(actor, "create", "reuse_scheme", code, str(tier["code"]))
-    return get_scheme(store, code)
+        return {"tier_code": tier["code"], "use_kind": tier["use_kind"]}
+
+    return entities.create_plant_entity(
+        store,
+        require_actor(actor),
+        SCHEME_REGISTRY,
+        specs.require_code(code),
+        plant_code,
+        {
+            "name": specs.require_text(scheme_name, "name"),
+            "customer": specs.require_text(scheme_customer, "customer"),
+            "contracted_demand_m3d": demand,
+            "price_cents_per_m3": price_cents,
+            "status": "active",
+            "hold_reason": "",
+        },
+        get_scheme,
+        audit_detail=specs.require_code(scheme_tier_code, "tier"),
+        check=tier_checked,
+    )
+
+
+_SCHEME_SELECT = (
+    "SELECT s.*, t.name AS tier_name, t.quality_rank AS tier_quality_rank,"
+    " t.status AS tier_status,"
+    " (SELECT a.assessed_on FROM reuse_assessments a WHERE a.scheme_code = s.code"
+    " ORDER BY a.assessed_on DESC, a.code DESC LIMIT 1) AS latest_assessed_on,"
+    " (SELECT a.verdict FROM reuse_assessments a WHERE a.scheme_code = s.code"
+    " ORDER BY a.assessed_on DESC, a.code DESC LIMIT 1) AS latest_verdict,"
+    " (SELECT a.worst_parameter FROM reuse_assessments a WHERE a.scheme_code = s.code"
+    " ORDER BY a.assessed_on DESC, a.code DESC LIMIT 1) AS latest_worst_parameter,"
+    " (SELECT COUNT(*) FROM reuse_incidents i WHERE i.scheme_code = s.code"
+    " AND i.status <> 'closed') AS open_incidents"
+    " FROM reuse_schemes s JOIN reuse_tiers t ON t.code = s.tier_code"
+)
+
+
+def _scheme_payload(row: Row) -> Row:
+    return {
+        **row,
+        "price_per_m3": specs.format_money(int(row["price_cents_per_m3"])),
+        "open_incidents": int(row["open_incidents"]),
+    }
 
 
 def get_scheme(store: Store, code: str) -> Row:
-    scheme = store.fetch_code("reuse_schemes", "reuse scheme", code)
-    tier = store.fetch_code("reuse_tiers", "reuse tier", str(scheme["tier_code"]))
-    latest = store.query_one(
-        "SELECT assessed_on, verdict, worst_parameter FROM reuse_assessments"
-        " WHERE scheme_code = ? ORDER BY assessed_on DESC, code DESC LIMIT 1",
-        (scheme["code"],),
-    )
-    incidents = store.query_one_required(
-        "SELECT COALESCE(SUM(status <> 'closed'), 0) AS open_incidents"
-        " FROM reuse_incidents WHERE scheme_code = ?",
-        (scheme["code"],),
-    )
-    return {
-        **scheme,
-        "tier_name": tier["name"],
-        "tier_quality_rank": tier["quality_rank"],
-        "tier_status": tier["status"],
-        "price_per_m3": specs.format_money(int(scheme["price_cents_per_m3"])),
-        "latest_assessed_on": latest["assessed_on"] if latest else None,
-        "latest_verdict": latest["verdict"] if latest else None,
-        "latest_worst_parameter": latest["worst_parameter"] if latest else None,
-        "open_incidents": int(incidents["open_incidents"]),
-    }
+    row = store.query_one(_SCHEME_SELECT + " WHERE s.code = ?", (specs.require_code(code),))
+    if row is None:
+        raise not_found("reuse scheme", specs.require_code(code))
+    return _scheme_payload(row)
 
 
 def list_schemes(
@@ -266,12 +256,11 @@ def list_schemes(
     checked_status = specs.optional_choice(status, SCHEME_STATUSES, "status")
     checked_use = specs.optional_choice(use_kind, USE_KINDS, "use_kind")
     rows = store.query_all(
-        "SELECT code FROM reuse_schemes WHERE (? IS NULL OR plant_code = ?)"
-        " AND (? IS NULL OR status = ?) AND (? IS NULL OR use_kind = ?)"
-        " ORDER BY plant_code, code",
+        _SCHEME_SELECT + " WHERE (? IS NULL OR s.plant_code = ?) AND (? IS NULL OR s.status = ?)"
+        " AND (? IS NULL OR s.use_kind = ?) ORDER BY s.plant_code, s.code",
         (plant, plant, checked_status, checked_status, checked_use, checked_use),
     )
-    return [get_scheme(store, str(row["code"])) for row in rows]
+    return [_scheme_payload(row) for row in rows]
 
 
 def set_scheme_status(
