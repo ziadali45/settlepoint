@@ -75,13 +75,11 @@ def valorisation_summary(store: Store, plant_code: str, since: str, until: str) 
         )
     dispatch = store.query_one_required(
         "SELECT COUNT(*) AS dispatches,"
-        " COALESCE(SUM(CASE WHEN d.status = 'accepted' THEN d.wet_tonnes ELSE 0 END), 0)"
-        " AS accepted_tonnes,"
-        " COALESCE(SUM(CASE WHEN d.status = 'accepted' AND o.route <> 'landfill'"
-        " THEN d.wet_tonnes ELSE 0 END), 0) AS diverted_tonnes,"
+        f" {valorisation.ACCEPTED_TONNES_SQL} AS accepted_tonnes,"
+        f" {valorisation.DIVERTED_TONNES_SQL} AS diverted_tonnes,"
         " COALESCE(SUM(CASE WHEN d.status = 'accepted' AND o.route = 'landfill'"
         " THEN d.wet_tonnes ELSE 0 END), 0) AS landfill_tonnes,"
-        " COALESCE(SUM(CASE WHEN d.status = 'rejected' THEN 1 ELSE 0 END), 0) AS rejected_loads,"
+        f" {valorisation.REJECTED_LOADS_SQL} AS rejected_loads,"
         " COALESCE(SUM(d.revenue_cents), 0) AS revenue_cents,"
         " COALESCE(SUM(d.avoided_landfill_cents), 0) AS avoided_cents,"
         " COALESCE(SUM(d.gate_fee_cents), 0) AS gate_cents,"
@@ -94,7 +92,7 @@ def valorisation_summary(store: Store, plant_code: str, since: str, until: str) 
     )
     by_route = store.query_all(
         "SELECT o.route AS route, COUNT(*) AS dispatches,"
-        " COALESCE(SUM(CASE WHEN d.status = 'accepted' THEN d.wet_tonnes ELSE 0 END), 0)"
+        f" {valorisation.ACCEPTED_TONNES_SQL}"
         " AS accepted_tonnes, COALESCE(SUM(d.net_cents), 0) AS net_cents"
         " FROM valorisation_dispatches d"
         " JOIN valorisation_outlets o ON o.code = d.outlet_code"
@@ -157,9 +155,8 @@ def valorisation_trend(store: Store, plant_code: str) -> Row:
     )
     dispatch_rows = store.query_all(
         "SELECT substr(d.dispatched_on, 1, 7) AS month,"
-        " SUM(CASE WHEN d.status = 'accepted' THEN d.wet_tonnes ELSE 0 END) AS accepted,"
-        " SUM(CASE WHEN d.status = 'accepted' AND o.route <> 'landfill'"
-        " THEN d.wet_tonnes ELSE 0 END) AS diverted,"
+        f" {valorisation.ACCEPTED_TONNES_SQL} AS accepted,"
+        f" {valorisation.DIVERTED_TONNES_SQL} AS diverted,"
         " SUM(d.net_cents) AS net_cents, SUM(d.status = 'rejected') AS rejected_loads"
         " FROM valorisation_dispatches d"
         " JOIN valorisation_outlets o ON o.code = d.outlet_code"
