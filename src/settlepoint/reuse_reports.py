@@ -15,6 +15,18 @@ from settlepoint.store import Store
 
 Row = dict[str, Any]
 
+# Assessment aggregates shared by summary and trend; ``a`` is the
+# assessment alias and ``s`` its scheme in every query.
+_SUPPLY_TOTALS_SQL = (
+    "COALESCE(SUM(a.supplied_m3), 0) AS supplied_m3,"
+    " COALESCE(SUM(a.demand_m3), 0) AS demand_m3,"
+    " COALESCE(SUM(a.supplied_m3 * s.price_cents_per_m3), 0) AS revenue_cents"
+)
+_ASSESSMENT_JOIN_SQL = (
+    " FROM reuse_assessments a JOIN reuse_schemes s ON s.code = a.scheme_code"
+    " WHERE s.plant_code = ?"
+)
+
 
 def recommend_tier(store: Store, scheme_code: str) -> Row:
     """Upgrade/downgrade/stay advice from the latest assessment."""
@@ -108,18 +120,14 @@ def reuse_summary(store: Store, plant_code: str, since: str, until: str) -> Row:
         " COALESCE(SUM(a.verdict = 'compliant'), 0) AS compliant,"
         " COALESCE(SUM(a.verdict = 'noncompliant'), 0) AS noncompliant,"
         " COALESCE(SUM(a.verdict = 'incomplete'), 0) AS incomplete,"
-        " COALESCE(SUM(a.supplied_m3), 0) AS supplied_m3,"
-        " COALESCE(SUM(a.demand_m3), 0) AS demand_m3,"
-        " COALESCE(SUM(a.supplied_m3 * s.price_cents_per_m3), 0) AS revenue_cents"
-        " FROM reuse_assessments a JOIN reuse_schemes s ON s.code = a.scheme_code"
-        " WHERE s.plant_code = ? AND a.assessed_on BETWEEN ? AND ?",
+        f" {_SUPPLY_TOTALS_SQL}" + _ASSESSMENT_JOIN_SQL + " AND a.assessed_on BETWEEN ? AND ?",
         (plant["code"], start, end),
     )
     worst_rows = store.query_all(
         "SELECT a.worst_parameter AS parameter, COUNT(*) AS assessments,"
         " MAX(a.worst_ratio_pct) AS max_ratio_pct"
-        " FROM reuse_assessments a JOIN reuse_schemes s ON s.code = a.scheme_code"
-        " WHERE s.plant_code = ? AND a.assessed_on BETWEEN ? AND ?"
+        + _ASSESSMENT_JOIN_SQL
+        + " AND a.assessed_on BETWEEN ? AND ?"
         " AND a.worst_parameter IS NOT NULL"
         " GROUP BY a.worst_parameter ORDER BY assessments DESC, parameter",
         (plant["code"], start, end),
@@ -134,6 +142,10 @@ def reuse_summary(store: Store, plant_code: str, since: str, until: str) -> Row:
     total = int(assessed["assessments"])
     supplied, demand = float(assessed["supplied_m3"]), float(assessed["demand_m3"])
     revenue = round(float(assessed["revenue_cents"]))
+    verdict_counts = {
+        f"{verdict}_assessments": int(assessed[verdict])
+        for verdict in ("compliant", "noncompliant", "incomplete")
+    }
     return {
         "plant_code": plant["code"],
         "since": start,
@@ -143,9 +155,7 @@ def reuse_summary(store: Store, plant_code: str, since: str, until: str) -> Row:
         "on_hold_schemes": int(schemes["on_hold_schemes"]),
         "contracted_demand_m3d": round(float(schemes["contracted_demand_m3d"]), 3),
         "assessments": total,
-        "compliant_assessments": int(assessed["compliant"]),
-        "noncompliant_assessments": int(assessed["noncompliant"]),
-        "incomplete_assessments": int(assessed["incomplete"]),
+        **verdict_counts,
         "compliance_pct": ranking.pct(int(assessed["compliant"]), total),
         "supplied_m3": round(supplied, 3),
         "demand_m3": round(demand, 3),
@@ -173,10 +183,7 @@ def reuse_trend(store: Store, plant_code: str) -> Row:
     rows = store.query_all(
         "SELECT substr(a.assessed_on, 1, 7) AS month, COUNT(*) AS assessments,"
         " SUM(a.verdict = 'compliant') AS compliant,"
-        " SUM(a.supplied_m3) AS supplied_m3, SUM(a.demand_m3) AS demand_m3,"
-        " SUM(a.supplied_m3 * s.price_cents_per_m3) AS revenue_cents"
-        " FROM reuse_assessments a JOIN reuse_schemes s ON s.code = a.scheme_code"
-        " WHERE s.plant_code = ? GROUP BY month ORDER BY month",
+        f" {_SUPPLY_TOTALS_SQL}" + _ASSESSMENT_JOIN_SQL + " GROUP BY month ORDER BY month",
         (plant["code"],),
     )
     months = [
