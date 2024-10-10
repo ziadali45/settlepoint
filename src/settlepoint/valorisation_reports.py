@@ -10,14 +10,9 @@ from typing import Any
 
 from settlepoint import plants, ranking, specs, valorisation
 from settlepoint.store import Store
-from settlepoint.valorisation_batches import dispatch_row
+from settlepoint.valorisation_batches import DISPATCH_SELECT, dispatch_row
 
 Row = dict[str, Any]
-_DISPATCH_SELECT = (
-    "SELECT d.*, o.route, o.plant_code, b.material FROM valorisation_dispatches d"
-    " JOIN valorisation_outlets o ON o.code = d.outlet_code"
-    " JOIN valorisation_batches b ON b.code = d.batch_code"
-)
 _DISPATCH_PERIOD_SQL = (
     " FROM valorisation_dispatches d"
     " JOIN valorisation_outlets o ON o.code = d.outlet_code"
@@ -40,7 +35,7 @@ def list_dispatches(
     checked = specs.optional_choice(status, valorisation.DISPATCH_STATUSES, "status")
     filters = (plant, plant, batch, batch, outlet, outlet, checked, checked)
     rows = store.query_all(
-        _DISPATCH_SELECT
+        DISPATCH_SELECT
         + " WHERE (? IS NULL OR o.plant_code = ?) AND (? IS NULL OR d.batch_code = ?)"
         " AND (? IS NULL OR d.outlet_code = ?) AND (? IS NULL OR d.status = ?)"
         " AND (? IS NULL OR d.dispatched_on >= ?) AND (? IS NULL OR d.dispatched_on <= ?)"
