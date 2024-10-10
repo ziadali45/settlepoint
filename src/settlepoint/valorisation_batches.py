@@ -167,19 +167,48 @@ set_batch_status = entities.status_setter(
 )
 
 
+DISPATCH_SELECT = (
+    "SELECT d.*, o.route, o.plant_code, b.material FROM valorisation_dispatches d"
+    " JOIN valorisation_outlets o ON o.code = d.outlet_code"
+    " JOIN valorisation_batches b ON b.code = d.batch_code"
+)
+
+
 def dispatch_row(row: Row) -> Row:
+    formatted_money = {
+        field: specs.format_money(int(row[column]))
+        for field, column in (
+            ("revenue", "revenue_cents"),
+            ("avoided_landfill", "avoided_landfill_cents"),
+            ("gate_fee", "gate_fee_cents"),
+            ("haul_cost", "haul_cost_cents"),
+            ("net_value", "net_cents"),
+        )
+    }
     return {
         **row,
-        "revenue": specs.format_money(int(row["revenue_cents"])),
-        "avoided_landfill": specs.format_money(int(row["avoided_landfill_cents"])),
-        "gate_fee": specs.format_money(int(row["gate_fee_cents"])),
-        "haul_cost": specs.format_money(int(row["haul_cost_cents"])),
-        "net_value": specs.format_money(int(row["net_cents"])),
+        **formatted_money,
         "net_per_tonne": specs.format_money(
             round(int(row["net_cents"]) / float(row["wet_tonnes"]))
         ),
         "diverted": row["route"] != "landfill" and row["status"] == "accepted",
     }
+
+
+def _accepted_dispatch_tonnes(
+    store: Store, scope_column: str, scope_code: str, month_of: str | None = None
+) -> float:
+    """Accepted tonnes already dispatched for one batch or outlet-month."""
+    if scope_column not in ("batch_code", "outlet_code"):
+        raise invalid("scope", "unsupported dispatch scope")
+    month_filter = " AND substr(dispatched_on, 1, 7) = substr(?, 1, 7)" if month_of else ""
+    params = (scope_code, month_of) if month_of else (scope_code,)
+    used = store.query_one_required(
+        "SELECT COALESCE(SUM(wet_tonnes), 0) AS tonnes FROM valorisation_dispatches"
+        f" WHERE {scope_column} = ? AND status = 'accepted'{month_filter}",
+        params,
+    )
+    return float(used["tonnes"])
 
 
 def record_dispatch(
@@ -220,20 +249,13 @@ def record_dispatch(
         if outcome == "accepted" and problems:
             raise conflict(f"batch does not meet acceptance criteria: {', '.join(problems)}")
         if outcome == "accepted":
-            used = store.query_one_required(
-                "SELECT COALESCE(SUM(wet_tonnes), 0) AS tonnes FROM valorisation_dispatches"
-                " WHERE batch_code = ? AND status = 'accepted'",
-                (batch["code"],),
-            )
-            if float(used["tonnes"]) + tonnes > float(batch["washed_product_tonnes"]):
+            batch_used = _accepted_dispatch_tonnes(store, "batch_code", str(batch["code"]))
+            if batch_used + tonnes > float(batch["washed_product_tonnes"]):
                 raise conflict("dispatch exceeds the batch remaining product")
-            month_used = store.query_one_required(
-                "SELECT COALESCE(SUM(wet_tonnes), 0) AS tonnes FROM valorisation_dispatches"
-                " WHERE outlet_code = ? AND status = 'accepted'"
-                " AND substr(dispatched_on, 1, 7) = substr(?, 1, 7)",
-                (outlet["code"], day),
+            month_used = _accepted_dispatch_tonnes(
+                store, "outlet_code", str(outlet["code"]), month_of=day
             )
-            if float(month_used["tonnes"]) + tonnes > float(outlet["monthly_capacity_tonnes"]):
+            if month_used + tonnes > float(outlet["monthly_capacity_tonnes"]):
                 raise conflict("dispatch exceeds the outlet monthly capacity")
         accepted = outcome == "accepted"
         revenue = round(tonnes * int(outlet["revenue_cents_per_tonne"])) if accepted else 0
@@ -262,10 +284,5 @@ def record_dispatch(
             },
         )
         store.audit(actor, "dispatch", "valorisation_batch", str(batch["code"]), code)
-    row = store.query_one_required(
-        "SELECT d.*, o.route, o.plant_code, b.material FROM valorisation_dispatches d"
-        " JOIN valorisation_outlets o ON o.code = d.outlet_code"
-        " JOIN valorisation_batches b ON b.code = d.batch_code WHERE d.code = ?",
-        (code,),
-    )
+    row = store.query_one_required(DISPATCH_SELECT + " WHERE d.code = ?", (code,))
     return {**dispatch_row(row), "problems": problems}
