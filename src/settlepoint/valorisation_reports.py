@@ -18,6 +18,11 @@ _DISPATCH_SELECT = (
     " JOIN valorisation_outlets o ON o.code = d.outlet_code"
     " JOIN valorisation_batches b ON b.code = d.batch_code"
 )
+_DISPATCH_PERIOD_SQL = (
+    " FROM valorisation_dispatches d"
+    " JOIN valorisation_outlets o ON o.code = d.outlet_code"
+    " WHERE o.plant_code = ? AND d.dispatched_on BETWEEN ? AND ?"
+)
 
 
 def list_dispatches(
@@ -84,26 +89,31 @@ def valorisation_summary(store: Store, plant_code: str, since: str, until: str) 
         " COALESCE(SUM(d.avoided_landfill_cents), 0) AS avoided_cents,"
         " COALESCE(SUM(d.gate_fee_cents), 0) AS gate_cents,"
         " COALESCE(SUM(d.haul_cost_cents), 0) AS haul_cents,"
-        " COALESCE(SUM(d.net_cents), 0) AS net_cents"
-        " FROM valorisation_dispatches d"
-        " JOIN valorisation_outlets o ON o.code = d.outlet_code"
-        " WHERE o.plant_code = ? AND d.dispatched_on BETWEEN ? AND ?",
+        " COALESCE(SUM(d.net_cents), 0) AS net_cents" + _DISPATCH_PERIOD_SQL,
         (plant["code"], start, end),
     )
     by_route = store.query_all(
         "SELECT o.route AS route, COUNT(*) AS dispatches,"
         f" {valorisation.ACCEPTED_TONNES_SQL}"
         " AS accepted_tonnes, COALESCE(SUM(d.net_cents), 0) AS net_cents"
-        " FROM valorisation_dispatches d"
-        " JOIN valorisation_outlets o ON o.code = d.outlet_code"
-        " WHERE o.plant_code = ? AND d.dispatched_on BETWEEN ? AND ?"
-        " GROUP BY o.route ORDER BY o.route",
+        + _DISPATCH_PERIOD_SQL
+        + " GROUP BY o.route ORDER BY o.route",
         (plant["code"], start, end),
     )
     inlet = float(batches["inlet"])
     product = float(batches["product"])
     accepted = float(dispatch["accepted_tonnes"])
     diverted = float(dispatch["diverted_tonnes"])
+    money_cents = {
+        field: int(dispatch[column])
+        for field, column in (
+            ("revenue_cents", "revenue_cents"),
+            ("avoided_landfill_cents", "avoided_cents"),
+            ("gate_fee_cents", "gate_cents"),
+            ("haul_cost_cents", "haul_cents"),
+            ("net_cents", "net_cents"),
+        )
+    }
     return {
         "plant_code": plant["code"],
         "since": start,
@@ -121,14 +131,10 @@ def valorisation_summary(store: Store, plant_code: str, since: str, until: str) 
         "landfill_tonnes": round(float(dispatch["landfill_tonnes"]), 3),
         "diversion_pct": ranking.pct(diverted, accepted),
         "rejected_loads": int(dispatch["rejected_loads"]),
-        "revenue_cents": int(dispatch["revenue_cents"]),
-        "avoided_landfill_cents": int(dispatch["avoided_cents"]),
-        "gate_fee_cents": int(dispatch["gate_cents"]),
-        "haul_cost_cents": int(dispatch["haul_cents"]),
-        "net_cents": int(dispatch["net_cents"]),
-        "net_value": specs.format_money(int(dispatch["net_cents"])),
+        **money_cents,
+        "net_value": specs.format_money(money_cents["net_cents"]),
         "net_per_accepted_tonne": (
-            specs.format_money(round(int(dispatch["net_cents"]) / accepted)) if accepted else None
+            specs.format_money(round(money_cents["net_cents"] / accepted)) if accepted else None
         ),
         "by_route": [
             {
