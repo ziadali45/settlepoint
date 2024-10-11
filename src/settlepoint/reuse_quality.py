@@ -16,6 +16,7 @@ from settlepoint.store import Store, require_actor
 
 Row = dict[str, Any]
 VERDICTS = ("compliant", "noncompliant", "incomplete")
+_RESULT_FIELDS = ("parameter", "measured_value", "limit_value", "comparator", "ratio_pct")
 
 
 def judge_result(measured_value: float, limit_value: float, comparator: str) -> Row:
@@ -31,15 +32,13 @@ def judge_result(measured_value: float, limit_value: float, comparator: str) -> 
 
 def assessment_payload(row: Row, results: list[Row]) -> Row:
     supplied, demand = float(row["supplied_m3"]), float(row["demand_m3"])
-    problems: list[str] = []
-    if row["verdict"] == "noncompliant":
-        problems.append("quality_noncompliant")
-    if row["verdict"] == "incomplete":
-        problems.append("quality_incomplete")
-    if supplied < demand:
-        problems.append("supply_shortfall")
-    if supplied > 0 and row["scheme_status"] == "on_hold":
-        problems.append("supply_while_on_hold")
+    problem_flags = (
+        ("quality_noncompliant", row["verdict"] == "noncompliant"),
+        ("quality_incomplete", row["verdict"] == "incomplete"),
+        ("supply_shortfall", supplied < demand),
+        ("supply_while_on_hold", supplied > 0 and row["scheme_status"] == "on_hold"),
+    )
+    problems = [name for name, flagged in problem_flags if flagged]
     revenue = round(supplied * int(row["price_cents_per_m3"]))
     return {
         **{key: row[key] for key in row if key not in ("scheme_status", "price_cents_per_m3")},
@@ -175,11 +174,7 @@ def record_assessment(
                 "reuse_assessment_results",
                 {
                     "assessment_code": code,
-                    "parameter": item["parameter"],
-                    "measured_value": item["measured_value"],
-                    "limit_value": item["limit_value"],
-                    "comparator": item["comparator"],
-                    "ratio_pct": item["ratio_pct"],
+                    **{field: item[field] for field in _RESULT_FIELDS},
                     "passed": int(bool(item["passed"])),
                 },
             )
@@ -203,11 +198,8 @@ def _group_assessments(rows: list[Row]) -> list[Row]:
         if row["result_parameter"] is not None:
             entry[1].append(
                 {
+                    **{field: row[field] for field in _RESULT_FIELDS[1:]},
                     "parameter": row["result_parameter"],
-                    "measured_value": row["measured_value"],
-                    "limit_value": row["limit_value"],
-                    "comparator": row["comparator"],
-                    "ratio_pct": row["ratio_pct"],
                     "passed": row["passed"],
                 }
             )
