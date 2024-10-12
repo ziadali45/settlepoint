@@ -73,6 +73,15 @@ def create_tier(
     )
 
 
+def _limit_payload(parameter: str, comparator: str, limit_value: float) -> Row:
+    return {
+        "parameter": parameter,
+        "comparator": comparator,
+        "limit_value": limit_value,
+        "unit": specs.PARAMETER_UNITS[parameter][0],
+    }
+
+
 def tier_limits(store: Store, tier_code: str) -> list[Row]:
     """Parameter limits of one tier, units from the parameter spec."""
     rows = store.query_all(
@@ -80,7 +89,10 @@ def tier_limits(store: Store, tier_code: str) -> list[Row]:
         " WHERE tier_code = ? ORDER BY parameter",
         (tier_code,),
     )
-    return [{**row, "unit": specs.PARAMETER_UNITS[str(row["parameter"])][0]} for row in rows]
+    return [
+        _limit_payload(str(row["parameter"]), str(row["comparator"]), float(row["limit_value"]))
+        for row in rows
+    ]
 
 
 def get_tier(store: Store, code: str) -> Row:
@@ -162,12 +174,11 @@ def list_tiers(
         )
         if row["limit_parameter"] is not None:
             tier["limits"].append(
-                {
-                    "parameter": row["limit_parameter"],
-                    "comparator": row["limit_comparator"],
-                    "limit_value": row["limit_value"],
-                    "unit": specs.PARAMETER_UNITS[str(row["limit_parameter"])][0],
-                }
+                _limit_payload(
+                    str(row["limit_parameter"]),
+                    str(row["limit_comparator"]),
+                    float(row["limit_value"]),
+                )
             )
     return list(tiers.values())
 
