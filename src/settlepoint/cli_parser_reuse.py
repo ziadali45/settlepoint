@@ -26,6 +26,11 @@ def _status_leaf(
     return cmd
 
 
+def _typed_args(cmd: Any, arg_specs: tuple[tuple[str, dict[str, Any]], ...]) -> None:
+    for flag, options in arg_specs:
+        cmd.add_argument(flag, **options)
+
+
 def _report_args(leaf: Leaf, g: Any, prefix: str, summary_help: str, compare_help: str) -> None:
     cmd = leaf(g, "summary", f"{prefix}_summary", summary_help)
     plant_arg(cmd, required=True)
@@ -42,15 +47,20 @@ def register_valorisation(sub: Any, leaf: Leaf, group: Group) -> None:
     plant_arg(cmd, required=True)
     cmd.add_argument("--name", required=True)
     cmd.add_argument("--route", required=True, choices=valorisation.ROUTES)
-    cmd.add_argument("--distance-km", type=float, default=0.0)
-    cmd.add_argument("--monthly-capacity-tonnes", type=float, required=True)
-    cmd.add_argument("--max-organic-pct", type=float, default=100.0)
-    cmd.add_argument("--max-contamination-pct", type=float, default=100.0)
-    cmd.add_argument("--max-moisture-pct", type=float, default=100.0)
-    cmd.add_argument("--revenue-per-tonne", default="0")
-    cmd.add_argument("--gate-fee-per-tonne", default="0")
-    cmd.add_argument("--haul-per-tonne-km", default="0")
-    cmd.add_argument("--avoided-landfill-per-tonne", default="0")
+    _typed_args(
+        cmd,
+        (
+            ("--distance-km", {"type": float, "default": 0.0}),
+            ("--monthly-capacity-tonnes", {"type": float, "required": True}),
+            ("--max-organic-pct", {"type": float, "default": 100.0}),
+            ("--max-contamination-pct", {"type": float, "default": 100.0}),
+            ("--max-moisture-pct", {"type": float, "default": 100.0}),
+            ("--revenue-per-tonne", {"default": "0"}),
+            ("--gate-fee-per-tonne", {"default": "0"}),
+            ("--haul-per-tonne-km", {"default": "0"}),
+            ("--avoided-landfill-per-tonne", {"default": "0"}),
+        ),
+    )
     cmd.add_argument("--contract-start")
     cmd.add_argument("--contract-end")
     cmd = leaf(g, "outlet-list", "valorisation_outlet_list", "list outlets")
@@ -70,12 +80,20 @@ def register_valorisation(sub: Any, leaf: Leaf, group: Group) -> None:
     plant_arg(cmd, required=True)
     cmd.add_argument("--material", required=True, choices=valorisation.MATERIALS)
     cmd.add_argument("--produced-on", required=True)
-    cmd.add_argument("--inlet-wet-tonnes", type=float, required=True)
-    cmd.add_argument("--washed-product-tonnes", type=float, required=True)
-    cmd.add_argument("--rejects-tonnes", type=float, required=True)
-    cmd.add_argument("--moisture-pct", type=float, required=True)
-    cmd.add_argument("--organic-pct", type=float, required=True)
-    cmd.add_argument("--contamination-pct", type=float, required=True)
+    _typed_args(
+        cmd,
+        tuple(
+            (flag, {"type": float, "required": True})
+            for flag in (
+                "--inlet-wet-tonnes",
+                "--washed-product-tonnes",
+                "--rejects-tonnes",
+                "--moisture-pct",
+                "--organic-pct",
+                "--contamination-pct",
+            )
+        ),
+    )
     cmd.add_argument("--grit-unit")
     cmd = leaf(g, "batch-list", "valorisation_batch_list", "list batches")
     plant_arg(cmd)
