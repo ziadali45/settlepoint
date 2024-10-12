@@ -90,34 +90,28 @@ def route_problems(batch: Row, outlet: Row) -> list[str]:
     materials, min_organic, max_organic, max_contamination, max_moisture = ROUTE_CRITERIA[
         str(outlet["route"])
     ]
-    problems: list[str] = []
-    if batch["plant_code"] != outlet["plant_code"]:
-        problems.append("plant_mismatch")
-    if outlet["status"] != "active":
-        problems.append("outlet_not_active")
-    if batch["status"] != "stored":
-        problems.append("batch_not_stored")
-    if batch["material"] not in materials:
-        problems.append("material_not_accepted_on_route")
     organic = float(batch["organic_pct"])
-    if organic < min_organic:
-        problems.append("organic_below_route_minimum")
-    if organic > max_organic:
-        problems.append("organic_above_route_limit")
-    if float(batch["contamination_pct"]) > max_contamination:
-        problems.append("contamination_above_route_limit")
-    if float(batch["moisture_pct"]) > max_moisture:
-        problems.append("moisture_above_route_limit")
-    if organic > float(outlet["max_organic_pct"]):
-        problems.append("organic_above_outlet_limit")
-    if float(batch["contamination_pct"]) > float(outlet["max_contamination_pct"]):
-        problems.append("contamination_above_outlet_limit")
-    if float(batch["moisture_pct"]) > float(outlet["max_moisture_pct"]):
-        problems.append("moisture_above_outlet_limit")
-    grade = grade_batch(str(batch["material"]), organic, float(batch["contamination_pct"]))
-    if grade == "reject" and outlet["route"] != "landfill":
-        problems.append("reject_grade")
-    return problems
+    contamination = float(batch["contamination_pct"])
+    moisture = float(batch["moisture_pct"])
+    grade = grade_batch(str(batch["material"]), organic, contamination)
+    problem_flags = (
+        ("plant_mismatch", batch["plant_code"] != outlet["plant_code"]),
+        ("outlet_not_active", outlet["status"] != "active"),
+        ("batch_not_stored", batch["status"] != "stored"),
+        ("material_not_accepted_on_route", batch["material"] not in materials),
+        ("organic_below_route_minimum", organic < min_organic),
+        ("organic_above_route_limit", organic > max_organic),
+        ("contamination_above_route_limit", contamination > max_contamination),
+        ("moisture_above_route_limit", moisture > max_moisture),
+        ("organic_above_outlet_limit", organic > float(outlet["max_organic_pct"])),
+        (
+            "contamination_above_outlet_limit",
+            contamination > float(outlet["max_contamination_pct"]),
+        ),
+        ("moisture_above_outlet_limit", moisture > float(outlet["max_moisture_pct"])),
+        ("reject_grade", grade == "reject" and outlet["route"] != "landfill"),
+    )
+    return [name for name, flagged in problem_flags if flagged]
 
 
 def check_route(store: Store, batch_code: str, outlet_code: str) -> Row:
