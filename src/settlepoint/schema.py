@@ -20,6 +20,7 @@ from settlepoint.schema_optimisation import MIGRATIONS as OPTIMISATION_MIGRATION
 from settlepoint.schema_polishing import MIGRATIONS as POLISHING_MIGRATIONS
 from settlepoint.schema_process import MIGRATIONS as PROCESS_MIGRATIONS
 from settlepoint.schema_resources import MIGRATIONS as RESOURCES_MIGRATIONS
+from settlepoint.schema_reuse import MIGRATIONS as REUSE_MIGRATIONS
 from settlepoint.schema_safety import MIGRATIONS as SAFETY_MIGRATIONS
 from settlepoint.schema_treatment import MIGRATIONS as TREATMENT_MIGRATIONS
 
@@ -37,8 +38,9 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
     *FLOW_MIGRATIONS,
     *AIR_MIGRATIONS,
     *NETWORK_OPS_MIGRATIONS,
+    *REUSE_MIGRATIONS,
 )
 
 # The version a fully migrated database reports; bump with each new
 # migration appended in the era modules.
-SCHEMA_VERSION = 76
+SCHEMA_VERSION = 78

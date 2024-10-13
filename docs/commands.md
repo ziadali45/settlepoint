@@ -38,7 +38,8 @@ dewatering, chp, digester, recycled, dose_trials,
 permit_forecast_snapshots, calibration, rdii, sludge_allocations,
 wet_weather_forecasts, dispatch, heat, drought_observations,
 cso_forecasts, blower_observations, biosolids_qa, flush_events,
-fuel_deliveries, fuel_readings; optional
+fuel_deliveries, fuel_readings, valorisation_dispatches,
+reuse_assessments; optional
 `--plant`/`--since`/`--until` filters),
 `import`, `backup`,
 `restore`, `audit`. Roles: `role set`, `role list`, `role remove`
@@ -402,6 +403,40 @@ integer-cent order cost and days of cover), `fuel summary`,
 tanks, worst first), `fuel reconciliation` (book-versus-dipped
 totals over a period), `fuel trend` (monthly deliveries,
 consumption and delivery cost).
+
+Valorisation: `valorisation outlet-add` (route contract with
+acceptance ceilings, capacity and per-tonne pricing),
+`valorisation outlet-list`, `valorisation outlet-show`,
+`valorisation outlet-status` (supervisor), `valorisation batch-add`
+(washed grit/screenings lot with mass balance and derived grade;
+exit 1 on a reject grade), `valorisation batch-list`,
+`valorisation batch-show`, `valorisation batch-status`,
+`valorisation route-check` (batch eligibility at an outlet; exit 1
+when ineligible), `valorisation dispatch-add` (accepted loads must
+meet route/contract criteria and capacity; rejected loads record
+haul only and exit 1), `valorisation dispatches`,
+`valorisation summary` (diversion from landfill, revenue and
+avoided cost against gate/haul; exit 1 when partial or loads were
+rejected), `valorisation trend`, `valorisation compare` (rank
+plants by diversion).
+
+Effluent reuse: `reuse tier-add` (quality tier per use, rank 1 is
+highest quality), `reuse tier-limit` (per-parameter limit,
+supervisor), `reuse tier-list`, `reuse tier-show`,
+`reuse tier-status`, `reuse scheme-add` (customer, contracted
+demand and price against a tier), `reuse scheme-list`,
+`reuse scheme-show`, `reuse scheme-status` (hold requires a
+reason, supervisor; exit 1 on hold), `reuse assess` (dated
+quality assessment with repeatable `--result parameter=value`,
+supply against demand; exit 1 on quality or supply problems),
+`reuse assessments`, `reuse incident-add` (optionally holds the
+scheme; exit 1), `reuse incidents`, `reuse incident-status`
+(closing requires date and resolution), `reuse recommend`
+(upgrade/downgrade/stay from the latest assessment; exit 1 on
+downgrade, hold advice or no assessment), `reuse summary`
+(compliance, fulfilment and revenue; exit 1 when partial,
+noncompliant or schemes are on hold), `reuse trend`,
+`reuse compare` (rank plants by compliance).
 
 Permit forecasting: `permit-forecast forecast` (recent effluent
 lab trend bucketed by the limit averaging period, projected
