@@ -183,6 +183,15 @@ _TABLE_ORDER: tuple[str, ...] = (
     "fuel_deliveries",
     "fuel_consumption",
     "fuel_quality_tests",
+    "valorisation_outlets",
+    "valorisation_batches",
+    "valorisation_dispatches",
+    "reuse_tiers",
+    "reuse_tier_limits",
+    "reuse_schemes",
+    "reuse_assessments",
+    "reuse_assessment_results",
+    "reuse_incidents",
     "audit_log",
 )
 

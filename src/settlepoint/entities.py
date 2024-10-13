@@ -170,6 +170,26 @@ def set_status(
     return get_fn(store, str(entity["code"]))
 
 
+def status_setter(
+    registry: Registry,
+    transitions: dict[str, tuple[str, ...]],
+    statuses: tuple[str, ...],
+    get_fn: GetFn,
+) -> Callable[[Store, str | None, str, str], Row]:
+    """Bind one registry's lifecycle into its module-level setter.
+
+    Modules name the result (``set_outlet_status`` and kin) so the
+    public API stays explicit while the binding is written once.
+    """
+
+    def set_entity_status(store: Store, actor: str | None, code: str, status: str) -> Row:
+        return set_status(
+            store, require_actor(actor), registry, transitions, statuses, get_fn, code, status
+        )
+
+    return set_entity_status
+
+
 def create_child_entity(
     store: Store,
     actor: str,
