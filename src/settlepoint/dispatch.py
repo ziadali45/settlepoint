@@ -34,7 +34,7 @@ def create_unit(
     actor: str | None,
     code: str,
     plant_code: str,
-    unit_name: str,
+    engine_name: str,
     capacity_kw: float,
     *,
     min_load_pct: float = 50.0,
@@ -45,7 +45,7 @@ def create_unit(
     """Register one engine; it cannot dispatch until a curve is set."""
     actor = require_actor(actor)
     code = specs.require_code(code)
-    unit_name = specs.require_text(unit_name, "name")
+    engine_name = specs.require_text(engine_name, "name")
     capacity = specs.require_positive(capacity_kw, "capacity_kw")
     floor = specs.require_positive(min_load_pct, "min_load_pct")
     if floor > 100.0:
@@ -62,7 +62,7 @@ def create_unit(
         code,
         plant_code,
         {
-            "name": unit_name,
+            "name": engine_name,
             "capacity_kw": capacity,
             "min_load_pct": floor,
             "min_run_hours": run_hours,

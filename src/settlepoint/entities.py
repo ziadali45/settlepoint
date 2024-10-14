@@ -228,6 +228,29 @@ def create_child_entity(
         )
 
 
+def single_per_catchment_check(
+    store: Store, registry: Registry, code: str
+) -> Callable[[Row], None]:
+    """Refuse a second plan/profile for one catchment, or a dead one.
+
+    Drought plans and CSO profiles are one-per-catchment; the
+    table and label come from the caller's own registry constant,
+    never input, and the catchment code stays a bound parameter.
+    """
+
+    def check_catchment(catchment: Row) -> None:
+        if catchment["status"] == "decommissioned":
+            raise conflict(f"catchment {catchment['code']} is decommissioned")
+        existing = store.query_one(
+            f"SELECT code FROM {registry.table} WHERE catchment_code = ?",
+            (catchment["code"],),
+        )
+        if existing is not None and existing["code"] != code:
+            raise conflict(f"catchment already has {registry.label} {existing['code']}")
+
+    return check_catchment
+
+
 def list_child_entities(
     store: Store,
     registry: Registry,
