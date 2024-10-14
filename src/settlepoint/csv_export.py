@@ -416,51 +416,6 @@ _DATASETS: dict[str, tuple[tuple[str, ...], str]] = {
         " AND (? IS NULL OR date(f.starts_at) <= ?)"
         " ORDER BY f.starts_at, f.code",
     ),
-    "valorisation_dispatches": (
-        (
-            "plant_code",
-            "code",
-            "batch_code",
-            "outlet_code",
-            "route",
-            "dispatched_on",
-            "wet_tonnes",
-            "revenue_cents",
-            "avoided_landfill_cents",
-            "gate_fee_cents",
-            "haul_cost_cents",
-            "net_cents",
-            "status",
-        ),
-        "SELECT o.plant_code, d.code, d.batch_code, d.outlet_code, o.route,"
-        " d.dispatched_on, d.wet_tonnes, d.revenue_cents, d.avoided_landfill_cents,"
-        " d.gate_fee_cents, d.haul_cost_cents, d.net_cents, d.status"
-        " FROM valorisation_dispatches d"
-        " JOIN valorisation_outlets o ON o.code = d.outlet_code"
-        " WHERE (? IS NULL OR o.plant_code = ?)"
-        " AND (? IS NULL OR d.dispatched_on >= ?) AND (? IS NULL OR d.dispatched_on <= ?)"
-        " ORDER BY d.dispatched_on, d.code",
-    ),
-    "reuse_assessments": (
-        (
-            "plant_code",
-            "code",
-            "scheme_code",
-            "tier_code",
-            "assessed_on",
-            "supplied_m3",
-            "demand_m3",
-            "verdict",
-            "worst_parameter",
-            "worst_ratio_pct",
-        ),
-        "SELECT s.plant_code, a.code, a.scheme_code, s.tier_code, a.assessed_on,"
-        " a.supplied_m3, a.demand_m3, a.verdict, a.worst_parameter, a.worst_ratio_pct"
-        " FROM reuse_assessments a JOIN reuse_schemes s ON s.code = a.scheme_code"
-        " WHERE (? IS NULL OR s.plant_code = ?)"
-        " AND (? IS NULL OR a.assessed_on >= ?) AND (? IS NULL OR a.assessed_on <= ?)"
-        " ORDER BY a.assessed_on, a.code",
-    ),
     "heat": _plant_day(
         "heat_days",
         (
