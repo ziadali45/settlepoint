@@ -55,7 +55,7 @@ def create_tank(
     actor: str | None,
     code: str,
     plant_code: str,
-    name: str,
+    tank_name: str,
     fuel_kind: str,
     capacity_litres: float,
     reserve_litres: float,
@@ -75,7 +75,7 @@ def create_tank(
     if reorder > capacity:
         raise invalid("reorder_litres", "must not exceed capacity_litres")
     values = {
-        "name": specs.require_text(name, "name"),
+        "name": specs.require_text(tank_name, "name"),
         "fuel_kind": specs.require_choice(fuel_kind, specs.FUEL_KINDS, "fuel_kind"),
         "capacity_litres": capacity,
         "reserve_litres": reserve,

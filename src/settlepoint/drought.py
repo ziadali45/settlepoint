@@ -104,15 +104,6 @@ def create_plan(
         expected_per_capita_lpd, "expected_per_capita_lpd", 1000.0
     )
 
-    def check_catchment(catchment: Row) -> None:
-        if catchment["status"] == "decommissioned":
-            raise conflict(f"catchment {catchment['code']} is decommissioned")
-        existing = store.query_one(
-            "SELECT code FROM drought_plans WHERE catchment_code = ?", (catchment["code"],)
-        )
-        if existing is not None and existing["code"] != code:
-            raise conflict(f"catchment already has drought plan {existing['code']}")
-
     return entities.create_child_entity(
         store,
         actor,
@@ -133,7 +124,7 @@ def create_plan(
         },
         get_plan,
         audit_prefix="catchment",
-        check=check_catchment,
+        check=entities.single_per_catchment_check(store, PLAN_REGISTRY, code),
     )
 
 

@@ -64,15 +64,6 @@ def create_profile(
     consent = specs.require_non_negative_int(consent_spills_per_year, "consent_spills_per_year")
     water = specs.optional_text(receiving_water, "receiving_water")
 
-    def check_catchment(catchment: Row) -> None:
-        if catchment["status"] == "decommissioned":
-            raise conflict(f"catchment {catchment['code']} is decommissioned")
-        existing = store.query_one(
-            "SELECT code FROM cso_profiles WHERE catchment_code = ?", (catchment["code"],)
-        )
-        if existing is not None and existing["code"] != code:
-            raise conflict(f"catchment already has CSO profile {existing['code']}")
-
     return entities.create_child_entity(
         store,
         actor,
@@ -92,7 +83,7 @@ def create_profile(
         },
         get_profile,
         audit_prefix="catchment",
-        check=check_catchment,
+        check=entities.single_per_catchment_check(store, PROFILE_REGISTRY, code),
     )
 
 
