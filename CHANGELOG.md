@@ -2,6 +2,38 @@
 
 ## Unreleased
 
+## 0.8.0
+
+- Drought and low-flow management: per-catchment plans with
+  stage thresholds, dated observations with sediment and odour
+  risk, stage history with recovery rules, low-flow assessment
+  and water balance. CSO spill forecasting: catchment profiles,
+  spill probability and expected volume from rainfall and
+  antecedent wetness, frozen forecasts verified against actual
+  overflows with Brier scoring, watchlist and storage scenarios.
+- Blower and dissolved-oxygen optimisation: blower registry,
+  dated DO observations with transfer efficiency and specific
+  energy, nitrifier-kinetics DO setpoint and staging analysis.
+  Biosolids quality assurance: batch samples judged
+  worst-parameter against disposal-route limit tiers, retest
+  workflow and release/hold/reject decisions.
+- Sewer flushing programmes: routes over pipe segments, sediment
+  observations and risk scoring, scheduling and budgeting,
+  flush events and effectiveness including repeat-blockage
+  change. Standby fuel management: generator fuel tanks,
+  readings, deliveries with dipped reconciliation, consumption,
+  quality tests, autonomy and resilience watchlist.
+- Grit and screenings valorisation: outlet contracts, washed
+  batches with grading and mass balance, route acceptance and
+  dispatches with diversion reporting. Effluent reuse quality
+  tiers: per-use tiers with parameter limits, supply schemes,
+  dated assessments, incidents and tier recommendations.
+- Declarative CLI parser registration replacing repeated
+  register-function bodies; declarations and validation split
+  into `specs` and `validation`; governing permit limit selected
+  in SQL; cent values derived exactly with Decimal; CSV datasets
+  split by area. Schema version 78.
+
 ## 0.7.0
 
 - Chemical dosing optimisation: dated dose-response trials, a
