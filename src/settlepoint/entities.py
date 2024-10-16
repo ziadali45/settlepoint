@@ -242,8 +242,7 @@ def single_per_catchment_check(
         if catchment["status"] == "decommissioned":
             raise conflict(f"catchment {catchment['code']} is decommissioned")
         existing = store.query_one(
-            f"SELECT code FROM {registry.table} WHERE catchment_code = ?",
-            (catchment["code"],),
+            f"SELECT code FROM {registry.table} WHERE catchment_code = ?", (catchment["code"],)
         )
         if existing is not None and existing["code"] != code:
             raise conflict(f"catchment already has {registry.label} {existing['code']}")
