@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import assets, entities, ranking, specs
+from settlepoint import assets, entities, queries, ranking, specs
 from settlepoint.errors import conflict, duplicate, invalid, not_found
 from settlepoint.store import Store, require_actor
 
@@ -210,16 +210,19 @@ def record_reading(
 def list_readings(
     store: Store, tank_code: str | None = None, since: str | None = None, until: str | None = None
 ) -> list[Row]:
-    tank = specs.optional_code(tank_code, "tank")
-    rows = store.query_all(
+    return queries.code_dated_rows(
+        store,
         "SELECT r.*, t.plant_code, t.capacity_litres, t.reserve_litres, t.reorder_litres"
         " FROM fuel_readings r JOIN fuel_tanks t ON t.code = r.tank_code"
         " WHERE (? IS NULL OR r.tank_code = ?)"
         " AND (? IS NULL OR r.read_on >= ?) AND (? IS NULL OR r.read_on <= ?)"
         " ORDER BY r.read_on, r.code",
-        (tank, tank, *specs.optional_date_range(since, until)),
+        tank_code,
+        "tank",
+        since,
+        until,
+        _reading_verdict,
     )
-    return [{**row, **_reading_verdict(row)} for row in rows]
 
 
 def delivery_verdict(row: Row) -> Row:
@@ -294,13 +297,16 @@ def record_delivery(
 def list_deliveries(
     store: Store, tank_code: str | None = None, since: str | None = None, until: str | None = None
 ) -> list[Row]:
-    tank = specs.optional_code(tank_code, "tank")
-    rows = store.query_all(
+    return queries.code_dated_rows(
+        store,
         "SELECT d.*, t.plant_code FROM fuel_deliveries d"
         " JOIN fuel_tanks t ON t.code = d.tank_code"
         " WHERE (? IS NULL OR d.tank_code = ?)"
         " AND (? IS NULL OR d.delivered_on >= ?) AND (? IS NULL OR d.delivered_on <= ?)"
         " ORDER BY d.delivered_on, d.code",
-        (tank, tank, *specs.optional_date_range(since, until)),
+        tank_code,
+        "tank",
+        since,
+        until,
+        delivery_verdict,
     )
-    return [{**row, **delivery_verdict(row)} for row in rows]
