@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import plants, specs
+from settlepoint import plants, queries, specs
 from settlepoint.errors import duplicate, invalid
 from settlepoint.store import Store, require_actor
 
@@ -84,11 +84,17 @@ def list_complaints(
     status: str | None = None,
     source: str | None = None,
 ) -> list[dict[str, Any]]:
-    filters = specs.code_status_filters(
-        "plant_code", plant_code, "plant", status, specs.ODOUR_STATUSES
+    return queries.plant_choice_rows(
+        store,
+        "odour_complaints",
+        "received_at DESC, code",
+        plant_code,
+        status,
+        specs.ODOUR_STATUSES,
+        "source",
+        source,
+        specs.ODOUR_SOURCES,
     )
-    filters["source"] = specs.optional_choice(source, specs.ODOUR_SOURCES, "source")
-    return store.list_rows("odour_complaints", "received_at DESC, code", filters)
 
 
 def transition_complaint(
