@@ -20,6 +20,7 @@ from collections.abc import Callable, Sequence
 from typing import Any
 
 from settlepoint import specs
+from settlepoint.errors import not_found
 from settlepoint.store import Store
 
 Row = dict[str, Any]
@@ -70,3 +71,57 @@ def code_dated_rows(
     when written out longhand.
     """
     return dated_rows(store, sql, [specs.optional_code(code, field)], since, until, verdict)
+
+
+def plant_status_rows(
+    store: Store, sql: str, plant_code: str | None, status: str | None, statuses: tuple[str, ...]
+) -> list[Row]:
+    """Rows filtered by optional plant and status, in SQL order.
+
+    ``sql`` is a calling-module literal ending in the plant/status
+    placeholder pairs and its own ``ORDER BY``. Status is validated
+    before the plant code, as the catchment and sludge-batch lists
+    did longhand, so a doubly-invalid call fails the same way.
+    """
+    wanted = specs.optional_choice(status, statuses, "status")
+    plant = specs.optional_code(plant_code, "plant")
+    return store.query_all(sql, (plant, plant, wanted, wanted))
+
+
+def code_row(store: Store, sql: str, label: str, code: str) -> Row:
+    """One row by code from a dressed-up select, or ``not_found``.
+
+    For getters whose select adds computed columns to the base row
+    (catchment asset counts, sludge dry tonnes), where
+    ``Store.fetch_code`` cannot supply the extra columns. ``sql``
+    is a calling-module literal with one placeholder for the code.
+    """
+    checked = specs.require_code(code)
+    row = store.query_one(sql, (checked,))
+    if row is None:
+        raise not_found(label, checked)
+    return row
+
+
+def plant_choice_rows(
+    store: Store,
+    table: str,
+    order_by: str,
+    plant_code: str | None,
+    status: str | None,
+    statuses: tuple[str, ...],
+    column: str,
+    value: str | None,
+    choices: tuple[str, ...],
+) -> list[Row]:
+    """Plant/status rows plus one extra validated choice filter.
+
+    Alarms by severity, complaints by source, assets by criticality
+    and work orders by priority are the same list shape. ``table``,
+    ``order_by`` and ``column`` are module constants checked by
+    ``Store.list_rows`` against the schema allowlists; the plant,
+    status and choice values are validated here and bound.
+    """
+    filters = specs.code_status_filters("plant_code", plant_code, "plant", status, statuses)
+    filters[column] = specs.optional_choice(value, choices, column)
+    return store.list_rows(table, order_by, filters)
