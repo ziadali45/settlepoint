@@ -73,6 +73,24 @@ def code_dated_rows(
     return dated_rows(store, sql, [specs.optional_code(code, field)], since, until, verdict)
 
 
+def plant_dated_rows(
+    store: Store,
+    sql: str,
+    plant_code: str | None,
+    since: str | None,
+    until: str | None,
+    extra_filters: Sequence[str | None] = (),
+) -> list[Row]:
+    """Dated rows optionally filtered by plant, then extra filters.
+
+    The plant code is validated before the date window; extra
+    filters (a haulier name, say) are raw optional values bound
+    as-is between the plant pair and the window pair in ``sql``.
+    """
+    plant = specs.optional_code(plant_code, "plant")
+    return dated_rows(store, sql, [plant, *extra_filters], since, until)
+
+
 def plant_status_rows(
     store: Store, sql: str, plant_code: str | None, status: str | None, statuses: tuple[str, ...]
 ) -> list[Row]:

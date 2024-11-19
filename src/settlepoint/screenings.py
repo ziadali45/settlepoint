@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import plants, specs
+from settlepoint import plants, queries, specs
 from settlepoint.errors import duplicate
 from settlepoint.store import Store, require_actor
 
@@ -73,12 +73,15 @@ def list_loads(
 ) -> list[dict[str, Any]]:
     plant = specs.optional_code(plant_code, "plant")
     checked = specs.optional_choice(kind, specs.SCREENINGS_KINDS, "kind")
-    return store.query_all(
+    return queries.dated_rows(
+        store,
         "SELECT * FROM screenings_loads WHERE (? IS NULL OR plant_code = ?)"
         " AND (? IS NULL OR kind = ?)"
         " AND (? IS NULL OR removed_on >= ?) AND (? IS NULL OR removed_on <= ?)"
         " ORDER BY removed_on DESC, code",
-        (plant, plant, checked, checked, *specs.optional_date_range(since, until)),
+        [plant, checked],
+        since,
+        until,
     )
 
 
