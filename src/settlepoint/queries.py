@@ -17,6 +17,7 @@ value stays a bound parameter.
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 from typing import Any
 
 from settlepoint import specs
@@ -121,25 +122,28 @@ def code_row(store: Store, sql: str, label: str, code: str) -> Row:
     return row
 
 
-def plant_choice_rows(
-    store: Store,
-    table: str,
-    order_by: str,
-    plant_code: str | None,
-    status: str | None,
-    statuses: tuple[str, ...],
-    column: str,
-    value: str | None,
-    choices: tuple[str, ...],
-) -> list[Row]:
-    """Plant/status rows plus one extra validated choice filter.
+@dataclass(frozen=True)
+class ChoiceList:
+    """One plant/status list plus its extra choice filter.
 
     Alarms by severity, complaints by source, assets by criticality
-    and work orders by priority are the same list shape. ``table``,
-    ``order_by`` and ``column`` are module constants checked by
-    ``Store.list_rows`` against the schema allowlists; the plant,
-    status and choice values are validated here and bound.
+    and work orders by priority are the same list shape; each module
+    names its shape once as a constant. ``table``, ``order_by`` and
+    ``column`` are module constants checked by ``Store.list_rows``
+    against the schema allowlists before use.
     """
-    filters = specs.code_status_filters("plant_code", plant_code, "plant", status, statuses)
-    filters[column] = specs.optional_choice(value, choices, column)
-    return store.list_rows(table, order_by, filters)
+
+    table: str
+    order_by: str
+    statuses: tuple[str, ...]
+    column: str
+    choices: tuple[str, ...]
+
+
+def plant_choice_rows(
+    store: Store, shape: ChoiceList, plant_code: str | None, status: str | None, value: str | None
+) -> list[Row]:
+    """Rows for a :class:`ChoiceList`, values validated and bound."""
+    filters = specs.code_status_filters("plant_code", plant_code, "plant", status, shape.statuses)
+    filters[shape.column] = specs.optional_choice(value, shape.choices, shape.column)
+    return store.list_rows(shape.table, shape.order_by, filters)
