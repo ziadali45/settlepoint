@@ -159,15 +159,15 @@ def sludge_age_summary(
 
 def sludge_age_trend(store: Store, plant_code: str) -> dict[str, Any]:
     """Monthly mean SRT and MLSS."""
-    return ranking.plant_trend(
+    return ranking.plant_trend_metrics(
         store,
         plant_code,
         list_readings,
-        lambda rows: {
-            "mean_srt_days": ranking.optional_mean(rows, "srt_days", 2),
-            "mean_mlss_mg_l": ranking.mean(ranking.field_values(rows, "mlss_mg_l"), 0),
-            "wasted_kg": ranking.total(rows, "wasted_solids_kg", 1),
-        },
+        [
+            ranking.Metric("mean_srt_days", "optional_mean", "srt_days", 2),
+            ranking.Metric("mean_mlss_mg_l", "mean", "mlss_mg_l", 0),
+            ranking.Metric("wasted_kg", "total", "wasted_solids_kg", 1),
+        ],
     )
 
 
