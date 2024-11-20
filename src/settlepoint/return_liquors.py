@@ -164,15 +164,15 @@ def return_liquor_summary(
 
 def return_liquor_trend(store: Store, plant_code: str) -> dict[str, Any]:
     """Monthly return ammonia load and share."""
-    return ranking.plant_trend(
+    return ranking.plant_trend_metrics(
         store,
         plant_code,
         list_readings,
-        lambda rows: {
-            "return_ammonia_kg": ranking.optional_total(rows, "return_ammonia_kg", 1),
-            "mean_return_share_pct": ranking.optional_mean(rows, "return_share_pct", 1),
-            "return_flow_m3": ranking.total(rows, "return_flow_m3d", 1),
-        },
+        [
+            ranking.Metric("return_ammonia_kg", "optional_total", "return_ammonia_kg", 1),
+            ranking.Metric("mean_return_share_pct", "optional_mean", "return_share_pct", 1),
+            ranking.Metric("return_flow_m3", "total", "return_flow_m3d", 1),
+        ],
     )
 
 

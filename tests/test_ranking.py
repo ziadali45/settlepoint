@@ -47,6 +47,36 @@ def test_monthly_groups_and_problem_days() -> None:
     }
 
 
+def test_metric_fields_aggregates_declared_metrics() -> None:
+    rows = [
+        {"compliant": True, "flow": 10.04, "share": 20.0, "used": 5.0, "made": 8.0},
+        {"compliant": False, "flow": 20.02, "share": None, "used": 3.0, "made": 8.0},
+    ]
+    fields = ranking.metric_fields(
+        rows,
+        [
+            ranking.Metric("mean_flow", "mean", "flow", 1),
+            ranking.Metric("total_flow", "total", "flow", 1),
+            ranking.Metric("mean_share", "optional_mean", "share", 1),
+            ranking.Metric("total_share", "optional_total", "share", 1),
+            ranking.Metric("use_pct", "pct_totals", "used", other="made"),
+        ],
+        compliance=True,
+    )
+    assert fields == {
+        "days": 2,
+        "compliant_days": 1,
+        "compliance_pct": 50.0,
+        "mean_flow": 15.0,
+        "total_flow": 30.1,
+        "mean_share": 20.0,
+        "total_share": 20.0,
+        "use_pct": 50.0,
+    }
+    with pytest.raises(ValueError, match="unknown metric kind"):
+        ranking.metric_fields(rows, [ranking.Metric("x", "median", "flow")])
+
+
 def test_compare_plants_names_best_and_flags_partial(store: Store) -> None:
     plants.create_plant(store, ACTOR, "NORTH", "North Works", 1000.0)
     plants.create_plant(store, ACTOR, "SOUTH", "South Works", 1000.0)

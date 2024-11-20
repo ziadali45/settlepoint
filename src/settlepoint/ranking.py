@@ -13,6 +13,7 @@ everywhere instead of in one copy.
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Sequence
+from dataclasses import dataclass
 from typing import Any
 
 from settlepoint import plants, specs
@@ -151,6 +152,51 @@ def optional_total(rows: Iterable[Row], key: str, digits: int = 2) -> float:
     return round(sum(optional_values(rows, key)), digits)
 
 
+@dataclass(frozen=True)
+class Metric:
+    """One monthly-trend metric: output key, kind and source field.
+
+    Kinds are the aggregations trend payloads repeat: ``total``,
+    ``mean``, ``optional_mean`` and ``optional_total`` over one
+    field, and ``pct_totals`` for a percentage of two field totals
+    (electrical efficiency from electricity over fuel, say).
+    ``digits`` defaults to each aggregation's own rounding.
+    """
+
+    key: str
+    kind: str
+    field: str
+    digits: int | None = None
+    other: str = ""
+
+
+def metric_fields(rows: list[Row], metrics: Sequence[Metric], *, compliance: bool = False) -> Row:
+    """Trend metric values for one month's rows, in declared order."""
+    fields: Row = compliance_fields(rows) if compliance else {}
+    for metric in metrics:
+        if metric.kind == "total":
+            fields[metric.key] = total(
+                rows, metric.field, 2 if metric.digits is None else metric.digits
+            )
+        elif metric.kind == "mean":
+            digits = 3 if metric.digits is None else metric.digits
+            fields[metric.key] = mean(field_values(rows, metric.field), digits)
+        elif metric.kind == "optional_mean":
+            digits = 3 if metric.digits is None else metric.digits
+            fields[metric.key] = optional_mean(rows, metric.field, digits)
+        elif metric.kind == "optional_total":
+            digits = 2 if metric.digits is None else metric.digits
+            fields[metric.key] = optional_total(rows, metric.field, digits)
+        elif metric.kind == "pct_totals":
+            digits = 1 if metric.digits is None else metric.digits
+            fields[metric.key] = pct(
+                total(rows, metric.field, 6), total(rows, metric.other, 6), digits
+            )
+        else:
+            raise ValueError(f"unknown metric kind {metric.kind!r}")
+    return fields
+
+
 def list_entity_readings(
     store: Store,
     entity_table: str,
@@ -273,6 +319,20 @@ def plant_trend(
     """
     plant = plants.get_plant(store, plant_code)
     return monthly_trend("plant_code", plant["code"], list_fn(store, str(plant["code"])), metrics)
+
+
+def plant_trend_metrics(
+    store: Store,
+    plant_code: str,
+    list_fn: Callable[[Store, str], list[Row]],
+    metrics: Sequence[Metric],
+    *,
+    compliance: bool = False,
+) -> dict[str, Any]:
+    """Plant monthly trend from declared :class:`Metric` rows."""
+    return plant_trend(
+        store, plant_code, list_fn, lambda rows: metric_fields(rows, metrics, compliance=compliance)
+    )
 
 
 def plant_monthly_rows(store: Store, plant_code: str, aggregate_sql: str) -> tuple[Row, list[Row]]:
