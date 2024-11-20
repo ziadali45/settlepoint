@@ -189,23 +189,18 @@ def clear_alarm(
     )
 
 
+_ALARM_LIST = queries.ChoiceList(
+    "alarms", "raised_at, code", specs.ALARM_STATUSES, "severity", specs.ALARM_SEVERITIES
+)
+
+
 def list_alarms(
     store: Store,
     plant_code: str | None = None,
     status: str | None = None,
     severity: str | None = None,
 ) -> list[dict[str, Any]]:
-    return queries.plant_choice_rows(
-        store,
-        "alarms",
-        "raised_at, code",
-        plant_code,
-        status,
-        specs.ALARM_STATUSES,
-        "severity",
-        severity,
-        specs.ALARM_SEVERITIES,
-    )
+    return queries.plant_choice_rows(store, _ALARM_LIST, plant_code, status, severity)
 
 
 def alarm_summary(
