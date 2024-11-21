@@ -84,19 +84,14 @@ def list_assets(
     return queries.plant_choice_rows(store, _ASSET_LIST, plant_code, status, criticality)
 
 
-def set_asset_status(store: Store, actor: str | None, code: str, status: str) -> dict[str, Any]:
-    return entities.set_status(
-        store,
-        require_actor(actor),
-        entities.Registry("assets", "asset", "asset"),
-        _TRANSITIONS,
-        specs.ASSET_STATUSES,
-        get_asset,
-        code,
-        status,
-        allow_same=True,
-        audit_transition=True,
-    )
+set_asset_status = entities.status_setter(
+    entities.Registry("assets", "asset", "asset"),
+    _TRANSITIONS,
+    specs.ASSET_STATUSES,
+    get_asset,
+    allow_same=True,
+    audit_transition=True,
+)
 
 
 def record_service(

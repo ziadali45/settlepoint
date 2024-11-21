@@ -78,17 +78,12 @@ def list_trains(
     )
 
 
-def set_status(store: Store, actor: str | None, code: str, status: str) -> dict[str, Any]:
-    return entities.set_status(
-        store,
-        require_actor(actor),
-        entities.Registry("membrane_trains", "membrane train", "membrane_train"),
-        TRANSITIONS,
-        specs.MEMBRANE_TRAIN_STATUSES,
-        get_train,
-        code,
-        status,
-    )
+set_status = entities.status_setter(
+    entities.Registry("membrane_trains", "membrane train", "membrane_train"),
+    TRANSITIONS,
+    specs.MEMBRANE_TRAIN_STATUSES,
+    get_train,
+)
 
 
 def _verdict(train: dict[str, Any], row: dict[str, Any]) -> dict[str, Any]:

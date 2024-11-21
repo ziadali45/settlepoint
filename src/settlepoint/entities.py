@@ -175,16 +175,30 @@ def status_setter(
     transitions: dict[str, tuple[str, ...]],
     statuses: tuple[str, ...],
     get_fn: GetFn,
+    *,
+    allow_same: bool = False,
+    audit_transition: bool = False,
 ) -> Callable[[Store, str | None, str, str], Row]:
     """Bind one registry's lifecycle into its module-level setter.
 
     Modules name the result (``set_outlet_status`` and kin) so the
     public API stays explicit while the binding is written once.
+    ``allow_same`` and ``audit_transition`` carry the same meaning
+    as in :func:`set_status`.
     """
 
     def set_entity_status(store: Store, actor: str | None, code: str, status: str) -> Row:
         return set_status(
-            store, require_actor(actor), registry, transitions, statuses, get_fn, code, status
+            store,
+            require_actor(actor),
+            registry,
+            transitions,
+            statuses,
+            get_fn,
+            code,
+            status,
+            allow_same=allow_same,
+            audit_transition=audit_transition,
         )
 
     return set_entity_status
