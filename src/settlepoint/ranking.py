@@ -335,6 +335,29 @@ def plant_trend_metrics(
     )
 
 
+def asset_trend(
+    store: Store,
+    code_key: str,
+    get_fn: Callable[[Store, str], Row],
+    list_fn: Callable[[Store, str], list[Row]],
+    code: str,
+    metrics: Sequence[Metric],
+) -> dict[str, Any]:
+    """Monthly trend for one asset's daily readings.
+
+    The asset resolution (refusing an unknown code) and trend
+    payload are shared; each module supplies its getter, listing
+    function and declared metrics.
+    """
+    unit = get_fn(store, code)
+    return monthly_trend(
+        code_key,
+        unit["code"],
+        list_fn(store, str(unit["code"])),
+        lambda rows: metric_fields(rows, metrics),
+    )
+
+
 def plant_monthly_rows(store: Store, plant_code: str, aggregate_sql: str) -> tuple[Row, list[Row]]:
     """One plant's monthly aggregate rows from a module's own SQL.
 
@@ -363,6 +386,53 @@ def best_worst_months(months: Sequence[Row], metric: str) -> dict[str, Any]:
         else None,
         "partial": not months,
     }
+
+
+@dataclass(frozen=True)
+class SqlColumn:
+    """One dressed column of a SQL monthly aggregate row.
+
+    ``round`` rounds one aggregate field; ``ratio`` divides one
+    field by another (``None`` on a zero denominator); ``pct`` is
+    the percentage form. Digester yield and recycled-water reuse
+    are the same month shape with different columns.
+    """
+
+    key: str
+    kind: str
+    field: str
+    digits: int
+    other: str = ""
+
+
+def monthly_sql_trend(
+    store: Store, plant_code: str, aggregate_sql: str, metric: str, columns: Sequence[SqlColumn]
+) -> dict[str, Any]:
+    """Plant monthly trend from SQL aggregates, best/worst named.
+
+    Plant resolution, month assembly, column dressing and the
+    best/worst naming are shared; each module supplies its SQL
+    literal (see :func:`plant_monthly_rows`) and column rows.
+    """
+    plant, rows = plant_monthly_rows(store, plant_code, aggregate_sql)
+    months: list[Row] = []
+    for row in rows:
+        month: Row = {"month": row["month"], "days": int(row["days"])}
+        for column in columns:
+            value = float(row[column.field])
+            if column.kind == "round":
+                month[column.key] = round(value, column.digits)
+            elif column.kind == "ratio":
+                denominator = float(row[column.other])
+                month[column.key] = (
+                    round(value / denominator, column.digits) if denominator else None
+                )
+            elif column.kind == "pct":
+                month[column.key] = pct(value, float(row[column.other]), column.digits)
+            else:
+                raise ValueError(f"unknown sql column kind {column.kind!r}")
+        months.append(month)
+    return {"plant_code": plant["code"], "months": months, **best_worst_months(months, metric)}
 
 
 def due_list(
