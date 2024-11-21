@@ -100,17 +100,12 @@ def list_traps(
     )
 
 
-def set_status(store: Store, actor: str | None, code: str, status: str) -> dict[str, Any]:
-    return entities.set_status(
-        store,
-        require_actor(actor),
-        entities.Registry("grease_traps", "grease trap", "grease_trap"),
-        TRANSITIONS,
-        specs.GREASE_TRAP_STATUSES,
-        get_trap,
-        code,
-        status,
-    )
+set_status = entities.status_setter(
+    entities.Registry("grease_traps", "grease trap", "grease_trap"),
+    TRANSITIONS,
+    specs.GREASE_TRAP_STATUSES,
+    get_trap,
+)
 
 
 def inspection_result(grease_depth_pct: float) -> str:
