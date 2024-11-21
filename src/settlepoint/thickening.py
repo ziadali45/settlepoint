@@ -80,17 +80,12 @@ def list_thickeners(
     )
 
 
-def set_status(store: Store, actor: str | None, code: str, status: str) -> dict[str, Any]:
-    return entities.set_status(
-        store,
-        require_actor(actor),
-        entities.Registry("thickeners", "thickener", "thickener"),
-        TRANSITIONS,
-        THICKENER_STATUSES,
-        get_thickener,
-        code,
-        status,
-    )
+set_status = entities.status_setter(
+    entities.Registry("thickeners", "thickener", "thickener"),
+    TRANSITIONS,
+    THICKENER_STATUSES,
+    get_thickener,
+)
 
 
 def _solids_kg(flow_m3d: float, solids_pct: float) -> float:

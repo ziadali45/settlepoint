@@ -75,17 +75,12 @@ def list_tanks(
     )
 
 
-def set_status(store: Store, actor: str | None, code: str, status: str) -> dict[str, Any]:
-    return entities.set_status(
-        store,
-        require_actor(actor),
-        entities.Registry("primary_tanks", "primary tank", "primary_tank"),
-        TRANSITIONS,
-        TANK_STATUSES,
-        get_tank,
-        code,
-        status,
-    )
+set_status = entities.status_setter(
+    entities.Registry("primary_tanks", "primary tank", "primary_tank"),
+    TRANSITIONS,
+    TANK_STATUSES,
+    get_tank,
+)
 
 
 def _removal(influent: Any, effluent: Any) -> float | None:

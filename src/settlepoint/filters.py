@@ -89,17 +89,12 @@ def list_filters(
     )
 
 
-def set_status(store: Store, actor: str | None, code: str, status: str) -> dict[str, Any]:
-    return entities.set_status(
-        store,
-        require_actor(actor),
-        entities.Registry("tertiary_filters", "tertiary filter", "tertiary_filter"),
-        TRANSITIONS,
-        FILTER_STATUSES,
-        get_filter,
-        code,
-        status,
-    )
+set_status = entities.status_setter(
+    entities.Registry("tertiary_filters", "tertiary filter", "tertiary_filter"),
+    TRANSITIONS,
+    FILTER_STATUSES,
+    get_filter,
+)
 
 
 def _verdict(unit: dict[str, Any], row: dict[str, Any]) -> dict[str, Any]:
