@@ -221,14 +221,15 @@ def thickener_summary(
 
 def thickener_trend(store: Store, thickener_code: str) -> dict[str, Any]:
     """Monthly capture and thickened solids."""
-    unit = get_thickener(store, thickener_code)
-    return ranking.monthly_trend(
+    return ranking.asset_trend(
+        store,
         "thickener_code",
-        unit["code"],
-        list_readings(store, str(unit["code"])),
-        lambda rows: {
-            "mean_capture_pct": ranking.optional_mean(rows, "capture_pct", 1),
-            "mean_thickened_pct": ranking.optional_mean(rows, "thickened_solids_pct", 2),
-            "feed_solids_kg": ranking.total(rows, "feed_solids_kg", 1),
-        },
+        get_thickener,
+        list_readings,
+        thickener_code,
+        [
+            ranking.Metric("mean_capture_pct", "optional_mean", "capture_pct", 1),
+            ranking.Metric("mean_thickened_pct", "optional_mean", "thickened_solids_pct", 2),
+            ranking.Metric("feed_solids_kg", "total", "feed_solids_kg", 1),
+        ],
     )

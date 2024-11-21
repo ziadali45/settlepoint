@@ -296,16 +296,17 @@ def filter_summary(
 
 def filter_trend(store: Store, filter_code: str) -> dict[str, Any]:
     """Monthly removal and effluent quality."""
-    unit = get_filter(store, filter_code)
-    return ranking.monthly_trend(
+    return ranking.asset_trend(
+        store,
         "filter_code",
-        unit["code"],
-        list_readings(store, str(unit["code"])),
-        lambda rows: {
-            "mean_tss_removal_pct": ranking.optional_mean(rows, "tss_removal_pct", 1),
-            "mean_effluent_tss_mg_l": ranking.optional_mean(rows, "effluent_tss_mg_l", 1),
-            "treated_m3": ranking.total(rows, "flow_m3d", 1),
-        },
+        get_filter,
+        list_readings,
+        filter_code,
+        [
+            ranking.Metric("mean_tss_removal_pct", "optional_mean", "tss_removal_pct", 1),
+            ranking.Metric("mean_effluent_tss_mg_l", "optional_mean", "effluent_tss_mg_l", 1),
+            ranking.Metric("treated_m3", "total", "flow_m3d", 1),
+        ],
     )
 
 
