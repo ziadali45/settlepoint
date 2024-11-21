@@ -113,17 +113,9 @@ def list_units(
     )
 
 
-def set_status(store: Store, actor: str | None, code: str, status: str) -> dict[str, Any]:
-    return entities.set_status(
-        store,
-        require_actor(actor),
-        entities.Registry("grit_units", "grit unit", "grit_unit"),
-        TRANSITIONS,
-        GRIT_STATUSES,
-        get_unit,
-        code,
-        status,
-    )
+set_status = entities.status_setter(
+    entities.Registry("grit_units", "grit unit", "grit_unit"), TRANSITIONS, GRIT_STATUSES, get_unit
+)
 
 
 def record_reading(
