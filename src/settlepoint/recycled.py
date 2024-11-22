@@ -98,22 +98,24 @@ def recycled_summary(store: Store, plant_code: str, since: str, until: str) -> d
     }
 
 
+_TREND_SQL = (
+    "SELECT substr(read_on, 1, 7) AS month, COUNT(*) AS days,"
+    " SUM(produced_m3) AS produced_m3,"
+    " SUM(used_process_m3 + used_irrigation_m3 + used_other_m3) AS used_m3"
+    " FROM recycled_water WHERE plant_code = ?"
+    " GROUP BY month ORDER BY month"
+)
+_TREND_COLUMNS = (
+    ranking.SqlColumn("produced_m3", "round", "produced_m3", 2),
+    ranking.SqlColumn("used_m3", "round", "used_m3", 2),
+    ranking.SqlColumn("reuse_rate_pct", "pct", "used_m3", 1, other="produced_m3"),
+)
+
+
 def recycled_trend(store: Store, plant_code: str) -> dict[str, Any]:
     """Monthly reuse rate with best and worst months named."""
     return ranking.monthly_sql_trend(
-        store,
-        plant_code,
-        "SELECT substr(read_on, 1, 7) AS month, COUNT(*) AS days,"
-        " SUM(produced_m3) AS produced_m3,"
-        " SUM(used_process_m3 + used_irrigation_m3 + used_other_m3) AS used_m3"
-        " FROM recycled_water WHERE plant_code = ?"
-        " GROUP BY month ORDER BY month",
-        "reuse_rate_pct",
-        [
-            ranking.SqlColumn("produced_m3", "round", "produced_m3", 2),
-            ranking.SqlColumn("used_m3", "round", "used_m3", 2),
-            ranking.SqlColumn("reuse_rate_pct", "pct", "used_m3", 1, other="produced_m3"),
-        ],
+        store, plant_code, _TREND_SQL, "reuse_rate_pct", _TREND_COLUMNS
     )
 
 
