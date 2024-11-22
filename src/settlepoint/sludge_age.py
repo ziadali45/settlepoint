@@ -157,18 +157,16 @@ def sludge_age_summary(
     }
 
 
+_TREND_METRICS = (
+    ranking.Metric("mean_srt_days", "optional_mean", "srt_days", 2),
+    ranking.Metric("mean_mlss_mg_l", "mean", "mlss_mg_l", 0),
+    ranking.Metric("wasted_kg", "total", "wasted_solids_kg", 1),
+)
+
+
 def sludge_age_trend(store: Store, plant_code: str) -> dict[str, Any]:
     """Monthly mean SRT and MLSS."""
-    return ranking.plant_trend_metrics(
-        store,
-        plant_code,
-        list_readings,
-        [
-            ranking.Metric("mean_srt_days", "optional_mean", "srt_days", 2),
-            ranking.Metric("mean_mlss_mg_l", "mean", "mlss_mg_l", 0),
-            ranking.Metric("wasted_kg", "total", "wasted_solids_kg", 1),
-        ],
-    )
+    return ranking.plant_trend_metrics(store, plant_code, list_readings, _TREND_METRICS)
 
 
 def wasting_plan(store: Store, plant_code: str, target_srt_days: float) -> dict[str, Any]:
