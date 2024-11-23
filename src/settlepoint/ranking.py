@@ -476,3 +476,31 @@ def due_list(
         "overdue": sum(1 for item in due if item["due_state"] != "due_soon"),
         "partial": False,
     }
+
+
+@dataclass(frozen=True)
+class DueShape:
+    """One due-list shape: skipped status, due-date key, never state."""
+
+    skip_status: str
+    due_key: str
+    never_state: str
+
+
+def plant_due_list(
+    store: Store,
+    list_fn: Callable[[Store, str | None], list[Row]],
+    shape: DueShape,
+    plant_code: str | None = None,
+    as_of: str | None = None,
+    within_days: int = 30,
+) -> dict[str, Any]:
+    """Due list over one plant's assets, from a named shape."""
+    return due_list(
+        list_fn(store, plant_code),
+        skip_status=shape.skip_status,
+        due_key=shape.due_key,
+        never_state=shape.never_state,
+        as_of=as_of,
+        within_days=within_days,
+    )
