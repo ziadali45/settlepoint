@@ -357,6 +357,49 @@ def record_reading(
     return {**row, **verdict(unit, row)}
 
 
+@dataclass(frozen=True)
+class ReadingShape:
+    """One asset module's daily-reading shape, named once per module."""
+
+    registry: Registry
+    readings_table: str
+    foreign_key: str
+    reading_label: str
+    refused_message: str
+
+
+def record_shaped_reading(
+    store: Store,
+    actor: str,
+    shape: ReadingShape,
+    code: str,
+    day: str,
+    values: dict[str, Any],
+    optional: dict[str, float | None],
+    verdict: Callable[[Row, Row], Row],
+) -> Row:
+    """Record a reading from required plus optional measurements.
+
+    Optional measurements are validated as non-negative (``None``
+    stays unmeasured) after the caller's required values, matching
+    the longhand order, then the shared guard sequence runs.
+    """
+    merged = {**values, **specs.optional_non_negative(optional)}
+    return record_reading(
+        store,
+        actor,
+        shape.registry,
+        shape.readings_table,
+        shape.foreign_key,
+        code,
+        day,
+        merged,
+        verdict,
+        reading_label=shape.reading_label,
+        refused_message=shape.refused_message,
+    )
+
+
 def verdict_fields(problems: list[str], ok_key: str = "compliant") -> dict[str, Any]:
     """The problems list plus its boolean mirror, as verdicts report it.
 

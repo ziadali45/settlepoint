@@ -20,6 +20,13 @@ TRANSITIONS: dict[str, tuple[str, ...]] = {
     "out_of_service": ("standby",),
 }
 MIN_RETENTION_HOURS = 1.0
+_READING = entities.ReadingShape(
+    entities.Registry("primary_tanks", "primary tank", "primary_tank"),
+    "primary_tank_readings",
+    "tank_code",
+    "primary reading",
+    "an out-of-service primary tank cannot record flow",
+)
 
 
 def create_tank(
@@ -150,36 +157,27 @@ def record_reading(
 ) -> dict[str, Any]:
     actor = require_actor(actor)
     day = specs.parse_date(read_on, "read_on").isoformat()
-    values: dict[str, Any] = {
-        "flow_m3d": specs.require_non_negative(flow_m3d, "flow_m3d"),
-        "sludge_withdrawn_m3": specs.require_non_negative(
-            sludge_withdrawn_m3, "sludge_withdrawn_m3"
-        ),
-    }
-    values.update(
-        specs.optional_non_negative(
-            {
-                "influent_tss_mg_l": influent_tss_mg_l,
-                "effluent_tss_mg_l": effluent_tss_mg_l,
-                "influent_bod_mg_l": influent_bod_mg_l,
-                "effluent_bod_mg_l": effluent_bod_mg_l,
-                "sludge_solids_pct": sludge_solids_pct,
-                "blanket_depth_m": blanket_depth_m,
-            }
-        )
-    )
-    return entities.record_reading(
+    return entities.record_shaped_reading(
         store,
         actor,
-        entities.Registry("primary_tanks", "primary tank", "primary_tank"),
-        "primary_tank_readings",
-        "tank_code",
+        _READING,
         tank_code,
         day,
-        values,
+        {
+            "flow_m3d": specs.require_non_negative(flow_m3d, "flow_m3d"),
+            "sludge_withdrawn_m3": specs.require_non_negative(
+                sludge_withdrawn_m3, "sludge_withdrawn_m3"
+            ),
+        },
+        {
+            "influent_tss_mg_l": influent_tss_mg_l,
+            "effluent_tss_mg_l": effluent_tss_mg_l,
+            "influent_bod_mg_l": influent_bod_mg_l,
+            "effluent_bod_mg_l": effluent_bod_mg_l,
+            "sludge_solids_pct": sludge_solids_pct,
+            "blanket_depth_m": blanket_depth_m,
+        },
         _verdict,
-        reading_label="primary reading",
-        refused_message="an out-of-service primary tank cannot record flow",
     )
 
 
