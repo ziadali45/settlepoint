@@ -101,14 +101,14 @@ def flow_summary(store: Store, plant_code: str, since: str, until: str) -> dict[
 
 
 def create_customer(store: Store, actor: str | None, code: str, name: str) -> dict[str, Any]:
-    return entities.create_entity(
+    return entities.create_named_entity(
         store,
         require_actor(actor),
         entities.Registry("customers", "customer", "customer"),
         specs.require_code(code),
-        {"name": specs.require_text(name, "name")},
+        specs.require_text(name, "name"),
+        {},
         get_customer,
-        audit_detail=specs.require_text(name, "name"),
     )
 
 
