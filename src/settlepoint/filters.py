@@ -23,6 +23,13 @@ TRANSITIONS: dict[str, tuple[str, ...]] = {
     "out_of_service": ("standby",),
 }
 MAX_BACKWASH_WATER_PCT = 5.0
+_READING = entities.ReadingShape(
+    entities.Registry("tertiary_filters", "tertiary filter", "tertiary_filter"),
+    "tertiary_filter_readings",
+    "filter_code",
+    "filter reading",
+    "an out-of-service filter cannot record flow",
+)
 
 
 def create_filter(
@@ -136,30 +143,21 @@ def record_reading(
 ) -> dict[str, Any]:
     actor = require_actor(actor)
     day = specs.parse_date(read_on, "read_on").isoformat()
-    values: dict[str, Any] = {"flow_m3d": specs.require_non_negative(flow_m3d, "flow_m3d")}
-    values.update(
-        specs.optional_non_negative(
-            {
-                "influent_tss_mg_l": influent_tss_mg_l,
-                "effluent_tss_mg_l": effluent_tss_mg_l,
-                "headloss_m": headloss_m,
-                "turbidity_ntu": turbidity_ntu,
-                "run_hours": run_hours,
-            }
-        )
-    )
-    return entities.record_reading(
+    return entities.record_shaped_reading(
         store,
         actor,
-        entities.Registry("tertiary_filters", "tertiary filter", "tertiary_filter"),
-        "tertiary_filter_readings",
-        "filter_code",
+        _READING,
         filter_code,
         day,
-        values,
+        {"flow_m3d": specs.require_non_negative(flow_m3d, "flow_m3d")},
+        {
+            "influent_tss_mg_l": influent_tss_mg_l,
+            "effluent_tss_mg_l": effluent_tss_mg_l,
+            "headloss_m": headloss_m,
+            "turbidity_ntu": turbidity_ntu,
+            "run_hours": run_hours,
+        },
         _verdict,
-        reading_label="filter reading",
-        refused_message="an out-of-service filter cannot record flow",
     )
 
 

@@ -23,6 +23,13 @@ TRANSITIONS: dict[str, tuple[str, ...]] = {
 }
 MAX_SUPERNATANT_TSS_MG_L = 500.0
 MAX_POLYMER_KG_PER_TDS = 8.0
+_READING = entities.ReadingShape(
+    entities.Registry("thickeners", "thickener", "thickener"),
+    "thickener_readings",
+    "thickener_code",
+    "thickener reading",
+    "an out-of-service thickener cannot record feed",
+)
 
 
 def create_thickener(
@@ -143,33 +150,24 @@ def record_reading(
 ) -> dict[str, Any]:
     actor = require_actor(actor)
     day = specs.parse_date(read_on, "read_on").isoformat()
-    values: dict[str, Any] = {
-        "feed_flow_m3d": specs.require_non_negative(feed_flow_m3d, "feed_flow_m3d"),
-        "feed_solids_pct": specs.require_non_negative(feed_solids_pct, "feed_solids_pct"),
-        "polymer_kg": specs.require_non_negative(polymer_kg, "polymer_kg"),
-    }
-    values.update(
-        specs.optional_non_negative(
-            {
-                "thickened_flow_m3d": thickened_flow_m3d,
-                "thickened_solids_pct": thickened_solids_pct,
-                "supernatant_tss_mg_l": supernatant_tss_mg_l,
-                "run_hours": run_hours,
-            }
-        )
-    )
-    return entities.record_reading(
+    return entities.record_shaped_reading(
         store,
         actor,
-        entities.Registry("thickeners", "thickener", "thickener"),
-        "thickener_readings",
-        "thickener_code",
+        _READING,
         thickener_code,
         day,
-        values,
+        {
+            "feed_flow_m3d": specs.require_non_negative(feed_flow_m3d, "feed_flow_m3d"),
+            "feed_solids_pct": specs.require_non_negative(feed_solids_pct, "feed_solids_pct"),
+            "polymer_kg": specs.require_non_negative(polymer_kg, "polymer_kg"),
+        },
+        {
+            "thickened_flow_m3d": thickened_flow_m3d,
+            "thickened_solids_pct": thickened_solids_pct,
+            "supernatant_tss_mg_l": supernatant_tss_mg_l,
+            "run_hours": run_hours,
+        },
         _verdict,
-        reading_label="thickener reading",
-        refused_message="an out-of-service thickener cannot record feed",
     )
 
 
