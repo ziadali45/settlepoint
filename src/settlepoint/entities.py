@@ -87,6 +87,27 @@ def create_entity(
     return _create(registry, store, actor, code, values, get_fn, audit_detail)
 
 
+def create_named_entity(
+    store: Store,
+    actor: str,
+    registry: Registry,
+    code: str,
+    name: str,
+    values: dict[str, Any],
+    get_fn: GetFn,
+) -> Row:
+    """Create a named entity whose audit detail is its name.
+
+    Customers, operators and chemicals share the shape: a checked
+    ``name`` column audited under the same name. Callers pass
+    ``require_actor(actor)``, ``specs.require_code(code)`` and
+    ``specs.require_text(name, "name")`` ahead of the extra values,
+    preserving validation order; the name is checked once, not
+    again for the audit detail.
+    """
+    return _create(registry, store, actor, code, {"name": name, **values}, get_fn, name)
+
+
 def create_plant_entity(
     store: Store,
     actor: str,

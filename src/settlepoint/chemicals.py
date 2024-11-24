@@ -20,19 +20,18 @@ def create_chemical(
     reorder_level: float = 0.0,
     unit_cost_cents: int = 0,
 ) -> dict[str, Any]:
-    return entities.create_entity(
+    return entities.create_named_entity(
         store,
         require_actor(actor),
         entities.Registry("chemicals", "chemical", "chemical"),
         specs.require_code(code),
+        specs.require_text(name, "name"),
         {
-            "name": specs.require_text(name, "name"),
             "unit": specs.require_text(unit, "unit", max_length=32),
             "reorder_level": specs.require_non_negative(reorder_level, "reorder_level"),
             "unit_cost_cents": specs.require_non_negative_int(unit_cost_cents, "unit_cost_cents"),
         },
         get_chemical,
-        audit_detail=specs.require_text(name, "name"),
     )
 
 
