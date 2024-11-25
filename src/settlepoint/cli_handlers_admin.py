@@ -21,18 +21,17 @@ from settlepoint import (
     specs,
     transfer,
 )
-from settlepoint.cli_support import Handler, Result, call, call_negative, negative_if, ok
+from settlepoint.cli_support import (
+    Handler,
+    Result,
+    call,
+    call_negative,
+    negative_if,
+    ok,
+    optional_money,
+)
 from settlepoint.errors import invalid
 from settlepoint.store import Store
-
-
-def work_order_transition(store: Store, args: argparse.Namespace) -> Result:
-    cost = specs.parse_money_cents(args.cost, "cost") if args.cost is not None else None
-    return ok(
-        maintenance.transition_work_order(
-            store, args.actor, args.code, args.status, cost_cents=cost, assignee=args.assignee
-        )
-    )
 
 
 def work_order_estimate(store: Store, args: argparse.Namespace) -> Result:
@@ -126,7 +125,14 @@ ADMIN_HANDLERS: dict[str, Handler] = {
         assignee="assignee",
     ),
     "work_order_list": call(maintenance.list_work_orders, "plant", "status", "priority"),
-    "work_order_transition": work_order_transition,
+    "work_order_transition": call(
+        maintenance.transition_work_order,
+        "actor",
+        "code",
+        "status",
+        cost_cents=("cost", optional_money("cost")),
+        assignee="assignee",
+    ),
     "work_order_overdue": call_negative(maintenance.overdue_work_orders, bool, "as_of"),
     "work_order_estimate": work_order_estimate,
     "work_order_labour_add": work_order_labour_add,
