@@ -19,10 +19,18 @@ from settlepoint import (
     odour,
     plants,
     pumps,
-    specs,
     vibration,
 )
-from settlepoint.cli_support import Handler, Result, call, call_negative, negative_if, ok
+from settlepoint.cli_support import (
+    Handler,
+    Result,
+    call,
+    call_negative,
+    money,
+    negated,
+    negative_if,
+    ok,
+)
 from settlepoint.store import Store
 
 
@@ -43,44 +51,10 @@ def metrics_report(store: Store, args: argparse.Namespace) -> Result:
     return ok({"format": "json", "metrics": collected})
 
 
-def asset_financials(store: Store, args: argparse.Namespace) -> Result:
-    return ok(
-        asset_life.set_asset_financials(
-            store,
-            args.actor,
-            args.code,
-            specs.parse_money_cents(args.purchase_cost, "purchase_cost"),
-            args.useful_life_years,
-            residual_value_cents=specs.parse_money_cents(args.residual_value, "residual_value"),
-            replacement_cost_cents=specs.parse_money_cents(
-                args.replacement_cost, "replacement_cost"
-            ),
-        )
-    )
-
-
 def asset_condition(store: Store, args: argparse.Namespace) -> Result:
     result = condition.remaining_life(store, args.code, args.as_of)
     result["history"] = condition.list_assessments(store, args.code)
     return negative_if(result, result["partial"] or bool(result.get("already_past_threshold")))
-
-
-def generator_test_add(store: Store, args: argparse.Namespace) -> Result:
-    result = generators.record_test(
-        store,
-        args.actor,
-        args.code,
-        args.asset,
-        args.tested_on,
-        args.load_pct,
-        args.duration_min,
-        fuel_litres=args.fuel_litres,
-        fuel_tank_litres=args.fuel_tank_litres,
-        started_ok=not args.failed_to_start,
-        transferred=args.transferred,
-        note=args.note,
-    )
-    return negative_if(result, not result["successful"])
 
 
 OPERATIONS_HANDLERS: dict[str, Handler] = {
@@ -116,7 +90,15 @@ OPERATIONS_HANDLERS: dict[str, Handler] = {
     "asset_status": call(assets.set_asset_status, "actor", "code", "status"),
     "asset_service": call(assets.record_service, "actor", "code", "next_service_on"),
     "asset_service_due": call_negative(assets.service_due, bool, "as_of"),
-    "asset_financials": asset_financials,
+    "asset_financials": call(
+        asset_life.set_asset_financials,
+        "actor",
+        "code",
+        ("purchase_cost", money("purchase_cost")),
+        "useful_life_years",
+        residual_value_cents=("residual_value", money("residual_value")),
+        replacement_cost_cents=("replacement_cost", money("replacement_cost")),
+    ),
     "asset_depreciation": call_negative(
         asset_life.asset_depreciation, lambda r: bool(r["past_end_of_life"]), "code", as_of="as_of"
     ),
@@ -163,7 +145,21 @@ OPERATIONS_HANDLERS: dict[str, Handler] = {
     "pump_duty_balance": call_negative(
         pumps.duty_balance, lambda r: r["partial"] or not r["balanced"], "plant", "since", "until"
     ),
-    "generator_test_add": generator_test_add,
+    "generator_test_add": call_negative(
+        generators.record_test,
+        lambda r: not r["successful"],
+        "actor",
+        "code",
+        "asset",
+        "tested_on",
+        "load_pct",
+        "duration_min",
+        fuel_litres="fuel_litres",
+        fuel_tank_litres="fuel_tank_litres",
+        started_ok=("failed_to_start", negated),
+        transferred="transferred",
+        note="note",
+    ),
     "generator_tests": call(generators.list_tests, "asset", failures_only="failures_only"),
     "generator_compliance": call_negative(
         generators.generator_compliance,
