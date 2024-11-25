@@ -9,7 +9,7 @@ from __future__ import annotations
 import argparse
 
 from settlepoint import bunds, chemicals, deliveries, dosing, forecast, specs
-from settlepoint.cli_support import Handler, Result, call, call_negative, negative_if, ok
+from settlepoint.cli_support import Handler, Result, call, call_negative, negated, negative_if, ok
 from settlepoint.store import Store
 
 
@@ -25,23 +25,6 @@ def chemical_add(store: Store, args: argparse.Namespace) -> Result:
             unit_cost_cents=specs.parse_money_cents(args.unit_cost, "unit_cost"),
         )
     )
-
-
-def bund_inspect(store: Store, args: argparse.Namespace) -> Result:
-    result = bunds.record_inspection(
-        store,
-        args.actor,
-        args.code,
-        args.chemical,
-        args.on_date,
-        args.bund_capacity_litres,
-        args.largest_container_litres,
-        integrity_ok=not args.integrity_failed,
-        rainwater_present=args.rainwater_present,
-        defects=args.defects,
-        interval_days=args.interval_days,
-    )
-    return negative_if(result, not result["passed"])
 
 
 def delivery_record(store: Store, args: argparse.Namespace) -> Result:
@@ -65,7 +48,20 @@ def delivery_record(store: Store, args: argparse.Namespace) -> Result:
 CHEMICAL_HANDLERS: dict[str, Handler] = {
     "chemical_add": chemical_add,
     "chemical_list": call(chemicals.list_chemicals),
-    "bund_inspect": bund_inspect,
+    "bund_inspect": call_negative(
+        bunds.record_inspection,
+        lambda r: not r["passed"],
+        "actor",
+        "code",
+        "chemical",
+        "on_date",
+        "bund_capacity_litres",
+        "largest_container_litres",
+        integrity_ok=("integrity_failed", negated),
+        rainwater_present="rainwater_present",
+        defects="defects",
+        interval_days="interval_days",
+    ),
     "bund_inspections": call(bunds.list_inspections, "chemical"),
     "bund_summary": call_negative(
         bunds.bund_summary, lambda r: r["partial"] or bool(r["failed"] or r["overdue"]), "as_of"
