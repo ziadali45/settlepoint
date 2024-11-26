@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from dataclasses import dataclass
 from typing import Any
 
 from settlepoint import specs
@@ -49,18 +51,6 @@ def list_plants(store: Store, status: str | None = None) -> list[dict[str, Any]]
     )
 
 
-def set_plant_status(store: Store, actor: str | None, code: str, status: str) -> dict[str, Any]:
-    actor = require_actor(actor)
-    status = specs.require_choice(status, specs.PLANT_STATUSES, "status")
-    with store.transaction():
-        plant = get_plant(store, code)
-        current = str(plant["status"])
-        specs.require_transition("plant", _PLANT_TRANSITIONS, current, status, allow_same=True)
-        store.execute("UPDATE plants SET status = ? WHERE code = ?", (status, plant["code"]))
-        store.audit(actor, "status", "plant", str(plant["code"]), f"{current}->{status}")
-    return get_plant(store, code)
-
-
 def create_unit(
     store: Store,
     actor: str | None,
@@ -101,18 +91,61 @@ def list_units(
     )
 
 
-def set_unit_status(store: Store, actor: str | None, code: str, status: str) -> dict[str, Any]:
+@dataclass(frozen=True)
+class _StatusShape:
+    """One plant/unit lifecycle: table, naming, transitions, getter.
+
+    Plants and units cannot use ``entities.status_setter`` (that
+    module builds on ``get_plant`` here), so their shared
+    validate-update-audit sequence lives in this module instead.
+    Table names are module constants, never input.
+    """
+
+    table: str
+    label: str
+    audit_entity: str
+    transitions: dict[str, tuple[str, ...]]
+    statuses: tuple[str, ...]
+    get_fn: Callable[[Store, str], dict[str, Any]]
+
+
+def _set_status(
+    store: Store, actor: str | None, code: str, status: str, shape: _StatusShape
+) -> dict[str, Any]:
     actor = require_actor(actor)
-    status = specs.require_choice(status, specs.UNIT_STATUSES, "status")
+    status = specs.require_choice(status, shape.statuses, "status")
     with store.transaction():
-        unit = get_unit(store, code)
-        current = str(unit["status"])
-        specs.require_transition(
-            "process unit", _UNIT_TRANSITIONS, current, status, allow_same=True
+        entity = shape.get_fn(store, code)
+        current = str(entity["status"])
+        specs.require_transition(shape.label, shape.transitions, current, status, allow_same=True)
+        store.execute(
+            f"UPDATE {shape.table} SET status = ? WHERE code = ?", (status, entity["code"])
         )
-        store.execute("UPDATE process_units SET status = ? WHERE code = ?", (status, unit["code"]))
-        store.audit(actor, "status", "process_unit", str(unit["code"]), f"{current}->{status}")
-    return get_unit(store, code)
+        store.audit(
+            actor, "status", shape.audit_entity, str(entity["code"]), f"{current}->{status}"
+        )
+    return shape.get_fn(store, code)
+
+
+_PLANT_STATUS = _StatusShape(
+    "plants", "plant", "plant", _PLANT_TRANSITIONS, specs.PLANT_STATUSES, get_plant
+)
+_UNIT_STATUS = _StatusShape(
+    "process_units",
+    "process unit",
+    "process_unit",
+    _UNIT_TRANSITIONS,
+    specs.UNIT_STATUSES,
+    get_unit,
+)
+
+
+def set_plant_status(store: Store, actor: str | None, code: str, status: str) -> dict[str, Any]:
+    return _set_status(store, actor, code, status, _PLANT_STATUS)
+
+
+def set_unit_status(store: Store, actor: str | None, code: str, status: str) -> dict[str, Any]:
+    return _set_status(store, actor, code, status, _UNIT_STATUS)
 
 
 def plant_capacity(store: Store, plant_code: str) -> dict[str, Any]:
