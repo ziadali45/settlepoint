@@ -105,3 +105,38 @@ def cli_ok(cli: CliRunner) -> Callable[..., object]:
         return payload
 
     return run
+
+
+def assert_daily_cli(
+    cli: CliRunner,
+    cli_ok: Callable[..., object],
+    group: str,
+    good: str,
+    bad: str,
+    *,
+    verdict: str,
+    summary_key: str,
+    summary_value: object,
+    list_command: str,
+    best_key: str,
+) -> None:
+    """The daily-reading CLI scenario every such group repeats.
+
+    A performing day records cleanly, a failing day exits 1 with
+    the verdict false, the summary over both exits 1 with the
+    stated aggregate, and readings, trend and compare answer for
+    the seeded plant. ``good``/``bad`` are the record arguments as
+    one string each (no quoted values), split on whitespace.
+    """
+    payload = cli_ok(group, "record", *good.split())
+    assert payload[verdict] is True  # type: ignore[index]
+    code, payload = cli(group, "record", *bad.split())
+    assert code == 1
+    assert payload[verdict] is False  # type: ignore[index]
+    code, summary = cli(group, "summary", "--plant", "NORTH")
+    assert code == 1
+    assert summary[summary_key] == summary_value  # type: ignore[index]
+    assert cli_ok(group, list_command, "--plant", "NORTH")
+    assert cli_ok(group, "trend", "--plant", "NORTH")["months"]  # type: ignore[index]
+    _code, compared = cli(group, "compare", "--since", "2026-03-01", "--until", "2026-03-31")
+    assert compared[best_key] == "NORTH"  # type: ignore[index]

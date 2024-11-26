@@ -7,7 +7,7 @@ import pytest
 from settlepoint import dewatering, plants
 from settlepoint.errors import DomainError
 from settlepoint.store import Store
-from tests.conftest import ACTOR, CliRunner
+from tests.conftest import ACTOR, CliRunner, assert_daily_cli
 
 
 @pytest.fixture()
@@ -61,49 +61,17 @@ def test_summary_trend_compare(store: Store, seeded: None) -> None:
 
 
 def test_dewatering_cli(cli_ok: CliRunner, cli: CliRunner) -> None:
-    payload = cli_ok(
+    assert_daily_cli(
+        cli,
+        cli_ok,
         "dewatering",
-        "record",
-        "--plant",
-        "NORTH",
-        "--on-date",
-        "2026-03-01",
-        "--feed-dry-tonnes",
-        "10",
-        "--cake-dry-tonnes",
-        "9.5",
-        "--cake-solids-pct",
-        "24",
-        "--run-hours",
-        "12",
-        "--polymer-kg",
-        "80",
+        "--plant NORTH --on-date 2026-03-01 --feed-dry-tonnes 10 --cake-dry-tonnes 9.5"
+        " --cake-solids-pct 24 --run-hours 12 --polymer-kg 80",
+        "--plant NORTH --on-date 2026-03-02 --feed-dry-tonnes 10 --cake-dry-tonnes 8"
+        " --cake-solids-pct 15 --run-hours 16 --polymer-kg 200",
+        verdict="performing",
+        summary_key="capture_pct",
+        summary_value=87.5,
+        list_command="runs",
+        best_key="best_capture",
     )
-    assert payload["performing"] is True
-    code, payload = cli(
-        "dewatering",
-        "record",
-        "--plant",
-        "NORTH",
-        "--on-date",
-        "2026-03-02",
-        "--feed-dry-tonnes",
-        "10",
-        "--cake-dry-tonnes",
-        "8",
-        "--cake-solids-pct",
-        "15",
-        "--run-hours",
-        "16",
-        "--polymer-kg",
-        "200",
-    )
-    assert code == 1
-    assert payload["performing"] is False
-    code, summary = cli("dewatering", "summary", "--plant", "NORTH")
-    assert code == 1
-    assert summary["capture_pct"] == 87.5
-    assert cli_ok("dewatering", "runs", "--plant", "NORTH")
-    assert cli_ok("dewatering", "trend", "--plant", "NORTH")["months"]
-    code, compared = cli("dewatering", "compare", "--since", "2026-03-01", "--until", "2026-03-31")
-    assert compared["best_capture"] == "NORTH"
