@@ -23,6 +23,13 @@ TRANSITIONS: dict[str, tuple[str, ...]] = {
 }
 MAX_SUPERNATANT_TSS_MG_L = 500.0
 MAX_POLYMER_KG_PER_TDS = 8.0
+_READING = entities.ReadingShape(
+    entities.Registry("thickeners", "thickener", "thickener"),
+    "thickener_readings",
+    "thickener_code",
+    "thickener reading",
+    "an out-of-service thickener cannot record feed",
+)
 
 
 def create_thickener(
@@ -80,17 +87,12 @@ def list_thickeners(
     )
 
 
-def set_status(store: Store, actor: str | None, code: str, status: str) -> dict[str, Any]:
-    return entities.set_status(
-        store,
-        require_actor(actor),
-        entities.Registry("thickeners", "thickener", "thickener"),
-        TRANSITIONS,
-        THICKENER_STATUSES,
-        get_thickener,
-        code,
-        status,
-    )
+set_status = entities.status_setter(
+    entities.Registry("thickeners", "thickener", "thickener"),
+    TRANSITIONS,
+    THICKENER_STATUSES,
+    get_thickener,
+)
 
 
 def _solids_kg(flow_m3d: float, solids_pct: float) -> float:
@@ -148,33 +150,24 @@ def record_reading(
 ) -> dict[str, Any]:
     actor = require_actor(actor)
     day = specs.parse_date(read_on, "read_on").isoformat()
-    values: dict[str, Any] = {
-        "feed_flow_m3d": specs.require_non_negative(feed_flow_m3d, "feed_flow_m3d"),
-        "feed_solids_pct": specs.require_non_negative(feed_solids_pct, "feed_solids_pct"),
-        "polymer_kg": specs.require_non_negative(polymer_kg, "polymer_kg"),
-    }
-    values.update(
-        specs.optional_non_negative(
-            {
-                "thickened_flow_m3d": thickened_flow_m3d,
-                "thickened_solids_pct": thickened_solids_pct,
-                "supernatant_tss_mg_l": supernatant_tss_mg_l,
-                "run_hours": run_hours,
-            }
-        )
-    )
-    return entities.record_reading(
+    return entities.record_shaped_reading(
         store,
         actor,
-        entities.Registry("thickeners", "thickener", "thickener"),
-        "thickener_readings",
-        "thickener_code",
+        _READING,
         thickener_code,
         day,
-        values,
+        {
+            "feed_flow_m3d": specs.require_non_negative(feed_flow_m3d, "feed_flow_m3d"),
+            "feed_solids_pct": specs.require_non_negative(feed_solids_pct, "feed_solids_pct"),
+            "polymer_kg": specs.require_non_negative(polymer_kg, "polymer_kg"),
+        },
+        {
+            "thickened_flow_m3d": thickened_flow_m3d,
+            "thickened_solids_pct": thickened_solids_pct,
+            "supernatant_tss_mg_l": supernatant_tss_mg_l,
+            "run_hours": run_hours,
+        },
         _verdict,
-        reading_label="thickener reading",
-        refused_message="an out-of-service thickener cannot record feed",
     )
 
 
@@ -219,16 +212,15 @@ def thickener_summary(
     }
 
 
+_TREND_METRICS = (
+    ranking.Metric("mean_capture_pct", "optional_mean", "capture_pct", 1),
+    ranking.Metric("mean_thickened_pct", "optional_mean", "thickened_solids_pct", 2),
+    ranking.Metric("feed_solids_kg", "total", "feed_solids_kg", 1),
+)
+
+
 def thickener_trend(store: Store, thickener_code: str) -> dict[str, Any]:
     """Monthly capture and thickened solids."""
-    unit = get_thickener(store, thickener_code)
-    return ranking.monthly_trend(
-        "thickener_code",
-        unit["code"],
-        list_readings(store, str(unit["code"])),
-        lambda rows: {
-            "mean_capture_pct": ranking.optional_mean(rows, "capture_pct", 1),
-            "mean_thickened_pct": ranking.optional_mean(rows, "thickened_solids_pct", 2),
-            "feed_solids_kg": ranking.total(rows, "feed_solids_kg", 1),
-        },
+    return ranking.asset_trend(
+        store, "thickener_code", get_thickener, list_readings, thickener_code, _TREND_METRICS
     )

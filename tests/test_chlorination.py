@@ -7,7 +7,7 @@ import pytest
 from settlepoint import chlorination, plants
 from settlepoint.errors import DomainError
 from settlepoint.store import Store
-from tests.conftest import ACTOR, CliRunner
+from tests.conftest import ACTOR, CliRunner, assert_daily_cli
 
 
 @pytest.fixture()
@@ -94,47 +94,17 @@ def test_dose_for_target() -> None:
 
 
 def test_chlorination_cli(cli_ok: CliRunner, cli: CliRunner) -> None:
-    payload = cli_ok(
+    assert_daily_cli(
+        cli,
+        cli_ok,
         "chlorination",
-        "record",
-        "--plant",
-        "NORTH",
-        "--on-date",
-        "2026-03-01",
-        "--dose-mg-l",
-        "2.5",
-        "--residual-mg-l",
-        "1.0",
-        "--contact-minutes",
-        "45",
-        "--flow-m3d",
-        "20000",
+        "--plant NORTH --on-date 2026-03-01 --dose-mg-l 2.5 --residual-mg-l 1.0"
+        " --contact-minutes 45 --flow-m3d 20000",
+        "--plant NORTH --on-date 2026-03-02 --dose-mg-l 1.0 --residual-mg-l 0.2"
+        " --contact-minutes 30 --flow-m3d 20000",
+        verdict="compliant",
+        summary_key="compliance_pct",
+        summary_value=50.0,
+        list_command="readings",
+        best_key="best_compliance",
     )
-    assert payload["compliant"] is True
-    code, payload = cli(
-        "chlorination",
-        "record",
-        "--plant",
-        "NORTH",
-        "--on-date",
-        "2026-03-02",
-        "--dose-mg-l",
-        "1.0",
-        "--residual-mg-l",
-        "0.2",
-        "--contact-minutes",
-        "30",
-        "--flow-m3d",
-        "20000",
-    )
-    assert code == 1
-    assert payload["compliant"] is False
-    code, summary = cli("chlorination", "summary", "--plant", "NORTH")
-    assert code == 1
-    assert summary["compliance_pct"] == 50.0
-    assert cli_ok("chlorination", "readings", "--plant", "NORTH")
-    assert cli_ok("chlorination", "trend", "--plant", "NORTH")["months"]
-    code, compared = cli(
-        "chlorination", "compare", "--since", "2026-03-01", "--until", "2026-03-31"
-    )
-    assert compared["best_compliance"] == "NORTH"

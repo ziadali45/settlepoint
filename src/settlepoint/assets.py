@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import entities, specs
+from settlepoint import entities, queries, specs
 from settlepoint.errors import invalid, invalid_transition
 from settlepoint.plants import get_plant, get_unit
 from settlepoint.store import Store, require_actor
@@ -70,32 +70,28 @@ def get_asset(store: Store, code: str) -> dict[str, Any]:
     return store.fetch_code("assets", "asset", code)
 
 
+_ASSET_LIST = queries.ChoiceList(
+    "assets", "plant_code, code", specs.ASSET_STATUSES, "criticality", specs.CRITICALITIES
+)
+
+
 def list_assets(
     store: Store,
     plant_code: str | None = None,
     status: str | None = None,
     criticality: str | None = None,
 ) -> list[dict[str, Any]]:
-    filters: dict[str, str | None] = specs.code_status_filters(
-        "plant_code", plant_code, "plant", status, specs.ASSET_STATUSES
-    )
-    filters["criticality"] = specs.optional_choice(criticality, specs.CRITICALITIES, "criticality")
-    return store.list_rows("assets", "plant_code, code", filters)
+    return queries.plant_choice_rows(store, _ASSET_LIST, plant_code, status, criticality)
 
 
-def set_asset_status(store: Store, actor: str | None, code: str, status: str) -> dict[str, Any]:
-    return entities.set_status(
-        store,
-        require_actor(actor),
-        entities.Registry("assets", "asset", "asset"),
-        _TRANSITIONS,
-        specs.ASSET_STATUSES,
-        get_asset,
-        code,
-        status,
-        allow_same=True,
-        audit_transition=True,
-    )
+set_asset_status = entities.status_setter(
+    entities.Registry("assets", "asset", "asset"),
+    _TRANSITIONS,
+    specs.ASSET_STATUSES,
+    get_asset,
+    allow_same=True,
+    audit_transition=True,
+)
 
 
 def record_service(

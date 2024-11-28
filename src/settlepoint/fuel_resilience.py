@@ -14,7 +14,7 @@ from __future__ import annotations
 from datetime import timedelta
 from typing import Any
 
-from settlepoint import entities, fuel, ranking, specs
+from settlepoint import entities, fuel, queries, ranking, specs
 from settlepoint.errors import invalid
 from settlepoint.store import Store, require_actor
 
@@ -83,16 +83,19 @@ def record_consumption(
 def list_consumption(
     store: Store, tank_code: str | None = None, since: str | None = None, until: str | None = None
 ) -> list[Row]:
-    tank = specs.optional_code(tank_code, "tank")
-    rows = store.query_all(
+    return queries.code_dated_rows(
+        store,
         "SELECT c.*, t.plant_code, t.full_load_burn_litres_per_hour"
         " FROM fuel_consumption c JOIN fuel_tanks t ON t.code = c.tank_code"
         " WHERE (? IS NULL OR c.tank_code = ?)"
         " AND (? IS NULL OR c.consumed_on >= ?) AND (? IS NULL OR c.consumed_on <= ?)"
         " ORDER BY c.consumed_on, c.code",
-        (tank, tank, *specs.optional_date_range(since, until)),
+        tank_code,
+        "tank",
+        since,
+        until,
+        lambda row: _consumption_verdict(row, row),
     )
-    return [{**row, **_consumption_verdict(row, row)} for row in rows]
 
 
 def quality_verdict(row: Row) -> Row:
@@ -152,16 +155,19 @@ def record_quality(
 def list_quality(
     store: Store, tank_code: str | None = None, since: str | None = None, until: str | None = None
 ) -> list[Row]:
-    tank = specs.optional_code(tank_code, "tank")
-    rows = store.query_all(
+    return queries.code_dated_rows(
+        store,
         "SELECT q.*, t.plant_code FROM fuel_quality_tests q"
         " JOIN fuel_tanks t ON t.code = q.tank_code"
         " WHERE (? IS NULL OR q.tank_code = ?)"
         " AND (? IS NULL OR q.tested_on >= ?) AND (? IS NULL OR q.tested_on <= ?)"
         " ORDER BY q.tested_on, q.code",
-        (tank, tank, *specs.optional_date_range(since, until)),
+        tank_code,
+        "tank",
+        since,
+        until,
+        quality_verdict,
     )
-    return [{**row, **quality_verdict(row)} for row in rows]
 
 
 def fuel_autonomy(

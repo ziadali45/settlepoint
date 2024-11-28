@@ -15,7 +15,7 @@ from __future__ import annotations
 import math
 from typing import Any
 
-from settlepoint import plants, ranking, specs, storm_tanks, wet_weather
+from settlepoint import plants, queries, ranking, specs, storm_tanks, wet_weather
 from settlepoint.errors import invalid
 from settlepoint.store import Store
 
@@ -23,13 +23,15 @@ from settlepoint.store import Store
 def _verified(
     store: Store, plant_code: str | None, since: str | None, until: str | None
 ) -> list[dict[str, Any]]:
-    plant = specs.optional_code(plant_code, "plant")
-    return store.query_all(
+    return queries.plant_dated_rows(
+        store,
         "SELECT * FROM wet_weather_forecasts WHERE status = 'verified'"
         " AND (? IS NULL OR plant_code = ?)"
         " AND (? IS NULL OR date(starts_at) >= ?) AND (? IS NULL OR date(starts_at) <= ?)"
         " ORDER BY starts_at, code",
-        (plant, plant, *specs.optional_date_range(since, until)),
+        plant_code,
+        since,
+        until,
     )
 
 

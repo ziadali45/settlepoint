@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import specs
+from settlepoint import queries, specs
 from settlepoint.assets import get_asset
 from settlepoint.errors import duplicate, invalid
 from settlepoint.plants import get_plant
@@ -71,21 +71,23 @@ def get_work_order(store: Store, code: str) -> dict[str, Any]:
     return store.fetch_code("work_orders", "work order", code)
 
 
+_WORK_ORDER_LIST = queries.ChoiceList(
+    "work_orders",
+    "CASE priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1"
+    " WHEN 'normal' THEN 2 ELSE 3 END, due_on IS NULL, due_on, code",
+    specs.WORK_ORDER_STATUSES,
+    "priority",
+    specs.WORK_ORDER_PRIORITIES,
+)
+
+
 def list_work_orders(
     store: Store,
     plant_code: str | None = None,
     status: str | None = None,
     priority: str | None = None,
 ) -> list[dict[str, Any]]:
-    filters: dict[str, str | None] = specs.code_status_filters(
-        "plant_code", plant_code, "plant", status, specs.WORK_ORDER_STATUSES
-    )
-    filters["priority"] = specs.optional_choice(priority, specs.WORK_ORDER_PRIORITIES, "priority")
-    order = (
-        "CASE priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1"
-        " WHEN 'normal' THEN 2 ELSE 3 END, due_on IS NULL, due_on, code"
-    )
-    return store.list_rows("work_orders", order, filters)
+    return queries.plant_choice_rows(store, _WORK_ORDER_LIST, plant_code, status, priority)
 
 
 def transition_work_order(

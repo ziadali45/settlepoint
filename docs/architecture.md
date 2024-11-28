@@ -173,7 +173,10 @@ and `requirements-build.lock`.
      Shared summary, monthly-trend and
      plant-ranking shapes for the daily-reading modules live in
      `ranking`, so league-table rules (unmeasured plants last,
-     stable ties) are defined once; the shared registry-creation
+     stable ties) are defined once; the shared list-query shapes
+     (optional code/plant/status filters, date windows, verdict
+     merging around each module's own SQL literal) live in
+     `queries`; the shared registry-creation
      sequence (plant check, duplicate refusal, stamped insert,
      audit) lives in `entities`.
    - Actor roles and write permissions (`permissions`).

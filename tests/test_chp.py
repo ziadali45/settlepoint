@@ -7,7 +7,7 @@ import pytest
 from settlepoint import chp, plants
 from settlepoint.errors import DomainError
 from settlepoint.store import Store
-from tests.conftest import ACTOR, CliRunner
+from tests.conftest import ACTOR, CliRunner, assert_daily_cli
 
 
 @pytest.fixture()
@@ -62,49 +62,17 @@ def test_summary_trend_compare(store: Store, seeded: None) -> None:
 
 
 def test_chp_cli(cli_ok: CliRunner, cli: CliRunner) -> None:
-    payload = cli_ok(
+    assert_daily_cli(
+        cli,
+        cli_ok,
         "chp",
-        "record",
-        "--plant",
-        "NORTH",
-        "--on-date",
-        "2026-03-01",
-        "--gas-m3",
-        "1000",
-        "--methane-pct",
-        "60",
-        "--electricity-kwh",
-        "2200",
-        "--run-hours",
-        "22",
-        "--heat-kwh",
-        "2600",
+        "--plant NORTH --on-date 2026-03-01 --gas-m3 1000 --methane-pct 60"
+        " --electricity-kwh 2200 --run-hours 22 --heat-kwh 2600",
+        "--plant NORTH --on-date 2026-03-02 --gas-m3 1000 --methane-pct 60"
+        " --electricity-kwh 1200 --run-hours 10 --flare-m3 400",
+        verdict="performing",
+        summary_key="electricity_kwh",
+        summary_value=3400.0,
+        list_command="runs",
+        best_key="best_efficiency",
     )
-    assert payload["performing"] is True
-    code, payload = cli(
-        "chp",
-        "record",
-        "--plant",
-        "NORTH",
-        "--on-date",
-        "2026-03-02",
-        "--gas-m3",
-        "1000",
-        "--methane-pct",
-        "60",
-        "--electricity-kwh",
-        "1200",
-        "--run-hours",
-        "10",
-        "--flare-m3",
-        "400",
-    )
-    assert code == 1
-    assert payload["performing"] is False
-    code, summary = cli("chp", "summary", "--plant", "NORTH")
-    assert code == 1
-    assert summary["electricity_kwh"] == 3400.0
-    assert cli_ok("chp", "runs", "--plant", "NORTH")
-    assert cli_ok("chp", "trend", "--plant", "NORTH")["months"]
-    code, compared = cli("chp", "compare", "--since", "2026-03-01", "--until", "2026-03-31")
-    assert compared["best_efficiency"] == "NORTH"

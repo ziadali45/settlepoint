@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import shlex
 from collections.abc import Callable, Iterator
 from pathlib import Path
 
@@ -105,3 +106,77 @@ def cli_ok(cli: CliRunner) -> Callable[..., object]:
         return payload
 
     return run
+
+
+def assert_daily_cli(
+    cli: CliRunner,
+    cli_ok: Callable[..., object],
+    group: str,
+    good: str,
+    bad: str,
+    *,
+    verdict: str,
+    summary_key: str,
+    summary_value: object,
+    list_command: str,
+    best_key: str,
+) -> None:
+    """The daily-reading CLI scenario every such group repeats.
+
+    A performing day records cleanly, a failing day exits 1 with
+    the verdict false, the summary over both exits 1 with the
+    stated aggregate, and readings, trend and compare answer for
+    the seeded plant. ``good``/``bad`` are the record arguments as
+    one string each (no quoted values), split on whitespace.
+    """
+    payload = cli_ok(group, "record", *good.split())
+    assert payload[verdict] is True  # type: ignore[index]
+    code, payload = cli(group, "record", *bad.split())
+    assert code == 1
+    assert payload[verdict] is False  # type: ignore[index]
+    code, summary = cli(group, "summary", "--plant", "NORTH")
+    assert code == 1
+    assert summary[summary_key] == summary_value  # type: ignore[index]
+    assert cli_ok(group, list_command, "--plant", "NORTH")
+    assert cli_ok(group, "trend", "--plant", "NORTH")["months"]  # type: ignore[index]
+    _code, compared = cli(group, "compare", "--since", "2026-03-01", "--until", "2026-03-31")
+    assert compared[best_key] == "NORTH"  # type: ignore[index]
+
+
+def assert_asset_cli(
+    cli: CliRunner,
+    cli_ok: Callable[..., object],
+    group: str,
+    code: str,
+    add: str,
+    record: str,
+    *,
+    day_key: str,
+    day_value: object,
+    latest_key: str,
+    latest_value: object,
+    capacity: tuple[str, str, object] | None = None,
+) -> None:
+    """The asset CLI scenario the daily-reading assets repeat.
+
+    Add the asset, record one day with the stated derived value,
+    then show/list/readings/summary agree, capacity (when the
+    group has one) covers the stated peak, and the asset can be
+    put on standby. ``add``/``record`` are argument strings split
+    with shlex, so quoted names survive.
+    """
+    cli_ok(group, "add", code, *shlex.split(add))
+    day = cli_ok(group, "record", code, *shlex.split(record))
+    assert day[day_key] == day_value  # type: ignore[index]
+    assert cli_ok(group, "show", code)[latest_key] == latest_value  # type: ignore[index]
+    assert cli_ok(group, "list", "--plant", "NORTH")
+    assert cli_ok(group, "readings", code)
+    exit_code, summary = cli(group, "summary", code)
+    assert exit_code == 0
+    assert summary["days"] == 1  # type: ignore[index]
+    if capacity is not None:
+        peak, capacity_key, capacity_value = capacity
+        assessed = cli_ok(group, "capacity", "--plant", "NORTH", "--peak-flow-m3d", peak)
+        assert assessed[capacity_key] == capacity_value  # type: ignore[index]
+        assert assessed["covers_peak"] is True  # type: ignore[index]
+    assert cli_ok(group, "status", code, "standby")["status"] == "standby"  # type: ignore[index]

@@ -10,7 +10,7 @@ from __future__ import annotations
 import argparse
 
 from settlepoint import billing, budget_feed, budgets, hydrology, payments, specs
-from settlepoint.cli_support import Handler, Result, call, call_negative, ok
+from settlepoint.cli_support import Handler, Result, call, call_negative, ok, parsed_lines
 from settlepoint.errors import invalid
 from settlepoint.store import Store
 
@@ -24,22 +24,6 @@ def parse_invoice_line(raw: str) -> tuple[str, float, int]:
     except ValueError:
         raise invalid("line", "quantity must be a number") from None
     return parts[0], quantity, specs.parse_money_cents(parts[2], "line unit price")
-
-
-def invoice_create(store: Store, args: argparse.Namespace) -> Result:
-    lines = [parse_invoice_line(raw) for raw in args.line]
-    return ok(
-        billing.create_invoice(
-            store,
-            args.actor,
-            args.code,
-            args.customer,
-            args.period_start,
-            args.period_end,
-            lines,
-            due_on=args.due_on,
-        )
-    )
 
 
 def invoice_pay(store: Store, args: argparse.Namespace) -> Result:
@@ -100,7 +84,16 @@ BILLING_HANDLERS: dict[str, Handler] = {
     ),
     "customer_add": call(billing.create_customer, "actor", "code", "name"),
     "customer_list": call(billing.list_customers),
-    "invoice_create": invoice_create,
+    "invoice_create": call(
+        billing.create_invoice,
+        "actor",
+        "code",
+        "customer",
+        "period_start",
+        "period_end",
+        ("line", parsed_lines(parse_invoice_line)),
+        due_on="due_on",
+    ),
     "invoice_list": call(billing.list_invoices, "customer", "status"),
     "invoice_show": call(billing.get_invoice, "code"),
     "invoice_transition": call(billing.transition_invoice, "actor", "code", "status"),

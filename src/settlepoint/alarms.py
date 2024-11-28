@@ -15,7 +15,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 from typing import Any
 
-from settlepoint import assets, specs
+from settlepoint import assets, queries, specs
 from settlepoint.errors import duplicate, invalid
 from settlepoint.plants import get_plant
 from settlepoint.store import Store, require_actor
@@ -189,17 +189,18 @@ def clear_alarm(
     )
 
 
+_ALARM_LIST = queries.ChoiceList(
+    "alarms", "raised_at, code", specs.ALARM_STATUSES, "severity", specs.ALARM_SEVERITIES
+)
+
+
 def list_alarms(
     store: Store,
     plant_code: str | None = None,
     status: str | None = None,
     severity: str | None = None,
 ) -> list[dict[str, Any]]:
-    filters = specs.code_status_filters(
-        "plant_code", plant_code, "plant", status, specs.ALARM_STATUSES
-    )
-    filters["severity"] = specs.optional_choice(severity, specs.ALARM_SEVERITIES, "severity")
-    return store.list_rows("alarms", "raised_at, code", filters)
+    return queries.plant_choice_rows(store, _ALARM_LIST, plant_code, status, severity)
 
 
 def alarm_summary(

@@ -23,6 +23,13 @@ TRANSITIONS: dict[str, tuple[str, ...]] = {
     "out_of_service": ("standby",),
 }
 MAX_BACKWASH_WATER_PCT = 5.0
+_READING = entities.ReadingShape(
+    entities.Registry("tertiary_filters", "tertiary filter", "tertiary_filter"),
+    "tertiary_filter_readings",
+    "filter_code",
+    "filter reading",
+    "an out-of-service filter cannot record flow",
+)
 
 
 def create_filter(
@@ -89,17 +96,12 @@ def list_filters(
     )
 
 
-def set_status(store: Store, actor: str | None, code: str, status: str) -> dict[str, Any]:
-    return entities.set_status(
-        store,
-        require_actor(actor),
-        entities.Registry("tertiary_filters", "tertiary filter", "tertiary_filter"),
-        TRANSITIONS,
-        FILTER_STATUSES,
-        get_filter,
-        code,
-        status,
-    )
+set_status = entities.status_setter(
+    entities.Registry("tertiary_filters", "tertiary filter", "tertiary_filter"),
+    TRANSITIONS,
+    FILTER_STATUSES,
+    get_filter,
+)
 
 
 def _verdict(unit: dict[str, Any], row: dict[str, Any]) -> dict[str, Any]:
@@ -141,30 +143,21 @@ def record_reading(
 ) -> dict[str, Any]:
     actor = require_actor(actor)
     day = specs.parse_date(read_on, "read_on").isoformat()
-    values: dict[str, Any] = {"flow_m3d": specs.require_non_negative(flow_m3d, "flow_m3d")}
-    values.update(
-        specs.optional_non_negative(
-            {
-                "influent_tss_mg_l": influent_tss_mg_l,
-                "effluent_tss_mg_l": effluent_tss_mg_l,
-                "headloss_m": headloss_m,
-                "turbidity_ntu": turbidity_ntu,
-                "run_hours": run_hours,
-            }
-        )
-    )
-    return entities.record_reading(
+    return entities.record_shaped_reading(
         store,
         actor,
-        entities.Registry("tertiary_filters", "tertiary filter", "tertiary_filter"),
-        "tertiary_filter_readings",
-        "filter_code",
+        _READING,
         filter_code,
         day,
-        values,
+        {"flow_m3d": specs.require_non_negative(flow_m3d, "flow_m3d")},
+        {
+            "influent_tss_mg_l": influent_tss_mg_l,
+            "effluent_tss_mg_l": effluent_tss_mg_l,
+            "headloss_m": headloss_m,
+            "turbidity_ntu": turbidity_ntu,
+            "run_hours": run_hours,
+        },
         _verdict,
-        reading_label="filter reading",
-        refused_message="an out-of-service filter cannot record flow",
     )
 
 
@@ -294,18 +287,17 @@ def filter_summary(
     }
 
 
+_TREND_METRICS = (
+    ranking.Metric("mean_tss_removal_pct", "optional_mean", "tss_removal_pct", 1),
+    ranking.Metric("mean_effluent_tss_mg_l", "optional_mean", "effluent_tss_mg_l", 1),
+    ranking.Metric("treated_m3", "total", "flow_m3d", 1),
+)
+
+
 def filter_trend(store: Store, filter_code: str) -> dict[str, Any]:
     """Monthly removal and effluent quality."""
-    unit = get_filter(store, filter_code)
-    return ranking.monthly_trend(
-        "filter_code",
-        unit["code"],
-        list_readings(store, str(unit["code"])),
-        lambda rows: {
-            "mean_tss_removal_pct": ranking.optional_mean(rows, "tss_removal_pct", 1),
-            "mean_effluent_tss_mg_l": ranking.optional_mean(rows, "effluent_tss_mg_l", 1),
-            "treated_m3": ranking.total(rows, "flow_m3d", 1),
-        },
+    return ranking.asset_trend(
+        store, "filter_code", get_filter, list_readings, filter_code, _TREND_METRICS
     )
 
 

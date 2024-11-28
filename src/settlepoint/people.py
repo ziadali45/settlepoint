@@ -17,20 +17,19 @@ MIN_REST_HOURS = 8.0
 def create_operator(
     store: Store, actor: str | None, code: str, name: str, licence_level: str = "operator"
 ) -> dict[str, Any]:
-    return entities.create_entity(
+    return entities.create_named_entity(
         store,
         require_actor(actor),
         entities.Registry("operators", "operator", "operator"),
         specs.require_code(code),
+        specs.require_text(name, "name"),
         {
-            "name": specs.require_text(name, "name"),
             "licence_level": specs.require_choice(
                 licence_level, specs.LICENCE_LEVELS, "licence_level"
             ),
             "active": 1,
         },
         get_operator,
-        audit_detail=specs.require_text(name, "name"),
     )
 
 

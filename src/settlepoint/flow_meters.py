@@ -25,6 +25,7 @@ TRANSITIONS: dict[str, tuple[str, ...]] = {
     "out_of_service": ("in_service", "retired"),
     "retired": (),
 }
+_DUE = ranking.DueShape("retired", "next_due_on", "never_calibrated")
 
 
 def create_meter(
@@ -204,14 +205,7 @@ def due_meters(
     store: Store, plant_code: str | None = None, as_of: str | None = None, within_days: int = 30
 ) -> dict[str, Any]:
     """Meters overdue or due soon, including never-calibrated ones."""
-    return ranking.due_list(
-        list_meters(store, plant_code),
-        skip_status="retired",
-        due_key="next_due_on",
-        never_state="never_calibrated",
-        as_of=as_of,
-        within_days=within_days,
-    )
+    return ranking.plant_due_list(store, list_meters, _DUE, plant_code, as_of, within_days)
 
 
 def correction_factor(store: Store, meter_code: str) -> dict[str, Any]:

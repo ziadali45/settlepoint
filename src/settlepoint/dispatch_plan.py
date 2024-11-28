@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import dispatch, plants, specs
+from settlepoint import dispatch, plants, queries, specs
 from settlepoint.dispatch_engine import HOURS, Prices, allocate, blocks, cents, validate_price
 from settlepoint.errors import conflict, duplicate, invalid
 from settlepoint.store import Store, require_actor
@@ -111,14 +111,16 @@ def get_plan(store: Store, code: str) -> dict[str, Any]:
 def list_plans(
     store: Store, plant_code: str | None = None, since: str | None = None, until: str | None = None
 ) -> list[dict[str, Any]]:
-    plant = specs.optional_code(plant_code, "plant")
-    return store.query_all(
+    return queries.plant_dated_rows(
+        store,
         "SELECT p.*, a.plan_code IS NOT NULL AS has_actual FROM dispatch_plans p"
         " LEFT JOIN dispatch_actuals a ON a.plan_code = p.code"
         " WHERE (? IS NULL OR p.plant_code = ?)"
         " AND (? IS NULL OR p.plan_on >= ?) AND (? IS NULL OR p.plan_on <= ?)"
         " ORDER BY p.plan_on DESC, p.code",
-        (plant, plant, *specs.optional_date_range(since, until)),
+        plant_code,
+        since,
+        until,
     )
 
 
