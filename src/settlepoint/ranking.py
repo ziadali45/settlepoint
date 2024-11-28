@@ -156,11 +156,9 @@ def optional_total(rows: Iterable[Row], key: str, digits: int = 2) -> float:
 class Metric:
     """One monthly-trend metric: output key, kind and source field.
 
-    Kinds are the aggregations trend payloads repeat: ``total``,
-    ``mean``, ``optional_mean`` and ``optional_total`` over one
-    field, and ``pct_totals`` for a percentage of two field totals
-    (electrical efficiency from electricity over fuel, say).
-    ``digits`` defaults to each aggregation's own rounding.
+    Kinds: ``total``, ``mean``, ``optional_mean``,
+    ``optional_total``, and ``pct_totals`` (a percentage of two
+    field totals). ``digits`` defaults to the kind's rounding.
     """
 
     key: str
@@ -392,10 +390,9 @@ def best_worst_months(months: Sequence[Row], metric: str) -> dict[str, Any]:
 class SqlColumn:
     """One dressed column of a SQL monthly aggregate row.
 
-    ``round`` rounds one aggregate field; ``ratio`` divides one
-    field by another (``None`` on a zero denominator); ``pct`` is
-    the percentage form. Digester yield and recycled-water reuse
-    are the same month shape with different columns.
+    ``round`` rounds one field; ``ratio`` divides one field by
+    another (``None`` on a zero denominator); ``pct`` is the
+    percentage form.
     """
 
     key: str
@@ -410,9 +407,8 @@ def monthly_sql_trend(
 ) -> dict[str, Any]:
     """Plant monthly trend from SQL aggregates, best/worst named.
 
-    Plant resolution, month assembly, column dressing and the
-    best/worst naming are shared; each module supplies its SQL
-    literal (see :func:`plant_monthly_rows`) and column rows.
+    Each module supplies its SQL literal and column rows; plant
+    resolution, month assembly and dressing are shared.
     """
     plant, rows = plant_monthly_rows(store, plant_code, aggregate_sql)
     months: list[Row] = []
@@ -446,9 +442,8 @@ def due_list(
 ) -> dict[str, Any]:
     """Assets overdue or due soon, including never-done ones.
 
-    Calibration and servicing share the shape: a missing due
-    date is its own state (never done), a past date is overdue,
-    and the horizon bounds how far ahead counts as due soon.
+    A missing due date is its own state (never done), a past
+    date is overdue, and the horizon bounds due soon.
     """
     day = specs.as_of_day(as_of)
     horizon = specs.require_within_days(within_days)
@@ -462,13 +457,8 @@ def due_list(
             continue
         days_left = (specs.parse_date(str(next_due), due_key) - day).days
         if days_left <= horizon:
-            due.append(
-                {
-                    **item,
-                    "due_state": "overdue" if days_left < 0 else "due_soon",
-                    "days_left": days_left,
-                }
-            )
+            state = "overdue" if days_left < 0 else "due_soon"
+            due.append({**item, "due_state": state, "days_left": days_left})
     return {
         "as_of": day.isoformat(),
         "within_days": horizon,
