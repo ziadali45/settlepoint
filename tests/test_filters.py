@@ -7,7 +7,7 @@ import pytest
 from settlepoint import filters
 from settlepoint.errors import DomainError
 from settlepoint.store import Store
-from tests.conftest import ACTOR, CliRunner
+from tests.conftest import ACTOR, CliRunner, assert_asset_cli
 
 
 @pytest.fixture()
@@ -93,24 +93,19 @@ def test_backwash_cannot_raise_headloss(unit: Store) -> None:
 
 
 def test_capacity_and_cli(cli_ok: CliRunner, cli: CliRunner) -> None:
-    cli_ok("filter", "add", "F1", "--plant", "NORTH", "Filter 1", "--media-area-m2", "100")
-    day = cli_ok(
+    assert_asset_cli(
+        cli,
+        cli_ok,
         "filter",
-        "record",
         "F1",
-        "--on-date",
-        "2026-03-01",
-        "--flow-m3d",
-        "12000",
-        "--influent-tss-mg-l",
-        "30",
-        "--effluent-tss-mg-l",
-        "6",
+        "--plant NORTH 'Filter 1' --media-area-m2 100",
+        "--on-date 2026-03-01 --flow-m3d 12000 --influent-tss-mg-l 30 --effluent-tss-mg-l 6",
+        day_key="tss_removal_pct",
+        day_value=80.0,
+        latest_key="latest_filtration_rate_m_h",
+        latest_value=5.0,
+        capacity=("20000", "hydraulic_capacity_m3d", 24000.0),
     )
-    assert day["tss_removal_pct"] == 80.0
-    assert cli_ok("filter", "show", "F1")["latest_filtration_rate_m_h"] == 5.0
-    assert cli_ok("filter", "list", "--plant", "NORTH")
-    assert cli_ok("filter", "readings", "F1")
     wash = cli_ok(
         "filter",
         "backwash",
@@ -125,11 +120,4 @@ def test_capacity_and_cli(cli_ok: CliRunner, cli: CliRunner) -> None:
     )
     assert wash["code"] == "BW1"
     assert cli_ok("filter", "backwashes", "F1")
-    code, summary = cli("filter", "summary", "F1")
-    assert code == 0
-    assert summary["days"] == 1
     assert cli_ok("filter", "trend", "F1")["months"]
-    capacity = cli_ok("filter", "capacity", "--plant", "NORTH", "--peak-flow-m3d", "20000")
-    assert capacity["hydraulic_capacity_m3d"] == 24000.0
-    assert capacity["covers_peak"] is True
-    assert cli_ok("filter", "status", "F1", "standby")["status"] == "standby"
