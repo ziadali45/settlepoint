@@ -92,17 +92,12 @@ def list_sites(
     return [get_site(store, str(row["code"])) for row in rows]
 
 
-def set_status(store: Store, actor: str | None, code: str, status: str) -> dict[str, Any]:
-    return entities.set_status(
-        store,
-        require_actor(actor),
-        entities.Registry("receiving_sites", "receiving site", "receiving_site"),
-        TRANSITIONS,
-        SITE_STATUSES,
-        get_site,
-        code,
-        status,
-    )
+set_status = entities.status_setter(
+    entities.Registry("receiving_sites", "receiving site", "receiving_site"),
+    TRANSITIONS,
+    SITE_STATUSES,
+    get_site,
+)
 
 
 def set_limit(

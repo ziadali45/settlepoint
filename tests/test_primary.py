@@ -6,7 +6,7 @@ import pytest
 
 from settlepoint import primary
 from settlepoint.store import Store
-from tests.conftest import ACTOR, CliRunner
+from tests.conftest import ACTOR, CliRunner, assert_asset_cli
 
 
 @pytest.fixture()
@@ -61,43 +61,17 @@ def test_poor_capture_and_lagging_withdrawal(tank: Store) -> None:
 
 
 def test_capacity_and_cli(cli_ok: CliRunner, cli: CliRunner) -> None:
-    cli_ok(
+    assert_asset_cli(
+        cli,
+        cli_ok,
         "primary",
-        "add",
         "P1",
-        "--plant",
-        "NORTH",
-        "Primary 1",
-        "--surface-area-m2",
-        "500",
-        "--volume-m3",
-        "1500",
+        "--plant NORTH 'Primary 1' --surface-area-m2 500 --volume-m3 1500",
+        "--on-date 2026-03-01 --flow-m3d 12000 --influent-tss-mg-l 300"
+        " --effluent-tss-mg-l 120 --sludge-withdrawn-m3 60 --sludge-solids-pct 4",
+        day_key="tss_removal_pct",
+        day_value=60.0,
+        latest_key="latest_tss_removal_pct",
+        latest_value=60.0,
+        capacity=("20000", "hydraulic_capacity_m3d", 24000.0),
     )
-    day = cli_ok(
-        "primary",
-        "record",
-        "P1",
-        "--on-date",
-        "2026-03-01",
-        "--flow-m3d",
-        "12000",
-        "--influent-tss-mg-l",
-        "300",
-        "--effluent-tss-mg-l",
-        "120",
-        "--sludge-withdrawn-m3",
-        "60",
-        "--sludge-solids-pct",
-        "4",
-    )
-    assert day["tss_removal_pct"] == 60.0
-    assert cli_ok("primary", "show", "P1")["latest_tss_removal_pct"] == 60.0
-    assert cli_ok("primary", "list", "--plant", "NORTH")
-    assert cli_ok("primary", "readings", "P1")
-    code, summary = cli("primary", "summary", "P1")
-    assert code == 0
-    assert summary["days"] == 1
-    capacity = cli_ok("primary", "capacity", "--plant", "NORTH", "--peak-flow-m3d", "20000")
-    assert capacity["hydraulic_capacity_m3d"] == 24000.0
-    assert capacity["covers_peak"] is True
-    assert cli_ok("primary", "status", "P1", "standby")["status"] == "standby"

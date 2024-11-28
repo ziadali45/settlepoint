@@ -129,19 +129,15 @@ def chp_summary(
     }
 
 
+_TREND_METRICS = (
+    ranking.Metric("electricity_kwh", "total", "electricity_kwh", 1),
+    ranking.Metric("electrical_efficiency_pct", "pct_totals", "electricity_kwh", other="fuel_kwh"),
+)
+
+
 def chp_trend(store: Store, plant_code: str) -> dict[str, Any]:
     """Monthly electrical efficiency and flare share."""
-    return ranking.plant_trend(
-        store,
-        plant_code,
-        list_runs,
-        lambda rows: {
-            "electricity_kwh": ranking.total(rows, "electricity_kwh", 1),
-            "electrical_efficiency_pct": ranking.pct(
-                ranking.total(rows, "electricity_kwh", 6), ranking.total(rows, "fuel_kwh", 6)
-            ),
-        },
-    )
+    return ranking.plant_trend_metrics(store, plant_code, list_runs, _TREND_METRICS)
 
 
 def compare_plants(store: Store, since: str, until: str) -> dict[str, Any]:

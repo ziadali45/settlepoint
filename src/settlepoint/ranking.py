@@ -13,6 +13,7 @@ everywhere instead of in one copy.
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Sequence
+from dataclasses import dataclass
 from typing import Any
 
 from settlepoint import plants, specs
@@ -151,6 +152,49 @@ def optional_total(rows: Iterable[Row], key: str, digits: int = 2) -> float:
     return round(sum(optional_values(rows, key)), digits)
 
 
+@dataclass(frozen=True)
+class Metric:
+    """One monthly-trend metric: output key, kind and source field.
+
+    Kinds: ``total``, ``mean``, ``optional_mean``,
+    ``optional_total``, and ``pct_totals`` (a percentage of two
+    field totals). ``digits`` defaults to the kind's rounding.
+    """
+
+    key: str
+    kind: str
+    field: str
+    digits: int | None = None
+    other: str = ""
+
+
+def metric_fields(rows: list[Row], metrics: Sequence[Metric], *, compliance: bool = False) -> Row:
+    """Trend metric values for one month's rows, in declared order."""
+    fields: Row = compliance_fields(rows) if compliance else {}
+    for metric in metrics:
+        if metric.kind == "total":
+            fields[metric.key] = total(
+                rows, metric.field, 2 if metric.digits is None else metric.digits
+            )
+        elif metric.kind == "mean":
+            digits = 3 if metric.digits is None else metric.digits
+            fields[metric.key] = mean(field_values(rows, metric.field), digits)
+        elif metric.kind == "optional_mean":
+            digits = 3 if metric.digits is None else metric.digits
+            fields[metric.key] = optional_mean(rows, metric.field, digits)
+        elif metric.kind == "optional_total":
+            digits = 2 if metric.digits is None else metric.digits
+            fields[metric.key] = optional_total(rows, metric.field, digits)
+        elif metric.kind == "pct_totals":
+            digits = 1 if metric.digits is None else metric.digits
+            fields[metric.key] = pct(
+                total(rows, metric.field, 6), total(rows, metric.other, 6), digits
+            )
+        else:
+            raise ValueError(f"unknown metric kind {metric.kind!r}")
+    return fields
+
+
 def list_entity_readings(
     store: Store,
     entity_table: str,
@@ -275,6 +319,43 @@ def plant_trend(
     return monthly_trend("plant_code", plant["code"], list_fn(store, str(plant["code"])), metrics)
 
 
+def plant_trend_metrics(
+    store: Store,
+    plant_code: str,
+    list_fn: Callable[[Store, str], list[Row]],
+    metrics: Sequence[Metric],
+    *,
+    compliance: bool = False,
+) -> dict[str, Any]:
+    """Plant monthly trend from declared :class:`Metric` rows."""
+    return plant_trend(
+        store, plant_code, list_fn, lambda rows: metric_fields(rows, metrics, compliance=compliance)
+    )
+
+
+def asset_trend(
+    store: Store,
+    code_key: str,
+    get_fn: Callable[[Store, str], Row],
+    list_fn: Callable[[Store, str], list[Row]],
+    code: str,
+    metrics: Sequence[Metric],
+) -> dict[str, Any]:
+    """Monthly trend for one asset's daily readings.
+
+    The asset resolution (refusing an unknown code) and trend
+    payload are shared; each module supplies its getter, listing
+    function and declared metrics.
+    """
+    unit = get_fn(store, code)
+    return monthly_trend(
+        code_key,
+        unit["code"],
+        list_fn(store, str(unit["code"])),
+        lambda rows: metric_fields(rows, metrics),
+    )
+
+
 def plant_monthly_rows(store: Store, plant_code: str, aggregate_sql: str) -> tuple[Row, list[Row]]:
     """One plant's monthly aggregate rows from a module's own SQL.
 
@@ -305,6 +386,51 @@ def best_worst_months(months: Sequence[Row], metric: str) -> dict[str, Any]:
     }
 
 
+@dataclass(frozen=True)
+class SqlColumn:
+    """One dressed column of a SQL monthly aggregate row.
+
+    ``round`` rounds one field; ``ratio`` divides one field by
+    another (``None`` on a zero denominator); ``pct`` is the
+    percentage form.
+    """
+
+    key: str
+    kind: str
+    field: str
+    digits: int
+    other: str = ""
+
+
+def monthly_sql_trend(
+    store: Store, plant_code: str, aggregate_sql: str, metric: str, columns: Sequence[SqlColumn]
+) -> dict[str, Any]:
+    """Plant monthly trend from SQL aggregates, best/worst named.
+
+    Each module supplies its SQL literal and column rows; plant
+    resolution, month assembly and dressing are shared.
+    """
+    plant, rows = plant_monthly_rows(store, plant_code, aggregate_sql)
+    months: list[Row] = []
+    for row in rows:
+        month: Row = {"month": row["month"], "days": int(row["days"])}
+        for column in columns:
+            value = float(row[column.field])
+            if column.kind == "round":
+                month[column.key] = round(value, column.digits)
+            elif column.kind == "ratio":
+                denominator = float(row[column.other])
+                month[column.key] = (
+                    round(value / denominator, column.digits) if denominator else None
+                )
+            elif column.kind == "pct":
+                month[column.key] = pct(value, float(row[column.other]), column.digits)
+            else:
+                raise ValueError(f"unknown sql column kind {column.kind!r}")
+        months.append(month)
+    return {"plant_code": plant["code"], "months": months, **best_worst_months(months, metric)}
+
+
 def due_list(
     items: Iterable[Row],
     *,
@@ -316,9 +442,8 @@ def due_list(
 ) -> dict[str, Any]:
     """Assets overdue or due soon, including never-done ones.
 
-    Calibration and servicing share the shape: a missing due
-    date is its own state (never done), a past date is overdue,
-    and the horizon bounds how far ahead counts as due soon.
+    A missing due date is its own state (never done), a past
+    date is overdue, and the horizon bounds due soon.
     """
     day = specs.as_of_day(as_of)
     horizon = specs.require_within_days(within_days)
@@ -332,13 +457,8 @@ def due_list(
             continue
         days_left = (specs.parse_date(str(next_due), due_key) - day).days
         if days_left <= horizon:
-            due.append(
-                {
-                    **item,
-                    "due_state": "overdue" if days_left < 0 else "due_soon",
-                    "days_left": days_left,
-                }
-            )
+            state = "overdue" if days_left < 0 else "due_soon"
+            due.append({**item, "due_state": state, "days_left": days_left})
     return {
         "as_of": day.isoformat(),
         "within_days": horizon,
@@ -346,3 +466,31 @@ def due_list(
         "overdue": sum(1 for item in due if item["due_state"] != "due_soon"),
         "partial": False,
     }
+
+
+@dataclass(frozen=True)
+class DueShape:
+    """One due-list shape: skipped status, due-date key, never state."""
+
+    skip_status: str
+    due_key: str
+    never_state: str
+
+
+def plant_due_list(
+    store: Store,
+    list_fn: Callable[[Store, str | None], list[Row]],
+    shape: DueShape,
+    plant_code: str | None = None,
+    as_of: str | None = None,
+    within_days: int = 30,
+) -> dict[str, Any]:
+    """Due list over one plant's assets, from a named shape."""
+    return due_list(
+        list_fn(store, plant_code),
+        skip_status=shape.skip_status,
+        due_key=shape.due_key,
+        never_state=shape.never_state,
+        as_of=as_of,
+        within_days=within_days,
+    )

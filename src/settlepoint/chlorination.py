@@ -145,17 +145,16 @@ def chlorination_summary(
     }
 
 
+_TREND_METRICS = (
+    ranking.Metric("mean_ct_ratio", "mean", "ct_ratio"),
+    ranking.Metric("chlorine_kg", "total", "chlorine_kg_per_day"),
+)
+
+
 def chlorination_trend(store: Store, plant_code: str) -> dict[str, Any]:
     """Monthly CT compliance and chlorine use."""
-    return ranking.plant_trend(
-        store,
-        plant_code,
-        list_readings,
-        lambda rows: {
-            **ranking.compliance_fields(rows),
-            "mean_ct_ratio": ranking.mean(ranking.field_values(rows, "ct_ratio")),
-            "chlorine_kg": ranking.total(rows, "chlorine_kg_per_day"),
-        },
+    return ranking.plant_trend_metrics(
+        store, plant_code, list_readings, _TREND_METRICS, compliance=True
     )
 
 

@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import plants, specs
+from settlepoint import plants, queries, specs
 from settlepoint.errors import duplicate
 from settlepoint.store import Store, require_actor
 
@@ -76,13 +76,16 @@ def list_loads(
     since: str | None = None,
     until: str | None = None,
 ) -> list[dict[str, Any]]:
-    plant = specs.optional_code(plant_code, "plant")
-    return store.query_all(
+    return queries.plant_dated_rows(
+        store,
         "SELECT * FROM septage_loads WHERE (? IS NULL OR plant_code = ?)"
         " AND (? IS NULL OR haulier = ?)"
         " AND (? IS NULL OR received_on >= ?) AND (? IS NULL OR received_on <= ?)"
         " ORDER BY received_on DESC, code",
-        (plant, plant, haulier, haulier, *specs.optional_date_range(since, until)),
+        plant_code,
+        since,
+        until,
+        [haulier],
     )
 
 

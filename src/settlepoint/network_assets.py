@@ -106,19 +106,14 @@ def list_manholes(
     )
 
 
-def set_manhole_status(store: Store, actor: str | None, code: str, status: str) -> dict[str, Any]:
-    return entities.set_status(
-        store,
-        require_actor(actor),
-        entities.Registry("manholes", "manhole", "manhole"),
-        _MANHOLE_TRANSITIONS,
-        specs.MANHOLE_STATUSES,
-        get_manhole,
-        code,
-        status,
-        allow_same=True,
-        audit_transition=True,
-    )
+set_manhole_status = entities.status_setter(
+    entities.Registry("manholes", "manhole", "manhole"),
+    _MANHOLE_TRANSITIONS,
+    specs.MANHOLE_STATUSES,
+    get_manhole,
+    allow_same=True,
+    audit_transition=True,
+)
 
 
 _PIPE_TRANSITIONS: dict[str, tuple[str, ...]] = {
@@ -242,16 +237,11 @@ def list_pipes(
     return [_with_gradient(row) for row in rows]
 
 
-def set_pipe_status(store: Store, actor: str | None, code: str, status: str) -> dict[str, Any]:
-    return entities.set_status(
-        store,
-        require_actor(actor),
-        entities.Registry("pipe_segments", "pipe segment", "pipe_segment"),
-        _PIPE_TRANSITIONS,
-        specs.PIPE_STATUSES,
-        get_pipe,
-        code,
-        status,
-        allow_same=True,
-        audit_transition=True,
-    )
+set_pipe_status = entities.status_setter(
+    entities.Registry("pipe_segments", "pipe segment", "pipe_segment"),
+    _PIPE_TRANSITIONS,
+    specs.PIPE_STATUSES,
+    get_pipe,
+    allow_same=True,
+    audit_transition=True,
+)

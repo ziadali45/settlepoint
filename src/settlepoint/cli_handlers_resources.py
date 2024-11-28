@@ -10,25 +10,18 @@ from __future__ import annotations
 import argparse
 
 from settlepoint import charging, energy, manifests, purchasing, sludge, specs, tankers, trade
-from settlepoint.cli_support import Handler, Result, call, call_negative, ok
+from settlepoint.cli_support import (
+    Handler,
+    Result,
+    call,
+    call_negative,
+    money,
+    ok,
+    optional_money,
+    parsed_lines,
+)
 from settlepoint.errors import invalid
 from settlepoint.store import Store
-
-
-def sludge_transition(store: Store, args: argparse.Namespace) -> Result:
-    cost = specs.parse_money_cents(args.cost, "cost") if args.cost is not None else None
-    return ok(
-        sludge.transition_sludge_batch(
-            store,
-            args.actor,
-            args.code,
-            args.status,
-            disposal_route=args.disposal_route,
-            disposed_on=args.disposed_on,
-            contractor=args.contractor,
-            cost_cents=cost,
-        )
-    )
 
 
 def energy_meter_add(store: Store, args: argparse.Namespace) -> Result:
@@ -59,24 +52,6 @@ def energy_tariff_add(store: Store, args: argparse.Namespace) -> Result:
     )
 
 
-def consent_tariff_set(store: Store, args: argparse.Namespace) -> Result:
-    return ok(
-        charging.set_tariff(
-            store,
-            args.actor,
-            args.consent,
-            fixed_cents=specs.parse_money_cents(args.fixed, "fixed"),
-            reception_cents_per_m3=specs.parse_money_cents(args.reception_per_m3, "reception"),
-            volume_cents_per_m3=specs.parse_money_cents(args.volume_per_m3, "volume"),
-            bod_cents_per_kg=specs.parse_money_cents(args.bod_per_kg, "bod_per_kg"),
-            ss_cents_per_kg=specs.parse_money_cents(args.ss_per_kg, "ss_per_kg"),
-            reference_bod_mg_l=args.reference_bod_mg_l,
-            reference_ss_mg_l=args.reference_ss_mg_l,
-            exceedance_surcharge_pct=args.exceedance_surcharge_pct,
-        )
-    )
-
-
 def _parse_po_line(raw: str) -> tuple[str, float, int]:
     parts = raw.split("|")
     if len(parts) != 3:
@@ -87,21 +62,6 @@ def _parse_po_line(raw: str) -> tuple[str, float, int]:
     except ValueError:
         raise invalid("line", "quantity must be a number") from None
     return chemical.strip(), parsed_quantity, specs.parse_money_cents(cost, "line")
-
-
-def po_create(store: Store, args: argparse.Namespace) -> Result:
-    lines = [_parse_po_line(raw) for raw in args.line]
-    return ok(
-        purchasing.create_order(
-            store,
-            args.actor,
-            args.code,
-            args.plant,
-            args.supplier,
-            lines,
-            expected_on=args.expected_on,
-        )
-    )
 
 
 RESOURCE_HANDLERS: dict[str, Handler] = {
@@ -117,7 +77,16 @@ RESOURCE_HANDLERS: dict[str, Handler] = {
     ),
     "sludge_list": call(sludge.list_sludge_batches, "plant", "status"),
     "sludge_show": call(sludge.get_sludge_batch, "code"),
-    "sludge_transition": sludge_transition,
+    "sludge_transition": call(
+        sludge.transition_sludge_batch,
+        "actor",
+        "code",
+        "status",
+        disposal_route="disposal_route",
+        disposed_on="disposed_on",
+        contractor="contractor",
+        cost_cents=("cost", optional_money("cost")),
+    ),
     "sludge_summary": call(sludge.sludge_summary, "plant", since="since", until="until"),
     "manifest_add": call(
         manifests.create_manifest, "actor", "code", "batch", "carrier", "destination", "vehicle"
@@ -201,7 +170,19 @@ RESOURCE_HANDLERS: dict[str, Handler] = {
         since="since",
         until="until",
     ),
-    "consent_tariff_set": consent_tariff_set,
+    "consent_tariff_set": call(
+        charging.set_tariff,
+        "actor",
+        "consent",
+        fixed_cents=("fixed", money("fixed")),
+        reception_cents_per_m3=("reception_per_m3", money("reception")),
+        volume_cents_per_m3=("volume_per_m3", money("volume")),
+        bod_cents_per_kg=("bod_per_kg", money("bod_per_kg")),
+        ss_cents_per_kg=("ss_per_kg", money("ss_per_kg")),
+        reference_bod_mg_l="reference_bod_mg_l",
+        reference_ss_mg_l="reference_ss_mg_l",
+        exceedance_surcharge_pct="exceedance_surcharge_pct",
+    ),
     "consent_tariff": call(charging.get_tariff, "consent"),
     "consent_charge_estimate": call_negative(
         charging.estimate_charge,
@@ -223,7 +204,15 @@ RESOURCE_HANDLERS: dict[str, Handler] = {
     "consent_charge_invoice": call(charging.invoice_charge, "actor", "code", "invoice"),
     "consent_charge_void": call(charging.void_charge, "actor", "code"),
     "consent_charge_summary": call(charging.charge_summary, "customer"),
-    "po_create": po_create,
+    "po_create": call(
+        purchasing.create_order,
+        "actor",
+        "code",
+        "plant",
+        "supplier",
+        ("line", parsed_lines(_parse_po_line)),
+        expected_on="expected_on",
+    ),
     "po_list": call(purchasing.list_orders, "plant", "status"),
     "po_show": call(purchasing.get_order, "code"),
     "po_transition": call(purchasing.transition_order, "actor", "code", "status", "on_date"),

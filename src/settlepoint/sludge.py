@@ -11,8 +11,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import specs
-from settlepoint.errors import duplicate, invalid, not_found
+from settlepoint import queries, specs
+from settlepoint.errors import duplicate, invalid
 from settlepoint.plants import get_plant, get_unit
 from settlepoint.store import Store, require_actor
 
@@ -65,22 +65,19 @@ def create_sludge_batch(
 
 
 def get_sludge_batch(store: Store, code: str) -> dict[str, Any]:
-    code = specs.require_code(code)
-    row = store.query_one(_SLUDGE_SELECT + " WHERE code = ?", (code,))
-    if row is None:
-        raise not_found("sludge batch", code)
-    return row
+    return queries.code_row(store, _SLUDGE_SELECT + " WHERE code = ?", "sludge batch", code)
 
 
 def list_sludge_batches(
     store: Store, plant_code: str | None = None, status: str | None = None
 ) -> list[dict[str, Any]]:
-    status = specs.optional_choice(status, specs.SLUDGE_STATUSES, "status")
-    plant = specs.optional_code(plant_code, "plant")
-    return store.query_all(
+    return queries.plant_status_rows(
+        store,
         _SLUDGE_SELECT + " WHERE (? IS NULL OR plant_code = ?) AND (? IS NULL OR status = ?)"
         " ORDER BY produced_on DESC, code DESC",
-        (plant, plant, status, status),
+        plant_code,
+        status,
+        specs.SLUDGE_STATUSES,
     )
 
 

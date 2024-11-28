@@ -6,7 +6,7 @@ import pytest
 
 from settlepoint import thickening
 from settlepoint.store import Store
-from tests.conftest import ACTOR, CliRunner
+from tests.conftest import ACTOR, CliRunner, assert_asset_cli
 
 
 @pytest.fixture()
@@ -69,30 +69,17 @@ def test_problem_day_and_summary(unit: Store) -> None:
 
 
 def test_thickener_cli(cli_ok: CliRunner, cli: CliRunner) -> None:
-    cli_ok("thickener", "add", "TH1", "--plant", "NORTH", "Thickener 1")
-    day = cli_ok(
+    assert_asset_cli(
+        cli,
+        cli_ok,
         "thickener",
-        "record",
         "TH1",
-        "--on-date",
-        "2026-03-01",
-        "--feed-flow-m3d",
-        "500",
-        "--feed-solids-pct",
-        "1",
-        "--thickened-flow-m3d",
-        "90",
-        "--thickened-solids-pct",
-        "5.5",
-        "--polymer-kg",
-        "15",
+        "--plant NORTH 'Thickener 1'",
+        "--on-date 2026-03-01 --feed-flow-m3d 500 --feed-solids-pct 1"
+        " --thickened-flow-m3d 90 --thickened-solids-pct 5.5 --polymer-kg 15",
+        day_key="capture_pct",
+        day_value=99.0,
+        latest_key="latest_thickened_pct",
+        latest_value=5.5,
     )
-    assert day["capture_pct"] == 99.0
-    assert cli_ok("thickener", "show", "TH1")["latest_thickened_pct"] == 5.5
-    assert cli_ok("thickener", "list", "--plant", "NORTH")
-    assert cli_ok("thickener", "readings", "TH1")
-    code, summary = cli("thickener", "summary", "TH1")
-    assert code == 0
-    assert summary["days"] == 1
     assert cli_ok("thickener", "trend", "TH1")["months"]
-    assert cli_ok("thickener", "status", "TH1", "standby")["status"] == "standby"

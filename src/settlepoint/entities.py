@@ -87,6 +87,27 @@ def create_entity(
     return _create(registry, store, actor, code, values, get_fn, audit_detail)
 
 
+def create_named_entity(
+    store: Store,
+    actor: str,
+    registry: Registry,
+    code: str,
+    name: str,
+    values: dict[str, Any],
+    get_fn: GetFn,
+) -> Row:
+    """Create a named entity whose audit detail is its name.
+
+    Customers, operators and chemicals share the shape: a checked
+    ``name`` column audited under the same name. Callers pass
+    ``require_actor(actor)``, ``specs.require_code(code)`` and
+    ``specs.require_text(name, "name")`` ahead of the extra values,
+    preserving validation order; the name is checked once, not
+    again for the audit detail.
+    """
+    return _create(registry, store, actor, code, {"name": name, **values}, get_fn, name)
+
+
 def create_plant_entity(
     store: Store,
     actor: str,
@@ -175,16 +196,30 @@ def status_setter(
     transitions: dict[str, tuple[str, ...]],
     statuses: tuple[str, ...],
     get_fn: GetFn,
+    *,
+    allow_same: bool = False,
+    audit_transition: bool = False,
 ) -> Callable[[Store, str | None, str, str], Row]:
     """Bind one registry's lifecycle into its module-level setter.
 
     Modules name the result (``set_outlet_status`` and kin) so the
     public API stays explicit while the binding is written once.
+    ``allow_same`` and ``audit_transition`` carry the same meaning
+    as in :func:`set_status`.
     """
 
     def set_entity_status(store: Store, actor: str | None, code: str, status: str) -> Row:
         return set_status(
-            store, require_actor(actor), registry, transitions, statuses, get_fn, code, status
+            store,
+            require_actor(actor),
+            registry,
+            transitions,
+            statuses,
+            get_fn,
+            code,
+            status,
+            allow_same=allow_same,
+            audit_transition=audit_transition,
         )
 
     return set_entity_status
@@ -320,6 +355,49 @@ def record_reading(
         store.audit(actor, "record", registry.audit_entity, str(unit["code"]), day)
     row = {foreign_key: unit["code"], "read_on": day, **values}
     return {**row, **verdict(unit, row)}
+
+
+@dataclass(frozen=True)
+class ReadingShape:
+    """One asset module's daily-reading shape, named once per module."""
+
+    registry: Registry
+    readings_table: str
+    foreign_key: str
+    reading_label: str
+    refused_message: str
+
+
+def record_shaped_reading(
+    store: Store,
+    actor: str,
+    shape: ReadingShape,
+    code: str,
+    day: str,
+    values: dict[str, Any],
+    optional: dict[str, float | None],
+    verdict: Callable[[Row, Row], Row],
+) -> Row:
+    """Record a reading from required plus optional measurements.
+
+    Optional measurements are validated as non-negative (``None``
+    stays unmeasured) after the caller's required values, matching
+    the longhand order, then the shared guard sequence runs.
+    """
+    merged = {**values, **specs.optional_non_negative(optional)}
+    return record_reading(
+        store,
+        actor,
+        shape.registry,
+        shape.readings_table,
+        shape.foreign_key,
+        code,
+        day,
+        merged,
+        verdict,
+        reading_label=shape.reading_label,
+        refused_message=shape.refused_message,
+    )
 
 
 def verdict_fields(problems: list[str], ok_key: str = "compliant") -> dict[str, Any]:

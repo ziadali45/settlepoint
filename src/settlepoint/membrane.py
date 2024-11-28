@@ -26,6 +26,13 @@ TRANSITIONS: dict[str, tuple[str, ...]] = {
     "cleaning": ("in_service", "standby", "out_of_service"),
     "out_of_service": ("standby", "cleaning"),
 }
+_READING = entities.ReadingShape(
+    entities.Registry("membrane_trains", "membrane train", "membrane"),
+    "membrane_readings",
+    "train_code",
+    "membrane reading",
+    "an out-of-service train cannot record production",
+)
 
 
 def create_train(
@@ -78,17 +85,12 @@ def list_trains(
     )
 
 
-def set_status(store: Store, actor: str | None, code: str, status: str) -> dict[str, Any]:
-    return entities.set_status(
-        store,
-        require_actor(actor),
-        entities.Registry("membrane_trains", "membrane train", "membrane_train"),
-        TRANSITIONS,
-        specs.MEMBRANE_TRAIN_STATUSES,
-        get_train,
-        code,
-        status,
-    )
+set_status = entities.status_setter(
+    entities.Registry("membrane_trains", "membrane train", "membrane_train"),
+    TRANSITIONS,
+    specs.MEMBRANE_TRAIN_STATUSES,
+    get_train,
+)
 
 
 def _verdict(train: dict[str, Any], row: dict[str, Any]) -> dict[str, Any]:
@@ -147,12 +149,10 @@ def record_reading(
         if turbidity_ntu is None
         else specs.require_non_negative(turbidity_ntu, "turbidity_ntu")
     )
-    return entities.record_reading(
+    return entities.record_shaped_reading(
         store,
         actor,
-        entities.Registry("membrane_trains", "membrane train", "membrane"),
-        "membrane_readings",
-        "train_code",
+        _READING,
         train_code,
         day,
         {
@@ -163,9 +163,8 @@ def record_reading(
             "run_hours": hours,
             "turbidity_ntu": turbidity,
         },
+        {},
         _verdict,
-        reading_label="membrane reading",
-        refused_message="an out-of-service train cannot record production",
     )
 
 

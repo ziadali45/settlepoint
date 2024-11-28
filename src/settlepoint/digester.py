@@ -134,34 +134,23 @@ def digester_summary(
     }
 
 
+_TREND_SQL = (
+    "SELECT substr(read_on, 1, 7) AS month, COUNT(*) AS days,"
+    " SUM(feed_vs_kg) AS feed_vs_kg, SUM(gas_m3) AS gas_m3,"
+    " AVG(methane_pct) AS mean_methane_pct"
+    " FROM digester_readings WHERE plant_code = ?"
+    " GROUP BY month ORDER BY month"
+)
+_TREND_COLUMNS = (
+    ranking.SqlColumn("feed_vs_kg", "round", "feed_vs_kg", 1),
+    ranking.SqlColumn("gas_m3", "round", "gas_m3", 1),
+    ranking.SqlColumn("specific_gas_yield_m3_per_kg_vs", "ratio", "gas_m3", 3, other="feed_vs_kg"),
+    ranking.SqlColumn("mean_methane_pct", "round", "mean_methane_pct", 1),
+)
+
+
 def digester_trend(store: Store, plant_code: str) -> dict[str, Any]:
     """Monthly specific gas yield with best and worst months named."""
-    plant, rows = ranking.plant_monthly_rows(
-        store,
-        plant_code,
-        "SELECT substr(read_on, 1, 7) AS month, COUNT(*) AS days,"
-        " SUM(feed_vs_kg) AS feed_vs_kg, SUM(gas_m3) AS gas_m3,"
-        " AVG(methane_pct) AS mean_methane_pct"
-        " FROM digester_readings WHERE plant_code = ?"
-        " GROUP BY month ORDER BY month",
+    return ranking.monthly_sql_trend(
+        store, plant_code, _TREND_SQL, "specific_gas_yield_m3_per_kg_vs", _TREND_COLUMNS
     )
-    months = [
-        {
-            "month": row["month"],
-            "days": int(row["days"]),
-            "feed_vs_kg": round(float(row["feed_vs_kg"]), 1),
-            "gas_m3": round(float(row["gas_m3"]), 1),
-            "specific_gas_yield_m3_per_kg_vs": round(
-                float(row["gas_m3"]) / float(row["feed_vs_kg"]), 3
-            )
-            if float(row["feed_vs_kg"])
-            else None,
-            "mean_methane_pct": round(float(row["mean_methane_pct"]), 1),
-        }
-        for row in rows
-    ]
-    return {
-        "plant_code": plant["code"],
-        "months": months,
-        **ranking.best_worst_months(months, "specific_gas_yield_m3_per_kg_vs"),
-    }

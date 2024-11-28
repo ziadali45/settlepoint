@@ -25,6 +25,7 @@ TRANSITIONS: dict[str, tuple[str, ...]] = {
     "blocked": ("in_service", "removed"),
     "removed": (),
 }
+_DUE = ranking.DueShape("removed", "next_service_due_on", "never_serviced")
 
 
 def create_trap(
@@ -100,17 +101,12 @@ def list_traps(
     )
 
 
-def set_status(store: Store, actor: str | None, code: str, status: str) -> dict[str, Any]:
-    return entities.set_status(
-        store,
-        require_actor(actor),
-        entities.Registry("grease_traps", "grease trap", "grease_trap"),
-        TRANSITIONS,
-        specs.GREASE_TRAP_STATUSES,
-        get_trap,
-        code,
-        status,
-    )
+set_status = entities.status_setter(
+    entities.Registry("grease_traps", "grease trap", "grease_trap"),
+    TRANSITIONS,
+    specs.GREASE_TRAP_STATUSES,
+    get_trap,
+)
 
 
 def inspection_result(grease_depth_pct: float) -> str:
@@ -241,14 +237,7 @@ def due_traps(
     store: Store, plant_code: str | None = None, as_of: str | None = None, within_days: int = 30
 ) -> dict[str, Any]:
     """Traps overdue or due service, including never-serviced ones."""
-    return ranking.due_list(
-        list_traps(store, plant_code),
-        skip_status="removed",
-        due_key="next_service_due_on",
-        never_state="never_serviced",
-        as_of=as_of,
-        within_days=within_days,
-    )
+    return ranking.plant_due_list(store, list_traps, _DUE, plant_code, as_of, within_days)
 
 
 def fill_rate(store: Store, trap_code: str) -> dict[str, Any]:
