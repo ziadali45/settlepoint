@@ -108,4 +108,53 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
         );
         """,
     ),
+    (
+        80,
+        """
+        CREATE TABLE chem_suppliers (
+            code TEXT PRIMARY KEY,
+            name TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'active',
+            lead_time_days REAL NOT NULL CHECK (lead_time_days > 0),
+            contact TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX idx_chem_suppliers_status ON chem_suppliers(status);
+        CREATE TABLE chem_supply_contracts (
+            code TEXT PRIMARY KEY,
+            plant_code TEXT NOT NULL REFERENCES plants(code),
+            chemical_code TEXT NOT NULL REFERENCES chemicals(code),
+            supplier_code TEXT NOT NULL REFERENCES chem_suppliers(code),
+            role TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'active',
+            unit_price_cents INTEGER NOT NULL CHECK (unit_price_cents >= 0),
+            min_order_qty REAL NOT NULL DEFAULT 0 CHECK (min_order_qty >= 0),
+            lead_time_days REAL CHECK (lead_time_days > 0),
+            starts_on TEXT NOT NULL,
+            ends_on TEXT,
+            created_at TEXT NOT NULL,
+            CHECK (ends_on IS NULL OR ends_on >= starts_on)
+        );
+        CREATE INDEX idx_chem_contracts_plant_chem
+            ON chem_supply_contracts(plant_code, chemical_code, status, role);
+        CREATE INDEX idx_chem_contracts_supplier
+            ON chem_supply_contracts(supplier_code, status);
+        CREATE TABLE chem_supply_deliveries (
+            code TEXT PRIMARY KEY,
+            contract_code TEXT NOT NULL REFERENCES chem_supply_contracts(code),
+            ordered_on TEXT NOT NULL,
+            promised_on TEXT NOT NULL,
+            delivered_on TEXT,
+            quantity REAL NOT NULL CHECK (quantity > 0),
+            accepted_qty REAL NOT NULL DEFAULT 0 CHECK (accepted_qty >= 0),
+            status TEXT NOT NULL DEFAULT 'pending',
+            created_at TEXT NOT NULL,
+            CHECK (promised_on >= ordered_on),
+            CHECK (delivered_on IS NULL OR delivered_on >= ordered_on),
+            CHECK (accepted_qty <= quantity)
+        );
+        CREATE INDEX idx_chem_supply_deliveries_contract
+            ON chem_supply_deliveries(contract_code, ordered_on, status);
+        """,
+    ),
 )
