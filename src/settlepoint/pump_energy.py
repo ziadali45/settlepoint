@@ -14,8 +14,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import entities, specs
-from settlepoint.errors import invalid
+from settlepoint import assets, entities, specs
+from settlepoint.errors import conflict, duplicate, invalid, not_found
 from settlepoint.store import Store, require_actor
 
 Row = dict[str, Any]
@@ -122,3 +122,100 @@ def list_stations(
 set_station_status = entities.status_setter(
     STATION_REGISTRY, STATION_TRANSITIONS, STATION_STATUSES, get_station
 )
+
+
+def create_duty_point(
+    store: Store,
+    actor: str | None,
+    code: str,
+    station_code: str,
+    asset_code: str,
+    duty_role: str,
+    rated_flow_m3h: float,
+    rated_head_m: float,
+    rated_power_kw: float,
+    *,
+    min_speed_pct: float = 50.0,
+    max_speed_pct: float = 100.0,
+) -> Row:
+    """Assign one pump asset to a station as duty, assist or standby."""
+    actor = require_actor(actor)
+    code = specs.require_code(code)
+    role = specs.require_choice(duty_role, DUTY_ROLES, "role")
+    min_speed = specs.require_positive_at_most(min_speed_pct, "min_speed_pct", 100.0)
+    max_speed = specs.require_positive_at_most(max_speed_pct, "max_speed_pct", 110.0)
+    if max_speed < min_speed:
+        raise invalid("max_speed_pct", "must not be below min_speed_pct")
+    values: Row = {
+        "role": role,
+        "status": "active",
+        "rated_flow_m3h": specs.require_positive(rated_flow_m3h, "rated_flow_m3h"),
+        "rated_head_m": specs.require_positive(rated_head_m, "rated_head_m"),
+        "rated_power_kw": specs.require_positive(rated_power_kw, "rated_power_kw"),
+        "min_speed_pct": min_speed,
+        "max_speed_pct": max_speed,
+    }
+    with store.transaction():
+        station = get_station(store, station_code)
+        if station["status"] == "retired":
+            raise conflict("a retired station cannot take duty points")
+        asset = assets.get_asset(store, asset_code)
+        if asset["kind"] != "pump":
+            raise invalid("asset", f"{asset['code']} is a {asset['kind']}, not a pump")
+        if asset["plant_code"] != station["plant_code"]:
+            raise invalid("asset", "pump asset belongs to another plant")
+        clash = store.query_one(
+            "SELECT code FROM pump_duty_points WHERE station_code = ? AND asset_code = ?",
+            (station["code"], asset["code"]),
+        )
+        if clash is not None:
+            raise duplicate("pump duty point", f"{station['code']}/{asset['code']}")
+        if store.exists("pump_duty_points", code):
+            raise duplicate("pump duty point", code)
+        store.insert_row(
+            "pump_duty_points",
+            {
+                "code": code,
+                "station_code": station["code"],
+                "asset_code": asset["code"],
+                **values,
+                "created_at": specs.format_datetime(specs.now_utc()),
+            },
+        )
+        store.audit(actor, "create", "pump_duty_point", code, str(station["code"]))
+    return get_duty_point(store, code)
+
+
+_DUTY_SELECT = (
+    "SELECT d.*, a.name AS asset_name, a.status AS asset_status, s.plant_code"
+    " FROM pump_duty_points d JOIN assets a ON a.code = d.asset_code"
+    " JOIN pump_stations s ON s.code = d.station_code"
+)
+
+
+def get_duty_point(store: Store, code: str) -> Row:
+    row = store.query_one(_DUTY_SELECT + " WHERE d.code = ?", (specs.require_code(code),))
+    if row is None:
+        raise not_found("pump duty point", specs.require_code(code))
+    points = store.query_one_required(
+        "SELECT COUNT(*) AS n FROM pump_curve_points WHERE duty_code = ?", (row["code"],)
+    )
+    return {**row, "curve_points": int(points["n"])}
+
+
+def list_duty_points(
+    store: Store, station_code: str | None = None, role: str | None = None
+) -> list[Row]:
+    station = specs.optional_code(station_code, "station")
+    checked = specs.optional_choice(role, DUTY_ROLES, "role")
+    rows = store.query_all(
+        "SELECT d.*, a.name AS asset_name, a.status AS asset_status,"
+        " s.plant_code, COUNT(c.flow_m3h) AS curve_points"
+        " FROM pump_duty_points d JOIN assets a ON a.code = d.asset_code"
+        " JOIN pump_stations s ON s.code = d.station_code"
+        " LEFT JOIN pump_curve_points c ON c.duty_code = d.code"
+        " WHERE (? IS NULL OR d.station_code = ?) AND (? IS NULL OR d.role = ?)"
+        " GROUP BY d.code ORDER BY d.station_code, d.role, d.code",
+        (station, station, checked, checked),
+    )
+    return [{**row, "curve_points": int(row["curve_points"])} for row in rows]
