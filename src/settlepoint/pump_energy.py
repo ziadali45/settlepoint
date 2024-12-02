@@ -1,13 +1,9 @@
-"""Pump-station energy optimisation.
+"""Pump-station duty model: stations, duty points, curves, tariffs.
 
-Daily pump run logs stay in ``pumps``; this module owns the
-station duty model: which pump assets can run duty or assist,
-their efficiency curves, the tariff windows that price energy,
-and optimisation runs that pick the cheapest feasible selection
-and speed setpoint for a target flow and head. Hydraulic power
-is rho*g*Q*H/efficiency with rho*g = 9.81 kN/m3, so a curve
-point's efficiency fully determines predicted power; measured
-curve power is kept only as a check against that prediction.
+Daily pump run logs stay in ``pumps``; optimisation runs live in
+``pump_optimisation``. Hydraulic power is rho*g*Q*H/efficiency
+with rho*g = 9.81 kN/m3, so curve efficiency determines predicted
+power; measured curve power is only a check against it.
 """
 
 from __future__ import annotations
@@ -24,15 +20,12 @@ from settlepoint.store import Store, require_actor
 Row = dict[str, Any]
 STATION_STATUSES = ("active", "suspended", "retired")
 DUTY_ROLES = ("duty", "assist", "standby")
-DUTY_STATUSES = ("active", "suspended", "retired")
 STATION_TRANSITIONS = {
     "active": ("suspended", "retired"),
     "suspended": ("active", "retired"),
     "retired": (),
 }
 STATION_REGISTRY = entities.Registry("pump_stations", "pump station", "pump_station")
-DUTY_REGISTRY = entities.Registry("pump_duty_points", "pump duty point", "pump_duty_point")
-TARIFF_REGISTRY = entities.Registry("pump_tariff_windows", "pump tariff window", "pump_tariff")
 
 
 def create_station(
@@ -378,7 +371,7 @@ def tariff_covers(window: Row, hour: int) -> bool:
     return start <= hour < end if end > start else hour >= start or hour < end
 
 
-def _select_tariff(
+def select_tariff(
     store: Store, station_code: str, tariff_code: str | None, hour: int | None
 ) -> Row:
     windows = list_tariff_windows(store, station_code)
@@ -397,7 +390,7 @@ def _select_tariff(
     return min(covering, key=lambda w: (int(w["price_millicents_per_kwh"]), str(w["code"])))
 
 
-def _candidates(store: Store, station_code: str) -> list[Row]:
+def duty_candidates(store: Store, station_code: str) -> list[Row]:
     duties = store.query_all(
         "SELECT d.* FROM pump_duty_points d JOIN assets a ON a.code = d.asset_code"
         " WHERE d.station_code = ? AND d.status = 'active'"
@@ -416,7 +409,9 @@ def _candidates(store: Store, station_code: str) -> list[Row]:
     return [{**duty, "curve": curves.get(str(duty["code"]), [])} for duty in duties]
 
 
-def _evaluate(combo: tuple[Row, ...], target_flow: float, target_head: float) -> Row | None:
+def evaluate_selection(
+    combo: tuple[Row, ...], target_flow: float, target_head: float
+) -> Row | None:
     """Feasible speed/power for one selection, or None when infeasible."""
     if any(not duty["curve"] for duty in combo):
         return None
@@ -454,6 +449,6 @@ def _evaluate(combo: tuple[Row, ...], target_flow: float, target_head: float) ->
     }
 
 
-def _energy_cents(energy_kwh: float, millicents_per_kwh: int) -> int:
+def energy_cents(energy_kwh: float, millicents_per_kwh: int) -> int:
     exact = Decimal(str(energy_kwh)) * millicents_per_kwh / Decimal(1000)
     return int(exact.quantize(Decimal("1"), rounding=ROUND_HALF_UP))
