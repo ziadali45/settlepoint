@@ -12,6 +12,7 @@ curve power is kept only as a check against that prediction.
 
 from __future__ import annotations
 
+from itertools import pairwise
 from typing import Any
 
 from settlepoint import assets, entities, specs
@@ -219,3 +220,152 @@ def list_duty_points(
         (station, station, checked, checked),
     )
     return [{**row, "curve_points": int(row["curve_points"])} for row in rows]
+
+
+def hydraulic_power_kw(flow_m3h: float, head_m: float, efficiency_pct: float) -> float:
+    """Shaft power for a flow/head at a stated wire-to-water efficiency."""
+    return 9.81 * (flow_m3h / 3600.0) * head_m / (efficiency_pct / 100.0)
+
+
+def add_curve_point(
+    store: Store,
+    actor: str | None,
+    duty_code: str,
+    flow_m3h: float,
+    head_m: float,
+    efficiency_pct: float,
+    *,
+    measured_power_kw: float | None = None,
+) -> Row:
+    """Add or replace one efficiency-curve point on a duty point."""
+    actor = require_actor(actor)
+    flow = specs.require_positive(flow_m3h, "flow_m3h")
+    head = specs.require_positive(head_m, "head_m")
+    efficiency = specs.require_positive_at_most(efficiency_pct, "efficiency_pct", 100.0)
+    measured = None
+    if measured_power_kw is not None:
+        measured = specs.require_positive(measured_power_kw, "measured_power_kw")
+    with store.transaction():
+        duty = get_duty_point(store, duty_code)
+        if duty["status"] == "retired":
+            raise conflict("a retired duty point cannot take curve points")
+        now = specs.format_datetime(specs.now_utc())
+        store.execute(
+            "INSERT INTO pump_curve_points (duty_code, flow_m3h, head_m,"
+            " efficiency_pct, measured_power_kw, created_at)"
+            " VALUES (?, ?, ?, ?, ?, ?)"
+            " ON CONFLICT (duty_code, flow_m3h) DO UPDATE SET"
+            " head_m = excluded.head_m, efficiency_pct = excluded.efficiency_pct,"
+            " measured_power_kw = excluded.measured_power_kw",
+            (duty["code"], flow, head, efficiency, measured, now),
+        )
+        store.audit(actor, "curve_point", "pump_duty_point", str(duty["code"]), f"{flow:g}")
+    return next(p for p in list_curve_points(store, str(duty["code"])) if p["flow_m3h"] == flow)
+
+
+def list_curve_points(store: Store, duty_code: str) -> list[Row]:
+    duty = get_duty_point(store, duty_code)
+    rows = store.query_all(
+        "SELECT * FROM pump_curve_points WHERE duty_code = ? ORDER BY flow_m3h", (duty["code"],)
+    )
+    points = []
+    for row in rows:
+        predicted = hydraulic_power_kw(
+            float(row["flow_m3h"]), float(row["head_m"]), float(row["efficiency_pct"])
+        )
+        measured = row["measured_power_kw"]
+        points.append(
+            {
+                **row,
+                "predicted_power_kw": round(predicted, 3),
+                "measured_deviation_pct": (
+                    round(100.0 * (float(measured) - predicted) / predicted, 2)
+                    if measured is not None
+                    else None
+                ),
+                "specific_energy_kwh_per_m3": round(predicted / float(row["flow_m3h"]), 6),
+            }
+        )
+    return points
+
+
+def efficiency_at(points: list[Row], flow_m3h: float) -> float:
+    """Linearly interpolated efficiency, clamped at the curve ends."""
+    ordered = sorted(points, key=lambda p: float(p["flow_m3h"]))
+    if flow_m3h <= float(ordered[0]["flow_m3h"]):
+        return float(ordered[0]["efficiency_pct"])
+    if flow_m3h >= float(ordered[-1]["flow_m3h"]):
+        return float(ordered[-1]["efficiency_pct"])
+    for lower, upper in pairwise(ordered):
+        low_flow, high_flow = float(lower["flow_m3h"]), float(upper["flow_m3h"])
+        if low_flow <= flow_m3h <= high_flow:
+            span = high_flow - low_flow
+            share = (flow_m3h - low_flow) / span if span else 0.0
+            return float(lower["efficiency_pct"]) + share * (
+                float(upper["efficiency_pct"]) - float(lower["efficiency_pct"])
+            )
+    return float(ordered[-1]["efficiency_pct"])  # pragma: no cover - clamped above
+
+
+def create_tariff_window(
+    store: Store,
+    actor: str | None,
+    code: str,
+    station_code: str,
+    tariff_name: str,
+    start_hour: int,
+    end_hour: int,
+    price_per_kwh: str,
+) -> Row:
+    """Register one priced tariff window; overnight windows wrap."""
+    start = specs.require_int_between(start_hour, "start_hour", 0, 23)
+    end = specs.require_int_between(end_hour, "end_hour", 1, 24)
+    if end == start:
+        raise invalid("end_hour", "a tariff window cannot span the whole day")
+    price = specs.parse_tariff_millicents(price_per_kwh, "price_per_kwh")
+    actor = require_actor(actor)
+    code = specs.require_code(code)
+    with store.transaction():
+        station = get_station(store, station_code)
+        if station["status"] == "retired":
+            raise conflict("a retired station cannot take tariff windows")
+        if store.exists("pump_tariff_windows", code):
+            raise duplicate("pump tariff window", code)
+        store.insert_row(
+            "pump_tariff_windows",
+            {
+                "code": code,
+                "station_code": station["code"],
+                "name": specs.require_text(tariff_name, "name"),
+                "start_hour": start,
+                "end_hour": end,
+                "price_millicents_per_kwh": price,
+                "created_at": specs.format_datetime(specs.now_utc()),
+            },
+        )
+        store.audit(actor, "create", "pump_tariff", code, str(station["code"]))
+    return get_tariff_window(store, code)
+
+
+def _tariff_payload(row: Row) -> Row:
+    millicents = int(row["price_millicents_per_kwh"])
+    price = f"{millicents / 100000:.5f}".rstrip("0").rstrip(".") or "0"
+    return {
+        **row,
+        "price_per_kwh": price,
+        "overnight": int(row["end_hour"]) < int(row["start_hour"]),
+    }
+
+
+def list_tariff_windows(store: Store, station_code: str | None = None) -> list[Row]:
+    station = specs.optional_code(station_code, "station")
+    rows = store.query_all(
+        "SELECT * FROM pump_tariff_windows WHERE (? IS NULL OR station_code = ?)"
+        " ORDER BY station_code, start_hour, code",
+        (station, station),
+    )
+    return [_tariff_payload(row) for row in rows]
+
+
+def get_tariff_window(store: Store, code: str) -> Row:
+    return _tariff_payload(store.fetch_code("pump_tariff_windows", "pump tariff window", code))
