@@ -12,6 +12,8 @@ curve power is kept only as a check against that prediction.
 
 from __future__ import annotations
 
+import math
+from decimal import ROUND_HALF_UP, Decimal
 from itertools import pairwise
 from typing import Any
 
@@ -369,3 +371,89 @@ def list_tariff_windows(store: Store, station_code: str | None = None) -> list[R
 
 def get_tariff_window(store: Store, code: str) -> Row:
     return _tariff_payload(store.fetch_code("pump_tariff_windows", "pump tariff window", code))
+
+
+def tariff_covers(window: Row, hour: int) -> bool:
+    start, end = int(window["start_hour"]), int(window["end_hour"])
+    return start <= hour < end if end > start else hour >= start or hour < end
+
+
+def _select_tariff(
+    store: Store, station_code: str, tariff_code: str | None, hour: int | None
+) -> Row:
+    windows = list_tariff_windows(store, station_code)
+    if tariff_code:
+        window = get_tariff_window(store, tariff_code)
+        if window["station_code"] != station_code:
+            raise invalid("tariff", "tariff window belongs to another station")
+        if hour is not None and not tariff_covers(window, hour):
+            raise conflict(f"tariff {window['code']} does not cover hour {hour}")
+        return window
+    if not windows:
+        raise conflict("station has no tariff windows; energy cannot be priced")
+    covering = [w for w in windows if hour is None or tariff_covers(w, hour)]
+    if not covering:
+        raise conflict(f"no tariff window covers hour {hour}")
+    return min(covering, key=lambda w: (int(w["price_millicents_per_kwh"]), str(w["code"])))
+
+
+def _candidates(store: Store, station_code: str) -> list[Row]:
+    duties = store.query_all(
+        "SELECT d.* FROM pump_duty_points d JOIN assets a ON a.code = d.asset_code"
+        " WHERE d.station_code = ? AND d.status = 'active'"
+        " AND a.status IN ('operational', 'degraded') ORDER BY d.code",
+        (station_code,),
+    )
+    points = store.query_all(
+        "SELECT c.* FROM pump_curve_points c"
+        " JOIN pump_duty_points d ON d.code = c.duty_code"
+        " WHERE d.station_code = ? ORDER BY c.duty_code, c.flow_m3h",
+        (station_code,),
+    )
+    curves: dict[str, list[Row]] = {}
+    for point in points:
+        curves.setdefault(str(point["duty_code"]), []).append(point)
+    return [{**duty, "curve": curves.get(str(duty["code"]), [])} for duty in duties]
+
+
+def _evaluate(combo: tuple[Row, ...], target_flow: float, target_head: float) -> Row | None:
+    """Feasible speed/power for one selection, or None when infeasible."""
+    if any(not duty["curve"] for duty in combo):
+        return None
+    rated_total = sum(float(duty["rated_flow_m3h"]) for duty in combo)
+    speed = max(
+        max(float(duty["min_speed_pct"]) for duty in combo),
+        100.0 * target_flow / rated_total,
+        max(100.0 * math.sqrt(target_head / float(duty["rated_head_m"])) for duty in combo),
+    )
+    if speed > min(float(duty["max_speed_pct"]) for duty in combo) + 1e-9:
+        return None
+    selections = []
+    for duty in combo:
+        share = target_flow * float(duty["rated_flow_m3h"]) / rated_total
+        efficiency = efficiency_at(duty["curve"], share / (speed / 100.0))
+        power = hydraulic_power_kw(share, target_head, efficiency)
+        if power > float(duty["rated_power_kw"]) + 1e-9:
+            return None
+        selections.append(
+            {
+                "duty_code": duty["code"],
+                "asset_code": duty["asset_code"],
+                "role": duty["role"],
+                "speed_pct": round(speed, 2),
+                "flow_m3h": round(share, 3),
+                "power_kw": round(power, 3),
+                "efficiency_pct": round(efficiency, 2),
+            }
+        )
+    return {
+        "codes": tuple(str(duty["code"]) for duty in combo),
+        "speed_pct": speed,
+        "power_kw": sum(float(item["power_kw"]) for item in selections),
+        "selections": selections,
+    }
+
+
+def _energy_cents(energy_kwh: float, millicents_per_kwh: int) -> int:
+    exact = Decimal(str(energy_kwh)) * millicents_per_kwh / Decimal(1000)
+    return int(exact.quantize(Decimal("1"), rounding=ROUND_HALF_UP))
