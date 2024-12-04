@@ -148,3 +148,54 @@ def get_run(store: Store, code: str) -> Row:
         "savings": specs.format_money(int(row["savings_cents"])),
         "energy_cost": specs.format_money(int(row["energy_cost_cents"])),
     }
+
+
+def list_runs(
+    store: Store,
+    station_code: str | None = None,
+    since: str | None = None,
+    until: str | None = None,
+) -> list[Row]:
+    """Runs with selections, one joined query grouped in memory."""
+    station = specs.optional_code(station_code, "station")
+    rows = store.query_all(
+        "SELECT r.*, s.plant_code, t.name AS tariff_name,"
+        " t.price_millicents_per_kwh, sel.duty_code AS sel_duty_code,"
+        " sel.role AS sel_role, sel.speed_pct AS sel_speed_pct,"
+        " sel.flow_m3h AS sel_flow_m3h, sel.power_kw AS sel_power_kw,"
+        " sel.efficiency_pct AS sel_efficiency_pct, d.asset_code AS sel_asset_code"
+        " FROM pump_optimisation_runs r"
+        " JOIN pump_stations s ON s.code = r.station_code"
+        " LEFT JOIN pump_tariff_windows t ON t.code = r.tariff_code"
+        " LEFT JOIN pump_run_selections sel ON sel.run_code = r.code"
+        " LEFT JOIN pump_duty_points d ON d.code = sel.duty_code"
+        " WHERE (? IS NULL OR r.station_code = ?)"
+        " AND (? IS NULL OR r.run_on >= ?) AND (? IS NULL OR r.run_on <= ?)"
+        " ORDER BY r.run_on DESC, r.code, sel.role, sel.duty_code",
+        (station, station, *specs.optional_date_range(since, until)),
+    )
+    runs: dict[str, Row] = {}
+    for row in rows:
+        run = runs.setdefault(
+            str(row["code"]),
+            {key: value for key, value in row.items() if not key.startswith("sel_")}
+            | {"selections": []},
+        )
+        if row["sel_duty_code"] is not None:
+            run["selections"].append(
+                {
+                    "run_code": row["code"],
+                    "duty_code": row["sel_duty_code"],
+                    "asset_code": row["sel_asset_code"],
+                    "role": row["sel_role"],
+                    "speed_pct": row["sel_speed_pct"],
+                    "flow_m3h": row["sel_flow_m3h"],
+                    "power_kw": row["sel_power_kw"],
+                    "efficiency_pct": row["sel_efficiency_pct"],
+                }
+            )
+    for run in runs.values():
+        run["recommended_duty_codes"] = [str(item["duty_code"]) for item in run["selections"]]
+        run["savings"] = specs.format_money(int(run["savings_cents"]))
+        run["energy_cost"] = specs.format_money(int(run["energy_cost_cents"]))
+    return list(runs.values())
