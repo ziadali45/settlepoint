@@ -9,7 +9,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import entities, specs
+from settlepoint import chemicals, entities, plants, specs
+from settlepoint.errors import conflict, duplicate, invalid, not_found
 from settlepoint.store import Store, require_actor
 
 Row = dict[str, Any]
@@ -93,4 +94,114 @@ def list_suppliers(store: Store, status: str | None = None) -> list[Row]:
 
 set_supplier_status = entities.status_setter(
     SUPPLIER_REGISTRY, SUPPLIER_TRANSITIONS, SUPPLIER_STATUSES, get_supplier
+)
+
+
+def create_contract(
+    store: Store,
+    actor: str | None,
+    code: str,
+    plant_code: str,
+    chemical_code: str,
+    supplier_code: str,
+    contract_role: str,
+    unit_price: str,
+    starts_on: str,
+    *,
+    ends_on: str | None = None,
+    min_order_qty: float = 0.0,
+    lead_time_days: float | None = None,
+) -> Row:
+    """Contract one supplier for one chemical at one plant."""
+    actor = require_actor(actor)
+    code = specs.require_code(code)
+    role = specs.require_choice(contract_role, CONTRACT_ROLES, "role")
+    price_cents = specs.parse_money_cents(unit_price, "unit_price")
+    start = specs.parse_date(starts_on, "starts_on").isoformat()
+    end = specs.parse_date(ends_on, "ends_on").isoformat() if ends_on else None
+    if end is not None and end < start:
+        raise invalid("ends_on", "must not precede starts_on")
+    lead = None
+    if lead_time_days is not None:
+        lead = specs.require_positive(lead_time_days, "lead_time_days")
+    with store.transaction():
+        plant = plants.get_plant(store, plant_code)
+        chemical = chemicals.get_chemical(store, chemical_code)
+        supplier = get_supplier(store, supplier_code)
+        if supplier["status"] != "active":
+            raise conflict(f"supplier {supplier['code']} is {supplier['status']}")
+        if store.exists("chem_supply_contracts", code):
+            raise duplicate("chemical supply contract", code)
+        store.insert_row(
+            "chem_supply_contracts",
+            {
+                "code": code,
+                "plant_code": plant["code"],
+                "chemical_code": chemical["code"],
+                "supplier_code": supplier["code"],
+                "role": role,
+                "status": "active",
+                "unit_price_cents": price_cents,
+                "min_order_qty": specs.require_non_negative(min_order_qty, "min_order_qty"),
+                "lead_time_days": lead,
+                "starts_on": start,
+                "ends_on": end,
+                "created_at": specs.format_datetime(specs.now_utc()),
+            },
+        )
+        store.audit(actor, "create", "chem_contract", code, str(supplier["code"]))
+    return get_contract(store, code)
+
+
+_CONTRACT_SELECT = (
+    "SELECT c.*, s.name AS supplier_name, s.status AS supplier_status,"
+    " s.lead_time_days AS supplier_lead_time_days, ch.unit AS chemical_unit,"
+    " COALESCE(c.lead_time_days, s.lead_time_days) AS effective_lead_time_days"
+    " FROM chem_supply_contracts c JOIN chem_suppliers s ON s.code = c.supplier_code"
+    " JOIN chemicals ch ON ch.code = c.chemical_code"
+)
+
+
+def _contract_payload(row: Row) -> Row:
+    return {**row, "unit_price": specs.format_money(int(row["unit_price_cents"]))}
+
+
+def get_contract(store: Store, code: str) -> Row:
+    row = store.query_one(_CONTRACT_SELECT + " WHERE c.code = ?", (specs.require_code(code),))
+    if row is None:
+        raise not_found("chemical supply contract", specs.require_code(code))
+    return _contract_payload(row)
+
+
+def list_contracts(
+    store: Store,
+    plant_code: str | None = None,
+    chemical_code: str | None = None,
+    status: str | None = None,
+    role: str | None = None,
+) -> list[Row]:
+    plant = specs.optional_code(plant_code, "plant")
+    chemical = specs.optional_code(chemical_code, "chemical")
+    checked_status = specs.optional_choice(status, CONTRACT_STATUSES, "status")
+    checked_role = specs.optional_choice(role, CONTRACT_ROLES, "role")
+    rows = store.query_all(
+        _CONTRACT_SELECT + " WHERE (? IS NULL OR c.plant_code = ?)"
+        " AND (? IS NULL OR c.chemical_code = ?) AND (? IS NULL OR c.status = ?)"
+        " AND (? IS NULL OR c.role = ?) ORDER BY c.plant_code, c.chemical_code, c.role, c.code",
+        (
+            plant,
+            plant,
+            chemical,
+            chemical,
+            checked_status,
+            checked_status,
+            checked_role,
+            checked_role,
+        ),
+    )
+    return [_contract_payload(row) for row in rows]
+
+
+set_contract_status = entities.status_setter(
+    CONTRACT_REGISTRY, CONTRACT_TRANSITIONS, CONTRACT_STATUSES, get_contract
 )
