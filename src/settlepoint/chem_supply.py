@@ -321,3 +321,51 @@ def list_deliveries(
         ),
     )
     return [_delivery_payload(row) for row in rows]
+
+
+def _rounded(value: Any) -> float | None:
+    return round(float(value), 2) if value is not None else None
+
+
+def supplier_reliability(store: Store, supplier_code: str) -> Row:
+    """On-time, fill and lead-time performance for one supplier."""
+    supplier = get_supplier(store, supplier_code)
+    row = store.query_one_required(
+        "SELECT COUNT(d.code) AS deliveries,"
+        " COALESCE(SUM(d.status <> 'pending'), 0) AS completed,"
+        " COALESCE(SUM(d.status = 'pending'), 0) AS pending,"
+        " COALESCE(SUM(d.status = 'rejected'), 0) AS rejected,"
+        " COALESCE(SUM(d.delivered_on IS NOT NULL"
+        " AND d.delivered_on <= d.promised_on), 0) AS on_time,"
+        " COALESCE(SUM(d.delivered_on > d.promised_on), 0) AS late,"
+        " COALESCE(SUM(d.quantity), 0) AS ordered_qty,"
+        " COALESCE(SUM(d.accepted_qty), 0) AS accepted_qty,"
+        " AVG(julianday(d.delivered_on) - julianday(d.ordered_on)) AS avg_lead_days,"
+        " AVG(MAX(julianday(d.delivered_on) - julianday(d.promised_on), 0))"
+        " AS avg_late_days"
+        " FROM chem_supply_deliveries d"
+        " JOIN chem_supply_contracts c ON c.code = d.contract_code"
+        " WHERE c.supplier_code = ?",
+        (supplier["code"],),
+    )
+    completed = int(row["completed"])
+    ordered_qty = float(row["ordered_qty"])
+    return {
+        "supplier_code": supplier["code"],
+        "supplier_name": supplier["name"],
+        "status": supplier["status"],
+        "quoted_lead_time_days": supplier["lead_time_days"],
+        "deliveries": int(row["deliveries"]),
+        "completed": completed,
+        "pending": int(row["pending"]),
+        "rejected": int(row["rejected"]),
+        "on_time": int(row["on_time"]),
+        "late": int(row["late"]),
+        "on_time_pct": round(100.0 * int(row["on_time"]) / completed, 2) if completed else None,
+        "fill_pct": round(100.0 * float(row["accepted_qty"]) / ordered_qty, 2)
+        if ordered_qty
+        else None,
+        "avg_actual_lead_time_days": _rounded(row["avg_lead_days"]),
+        "avg_late_days": _rounded(row["avg_late_days"]),
+        "partial": completed == 0,
+    }
