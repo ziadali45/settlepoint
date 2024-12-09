@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import pump_energy
+from settlepoint import chem_supply, pump_energy
 from settlepoint.cli_parser_ops import Group, Leaf, code_leaf, plant_arg, status_arg, status_filter
 
 
@@ -87,4 +87,77 @@ def register_pump_opt(sub: Any, leaf: Leaf, group: Group) -> None:
     _window_args(cmd)
     _report_args(
         leaf, g, "pump_opt", "energy and savings summary", "rank plants by specific energy"
+    )
+
+
+def _chem_args(cmd: Any) -> None:
+    plant_arg(cmd, required=True)
+    cmd.add_argument("--chemical", required=True)
+
+
+def _as_of_args(cmd: Any, *, window: bool = True) -> None:
+    cmd.add_argument("--as-of")
+    if window:
+        cmd.add_argument("--window-days", type=int, default=30)
+
+
+def register_chem_supply(sub: Any, leaf: Leaf, group: Group) -> None:
+    g = group("chem-supply", "chemical supply resilience")
+    cmd = code_leaf(leaf, g, "supplier-add", "chem_supply_supplier_add", "register a supplier")
+    cmd.add_argument("--name", required=True)
+    cmd.add_argument("--lead-time-days", type=float, required=True)
+    cmd.add_argument("--contact", default="")
+    cmd = leaf(g, "supplier-list", "chem_supply_supplier_list", "list suppliers")
+    status_filter(cmd, chem_supply.SUPPLIER_STATUSES)
+    cmd = code_leaf(
+        leaf, g, "supplier-status", "chem_supply_supplier_status", "change supplier status"
+    )
+    status_arg(cmd, chem_supply.SUPPLIER_STATUSES)
+    cmd = code_leaf(leaf, g, "contract-add", "chem_supply_contract_add", "add a supply contract")
+    _chem_args(cmd)
+    cmd.add_argument("--supplier", required=True)
+    cmd.add_argument("--role", required=True, choices=chem_supply.CONTRACT_ROLES)
+    cmd.add_argument("--unit-price", required=True)
+    cmd.add_argument("--starts-on", required=True)
+    cmd.add_argument("--ends-on")
+    cmd.add_argument("--min-order-qty", type=float, default=0.0)
+    cmd.add_argument("--lead-time-days", type=float)
+    cmd = leaf(g, "contract-list", "chem_supply_contract_list", "list supply contracts")
+    plant_arg(cmd)
+    cmd.add_argument("--chemical")
+    status_filter(cmd, chem_supply.CONTRACT_STATUSES)
+    cmd.add_argument("--role", choices=chem_supply.CONTRACT_ROLES)
+    cmd = code_leaf(
+        leaf, g, "contract-status", "chem_supply_contract_status", "change contract status"
+    )
+    status_arg(cmd, chem_supply.CONTRACT_STATUSES)
+    cmd = code_leaf(leaf, g, "delivery-add", "chem_supply_delivery_add", "record a delivery")
+    cmd.add_argument("--contract", required=True)
+    cmd.add_argument("--ordered-on", required=True)
+    cmd.add_argument("--promised-on", required=True)
+    cmd.add_argument("--quantity", type=float, required=True)
+    cmd.add_argument("--delivered-on")
+    cmd.add_argument("--accepted-qty", type=float)
+    cmd = leaf(g, "delivery-list", "chem_supply_delivery_list", "list contracted deliveries")
+    cmd.add_argument("--contract")
+    cmd.add_argument("--supplier")
+    status_filter(cmd, chem_supply.DELIVERY_STATUSES)
+    _window_args(cmd)
+    cmd = leaf(g, "cover", "chem_supply_cover", "stock cover days")
+    _chem_args(cmd)
+    _as_of_args(cmd)
+    cmd = leaf(g, "reorder", "chem_supply_reorder", "reorder point and safety stock")
+    _chem_args(cmd)
+    _as_of_args(cmd)
+    cmd.add_argument("--service-level", type=int, choices=(90, 95, 99), default=95)
+    cmd = leaf(g, "risk", "chem_supply_risk", "shortage risk score")
+    _chem_args(cmd)
+    _as_of_args(cmd)
+    cmd = leaf(g, "dual-check", "chem_supply_dual_check", "dual-sourcing coverage")
+    _chem_args(cmd)
+    _as_of_args(cmd, window=False)
+    cmd = leaf(g, "reliability", "chem_supply_reliability", "supplier reliability")
+    cmd.add_argument("--supplier", required=True)
+    _report_args(
+        leaf, g, "chem_supply", "deliveries, spend and risk", "rank plants by on-time deliveries"
     )
