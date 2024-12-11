@@ -157,4 +157,58 @@ RESILIENCE_DATASETS: dict[str, tuple[tuple[str, ...], str]] = {
         " AND (? IS NULL OR a.assessed_on >= ?) AND (? IS NULL OR a.assessed_on <= ?)"
         " ORDER BY a.assessed_on, a.code",
     ),
+    "pump_optimisation_runs": (
+        (
+            "plant_code",
+            "code",
+            "station_code",
+            "tariff_code",
+            "run_on",
+            "target_flow_m3h",
+            "target_head_m",
+            "hours",
+            "speed_setpoint_pct",
+            "predicted_energy_kwh",
+            "volume_m3",
+            "specific_energy_kwh_per_m3",
+            "specific_energy_per_m_head",
+            "baseline_energy_kwh",
+            "savings_kwh",
+            "savings_cents",
+            "energy_cost_cents",
+            "verdict",
+        ),
+        "SELECT s.plant_code, r.code, r.station_code, r.tariff_code, r.run_on,"
+        " r.target_flow_m3h, r.target_head_m, r.hours, r.speed_setpoint_pct,"
+        " r.predicted_energy_kwh, r.volume_m3, r.specific_energy_kwh_per_m3,"
+        " r.specific_energy_per_m_head, r.baseline_energy_kwh, r.savings_kwh,"
+        " r.savings_cents, r.energy_cost_cents, r.verdict"
+        " FROM pump_optimisation_runs r JOIN pump_stations s ON s.code = r.station_code"
+        " WHERE (? IS NULL OR s.plant_code = ?)"
+        " AND (? IS NULL OR r.run_on >= ?) AND (? IS NULL OR r.run_on <= ?)"
+        " ORDER BY r.run_on, r.code",
+    ),
+    "chem_supply_deliveries": (
+        (
+            "plant_code",
+            "code",
+            "contract_code",
+            "chemical_code",
+            "supplier_code",
+            "ordered_on",
+            "promised_on",
+            "delivered_on",
+            "quantity",
+            "accepted_qty",
+            "status",
+        ),
+        "SELECT c.plant_code, d.code, d.contract_code, c.chemical_code,"
+        " c.supplier_code, d.ordered_on, d.promised_on, d.delivered_on,"
+        " d.quantity, d.accepted_qty, d.status"
+        " FROM chem_supply_deliveries d"
+        " JOIN chem_supply_contracts c ON c.code = d.contract_code"
+        " WHERE (? IS NULL OR c.plant_code = ?)"
+        " AND (? IS NULL OR d.ordered_on >= ?) AND (? IS NULL OR d.ordered_on <= ?)"
+        " ORDER BY d.ordered_on, d.code",
+    ),
 }
