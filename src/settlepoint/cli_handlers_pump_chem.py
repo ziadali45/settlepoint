@@ -5,7 +5,14 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
-from settlepoint import pump_energy, pump_energy_reports, pump_optimisation
+from settlepoint import (
+    chem_supply,
+    chem_supply_reports,
+    chem_supply_risk,
+    pump_energy,
+    pump_energy_reports,
+    pump_optimisation,
+)
 from settlepoint.cli_support import Handler, call, call_negative
 
 
@@ -103,3 +110,106 @@ PUMP_HANDLERS: dict[str, Handler] = {
         lambda r: bool(r["partial"]),
     ),
 }
+
+
+CHEM_HANDLERS: dict[str, Handler] = {
+    "chem_supply_supplier_add": call(
+        chem_supply.create_supplier, "actor", "code", "name", "lead_time_days", contact="contact"
+    ),
+    "chem_supply_supplier_list": call(chem_supply.list_suppliers, "status"),
+    "chem_supply_supplier_status": call_negative(
+        chem_supply.set_supplier_status,
+        lambda r: r["status"] == "retired",
+        "actor",
+        "code",
+        "status",
+    ),
+    "chem_supply_contract_add": call(
+        chem_supply.create_contract,
+        "actor",
+        "code",
+        "plant",
+        "chemical",
+        "supplier",
+        "role",
+        "unit_price",
+        "starts_on",
+        ends_on="ends_on",
+        min_order_qty="min_order_qty",
+        lead_time_days="lead_time_days",
+    ),
+    "chem_supply_contract_list": call(
+        chem_supply.list_contracts, "plant", "chemical", "status", "role"
+    ),
+    "chem_supply_contract_status": call_negative(
+        chem_supply.set_contract_status,
+        lambda r: r["status"] in ("expired", "terminated"),
+        "actor",
+        "code",
+        "status",
+    ),
+    "chem_supply_delivery_add": call_negative(
+        chem_supply.record_delivery,
+        lambda r: (
+            r["status"] != "pending"
+            and (r["status"] in ("rejected", "partial") or not r["on_time"])
+        ),
+        "actor",
+        "code",
+        "contract",
+        "ordered_on",
+        "promised_on",
+        "quantity",
+        delivered_on="delivered_on",
+        accepted_qty="accepted_qty",
+    ),
+    "chem_supply_delivery_list": call(
+        chem_supply.list_deliveries, "contract", "supplier", "status", "since", "until"
+    ),
+    "chem_supply_cover": call_negative(
+        chem_supply_risk.stock_cover,
+        lambda r: bool(r["partial"] or r["cover_below_lead_time"]),
+        "plant",
+        "chemical",
+        as_of="as_of",
+        window_days="window_days",
+    ),
+    "chem_supply_reorder": call_negative(
+        chem_supply_risk.reorder_point,
+        lambda r: bool(r["needs_order"]),
+        "plant",
+        "chemical",
+        as_of="as_of",
+        window_days="window_days",
+        service_level="service_level",
+    ),
+    "chem_supply_risk": call_negative(
+        chem_supply_risk.shortage_risk,
+        lambda r: r["risk_band"] in ("high", "critical") or bool(r["partial"]),
+        "plant",
+        "chemical",
+        as_of="as_of",
+        window_days="window_days",
+    ),
+    "chem_supply_dual_check": call_negative(
+        chem_supply_risk.dual_sourcing_check,
+        lambda r: not r["dual_sourced"],
+        "plant",
+        "chemical",
+        as_of="as_of",
+    ),
+    "chem_supply_reliability": call_negative(
+        chem_supply.supplier_reliability,
+        lambda r: bool(r["partial"]) or (r["on_time_pct"] is not None and r["on_time_pct"] < 95),
+        "supplier",
+    ),
+    **_report_handlers(
+        "chem_supply",
+        chem_supply_reports.chem_supply_summary,
+        chem_supply_reports.chem_supply_trend,
+        chem_supply_reports.compare_chem_supply,
+        lambda r: bool(r["partial"] or r["at_risk_chemicals"]),
+    ),
+}
+
+PUMP_CHEM_HANDLERS: dict[str, Handler] = {**PUMP_HANDLERS, **CHEM_HANDLERS}
