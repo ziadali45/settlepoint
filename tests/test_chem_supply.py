@@ -4,7 +4,10 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
-from settlepoint import chem_supply, chem_supply_risk, chemicals
+import pytest
+
+from settlepoint import chem_supply, chem_supply_reports, chem_supply_risk, chemicals, plants
+from settlepoint.errors import DomainError
 from settlepoint.store import Store
 from tests.conftest import ACTOR
 
@@ -146,3 +149,81 @@ def test_cover_reorder_dual_and_risk(store: Store, plant: dict[str, object]) -> 
         "not_dual_sourced",
         "poor_on_time",
     ]
+
+
+def test_chem_supply_validation(store: Store, plant: dict[str, object]) -> None:
+    seed_supply(store)
+    with pytest.raises(DomainError) as exc:
+        chem_supply.create_contract(
+            store, ACTOR, "BAD", "NORTH", "FERRIC", "SUP1", "primary", "1.234", "2026-01-01"
+        )
+    assert exc.value.code == "invalid_input"
+    chem_supply.set_supplier_status(store, ACTOR, "SUP2", "suspended")
+    with pytest.raises(DomainError) as exc:
+        chem_supply.create_contract(
+            store, ACTOR, "BAD2", "NORTH", "ALUM", "SUP2", "alternate", "1.00", "2026-01-01"
+        )
+    assert exc.value.code == "conflict"
+    with pytest.raises(DomainError) as exc:
+        chem_supply.record_delivery(store, ACTOR, "BAD3", "CON1", "2026-03-05", "2026-03-01", 10.0)
+    assert exc.value.code == "invalid_input"
+    with pytest.raises(DomainError) as exc:
+        chem_supply.record_delivery(
+            store,
+            ACTOR,
+            "BAD4",
+            "CON1",
+            "2026-03-01",
+            "2026-03-05",
+            10.0,
+            delivered_on="2026-03-04",
+            accepted_qty=11.0,
+        )
+    assert exc.value.code == "invalid_input"
+    rejected = chem_supply.record_delivery(
+        store,
+        ACTOR,
+        "DLVR",
+        "CON1",
+        "2026-03-01",
+        "2026-03-05",
+        10.0,
+        delivered_on="2026-03-04",
+        accepted_qty=0.0,
+    )
+    assert rejected["status"] == "rejected"
+    chemicals.create_chemical(store, ACTOR, "LIME", "Lime", "kg")
+    with pytest.raises(DomainError) as exc:
+        chem_supply_risk.reorder_point(store, "NORTH", "LIME", as_of=TODAY, window_days=10)
+    assert exc.value.code == "conflict"
+    cover = chem_supply_risk.stock_cover(store, "NORTH", "LIME", as_of=TODAY, window_days=10)
+    assert cover["cover_days"] is None
+    assert cover["partial"] is True
+    with pytest.raises(DomainError) as exc:
+        chem_supply_risk.reorder_point(
+            store, "NORTH", "FERRIC", as_of=TODAY, window_days=10, service_level=80
+        )
+    assert exc.value.code == "invalid_input"
+
+
+def test_chem_supply_reports(store: Store, plant: dict[str, object]) -> None:
+    seed_supply(store)
+    seed_deliveries(store)
+    plants.create_plant(store, ACTOR, "SOUTH", "South Works", 10000.0)
+    summary = chem_supply_reports.chem_supply_summary(store, "NORTH", "2026-03-01", TODAY)
+    assert summary["deliveries"] == 3
+    assert summary["completed"] == 2
+    assert summary["on_time_pct"] == 50.0
+    assert summary["spend_cents"] == 27000
+    assert summary["spend"] == "270.00"
+    assert summary["active_contracts"] == 3
+    assert summary["suppliers"] == 2
+    assert summary["at_risk_chemicals"] == []
+    assert summary["max_risk_score"] == 40.0
+    trend = chem_supply_reports.chem_supply_trend(store, "NORTH")
+    assert [month["month"] for month in trend["months"]] == ["2026-03"]
+    assert trend["total_spend_cents"] == 27000
+    compare = chem_supply_reports.compare_chem_supply(store, "2026-03-01", TODAY)
+    assert compare["best_on_time_plant"] == "NORTH"
+    assert compare["plants"][1]["plant_code"] == "SOUTH"
+    assert compare["partial"] is True
