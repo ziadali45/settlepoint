@@ -4,12 +4,17 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any
 
 import pytest
 
+from settlepoint import csv_export, pump_optimisation, transfer
 from settlepoint.cli import main
+from settlepoint.store import Store
 from tests.conftest import ACTOR
+from tests.test_chem_supply import seed_deliveries, seed_supply
+from tests.test_pump_energy import seed_station
 
 Cli = Callable[..., tuple[int, Any]]
 TODAY = datetime.now(timezone.utc).date().isoformat()
@@ -253,3 +258,43 @@ def test_chem_supply_cli_exit_codes(cli: Cli, cli_ok: Callable[..., Any]) -> Non
     )
     assert code == 2
     assert payload["error"] == "not_found"
+
+
+def test_transfer_round_trip_and_csv(
+    store: Store, plant: dict[str, object], tmp_path: Path
+) -> None:
+    seed_station(store)
+    seed_supply(store)
+    seed_deliveries(store)
+    pump_optimisation.run_optimisation(
+        store, ACTOR, "RUN1", "PS1", "2026-03-01", 360.0, 10.0, 2.0, 1.5, hour=23
+    )
+    bundle = transfer.export_bundle(store)
+    assert bundle["schema_version"] == 80
+    assert len(bundle["data"]["pump_stations"]) == 1
+    assert len(bundle["data"]["pump_curve_points"]) == 4
+    assert len(bundle["data"]["pump_run_selections"]) == 1
+    assert len(bundle["data"]["chem_supply_contracts"]) == 3
+    assert len(bundle["data"]["chem_supply_deliveries"]) == 3
+    with Store(tmp_path / "imported.db") as imported:
+        result = transfer.import_bundle(imported, ACTOR, bundle)
+        assert result["failure_count"] == 0
+        assert result["imported"]["pump_optimisation_runs"] == 1
+        assert result["imported"]["chem_suppliers"] == 2
+        runs = pump_optimisation.list_runs(imported, "PS1")
+        assert runs[0]["savings_cents"] == 147
+    pump_csv = tmp_path / "pump.csv"
+    exported = csv_export.export_csv(store, "pump_optimisation_runs", pump_csv, plant_code="NORTH")
+    assert exported["rows"] == 1
+    assert "RUN1" in pump_csv.read_text(encoding="utf-8")
+    chem_csv = tmp_path / "chem.csv"
+    exported = csv_export.export_csv(
+        store,
+        "chem_supply_deliveries",
+        chem_csv,
+        plant_code="NORTH",
+        since="2026-03-01",
+        until="2026-03-31",
+    )
+    assert exported["rows"] == 3
+    assert "DLV2" in chem_csv.read_text(encoding="utf-8")
