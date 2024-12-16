@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from datetime import datetime, timezone
 from typing import Any
 
 import pytest
@@ -11,6 +12,7 @@ from settlepoint.cli import main
 from tests.conftest import ACTOR
 
 Cli = Callable[..., tuple[int, Any]]
+TODAY = datetime.now(timezone.utc).date().isoformat()
 
 
 def seed_pump_cli(cli_ok: Callable[..., Any]) -> None:
@@ -141,3 +143,113 @@ def test_pump_opt_cli_json_and_text(
     assert payload["error"] == "invalid_input"
     assert main(["--db", db, "--actor", ACTOR, "pump-opt", "station-list"]) == 0
     assert "PS1" in capsys.readouterr().out
+
+
+def test_chem_supply_cli_exit_codes(cli: Cli, cli_ok: Callable[..., Any]) -> None:
+    cli_ok("chemical", "add", "FERRIC", "Ferric chloride", "--unit", "kg")
+    cli_ok("chem-supply", "supplier-add", "SUP1", "--name", "Primary", "--lead-time-days", "4")
+    cli_ok(
+        "chem-supply",
+        "contract-add",
+        "CON1",
+        "--plant",
+        "NORTH",
+        "--chemical",
+        "FERRIC",
+        "--supplier",
+        "SUP1",
+        "--role",
+        "primary",
+        "--unit-price",
+        "1.50",
+        "--starts-on",
+        "2026-01-01",
+        "--min-order-qty",
+        "200",
+    )
+    cli_ok("stock", "receive", "--plant", "NORTH", "--chemical", "FERRIC", "150")
+    cli_ok("stock", "dose", "--plant", "NORTH", "--chemical", "FERRIC", "100")
+    code, payload = cli(
+        "chem-supply",
+        "cover",
+        "--plant",
+        "NORTH",
+        "--chemical",
+        "FERRIC",
+        "--as-of",
+        TODAY,
+        "--window-days",
+        "10",
+    )
+    assert code == 0
+    assert payload["cover_days"] == 5.0
+    code, payload = cli(
+        "chem-supply",
+        "reorder",
+        "--plant",
+        "NORTH",
+        "--chemical",
+        "FERRIC",
+        "--as-of",
+        TODAY,
+        "--window-days",
+        "10",
+    )
+    assert code == 1
+    assert payload["needs_order"] is True
+    assert payload["recommended_order_qty"] == 200.0
+    code, payload = cli(
+        "chem-supply", "dual-check", "--plant", "NORTH", "--chemical", "FERRIC", "--as-of", TODAY
+    )
+    assert code == 1
+    assert payload["dual_sourced"] is False
+    code, payload = cli(
+        "chem-supply",
+        "delivery-add",
+        "DLV1",
+        "--contract",
+        "CON1",
+        "--ordered-on",
+        "2026-03-01",
+        "--promised-on",
+        "2026-03-05",
+        "--quantity",
+        "100",
+        "--delivered-on",
+        "2026-03-07",
+        "--accepted-qty",
+        "80",
+    )
+    assert code == 1
+    assert payload["status"] == "partial"
+    code, payload = cli(
+        "chem-supply",
+        "contract-add",
+        "BAD",
+        "--plant",
+        "NORTH",
+        "--chemical",
+        "FERRIC",
+        "--supplier",
+        "SUP1",
+        "--role",
+        "alternate",
+        "--unit-price",
+        "1.234",
+        "--starts-on",
+        "2026-01-01",
+    )
+    assert code == 2
+    assert payload["error"] == "invalid_input"
+    code, payload = cli(
+        "chem-supply",
+        "summary",
+        "--plant",
+        "SOUTH",
+        "--since",
+        "2026-03-01",
+        "--until",
+        "2026-03-31",
+    )
+    assert code == 2
+    assert payload["error"] == "not_found"
