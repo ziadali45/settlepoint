@@ -18,8 +18,8 @@ from settlepoint.schema_network_ops import MIGRATIONS as NETWORK_OPS_MIGRATIONS
 from settlepoint.schema_operations import MIGRATIONS as OPERATIONS_MIGRATIONS
 from settlepoint.schema_optimisation import MIGRATIONS as OPTIMISATION_MIGRATIONS
 from settlepoint.schema_polishing import MIGRATIONS as POLISHING_MIGRATIONS
-from settlepoint.schema_pump_chem import MIGRATIONS as PUMP_CHEM_MIGRATIONS
 from settlepoint.schema_process import MIGRATIONS as PROCESS_MIGRATIONS
+from settlepoint.schema_pump_chem import MIGRATIONS as PUMP_CHEM_MIGRATIONS
 from settlepoint.schema_resources import MIGRATIONS as RESOURCES_MIGRATIONS
 from settlepoint.schema_reuse import MIGRATIONS as REUSE_MIGRATIONS
 from settlepoint.schema_safety import MIGRATIONS as SAFETY_MIGRATIONS
