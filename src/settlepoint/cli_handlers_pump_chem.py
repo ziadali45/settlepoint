@@ -2,9 +2,6 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
-from typing import Any
-
 from settlepoint import (
     chem_supply,
     chem_supply_reports,
@@ -13,22 +10,7 @@ from settlepoint import (
     pump_energy_reports,
     pump_optimisation,
 )
-from settlepoint.cli_support import Handler, call, call_negative
-
-
-def _report_handlers(
-    prefix: str,
-    summary_fn: Callable[..., Any],
-    trend_fn: Callable[..., Any],
-    compare_fn: Callable[..., Any],
-    summary_negative: Callable[[Any], bool],
-) -> dict[str, Handler]:
-    return {
-        f"{prefix}_summary": call_negative(summary_fn, summary_negative, "plant", "since", "until"),
-        f"{prefix}_trend": call_negative(trend_fn, "partial", "plant"),
-        f"{prefix}_compare": call_negative(compare_fn, "partial", "since", "until"),
-    }
-
+from settlepoint.cli_support import Handler, call, call_negative, report_handlers
 
 PUMP_HANDLERS: dict[str, Handler] = {
     "pump_opt_station_add": call(
@@ -102,7 +84,7 @@ PUMP_HANDLERS: dict[str, Handler] = {
         hour="hour",
     ),
     "pump_opt_runs": call(pump_optimisation.list_runs, "station", "since", "until"),
-    **_report_handlers(
+    **report_handlers(
         "pump_opt",
         pump_energy_reports.pump_energy_summary,
         pump_energy_reports.pump_energy_trend,
@@ -203,7 +185,7 @@ CHEM_HANDLERS: dict[str, Handler] = {
         lambda r: bool(r["partial"]) or (r["on_time_pct"] is not None and r["on_time_pct"] < 95),
         "supplier",
     ),
-    **_report_handlers(
+    **report_handlers(
         "chem_supply",
         chem_supply_reports.chem_supply_summary,
         chem_supply_reports.chem_supply_trend,

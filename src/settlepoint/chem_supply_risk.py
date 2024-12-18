@@ -111,8 +111,8 @@ def stock_cover(
 
 def reorder_point(
     store: Store,
-    plant_code: str,
-    chemical_code: str,
+    plant: str,
+    chemical: str,
     *,
     as_of: str | None = None,
     window_days: int = 30,
@@ -121,7 +121,7 @@ def reorder_point(
     """Reorder point and safety stock from consumption history."""
     if service_level not in SERVICE_LEVEL_Z:
         raise invalid("service_level", "must be one of 90, 95, 99")
-    stats = consumption_stats(store, plant_code, chemical_code, as_of, window_days)
+    stats = consumption_stats(store, plant, chemical, as_of, window_days)
     contracts = _contracts_for(store, stats)
     primary = _primary(contracts)
     if primary is None:
@@ -130,7 +130,7 @@ def reorder_point(
     sigma = float(stats.pop("_sigma"))
     if mean == 0:
         raise conflict("no dosing consumption in the window; reorder point is undefined")
-    stock = chemicals.stock_level(store, plant_code, chemical_code)
+    stock = chemicals.stock_level(store, plant, chemical)
     lead = float(primary["effective_lead_time_days"])
     safety = SERVICE_LEVEL_Z[service_level] * sigma * math.sqrt(lead)
     point = mean * lead + safety
@@ -202,16 +202,11 @@ def dual_sourcing_check(
 
 
 def shortage_risk(
-    store: Store,
-    plant_code: str,
-    chemical_code: str,
-    *,
-    as_of: str | None = None,
-    window_days: int = 30,
+    store: Store, plant_code: str, chemical: str, *, as_of: str | None = None, window_days: int = 30
 ) -> Row:
     """Shortage risk score 0-100 from cover, sourcing and reliability."""
-    cover = stock_cover(store, plant_code, chemical_code, as_of=as_of, window_days=window_days)
-    dual = dual_sourcing_check(store, plant_code, chemical_code, as_of=cover["as_of"])
+    cover = stock_cover(store, plant_code, chemical, as_of=as_of, window_days=window_days)
+    dual = dual_sourcing_check(store, plant_code, chemical, as_of=cover["as_of"])
     factors: list[Row] = []
 
     def add(name: str, points: float, detail: str) -> None:

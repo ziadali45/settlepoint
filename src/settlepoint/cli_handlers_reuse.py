@@ -15,7 +15,14 @@ from settlepoint import (
     valorisation_batches,
     valorisation_reports,
 )
-from settlepoint.cli_support import Handler, Result, call, call_negative, negative_if
+from settlepoint.cli_support import (
+    Handler,
+    Result,
+    call,
+    call_negative,
+    negative_if,
+    report_handlers,
+)
 from settlepoint.errors import invalid
 from settlepoint.store import Store
 
@@ -50,20 +57,6 @@ def _status_handler(setter: Callable[..., Any], negative_statuses: tuple[str, ..
     return call_negative(
         setter, lambda result: result["status"] in negative_statuses, "actor", "code", "status"
     )
-
-
-def _report_handlers(
-    prefix: str,
-    summary_fn: Callable[..., Any],
-    trend_fn: Callable[..., Any],
-    compare_fn: Callable[..., Any],
-    summary_negative: Callable[[Any], bool],
-) -> dict[str, Handler]:
-    return {
-        f"{prefix}_summary": call_negative(summary_fn, summary_negative, "plant", "since", "until"),
-        f"{prefix}_trend": call_negative(trend_fn, "partial", "plant"),
-        f"{prefix}_compare": call_negative(compare_fn, "partial", "since", "until"),
-    }
 
 
 REUSE_HANDLERS: dict[str, Handler] = {
@@ -129,7 +122,7 @@ REUSE_HANDLERS: dict[str, Handler] = {
     "valorisation_dispatches": call(
         valorisation_reports.list_dispatches, "plant", "batch", "outlet", "status", "since", "until"
     ),
-    **_report_handlers(
+    **report_handlers(
         "valorisation",
         valorisation_reports.valorisation_summary,
         valorisation_reports.valorisation_trend,
@@ -201,7 +194,7 @@ REUSE_HANDLERS: dict[str, Handler] = {
         lambda r: r["action"] in ("downgrade", "hold_and_investigate", "assess_first"),
         "scheme",
     ),
-    **_report_handlers(
+    **report_handlers(
         "reuse",
         reuse_reports.reuse_summary,
         reuse_reports.reuse_trend,
