@@ -192,6 +192,11 @@ _TABLE_ORDER: tuple[str, ...] = (
     "reuse_assessments",
     "reuse_assessment_results",
     "reuse_incidents",
+    "odour_sources",
+    "odour_receptors",
+    "odour_scenarios",
+    "odour_dispersion_runs",
+    "odour_mitigations",
     "audit_log",
 )
 
