@@ -29,6 +29,7 @@ from settlepoint.cli_parser_network import register_network
 from settlepoint.cli_parser_network_ops import register_network_ops
 from settlepoint.cli_parser_ops import register_operations
 from settlepoint.cli_parser_process import register_process
+from settlepoint.cli_parser_pump_chem import register_chem_supply, register_pump_opt
 from settlepoint.cli_parser_resources import register_resources
 from settlepoint.cli_parser_reuse import register_reuse, register_valorisation
 from settlepoint.cli_parser_sludge_routes import register_sludge_routes, register_wet_weather
@@ -88,6 +89,8 @@ def build_parser() -> argparse.ArgumentParser:
     register_network_ops(sub, leaf, group)
     register_valorisation(sub, leaf, group)
     register_reuse(sub, leaf, group)
+    register_pump_opt(sub, leaf, group)
+    register_chem_supply(sub, leaf, group)
     return parser
 
 
