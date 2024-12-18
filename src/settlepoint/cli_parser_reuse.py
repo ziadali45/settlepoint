@@ -5,12 +5,15 @@ from __future__ import annotations
 from typing import Any
 
 from settlepoint import reuse_incidents, reuse_quality, reuse_tiers, specs, valorisation
-from settlepoint.cli_parser_ops import Group, Leaf, code_leaf, plant_arg, status_arg, status_filter
-
-
-def _period_args(cmd: Any) -> None:
-    cmd.add_argument("--since", required=True)
-    cmd.add_argument("--until", required=True)
+from settlepoint.cli_parser_ops import (
+    Group,
+    Leaf,
+    code_leaf,
+    plant_arg,
+    report_args,
+    status_arg,
+    status_filter,
+)
 
 
 def _window_args(cmd: Any) -> None:
@@ -29,16 +32,6 @@ def _status_leaf(
 def _typed_args(cmd: Any, arg_specs: tuple[tuple[str, dict[str, Any]], ...]) -> None:
     for flag, options in arg_specs:
         cmd.add_argument(flag, **options)
-
-
-def _report_args(leaf: Leaf, g: Any, prefix: str, summary_help: str, compare_help: str) -> None:
-    cmd = leaf(g, "summary", f"{prefix}_summary", summary_help)
-    plant_arg(cmd, required=True)
-    _period_args(cmd)
-    cmd = leaf(g, "trend", f"{prefix}_trend", "monthly trend")
-    plant_arg(cmd, required=True)
-    cmd = leaf(g, "compare", f"{prefix}_compare", compare_help)
-    _period_args(cmd)
 
 
 def register_valorisation(sub: Any, leaf: Leaf, group: Group) -> None:
@@ -124,7 +117,7 @@ def register_valorisation(sub: Any, leaf: Leaf, group: Group) -> None:
     cmd.add_argument("--outlet")
     status_filter(cmd, valorisation.DISPATCH_STATUSES)
     _window_args(cmd)
-    _report_args(leaf, g, "valorisation", "diversion and net value", "rank plants by diversion")
+    report_args(leaf, g, "valorisation", "diversion and net value", "rank plants by diversion")
 
 
 def register_reuse(sub: Any, leaf: Leaf, group: Group) -> None:
@@ -201,4 +194,4 @@ def register_reuse(sub: Any, leaf: Leaf, group: Group) -> None:
     cmd.add_argument("--resolution", default="")
     cmd = leaf(g, "recommend", "reuse_recommend", "tier upgrade/downgrade advice")
     cmd.add_argument("--scheme", required=True)
-    _report_args(leaf, g, "reuse", "compliance and supply summary", "rank plants by compliance")
+    report_args(leaf, g, "reuse", "compliance and supply summary", "rank plants by compliance")

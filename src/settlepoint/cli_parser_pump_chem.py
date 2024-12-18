@@ -5,27 +5,20 @@ from __future__ import annotations
 from typing import Any
 
 from settlepoint import chem_supply, pump_energy
-from settlepoint.cli_parser_ops import Group, Leaf, code_leaf, plant_arg, status_arg, status_filter
-
-
-def _period_args(cmd: Any) -> None:
-    cmd.add_argument("--since", required=True)
-    cmd.add_argument("--until", required=True)
+from settlepoint.cli_parser_ops import (
+    Group,
+    Leaf,
+    code_leaf,
+    plant_arg,
+    report_args,
+    status_arg,
+    status_filter,
+)
 
 
 def _window_args(cmd: Any) -> None:
     cmd.add_argument("--since")
     cmd.add_argument("--until")
-
-
-def _report_args(leaf: Leaf, g: Any, prefix: str, summary_help: str, compare_help: str) -> None:
-    cmd = leaf(g, "summary", f"{prefix}_summary", summary_help)
-    plant_arg(cmd, required=True)
-    _period_args(cmd)
-    cmd = leaf(g, "trend", f"{prefix}_trend", "monthly trend")
-    plant_arg(cmd, required=True)
-    cmd = leaf(g, "compare", f"{prefix}_compare", compare_help)
-    _period_args(cmd)
 
 
 def register_pump_opt(sub: Any, leaf: Leaf, group: Group) -> None:
@@ -85,9 +78,7 @@ def register_pump_opt(sub: Any, leaf: Leaf, group: Group) -> None:
     cmd = leaf(g, "runs", "pump_opt_runs", "list optimisation runs")
     cmd.add_argument("--station")
     _window_args(cmd)
-    _report_args(
-        leaf, g, "pump_opt", "energy and savings summary", "rank plants by specific energy"
-    )
+    report_args(leaf, g, "pump_opt", "energy and savings summary", "rank plants by specific energy")
 
 
 def _chem_args(cmd: Any) -> None:
@@ -158,6 +149,6 @@ def register_chem_supply(sub: Any, leaf: Leaf, group: Group) -> None:
     _as_of_args(cmd, window=False)
     cmd = leaf(g, "reliability", "chem_supply_reliability", "supplier reliability")
     cmd.add_argument("--supplier", required=True)
-    _report_args(
+    report_args(
         leaf, g, "chem_supply", "deliveries, spend and risk", "rank plants by on-time deliveries"
     )
