@@ -36,6 +36,7 @@ from settlepoint.cli_handlers_network import NETWORK_HANDLERS
 from settlepoint.cli_handlers_network_ops import NETWORK_OPS_HANDLERS
 from settlepoint.cli_handlers_ops import OPERATIONS_HANDLERS
 from settlepoint.cli_handlers_process import PROCESS_HANDLERS
+from settlepoint.cli_handlers_pump_chem import PUMP_CHEM_HANDLERS
 from settlepoint.cli_handlers_resources import RESOURCE_HANDLERS
 from settlepoint.cli_handlers_reuse import REUSE_HANDLERS
 from settlepoint.cli_handlers_safety import SAFETY_HANDLERS
@@ -75,6 +76,7 @@ HANDLERS: dict[str, Handler] = {
     **AIR_HANDLERS,
     **NETWORK_OPS_HANDLERS,
     **REUSE_HANDLERS,
+    **PUMP_CHEM_HANDLERS,
 }
 DEFAULT_DB = "settlepoint.db"
 

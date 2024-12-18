@@ -100,3 +100,18 @@ def call_negative(
         return negative_if(result, condition)
 
     return handler
+
+
+def report_handlers(
+    prefix: str,
+    summary_fn: Callable[..., Any],
+    trend_fn: Callable[..., Any],
+    compare_fn: Callable[..., Any],
+    summary_negative: Callable[[Any], bool],
+) -> dict[str, Handler]:
+    """Summary/trend/compare handler triple for one report area."""
+    return {
+        f"{prefix}_summary": call_negative(summary_fn, summary_negative, "plant", "since", "until"),
+        f"{prefix}_trend": call_negative(trend_fn, "partial", "plant"),
+        f"{prefix}_compare": call_negative(compare_fn, "partial", "since", "until"),
+    }

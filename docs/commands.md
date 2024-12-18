@@ -39,7 +39,7 @@ permit_forecast_snapshots, calibration, rdii, sludge_allocations,
 wet_weather_forecasts, dispatch, heat, drought_observations,
 cso_forecasts, blower_observations, biosolids_qa, flush_events,
 fuel_deliveries, fuel_readings, valorisation_dispatches,
-reuse_assessments; optional
+reuse_assessments, pump_optimisation_runs, chem_supply_deliveries; optional
 `--plant`/`--since`/`--until` filters),
 `import`, `backup`,
 `restore`, `audit`. Roles: `role set`, `role list`, `role remove`
@@ -437,6 +437,40 @@ downgrade, hold advice or no assessment), `reuse summary`
 (compliance, fulfilment and revenue; exit 1 when partial,
 noncompliant or schemes are on hold), `reuse trend`,
 `reuse compare` (rank plants by compliance).
+
+Pump energy: `pump-opt station-add` (flow, wet-well and starts
+constraints), `pump-opt station-list`, `pump-opt station-status`
+(supervisor), `pump-opt duty-add` (duty/assist/standby pump asset
+with rated flow, head, power and speed range),
+`pump-opt duty-list`, `pump-opt curve-add` (efficiency curve
+point), `pump-opt curve-list`, `pump-opt tariff-add` (priced
+tariff window, overnight wraps), `pump-opt tariff-list`,
+`pump-opt optimise` (cheapest feasible duty/assist selection and speed
+setpoint for a target flow/head; specific energy per m3 and per
+metre of head, savings against the worst feasible selection;
+constraint breaches refuse), `pump-opt runs`, `pump-opt summary`
+(energy and savings; exit 1 when partial), `pump-opt trend`,
+`pump-opt compare` (rank plants by specific energy).
+
+Chemical supply: `chem-supply supplier-add` (lead time),
+`chem-supply supplier-list`, `chem-supply supplier-status`
+(supervisor), `chem-supply contract-add` (primary/alternate
+contract per plant and chemical), `chem-supply contract-list`,
+`chem-supply contract-status` (supervisor),
+`chem-supply delivery-add` (contracted delivery; status derives
+from accepted quantity, exit 1 when late, partial or rejected),
+`chem-supply delivery-list`, `chem-supply cover` (stock cover
+days from dosing history; exit 1 below lead time or partial),
+`chem-supply reorder` (reorder point and safety stock; exit 1
+when an order is needed), `chem-supply risk` (shortage risk
+score; exit 1 on high or critical risk),
+`chem-supply dual-check` (dual-sourcing coverage; exit 1 when
+not dual-sourced), `chem-supply reliability` (supplier on-time,
+fill and lead-time stats; exit 1
+below 95% on-time or partial), `chem-supply summary` (deliveries,
+spend and at-risk chemicals; exit 1 when partial or at risk),
+`chem-supply trend`, `chem-supply compare` (rank plants by
+on-time deliveries).
 
 Permit forecasting: `permit-forecast forecast` (recent effluent
 lab trend bucketed by the limit averaging period, projected

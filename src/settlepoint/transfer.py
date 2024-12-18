@@ -192,6 +192,15 @@ _TABLE_ORDER: tuple[str, ...] = (
     "reuse_assessments",
     "reuse_assessment_results",
     "reuse_incidents",
+    "pump_stations",
+    "pump_duty_points",
+    "pump_curve_points",
+    "pump_tariff_windows",
+    "pump_optimisation_runs",
+    "pump_run_selections",
+    "chem_suppliers",
+    "chem_supply_contracts",
+    "chem_supply_deliveries",
     "audit_log",
 )
 

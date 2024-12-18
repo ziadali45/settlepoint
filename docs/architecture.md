@@ -14,7 +14,7 @@ and `requirements-build.lock`.
    `specs` re-exports the validation helpers for existing callers.
    Typed errors carry stable codes. Nothing here touches the database.
 2. **Store** (`store.py`, `schema.py`) — append-only migrations in
-   `schema` (currently version 78), applied by `store`. The migration
+   `schema` (currently version 80), applied by `store`. The migration
    SQL lives in era modules that `schema` aggregates in version
    order: `schema_foundation` (versions 1-2), `schema_operations`
    (versions 3-10), `schema_control` (versions 11-19),
@@ -27,7 +27,9 @@ and `requirements-build.lock`.
    `schema_network_ops` (versions 75-76: sewer flushing routes,
    sediment observations and flush events; standby fuel tanks,
    readings, deliveries, consumption and quality tests), and
-   `schema_reuse` (versions 77-78).
+   `schema_reuse` (versions 77-78), and `schema_pump_chem`
+   (versions 79-80: pump-station energy optimisation; chemical
+   supply resilience).
    Transactions (`BEGIN IMMEDIATE`; nested calls
    join the outer transaction), savepoints, the audit trail, and
    closed allowlists for code-keyed tables and readable pragmas.
@@ -169,7 +171,11 @@ and `requirements-build.lock`.
      reporting in `valorisation_reports`), effluent reuse
      quality tiers and supply schemes (`reuse_tiers`, assessments
      in `reuse_quality`, incidents in `reuse_incidents`,
-     reporting in `reuse_reports`).
+     reporting in `reuse_reports`), pump-station energy
+     optimisation (`pump_energy`, runs in `pump_optimisation`,
+     reporting in `pump_energy_reports`), chemical supply
+     resilience (`chem_supply`, cover/reorder/risk in
+     `chem_supply_risk`, reporting in `chem_supply_reports`).
      Shared summary, monthly-trend and
      plant-ranking shapes for the daily-reading modules live in
      `ranking`, so league-table rules (unmeasured plants last,
@@ -199,7 +205,7 @@ and `requirements-build.lock`.
    `cli_parser_hydro`, `cli_parser_sludge_routes`,
    `cli_parser_energy_plan`, `cli_parser_flow`,
    `cli_parser_air`, `cli_parser_network_ops`,
-   `cli_parser_reuse`),
+   `cli_parser_reuse`, `cli_parser_pump_chem`),
    thin handlers (`cli_handlers_ops`, `cli_handlers_network`,
    `cli_handlers_resources`, `cli_handlers_admin`,
    `cli_handlers_analytics`, `cli_handlers_process`,
@@ -210,7 +216,8 @@ and `requirements-build.lock`.
    `cli_handlers_dose`, `cli_handlers_hydro`,
    `cli_handlers_sludge_routes`, `cli_handlers_energy_plan`,
    `cli_handlers_flow`, `cli_handlers_air`,
-   `cli_handlers_network_ops`, `cli_handlers_reuse`, shared
+   `cli_handlers_network_ops`, `cli_handlers_reuse`,
+   `cli_handlers_pump_chem`, shared
    types in
    `cli_support`) that unpack arguments, call one domain function and
    decide the exit code, text rendering (`cli_render`), and the entry
