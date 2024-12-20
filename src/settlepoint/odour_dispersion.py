@@ -35,6 +35,7 @@ from typing import Any
 
 from settlepoint import entities, specs
 from settlepoint.errors import invalid
+from settlepoint.store import Store, require_actor
 
 Row = dict[str, Any]
 SOURCE_KINDS = tuple(kind for kind in specs.ODOUR_SOURCES if kind != "unknown")
@@ -115,3 +116,134 @@ def odour_hours_pct(predicted: float, threshold: float, frequency_pct: float) ->
     if predicted <= threshold:
         return 0.0
     return round(frequency_pct * (1.0 - threshold / predicted), 4)
+
+
+def create_source(
+    store: Store,
+    actor: str | None,
+    code: str,
+    plant_code: str,
+    source_name: str,
+    source_kind: str,
+    source_emission_rate_ou_s: float,
+    source_area_m2: float,
+    *,
+    source_h2s_mg_s: float = 0.0,
+    source_stack_height_m: float = 0.0,
+) -> Row:
+    """Register one emission source with its odour and H2S rates."""
+    return entities.create_plant_entity(
+        store,
+        require_actor(actor),
+        SOURCE_REGISTRY,
+        specs.require_code(code),
+        plant_code,
+        {
+            "name": specs.require_text(source_name, "name"),
+            "source_kind": specs.require_choice(source_kind, SOURCE_KINDS, "source_kind"),
+            "emission_rate_ou_s": specs.require_positive(
+                source_emission_rate_ou_s, "emission_rate_ou_s"
+            ),
+            "h2s_mg_s": specs.require_non_negative(source_h2s_mg_s, "h2s_mg_s"),
+            "stack_height_m": specs.require_non_negative(source_stack_height_m, "stack_height_m"),
+            "area_m2": specs.require_positive(source_area_m2, "area_m2"),
+            "status": "active",
+        },
+        get_source,
+    )
+
+
+def get_source(store: Store, code: str) -> Row:
+    source = store.fetch_code("odour_sources", "odour source", code)
+    stats = store.query_one_required(
+        "SELECT (SELECT COUNT(*) FROM odour_dispersion_runs r WHERE r.source_code = s.code)"
+        " AS runs,"
+        " (SELECT COUNT(*) FROM odour_dispersion_runs r WHERE r.source_code = s.code"
+        " AND r.exceeds_threshold = 1) AS exceeding_runs,"
+        " (SELECT COUNT(*) FROM odour_complaints c WHERE c.plant_code = s.plant_code"
+        " AND c.source = s.source_kind AND c.status IN ('open', 'investigating'))"
+        " AS open_complaints,"
+        " (SELECT COUNT(*) FROM odour_mitigations m WHERE m.source_code = s.code"
+        " AND m.status = 'active') AS active_mitigations"
+        " FROM odour_sources s WHERE s.code = ?",
+        (source["code"],),
+    )
+    return {**source, **{key: int(stats[key]) for key in stats}}
+
+
+def list_sources(
+    store: Store,
+    plant_code: str | None = None,
+    status: str | None = None,
+    source_kind: str | None = None,
+) -> list[Row]:
+    filters = specs.code_status_filters("plant_code", plant_code, "plant", status, SOURCE_STATUSES)
+    filters["source_kind"] = specs.optional_choice(source_kind, SOURCE_KINDS, "source_kind")
+    return store.list_rows("odour_sources", "plant_code, code", filters)
+
+
+set_source_status = entities.status_setter(
+    SOURCE_REGISTRY, SOURCE_TRANSITIONS, SOURCE_STATUSES, get_source
+)
+
+
+def create_receptor(
+    store: Store,
+    actor: str | None,
+    code: str,
+    plant_code: str,
+    receptor_name: str,
+    receptor_kind: str,
+    receptor_distance_m: float,
+    receptor_bearing_deg: float,
+    receptor_threshold_ou_m3: float,
+) -> Row:
+    """Register one sensitive receptor at a distance and bearing."""
+    return entities.create_plant_entity(
+        store,
+        require_actor(actor),
+        RECEPTOR_REGISTRY,
+        specs.require_code(code),
+        plant_code,
+        {
+            "name": specs.require_text(receptor_name, "name"),
+            "receptor_kind": specs.require_choice(receptor_kind, RECEPTOR_KINDS, "receptor_kind"),
+            "distance_m": specs.require_positive(receptor_distance_m, "distance_m"),
+            "bearing_deg": _bearing(receptor_bearing_deg, "bearing_deg"),
+            "threshold_ou_m3": specs.require_positive(receptor_threshold_ou_m3, "threshold_ou_m3"),
+            "status": "active",
+        },
+        get_receptor,
+    )
+
+
+def get_receptor(store: Store, code: str) -> Row:
+    receptor = store.fetch_code("odour_receptors", "odour receptor", code)
+    stats = store.query_one_required(
+        "SELECT COUNT(*) AS runs,"
+        " COALESCE(SUM(exceeds_threshold), 0) AS exceeding_runs,"
+        " MAX(predicted_ou_m3) AS worst_predicted_ou_m3,"
+        " MAX(odour_hours_pct) AS worst_odour_hours_pct"
+        " FROM odour_dispersion_runs WHERE receptor_code = ?",
+        (receptor["code"],),
+    )
+    return {
+        **receptor,
+        "runs": int(stats["runs"]),
+        "exceeding_runs": int(stats["exceeding_runs"]),
+        "worst_predicted_ou_m3": stats["worst_predicted_ou_m3"],
+        "worst_odour_hours_pct": stats["worst_odour_hours_pct"],
+    }
+
+
+def list_receptors(
+    store: Store,
+    plant_code: str | None = None,
+    status: str | None = None,
+    receptor_kind: str | None = None,
+) -> list[Row]:
+    filters = specs.code_status_filters(
+        "plant_code", plant_code, "plant", status, RECEPTOR_STATUSES
+    )
+    filters["receptor_kind"] = specs.optional_choice(receptor_kind, RECEPTOR_KINDS, "receptor_kind")
+    return store.list_rows("odour_receptors", "plant_code, distance_m, code", filters)
