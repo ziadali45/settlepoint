@@ -101,3 +101,62 @@ def dispersion_summary(store: Store, plant_code: str, since: str, until: str) ->
         "open_complaints": int(complaints["open_count"]),
         "partial": runs == 0,
     }
+
+
+def dispersion_trend(store: Store, plant_code: str) -> Row:
+    """Monthly run outcomes for one plant, oldest first."""
+    plant = plants.get_plant(store, plant_code)
+    rows = store.query_all(
+        "SELECT substr(run_on, 1, 7) AS month, COUNT(*) AS runs,"
+        " SUM(exceeds_threshold) AS exceeding, MAX(predicted_ou_m3) AS worst_ou_m3,"
+        " AVG(odour_hours_pct) AS mean_hours_pct"
+        " FROM odour_dispersion_runs WHERE plant_code = ?"
+        " GROUP BY month ORDER BY month",
+        (plant["code"],),
+    )
+    months = [
+        {
+            "month": row["month"],
+            "runs": int(row["runs"]),
+            "exceeding_runs": int(row["exceeding"]),
+            "exceedance_pct": round(100.0 * int(row["exceeding"]) / int(row["runs"]), 1),
+            "worst_predicted_ou_m3": _rounded(row["worst_ou_m3"]),
+            "mean_odour_hours_pct": _rounded(row["mean_hours_pct"]),
+        }
+        for row in rows
+    ]
+    return {"plant_code": plant["code"], "months": months, "partial": not months}
+
+
+def compare_dispersion(store: Store, since: str, until: str) -> Row:
+    """Rank plants by modelled exceedance over a period."""
+    window = specs.require_date_range(since, until)
+    rows = store.query_all(
+        "SELECT p.code AS plant_code, p.name AS plant_name,"
+        " COUNT(r.code) AS runs, COALESCE(SUM(r.exceeds_threshold), 0) AS exceeding,"
+        " MAX(r.predicted_ou_m3) AS worst_ou_m3, MAX(r.odour_hours_pct) AS worst_hours_pct"
+        " FROM plants p LEFT JOIN odour_dispersion_runs r"
+        " ON r.plant_code = p.code AND r.run_on BETWEEN ? AND ?"
+        " GROUP BY p.code ORDER BY exceeding DESC, worst_ou_m3 DESC, p.code",
+        window,
+    )
+    ranked = [
+        {
+            "plant_code": row["plant_code"],
+            "plant_name": row["plant_name"],
+            "runs": int(row["runs"]),
+            "exceeding_runs": int(row["exceeding"]),
+            "exceedance_pct": (
+                round(100.0 * int(row["exceeding"]) / int(row["runs"]), 1) if row["runs"] else None
+            ),
+            "worst_predicted_ou_m3": _rounded(row["worst_ou_m3"]),
+            "worst_odour_hours_pct": _rounded(row["worst_hours_pct"]),
+        }
+        for row in rows
+    ]
+    return {
+        "since": window[0],
+        "until": window[1],
+        "plants": ranked,
+        "partial": all(row["runs"] == 0 for row in ranked),
+    }
