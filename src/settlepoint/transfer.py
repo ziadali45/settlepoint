@@ -197,6 +197,8 @@ _TABLE_ORDER: tuple[str, ...] = (
     "odour_scenarios",
     "odour_dispersion_runs",
     "odour_mitigations",
+    "trade_risk_assessments",
+    "trade_risk_inspections",
     "audit_log",
 )
 
