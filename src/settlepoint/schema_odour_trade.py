@@ -86,4 +86,50 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
             ON odour_mitigations(source_code, status, kind);
         """,
     ),
+    (
+        80,
+        """
+        CREATE TABLE trade_risk_assessments (
+            code TEXT PRIMARY KEY,
+            consent_code TEXT NOT NULL REFERENCES trade_consents(code),
+            assessed_on TEXT NOT NULL,
+            discharge_days INTEGER NOT NULL CHECK (discharge_days >= 0),
+            load_variability_cv REAL NOT NULL CHECK (load_variability_cv >= 0),
+            mean_utilisation_pct REAL NOT NULL CHECK (mean_utilisation_pct >= 0),
+            toxic_substance_count INTEGER NOT NULL
+                CHECK (toxic_substance_count >= 0),
+            inhibitory_substance_count INTEGER NOT NULL
+                CHECK (inhibitory_substance_count >= 0),
+            compliance_breaches INTEGER NOT NULL CHECK (compliance_breaches >= 0),
+            assessed_results INTEGER NOT NULL CHECK (assessed_results >= 0),
+            spill_count_12m INTEGER NOT NULL CHECK (spill_count_12m >= 0),
+            spill_volume_m3 REAL NOT NULL CHECK (spill_volume_m3 >= 0),
+            variability_score REAL NOT NULL CHECK (variability_score >= 0),
+            substance_score REAL NOT NULL CHECK (substance_score >= 0),
+            compliance_score REAL NOT NULL CHECK (compliance_score >= 0),
+            spill_score REAL NOT NULL CHECK (spill_score >= 0),
+            total_score REAL NOT NULL CHECK (total_score >= 0 AND total_score <= 100),
+            band TEXT NOT NULL,
+            inspection_interval_days INTEGER NOT NULL
+                CHECK (inspection_interval_days > 0),
+            next_inspection_on TEXT NOT NULL,
+            notes TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX idx_trade_risk_consent
+            ON trade_risk_assessments(consent_code, assessed_on);
+        CREATE INDEX idx_trade_risk_band
+            ON trade_risk_assessments(band, total_score, assessed_on);
+        CREATE TABLE trade_risk_inspections (
+            code TEXT PRIMARY KEY,
+            assessment_code TEXT NOT NULL REFERENCES trade_risk_assessments(code),
+            inspected_on TEXT NOT NULL,
+            outcome TEXT NOT NULL,
+            findings TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX idx_trade_risk_inspections_assessment
+            ON trade_risk_inspections(assessment_code, inspected_on);
+        """,
+    ),
 )
