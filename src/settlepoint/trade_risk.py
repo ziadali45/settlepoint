@@ -33,8 +33,9 @@ import math
 from datetime import timedelta
 from typing import Any
 
-from settlepoint import entities, specs
-from settlepoint.store import Store
+from settlepoint import entities, specs, trade
+from settlepoint.errors import duplicate, invalid, not_found
+from settlepoint.store import Store, require_actor
 
 Row = dict[str, Any]
 BANDS = ("low", "moderate", "high", "critical")
@@ -113,4 +114,139 @@ def _window_stats(store: Store, consent: Row, assessed_on: str) -> Row:
         "flow_breaches": int(breaches["flow_breaches"]),
         "result_breaches": int(breaches["result_breaches"]),
         "assessed_results": int(breaches["assessed_results"]),
+    }
+
+
+_ASSESSMENT_SELECT = (
+    "SELECT a.*, c.customer_code, c.plant_code, c.status AS consent_status,"
+    " c.max_daily_flow_m3 FROM trade_risk_assessments a"
+    " JOIN trade_consents c ON c.code = a.consent_code"
+)
+
+
+def _assessment_payload(row: Row) -> Row:
+    return {**row, "partial": int(row["discharge_days"]) < 2}
+
+
+def assess(
+    store: Store,
+    actor: str | None,
+    code: str,
+    consent_code: str,
+    assessed_on: str,
+    *,
+    toxic_substance_count: int = 0,
+    inhibitory_substance_count: int = 0,
+    spill_count_12m: int = 0,
+    spill_volume_m3: float = 0.0,
+    notes: str = "",
+) -> Row:
+    """Score one consent; variability and breaches are derived."""
+    actor = require_actor(actor)
+    code = specs.require_code(code)
+    day = specs.parse_date(assessed_on, "assessed_on")
+    toxic = specs.require_non_negative_int(toxic_substance_count, "toxic_substance_count")
+    inhibitory = specs.require_non_negative_int(
+        inhibitory_substance_count, "inhibitory_substance_count"
+    )
+    spills = specs.require_non_negative_int(spill_count_12m, "spill_count_12m")
+    volume = specs.require_non_negative(spill_volume_m3, "spill_volume_m3")
+    if spills == 0 and volume > 0:
+        raise invalid("spill_volume_m3", "spill volume without a spill count")
+    with store.transaction():
+        consent = trade.get_consent(store, consent_code)
+        if store.exists("trade_risk_assessments", code):
+            raise duplicate("trade risk assessment", code)
+        stats = _window_stats(store, consent, day.isoformat())
+        breaches = int(stats["flow_breaches"]) + int(stats["result_breaches"])
+        scores = component_scores(
+            float(stats["load_variability_cv"]), toxic, inhibitory, breaches, spills, volume
+        )
+        total = round(sum(scores.values()), 2)
+        band, interval = band_for(total)
+        store.insert_row(
+            "trade_risk_assessments",
+            {
+                "code": code,
+                "consent_code": consent["code"],
+                "assessed_on": day.isoformat(),
+                "discharge_days": stats["discharge_days"],
+                "load_variability_cv": stats["load_variability_cv"],
+                "mean_utilisation_pct": stats["mean_utilisation_pct"],
+                "toxic_substance_count": toxic,
+                "inhibitory_substance_count": inhibitory,
+                "compliance_breaches": breaches,
+                "assessed_results": stats["assessed_results"],
+                "spill_count_12m": spills,
+                "spill_volume_m3": volume,
+                **scores,
+                "total_score": total,
+                "band": band,
+                "inspection_interval_days": interval,
+                "next_inspection_on": (day + timedelta(days=interval)).isoformat(),
+                "notes": specs.optional_text(notes, "notes"),
+                "created_at": specs.format_datetime(specs.now_utc()),
+            },
+        )
+        store.audit(actor, "assess", "trade_risk_assessment", code, f"{consent['code']} {band}")
+    return get_assessment(store, code)
+
+
+def get_assessment(store: Store, code: str) -> Row:
+    row = store.query_one(_ASSESSMENT_SELECT + " WHERE a.code = ?", (specs.require_code(code),))
+    if row is None:
+        raise not_found("trade risk assessment", specs.require_code(code))
+    inspections = store.query_all(
+        "SELECT * FROM trade_risk_inspections WHERE assessment_code = ?"
+        " ORDER BY inspected_on, code",
+        (row["code"],),
+    )
+    return {**_assessment_payload(row), "inspections": inspections, "weights": dict(WEIGHTS)}
+
+
+def list_assessments(
+    store: Store,
+    consent_code: str | None = None,
+    plant_code: str | None = None,
+    band: str | None = None,
+    since: str | None = None,
+    until: str | None = None,
+) -> list[Row]:
+    consent = specs.optional_code(consent_code, "consent")
+    plant = specs.optional_code(plant_code, "plant")
+    checked_band = specs.optional_choice(band, BANDS, "band")
+    window = specs.optional_date_range(since, until)
+    rows = store.query_all(
+        _ASSESSMENT_SELECT + " WHERE (? IS NULL OR a.consent_code = ?)"
+        " AND (? IS NULL OR c.plant_code = ?) AND (? IS NULL OR a.band = ?)"
+        " AND (? IS NULL OR a.assessed_on >= ?) AND (? IS NULL OR a.assessed_on <= ?)"
+        " ORDER BY a.assessed_on DESC, a.total_score DESC, a.code",
+        (consent, consent, plant, plant, checked_band, checked_band, *window),
+    )
+    return [_assessment_payload(row) for row in rows]
+
+
+def consent_history(store: Store, consent_code: str) -> Row:
+    """Score history for one consent with movement since the last."""
+    consent = trade.get_consent(store, consent_code)
+    rows = store.query_all(
+        _ASSESSMENT_SELECT + " WHERE a.consent_code = ? ORDER BY a.assessed_on, a.code",
+        (consent["code"],),
+    )
+    history = [_assessment_payload(row) for row in rows]
+    latest = history[-1] if history else None
+    previous = history[-2] if len(history) >= 2 else None
+    return {
+        "consent_code": consent["code"],
+        "customer_code": consent["customer_code"],
+        "plant_code": consent["plant_code"],
+        "assessments": history,
+        "latest_band": latest["band"] if latest else None,
+        "latest_score": latest["total_score"] if latest else None,
+        "score_change": (
+            round(float(latest["total_score"]) - float(previous["total_score"]), 2)
+            if latest and previous
+            else None
+        ),
+        "partial": latest is None,
     }
