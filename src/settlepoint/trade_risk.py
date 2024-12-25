@@ -250,3 +250,123 @@ def consent_history(store: Store, consent_code: str) -> Row:
         ),
         "partial": latest is None,
     }
+
+
+_LATEST = (
+    "SELECT a.*, c.customer_code, c.plant_code, c.status AS consent_status"
+    " FROM trade_risk_assessments a JOIN trade_consents c ON c.code = a.consent_code"
+    " WHERE a.code = (SELECT a2.code FROM trade_risk_assessments a2"
+    "  WHERE a2.consent_code = a.consent_code"
+    "  ORDER BY a2.assessed_on DESC, a2.code DESC LIMIT 1)"
+)
+
+
+def watchlist(store: Store, plant_code: str | None = None, min_score: float = 50.0) -> Row:
+    """Latest assessment per consent at or above a score, worst first."""
+    plant = specs.optional_code(plant_code, "plant")
+    floor = specs.require_non_negative(min_score, "min_score")
+    if floor > 100.0:
+        raise invalid("min_score", "must be at most 100")
+    rows = store.query_all(
+        _LATEST + " AND (? IS NULL OR c.plant_code = ?) AND a.total_score >= ?"
+        " ORDER BY a.total_score DESC, a.consent_code",
+        (plant, plant, floor),
+    )
+    entries = [_assessment_payload(row) for row in rows]
+    return {
+        "plant_code": plant,
+        "min_score": floor,
+        "entries": entries,
+        "critical": sum(1 for row in entries if row["band"] == "critical"),
+        "high": sum(1 for row in entries if row["band"] == "high"),
+        "partial": not entries,
+    }
+
+
+def due_inspections(store: Store, as_of: str | None = None, plant_code: str | None = None) -> Row:
+    """Latest assessments whose inspection date has arrived.
+
+    An assessment stops being due once an inspection is recorded
+    against it on or after its assessment date.
+    """
+    day = specs.as_of_day(as_of)
+    plant = specs.optional_code(plant_code, "plant")
+    rows = store.query_all(
+        _LATEST + " AND (? IS NULL OR c.plant_code = ?) AND a.next_inspection_on <= ?"
+        " AND NOT EXISTS (SELECT 1 FROM trade_risk_inspections i"
+        "  WHERE i.assessment_code = a.code AND i.inspected_on >= a.assessed_on)"
+        " ORDER BY a.next_inspection_on, a.total_score DESC",
+        (plant, plant, day.isoformat()),
+    )
+    entries = [
+        {
+            **_assessment_payload(row),
+            "days_overdue": (day - specs.parse_date(str(row["next_inspection_on"]), "due")).days,
+        }
+        for row in rows
+    ]
+    return {"as_of": day.isoformat(), "plant_code": plant, "due": entries, "partial": not entries}
+
+
+def record_inspection(
+    store: Store,
+    actor: str | None,
+    code: str,
+    assessment_code: str,
+    inspected_on: str,
+    outcome: str,
+    *,
+    findings: str = "",
+) -> Row:
+    """Record an inspection against one risk assessment."""
+    day = specs.parse_date(inspected_on, "inspected_on")
+    checked_outcome = specs.require_choice(outcome, INSPECTION_OUTCOMES, "outcome")
+    if checked_outcome == "enforcement" and not findings.strip():
+        raise invalid("findings", "an enforcement inspection states its findings")
+
+    def not_before_assessment(assessment: Row) -> None:
+        if day.isoformat() < str(assessment["assessed_on"]):
+            raise invalid("inspected_on", "must not precede the assessment")
+
+    return entities.create_child_entity(
+        store,
+        require_actor(actor),
+        INSPECTION_REGISTRY,
+        specs.require_code(code),
+        get_assessment,
+        assessment_code,
+        "assessment_code",
+        {
+            "inspected_on": day.isoformat(),
+            "outcome": checked_outcome,
+            "findings": specs.optional_text(findings, "findings"),
+        },
+        get_inspection,
+        audit_prefix="assessment",
+        check=not_before_assessment,
+    )
+
+
+def get_inspection(store: Store, code: str) -> Row:
+    row = store.query_one(
+        "SELECT i.*, a.consent_code, a.band, a.total_score FROM trade_risk_inspections i"
+        " JOIN trade_risk_assessments a ON a.code = i.assessment_code WHERE i.code = ?",
+        (specs.require_code(code),),
+    )
+    if row is None:
+        raise not_found("trade risk inspection", specs.require_code(code))
+    return row
+
+
+def list_inspections(
+    store: Store, consent_code: str | None = None, outcome: str | None = None
+) -> list[Row]:
+    consent = specs.optional_code(consent_code, "consent")
+    checked = specs.optional_choice(outcome, INSPECTION_OUTCOMES, "outcome")
+    return store.query_all(
+        "SELECT i.*, a.consent_code, a.band, a.total_score FROM trade_risk_inspections i"
+        " JOIN trade_risk_assessments a ON a.code = i.assessment_code"
+        " WHERE (? IS NULL OR a.consent_code = ?) AND (? IS NULL OR i.outcome = ?)"
+        " ORDER BY i.inspected_on DESC, i.code",
+        (consent, consent, checked, checked),
+    )
