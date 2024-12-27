@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import odour_dispersion, odour_mitigations
+from settlepoint import odour_dispersion, odour_mitigations, trade_risk
 from settlepoint.cli_parser_ops import Group, Leaf, code_leaf, plant_arg, status_arg, status_filter
 
 
@@ -98,3 +98,38 @@ def register_dispersion(sub: Any, leaf: Leaf, group: Group) -> None:
     cmd.add_argument("--run", required=True)
     cmd.add_argument("--mitigation", required=True)
     _reports(leaf, g, "dispersion")
+
+
+def register_trade_risk(sub: Any, leaf: Leaf, group: Group) -> None:
+    g = group("trade-risk", "trade-effluent discharger risk scoring")
+    cmd = code_leaf(leaf, g, "assess", "trade_risk_assess", "score one consent")
+    cmd.add_argument("--consent", required=True)
+    cmd.add_argument("--assessed-on", required=True)
+    cmd.add_argument("--toxic-count", type=int, default=0)
+    cmd.add_argument("--inhibitory-count", type=int, default=0)
+    cmd.add_argument("--spill-count", type=int, default=0)
+    cmd.add_argument("--spill-volume-m3", type=float, default=0.0)
+    cmd.add_argument("--notes", default="")
+    cmd = leaf(g, "list", "trade_risk_list", "list risk assessments")
+    cmd.add_argument("--consent")
+    plant_arg(cmd)
+    cmd.add_argument("--band", choices=trade_risk.BANDS)
+    _window(cmd)
+    code_leaf(leaf, g, "show", "trade_risk_show", "show a risk assessment")
+    cmd = leaf(g, "history", "trade_risk_history", "score history for one consent")
+    cmd.add_argument("--consent", required=True)
+    cmd = leaf(g, "watchlist", "trade_risk_watchlist", "high-risk dischargers, worst first")
+    plant_arg(cmd)
+    cmd.add_argument("--min-score", type=float, default=50.0)
+    cmd = leaf(g, "due", "trade_risk_due", "inspections due")
+    cmd.add_argument("--as-of")
+    plant_arg(cmd)
+    cmd = code_leaf(leaf, g, "inspection-add", "trade_risk_inspection_add", "record inspection")
+    cmd.add_argument("--assessment", required=True)
+    cmd.add_argument("--inspected-on", required=True)
+    cmd.add_argument("--outcome", required=True, choices=trade_risk.INSPECTION_OUTCOMES)
+    cmd.add_argument("--findings", default="")
+    cmd = leaf(g, "inspections", "trade_risk_inspections", "list inspections")
+    cmd.add_argument("--consent")
+    cmd.add_argument("--outcome", choices=trade_risk.INSPECTION_OUTCOMES)
+    _reports(leaf, g, "trade_risk")
