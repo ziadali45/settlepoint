@@ -438,6 +438,38 @@ downgrade, hold advice or no assessment), `reuse summary`
 noncompliant or schemes are on hold), `reuse trend`,
 `reuse compare` (rank plants by compliance).
 
+Odour dispersion: `dispersion source-add` (emission source with
+odour/H2S rates), `dispersion source-list`,
+`dispersion source-show` (runs, exceeding runs, open complaints
+for its kind), `dispersion source-status`,
+`dispersion receptor-add` (distance, bearing, threshold),
+`dispersion receptor-list`, `dispersion receptor-show`,
+`dispersion scenario-add` (wind, stability class, frequency),
+`dispersion scenario-list`, `dispersion scenario-show`,
+`dispersion run` (Gaussian-plume screening prediction and
+odour-hour estimate; exit 1 over threshold), `dispersion runs`,
+`dispersion run-show`, `dispersion mitigation-add`
+(cover/scrubber efficiency and cost), `dispersion mitigations`,
+`dispersion mitigation-status`, `dispersion mitigation-compare`
+(before/after one run; exit 1 if still over threshold),
+`dispersion summary` (exceedance, worst source/receptor,
+mitigations, complaints; exit 1 when partial, exceeding or
+complaints are open), `dispersion trend`, `dispersion compare`
+(rank plants by exceedance).
+
+Trade-effluent risk: `trade-risk assess` (weighted 0-100 score
+from load variability, toxic/inhibitory substances, compliance
+breaches and spills, with band and inspection interval; exit 1
+on high/critical or partial data), `trade-risk list`,
+`trade-risk show`, `trade-risk history` (score movement for one
+consent), `trade-risk watchlist` (latest score per consent at
+or above a floor, worst first; exit 1 when non-empty),
+`trade-risk due` (inspections due; exit 1 when any),
+`trade-risk inspection-add`, `trade-risk inspections`,
+`trade-risk summary` (bands, worst consents, inspections; exit
+1 when partial or high/critical present), `trade-risk trend`,
+`trade-risk compare` (rank plants by mean risk).
+
 Permit forecasting: `permit-forecast forecast` (recent effluent
 lab trend bucketed by the limit averaging period, projected
 breach date, headroom, breach probability and risk band; exit 1
