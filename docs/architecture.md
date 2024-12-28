@@ -172,7 +172,13 @@ and `requirements-build.lock`.
      reporting in `valorisation_reports`), effluent reuse
      quality tiers and supply schemes (`reuse_tiers`, assessments
      in `reuse_quality`, incidents in `reuse_incidents`,
-     reporting in `reuse_reports`).
+     reporting in `reuse_reports`), odour dispersion screening
+     with a Gaussian plume over sources, receptors and weather
+     scenarios (`odour_dispersion`, mitigations in
+     `odour_mitigations`, reporting in `odour_reports`), and
+     trade-effluent discharger risk scoring from load
+     variability, substances, compliance and spills
+     (`trade_risk`, reporting in `trade_risk_reports`).
      Shared summary, monthly-trend and
      plant-ranking shapes for the daily-reading modules live in
      `ranking`, so league-table rules (unmeasured plants last,
@@ -199,7 +205,7 @@ and `requirements-build.lock`.
    `cli_parser_hydro`, `cli_parser_sludge_routes`,
    `cli_parser_energy_plan`, `cli_parser_flow`,
    `cli_parser_air`, `cli_parser_network_ops`,
-   `cli_parser_reuse`),
+   `cli_parser_reuse`, `cli_parser_odour_trade`),
    thin handlers (`cli_handlers_ops`, `cli_handlers_network`,
    `cli_handlers_resources`, `cli_handlers_admin`,
    `cli_handlers_analytics`, `cli_handlers_process`,
@@ -210,8 +216,8 @@ and `requirements-build.lock`.
    `cli_handlers_dose`, `cli_handlers_hydro`,
    `cli_handlers_sludge_routes`, `cli_handlers_energy_plan`,
    `cli_handlers_flow`, `cli_handlers_air`,
-   `cli_handlers_network_ops`, `cli_handlers_reuse`, shared
-   types in
+   `cli_handlers_network_ops`, `cli_handlers_reuse`,
+   `cli_handlers_odour_trade`, shared types in
    `cli_support`) that unpack arguments, call one domain function and
    decide the exit code, text rendering (`cli_render`), and the entry
    point (`cli`) that resolves
