@@ -79,6 +79,8 @@ def test_lab_results_csv_and_bad_dataset(
         "wet_weather_forecasts",
         "valorisation_dispatches",
         "reuse_assessments",
+        "dispersion_runs",
+        "trade_risk_assessments",
     }
 
 
