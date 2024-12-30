@@ -39,7 +39,8 @@ permit_forecast_snapshots, calibration, rdii, sludge_allocations,
 wet_weather_forecasts, dispatch, heat, drought_observations,
 cso_forecasts, blower_observations, biosolids_qa, flush_events,
 fuel_deliveries, fuel_readings, valorisation_dispatches,
-reuse_assessments; optional
+reuse_assessments, dispersion_runs, trade_risk_assessments;
+optional
 `--plant`/`--since`/`--until` filters),
 `import`, `backup`,
 `restore`, `audit`. Roles: `role set`, `role list`, `role remove`
