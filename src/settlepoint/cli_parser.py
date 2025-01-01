@@ -27,6 +27,7 @@ from settlepoint.cli_parser_flow import register_flow
 from settlepoint.cli_parser_hydro import register_hydro
 from settlepoint.cli_parser_network import register_network
 from settlepoint.cli_parser_network_ops import register_network_ops
+from settlepoint.cli_parser_odour_trade import register_dispersion, register_trade_risk
 from settlepoint.cli_parser_ops import register_operations
 from settlepoint.cli_parser_process import register_process
 from settlepoint.cli_parser_pump_chem import register_chem_supply, register_pump_opt
@@ -91,6 +92,8 @@ def build_parser() -> argparse.ArgumentParser:
     register_reuse(sub, leaf, group)
     register_pump_opt(sub, leaf, group)
     register_chem_supply(sub, leaf, group)
+    register_dispersion(sub, leaf, group)
+    register_trade_risk(sub, leaf, group)
     return parser
 
 

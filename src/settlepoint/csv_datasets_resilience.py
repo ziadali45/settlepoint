@@ -211,4 +211,47 @@ RESILIENCE_DATASETS: dict[str, tuple[tuple[str, ...], str]] = {
         " AND (? IS NULL OR d.ordered_on >= ?) AND (? IS NULL OR d.ordered_on <= ?)"
         " ORDER BY d.ordered_on, d.code",
     ),
+    "dispersion_runs": (
+        (
+            "plant_code",
+            "code",
+            "source_code",
+            "receptor_code",
+            "scenario_code",
+            "run_on",
+            "predicted_ou_m3",
+            "predicted_h2s_ug_m3",
+            "threshold_ou_m3",
+            "odour_hours_pct",
+            "exceeds_threshold",
+        ),
+        "SELECT plant_code, code, source_code, receptor_code, scenario_code, run_on,"
+        " predicted_ou_m3, predicted_h2s_ug_m3, threshold_ou_m3, odour_hours_pct,"
+        " exceeds_threshold FROM odour_dispersion_runs"
+        " WHERE (? IS NULL OR plant_code = ?)"
+        " AND (? IS NULL OR run_on >= ?) AND (? IS NULL OR run_on <= ?)"
+        " ORDER BY run_on, code",
+    ),
+    "trade_risk_assessments": (
+        (
+            "plant_code",
+            "code",
+            "consent_code",
+            "customer_code",
+            "assessed_on",
+            "load_variability_cv",
+            "compliance_breaches",
+            "spill_count_12m",
+            "total_score",
+            "band",
+            "next_inspection_on",
+        ),
+        "SELECT c.plant_code, a.code, a.consent_code, c.customer_code, a.assessed_on,"
+        " a.load_variability_cv, a.compliance_breaches, a.spill_count_12m,"
+        " a.total_score, a.band, a.next_inspection_on"
+        " FROM trade_risk_assessments a JOIN trade_consents c ON c.code = a.consent_code"
+        " WHERE (? IS NULL OR c.plant_code = ?)"
+        " AND (? IS NULL OR a.assessed_on >= ?) AND (? IS NULL OR a.assessed_on <= ?)"
+        " ORDER BY a.assessed_on, a.code",
+    ),
 }

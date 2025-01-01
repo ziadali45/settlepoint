@@ -81,6 +81,8 @@ def test_lab_results_csv_and_bad_dataset(
         "reuse_assessments",
         "pump_optimisation_runs",
         "chem_supply_deliveries",
+        "dispersion_runs",
+        "trade_risk_assessments",
     }
 
 
