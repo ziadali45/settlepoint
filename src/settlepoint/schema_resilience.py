@@ -90,4 +90,42 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
             ON resilience_plan_actions(plan_code, status, priority, due_on);
         """,
     ),
+    (
+        84,
+        """
+        CREATE TABLE cctv_surveys (
+            code TEXT PRIMARY KEY,
+            pipe_code TEXT NOT NULL REFERENCES pipe_segments(code),
+            surveyed_on TEXT NOT NULL,
+            direction TEXT NOT NULL DEFAULT 'downstream',
+            surveyed_length_m REAL NOT NULL CHECK (surveyed_length_m > 0),
+            crew TEXT NOT NULL DEFAULT '',
+            status TEXT NOT NULL DEFAULT 'complete',
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX idx_cctv_surveys_pipe
+            ON cctv_surveys(pipe_code, surveyed_on);
+        CREATE INDEX idx_cctv_surveys_date
+            ON cctv_surveys(surveyed_on, status);
+        CREATE TABLE cctv_defects (
+            code TEXT PRIMARY KEY,
+            survey_code TEXT NOT NULL REFERENCES cctv_surveys(code),
+            defect_code TEXT NOT NULL,
+            category TEXT NOT NULL,
+            severity INTEGER NOT NULL CHECK (severity BETWEEN 1 AND 5),
+            chainage_m REAL NOT NULL CHECK (chainage_m >= 0),
+            clock_position INTEGER
+                CHECK (clock_position IS NULL
+                    OR clock_position BETWEEN 1 AND 12),
+            extent_pct REAL CHECK (extent_pct IS NULL
+                OR (extent_pct >= 0 AND extent_pct <= 100)),
+            note TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX idx_cctv_defects_survey
+            ON cctv_defects(survey_code, category, severity);
+        CREATE INDEX idx_cctv_defects_code
+            ON cctv_defects(defect_code, severity);
+        """,
+    ),
 )
