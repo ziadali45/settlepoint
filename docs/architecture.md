@@ -96,7 +96,8 @@ and `requirements-build.lock`.
      effectiveness in `flushing_reports`),
      standby fuel tanks and readings (`fuel`, autonomy and
      resilience in `fuel_resilience`, reorder and resilience
-     reporting in `fuel_reports`).
+     reporting in `fuel_reports`), asset criticality scoring,
+     climate hazard exposure and adaptation options (`resilience`).
    - Trade-effluent consents, strength limits and discharge compliance
      (`trade`), strength-based consent charging (`charging`); permit
      renewal workflow (`renewals`), renewal start-by forecasting
