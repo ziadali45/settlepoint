@@ -142,3 +142,142 @@ def get_assessment(store: Store, code: str) -> Row:
         raise not_found("resilience assessment", specs.require_code(code))
     return row
 
+
+def list_assessments(
+    store: Store,
+    plant_code: str | None = None,
+    asset_code: str | None = None,
+    status: str | None = None,
+    band: str | None = None,
+) -> list[Row]:
+    """Assessments worst-first, optionally scoped to plant or asset."""
+    plant = specs.optional_code(plant_code, "plant")
+    asset = specs.optional_code(asset_code, "asset")
+    checked_status = specs.optional_choice(status, ASSESSMENT_STATUSES, "status")
+    checked_band = specs.optional_choice(band, RISK_BANDS, "band")
+    return store.query_all(
+        _ASSESSMENT_SELECT
+        + " WHERE (? IS NULL OR a.plant_code = ?) AND (? IS NULL OR a.asset_code = ?)"
+        " AND (? IS NULL OR a.status = ?) AND (? IS NULL OR a.risk_band = ?)"
+        " ORDER BY a.risk_score DESC, a.assessed_on DESC, a.code",
+        (plant, plant, asset, asset, checked_status, checked_status, checked_band, checked_band),
+    )
+
+
+EXPOSURE_LABELS = {1: "minimal", 2: "low", 3: "moderate", 4: "high", 5: "severe"}
+
+
+def _exposure_payload(row: Row) -> Row:
+    return {**row, "level_label": EXPOSURE_LABELS[int(row["exposure_level"])]}
+
+
+def set_exposure(
+    store: Store,
+    actor: str | None,
+    code: str,
+    plant_code: str,
+    hazard: str,
+    scenario: str,
+    exposure_level: int,
+    assessed_on: str,
+    *,
+    asset_code: str | None = None,
+    note: str = "",
+) -> Row:
+    """Record or refresh one hazard exposure for a plant or asset scope.
+
+    One row per (plant, asset, hazard, scenario): re-setting the same
+    scope updates level, date and note under the original code.
+    """
+    actor = require_actor(actor)
+    code = specs.require_code(code)
+    checked_hazard = specs.require_choice(hazard, HAZARDS, "hazard")
+    checked_scenario = specs.require_choice(scenario, SCENARIOS, "scenario")
+    level = specs.require_int_between(exposure_level, "exposure_level", 1, 5)
+    day = specs.parse_date(assessed_on, "assessed_on").isoformat()
+    with store.transaction():
+        plant = plants.get_plant(store, plant_code)
+        asset = _checked_asset(store, str(plant["code"]), asset_code)
+        existing = store.query_one(
+            "SELECT * FROM climate_exposures WHERE plant_code = ?"
+            " AND COALESCE(asset_code, '') = COALESCE(?, '')"
+            " AND hazard = ? AND scenario = ?",
+            (plant["code"], asset, checked_hazard, checked_scenario),
+        )
+        now = specs.format_datetime(specs.now_utc())
+        if existing is not None:
+            store.execute(
+                "UPDATE climate_exposures SET exposure_level = ?, assessed_on = ?,"
+                " note = ?, updated_at = ? WHERE code = ?",
+                (level, day, specs.optional_text(note, "note"), now, existing["code"]),
+            )
+            store.audit(
+                actor,
+                "update",
+                "climate_exposure",
+                str(existing["code"]),
+                f"{checked_hazard}/{checked_scenario} level={level}",
+            )
+            return _exposure_payload(
+                store.fetch_code("climate_exposures", "climate exposure", str(existing["code"]))
+            )
+        if store.exists("climate_exposures", code):
+            raise conflict(f"climate exposure {code!r} already exists for another scope")
+        store.insert_row(
+            "climate_exposures",
+            {
+                "code": code,
+                "plant_code": plant["code"],
+                "asset_code": asset,
+                "hazard": checked_hazard,
+                "scenario": checked_scenario,
+                "exposure_level": level,
+                "assessed_on": day,
+                "note": specs.optional_text(note, "note"),
+                "created_at": now,
+                "updated_at": now,
+            },
+        )
+        store.audit(
+            actor,
+            "create",
+            "climate_exposure",
+            code,
+            f"{checked_hazard}/{checked_scenario} level={level}",
+        )
+    return _exposure_payload(store.fetch_code("climate_exposures", "climate exposure", code))
+
+
+def list_exposures(
+    store: Store,
+    plant_code: str | None = None,
+    hazard: str | None = None,
+    scenario: str | None = None,
+    min_level: int | None = None,
+) -> list[Row]:
+    """Exposures worst-first across plants, hazards and scenarios."""
+    plant = specs.optional_code(plant_code, "plant")
+    checked_hazard = specs.optional_choice(hazard, HAZARDS, "hazard")
+    checked_scenario = specs.optional_choice(scenario, SCENARIOS, "scenario")
+    floor = (
+        specs.require_int_between(min_level, "min_level", 1, 5) if min_level is not None else None
+    )
+    rows = store.query_all(
+        "SELECT e.*, p.name AS plant_name, ast.name AS asset_name"
+        " FROM climate_exposures e JOIN plants p ON p.code = e.plant_code"
+        " LEFT JOIN assets ast ON ast.code = e.asset_code"
+        " WHERE (? IS NULL OR e.plant_code = ?) AND (? IS NULL OR e.hazard = ?)"
+        " AND (? IS NULL OR e.scenario = ?) AND (? IS NULL OR e.exposure_level >= ?)"
+        " ORDER BY e.exposure_level DESC, e.plant_code, e.hazard, e.scenario, e.code",
+        (
+            plant,
+            plant,
+            checked_hazard,
+            checked_hazard,
+            checked_scenario,
+            checked_scenario,
+            floor,
+            floor,
+        ),
+    )
+    return [_exposure_payload(row) for row in rows]
