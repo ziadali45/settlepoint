@@ -128,3 +128,129 @@ def set_plan_status(store: Store, actor: str | None, code: str, status: str) -> 
         )
         store.audit(actor, "status", "resilience_plan", str(plan["code"]), target)
     return get_plan(store, str(plan["code"]))
+
+
+_ACTION_SELECT = (
+    "SELECT a.*, p.plant_code AS plant_code, p.status AS plan_status,"
+    " o.name AS option_name FROM resilience_plan_actions a"
+    " JOIN resilience_plans p ON p.code = a.plan_code"
+    " LEFT JOIN adaptation_options o ON o.code = a.option_code"
+)
+
+
+def _action_payload(row: Row, as_of: str) -> Row:
+    overdue = str(row["status"]) in ("pending", "in_progress") and str(row["due_on"]) < as_of
+    return {
+        **row,
+        "cost": specs.format_money(int(row["cost_cents"])),
+        "overdue": overdue,
+        "as_of": as_of,
+    }
+
+
+def add_action(
+    store: Store,
+    actor: str | None,
+    code: str,
+    plan_code: str,
+    title: str,
+    priority: int,
+    due_on: str,
+    *,
+    option_code: str | None = None,
+    owner: str = "",
+    cost: str | None = None,
+) -> Row:
+    """Add one prioritised action to a draft or active plan."""
+    actor = require_actor(actor)
+    code = specs.require_code(code)
+    checked_priority = specs.require_int_between(priority, "priority", 1, 5)
+    due = specs.parse_date(due_on, "due_on").isoformat()
+    with store.transaction():
+        plan = store.fetch_code("resilience_plans", "resilience plan", plan_code)
+        if plan["status"] not in ("draft", "active"):
+            raise conflict(f"a {plan['status']} plan cannot take new actions")
+        option = None
+        if option_code is not None:
+            option = store.fetch_code("adaptation_options", "adaptation option", option_code)
+            if option["plant_code"] != plan["plant_code"]:
+                raise conflict("option belongs to another plant than the plan")
+            if option["status"] == "rejected":
+                raise conflict("a rejected option cannot be planned")
+        if cost is not None:
+            cost_cents = specs.parse_money_cents(cost, "cost")
+        elif option is not None:
+            cost_cents = int(option["cost_cents"])
+        else:
+            cost_cents = 0
+        return entities.create_entity(
+            store,
+            actor,
+            ACTION_REGISTRY,
+            code,
+            {
+                "plan_code": plan["code"],
+                "option_code": option["code"] if option else None,
+                "title": specs.require_text(title, "title"),
+                "priority": checked_priority,
+                "due_on": due,
+                "owner": specs.optional_text(owner, "owner", max_length=200),
+                "cost_cents": cost_cents,
+                "status": "pending",
+                "completed_on": None,
+            },
+            lambda s, c: get_action(s, c),
+            audit_detail=f"plan={plan['code']} priority={checked_priority}",
+        )
+
+
+def get_action(store: Store, code: str, as_of: str | None = None) -> Row:
+    day = specs.as_of_day(as_of).isoformat()
+    row = store.query_one(_ACTION_SELECT + " WHERE a.code = ?", (specs.require_code(code),))
+    if row is None:
+        raise not_found("resilience action", specs.require_code(code))
+    return _action_payload(row, day)
+
+
+def list_actions(
+    store: Store,
+    plan_code: str | None = None,
+    status: str | None = None,
+    as_of: str | None = None,
+    overdue_only: bool = False,
+) -> list[Row]:
+    """Actions priority-first, then by due date, with overdue flags."""
+    day = specs.as_of_day(as_of).isoformat()
+    plan = specs.optional_code(plan_code, "plan")
+    checked_status = specs.optional_choice(status, ACTION_STATUSES, "status")
+    rows = store.query_all(
+        _ACTION_SELECT + " WHERE (? IS NULL OR a.plan_code = ?) AND (? IS NULL OR a.status = ?)"
+        " ORDER BY a.priority, a.due_on, a.code",
+        (plan, plan, checked_status, checked_status),
+    )
+    payloads = [_action_payload(row, day) for row in rows]
+    return [item for item in payloads if item["overdue"]] if overdue_only else payloads
+
+
+def set_action_status(
+    store: Store, actor: str | None, code: str, status: str, *, completed_on: str | None = None
+) -> Row:
+    """Move an action through delivery; done states its completion date."""
+    actor = require_actor(actor)
+    target = specs.require_choice(status, ACTION_STATUSES, "status")
+    day = specs.parse_date(completed_on, "completed_on").isoformat() if completed_on else None
+    if target == "done" and day is None:
+        raise conflict("completing an action requires its completion date")
+    if target != "done" and day is not None:
+        raise conflict("only a done action carries a completion date")
+    with store.transaction():
+        action = store.fetch_code("resilience_plan_actions", "resilience action", code)
+        specs.require_transition(
+            "resilience action", ACTION_TRANSITIONS, str(action["status"]), target
+        )
+        store.execute(
+            "UPDATE resilience_plan_actions SET status = ?, completed_on = ? WHERE code = ?",
+            (target, day, action["code"]),
+        )
+        store.audit(actor, "status", "resilience_action", str(action["code"]), target)
+    return get_action(store, str(action["code"]))
