@@ -10,7 +10,7 @@ from __future__ import annotations
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
-from settlepoint import plants, resilience, specs
+from settlepoint import plants, ranking, resilience, specs
 from settlepoint.store import Store
 
 Row = dict[str, Any]
@@ -133,3 +133,56 @@ def resilience_summary(store: Store, plant_code: str, since: str, until: str) ->
         "top_risks": top,
         "partial": current == 0,
     }
+
+
+def resilience_trend(store: Store, plant_code: str) -> Row:
+    """Monthly assessment volume, average score and implementations."""
+    plant = plants.get_plant(store, plant_code)
+    assessed = store.query_all(
+        "SELECT substr(assessed_on, 1, 7) AS month, COUNT(*) AS assessments,"
+        " AVG(risk_score) AS avg_score, MAX(risk_score) AS max_score"
+        " FROM resilience_assessments WHERE plant_code = ?"
+        " GROUP BY month ORDER BY month",
+        (plant["code"],),
+    )
+    implemented = {
+        str(row["month"]): int(row["implemented"])
+        for row in store.query_all(
+            "SELECT substr(implemented_on, 1, 7) AS month, COUNT(*) AS implemented"
+            " FROM adaptation_options WHERE plant_code = ? AND implemented_on IS NOT NULL"
+            " GROUP BY month",
+            (plant["code"],),
+        )
+    }
+    months = [
+        {
+            "month": row["month"],
+            "assessments": int(row["assessments"]),
+            "avg_risk_score": round(float(row["avg_score"]), 2),
+            "max_risk_score": int(row["max_score"]),
+            "implemented_options": implemented.get(str(row["month"]), 0),
+        }
+        for row in assessed
+    ]
+    worst = max(months, key=lambda item: float(item["avg_risk_score"]), default=None)
+    best = min(months, key=lambda item: float(item["avg_risk_score"]), default=None)
+    return {
+        "plant_code": plant["code"],
+        "months": months,
+        "worst_month": worst["month"] if worst else None,
+        "best_month": best["month"] if best else None,
+        "partial": not months,
+    }
+
+
+def compare_resilience(store: Store, since: str, until: str) -> Row:
+    """Rank plants by average residual risk, lowest first."""
+    return ranking.compare_plants(
+        store,
+        since,
+        until,
+        resilience_summary,
+        "avg_residual_score",
+        "lowest_residual_risk",
+        higher_is_better=False,
+    )
