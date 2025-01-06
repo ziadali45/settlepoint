@@ -98,7 +98,8 @@ and `requirements-build.lock`.
      resilience in `fuel_resilience`, reorder and resilience
      reporting in `fuel_reports`), asset criticality scoring,
      climate hazard exposure and adaptation options (`resilience`,
-     plans and prioritised actions in `resilience_plans`).
+     plans and prioritised actions in `resilience_plans`, reporting
+     in `resilience_reports`).
    - Trade-effluent consents, strength limits and discharge compliance
      (`trade`), strength-based consent charging (`charging`); permit
      renewal workflow (`renewals`), renewal start-by forecasting
