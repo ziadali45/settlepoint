@@ -139,3 +139,45 @@ def test_plan_actions_budget_and_overdue(seeded: Store) -> None:
     resilience_plans.set_action_status(seeded, ACTOR, "AC2", "deferred")
     completed = resilience_plans.set_plan_status(seeded, ACTOR, "PL1", "completed")
     assert completed["completion_pct"] == 50.0
+
+
+def test_summary_trend_compare(seeded: Store) -> None:
+    from settlepoint import plants, resilience_reports
+
+    plants.create_plant(seeded, ACTOR, "SOUTH", "South Works", 10000.0)
+    resilience.create_assessment(
+        seeded, ACTOR, "RA1", "NORTH", "2026-01-10", 5, 4, asset_code="PUMP1"
+    )
+    resilience.create_assessment(seeded, ACTOR, "RA2", "NORTH", "2026-02-10", 3, 3)
+    resilience.create_assessment(seeded, ACTOR, "RA3", "SOUTH", "2026-01-20", 2, 2)
+    resilience.set_exposure(seeded, ACTOR, "EX1", "NORTH", "flood", "2050", 5, "2026-01-15")
+    resilience.set_exposure(seeded, ACTOR, "EX2", "NORTH", "heat", "2050", 3, "2026-01-15")
+    for code, pct, cost in (("OP1", 50.0, "10000"), ("OP2", 20.0, "4000")):
+        resilience.create_option(seeded, ACTOR, code, "RA1", code, "barrier", cost, pct)
+        resilience.set_option_status(seeded, ACTOR, code, "approved")
+        resilience.set_option_status(seeded, ACTOR, code, "funded")
+        resilience.set_option_status(
+            seeded, ACTOR, code, "implemented", implemented_on="2026-03-01"
+        )
+    summary = resilience_reports.resilience_summary(seeded, "NORTH", "2026-01-01", "2026-12-31")
+    assert summary["current_assessments"] == 2
+    assert summary["avg_risk_score"] == 14.5
+    assert summary["extreme_assessments"] == 1
+    # RA1 residual 20 * 0.5 * 0.8 = 8.0; RA2 residual 9.0; mean 8.5.
+    assert summary["avg_residual_score"] == 8.5
+    assert summary["top_risks"][0]["residual_score"] == 8.0
+    assert summary["implemented_cost_cents"] == 1_400_000
+    assert {row["hazard"]: row["max_level"] for row in summary["hazards"]} == {
+        "flood": 5,
+        "heat": 3,
+    }
+    assert summary["partial"] is False
+    trend = resilience_reports.resilience_trend(seeded, "NORTH")
+    assert [month["month"] for month in trend["months"]] == ["2026-01", "2026-02"]
+    assert trend["months"][0]["avg_risk_score"] == 20.0
+    assert trend["worst_month"] == "2026-01"
+    compared = resilience_reports.compare_resilience(seeded, "2026-01-01", "2026-12-31")
+    assert compared["lowest_residual_risk"] == "SOUTH"
+    assert compared["plants"][0]["avg_residual_score"] == 4.0
+    empty = resilience_reports.resilience_summary(seeded, "SOUTH", "2025-01-01", "2025-12-31")
+    assert empty["assessments_in_period"] == 0
