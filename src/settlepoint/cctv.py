@@ -14,8 +14,9 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import entities
-from settlepoint.store import Store
+from settlepoint import entities, specs
+from settlepoint.errors import conflict, invalid, not_found
+from settlepoint.store import Store, require_actor
 
 Row = dict[str, Any]
 DIRECTIONS = ("downstream", "upstream")
@@ -135,3 +136,100 @@ def _grades(store: Store, survey_codes: list[str]) -> dict[str, Row]:
             "recommendation": recommendation(structural, service),
         }
     return result
+
+
+_SURVEY_SELECT = (
+    "SELECT s.*, p.catchment_code AS catchment_code, c.plant_code AS plant_code,"
+    " p.length_m AS pipe_length_m, p.diameter_mm AS diameter_mm,"
+    " p.material AS material FROM cctv_surveys s"
+    " JOIN pipe_segments p ON p.code = s.pipe_code"
+    " JOIN catchments c ON c.code = p.catchment_code"
+)
+
+
+def _survey_payload(store: Store, rows: list[Row]) -> list[Row]:
+    grades = _grades(store, [str(row["code"]) for row in rows])
+    payloads = []
+    for row in rows:
+        coverage = round(100.0 * float(row["surveyed_length_m"]) / float(row["pipe_length_m"]), 1)
+        payloads.append({**row, "coverage_pct": coverage, **grades[str(row["code"])]})
+    return payloads
+
+
+def create_survey(
+    store: Store,
+    actor: str | None,
+    code: str,
+    pipe_code: str,
+    surveyed_on: str,
+    surveyed_length_m: float,
+    *,
+    direction: str = "downstream",
+    crew: str = "",
+    status: str = "complete",
+) -> Row:
+    """Record one CCTV survey run over a pipe segment.
+
+    A complete survey must cover at least 95% of the segment; a
+    shorter run is recorded as partial so coverage stays honest.
+    """
+    actor = require_actor(actor)
+    code = specs.require_code(code)
+    day = specs.parse_date(surveyed_on, "surveyed_on").isoformat()
+    length = specs.require_positive(surveyed_length_m, "surveyed_length_m")
+    checked_direction = specs.require_choice(direction, DIRECTIONS, "direction")
+    checked_status = specs.require_choice(status, SURVEY_STATUSES, "status")
+    with store.transaction():
+        pipe = store.fetch_code("pipe_segments", "pipe segment", pipe_code)
+        if pipe["status"] == "abandoned":
+            raise conflict(f"pipe segment {pipe['code']} is abandoned")
+        if length > float(pipe["length_m"]):
+            raise invalid("surveyed_length_m", "exceeds the pipe segment length")
+        if checked_status == "complete" and length < 0.95 * float(pipe["length_m"]):
+            raise invalid("status", "a complete survey must cover 95% of the segment")
+        return entities.create_entity(
+            store,
+            actor,
+            SURVEY_REGISTRY,
+            code,
+            {
+                "pipe_code": pipe["code"],
+                "surveyed_on": day,
+                "direction": checked_direction,
+                "surveyed_length_m": length,
+                "crew": specs.optional_text(crew, "crew", max_length=200),
+                "status": checked_status,
+            },
+            get_survey,
+            audit_detail=f"pipe={pipe['code']}",
+        )
+
+
+def get_survey(store: Store, code: str) -> Row:
+    row = store.query_one(_SURVEY_SELECT + " WHERE s.code = ?", (specs.require_code(code),))
+    if row is None:
+        raise not_found("CCTV survey", specs.require_code(code))
+    return _survey_payload(store, [row])[0]
+
+
+def list_surveys(
+    store: Store,
+    pipe_code: str | None = None,
+    plant_code: str | None = None,
+    status: str | None = None,
+    since: str | None = None,
+    until: str | None = None,
+) -> list[Row]:
+    """Surveys newest first with grades, scoped by pipe or plant."""
+    pipe = specs.optional_code(pipe_code, "pipe")
+    plant = specs.optional_code(plant_code, "plant")
+    checked_status = specs.optional_choice(status, SURVEY_STATUSES, "status")
+    window = specs.optional_date_range(since, until)
+    rows = store.query_all(
+        _SURVEY_SELECT + " WHERE (? IS NULL OR s.pipe_code = ?) AND (? IS NULL OR c.plant_code = ?)"
+        " AND (? IS NULL OR s.status = ?)"
+        " AND (? IS NULL OR s.surveyed_on >= ?) AND (? IS NULL OR s.surveyed_on <= ?)"
+        " ORDER BY s.surveyed_on DESC, s.code DESC",
+        (pipe, pipe, plant, plant, checked_status, checked_status, *window),
+    )
+    return _survey_payload(store, rows)
