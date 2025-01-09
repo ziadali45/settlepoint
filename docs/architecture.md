@@ -100,7 +100,8 @@ and `requirements-build.lock`.
      climate hazard exposure and adaptation options (`resilience`,
      plans and prioritised actions in `resilience_plans`, reporting
      in `resilience_reports`), sewer CCTV surveys with coded defect
-     observations and segment grading (`cctv`).
+     observations and segment grading (`cctv`, coverage and
+     reporting in `cctv_reports`).
    - Trade-effluent consents, strength limits and discharge compliance
      (`trade`), strength-based consent charging (`charging`); permit
      renewal workflow (`renewals`), renewal start-by forecasting
