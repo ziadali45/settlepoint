@@ -108,3 +108,49 @@ def cctv_summary(store: Store, plant_code: str, since: str, until: str) -> Row:
         "pipes": coverage["pipes"],
         "partial": not surveys,
     }
+
+
+def cctv_trend(store: Store, plant_code: str) -> Row:
+    """Monthly survey volume, defect density and average grade."""
+    plant = plants.get_plant(store, plant_code)
+    surveys = [
+        survey
+        for survey in cctv.list_surveys(store, plant_code=str(plant["code"]))
+        if survey["status"] != "abandoned"
+    ]
+    by_month: dict[str, list[Row]] = {}
+    for survey in surveys:
+        by_month.setdefault(str(survey["surveyed_on"])[:7], []).append(survey)
+    months = []
+    for month in sorted(by_month):
+        rows = by_month[month]
+        length = sum(float(row["surveyed_length_m"]) for row in rows)
+        defects = sum(int(row["defects"]) for row in rows)
+        months.append(
+            {
+                "month": month,
+                "surveys": len(rows),
+                "surveyed_length_m": round(length, 3),
+                "defects": defects,
+                "defects_per_100m": round(100.0 * defects / length, 2) if length else None,
+                "avg_overall_grade": round(
+                    sum(int(row["overall_grade"]) for row in rows) / len(rows), 2
+                ),
+            }
+        )
+    worst = max(months, key=lambda item: float(item["avg_overall_grade"]), default=None)
+    best = min(months, key=lambda item: float(item["avg_overall_grade"]), default=None)
+    return {
+        "plant_code": plant["code"],
+        "months": months,
+        "worst_month": worst["month"] if worst else None,
+        "best_month": best["month"] if best else None,
+        "partial": not months,
+    }
+
+
+def compare_cctv(store: Store, since: str, until: str) -> Row:
+    """Rank plants by CCTV coverage over a shared period."""
+    return ranking.compare_plants(
+        store, since, until, cctv_summary, "coverage_pct", "best_coverage"
+    )
