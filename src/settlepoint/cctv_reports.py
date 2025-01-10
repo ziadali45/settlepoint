@@ -121,7 +121,7 @@ def cctv_trend(store: Store, plant_code: str) -> Row:
     by_month: dict[str, list[Row]] = {}
     for survey in surveys:
         by_month.setdefault(str(survey["surveyed_on"])[:7], []).append(survey)
-    months = []
+    months: list[Row] = []
     for month in sorted(by_month):
         rows = by_month[month]
         length = sum(float(row["surveyed_length_m"]) for row in rows)

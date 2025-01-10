@@ -254,7 +254,9 @@ def add_defect(
     """
     actor = require_actor(actor)
     code = specs.require_code(code)
-    checked = specs.require_choice(defect_code.upper(), tuple(DEFECT_CODES), "defect_code")
+    checked = defect_code.strip().upper()
+    if checked not in DEFECT_CODES:
+        raise invalid("defect_code", f"must be one of {', '.join(DEFECT_CODES)}")
     category, severity, _description = DEFECT_CODES[checked]
     chainage = specs.require_non_negative(chainage_m, "chainage_m")
     clock = (
