@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import resilience, resilience_plans
+from settlepoint import cctv, resilience, resilience_plans
 from settlepoint.cli_parser_ops import Group, Leaf, code_leaf, plant_arg, status_arg, status_filter
 
 
@@ -98,3 +98,40 @@ def register_resilience(sub: Any, leaf: Leaf, group: Group) -> None:
         "residual risk and adaptation summary",
         "rank plants by residual risk",
     )
+
+
+def register_cctv(sub: Any, leaf: Leaf, group: Group) -> None:
+    g = group("cctv", "sewer CCTV surveys and coded defect observations")
+    leaf(g, "codes", "cctv_codes", "list the internal defect code table")
+    cmd = code_leaf(leaf, g, "survey-add", "cctv_survey_add", "record a CCTV survey")
+    cmd.add_argument("--pipe", required=True)
+    cmd.add_argument("--surveyed-on", required=True)
+    cmd.add_argument("--surveyed-length-m", type=float, required=True)
+    cmd.add_argument("--direction", choices=cctv.DIRECTIONS, default="downstream")
+    cmd.add_argument("--crew", default="")
+    cmd.add_argument("--status", choices=cctv.SURVEY_STATUSES, default="complete")
+    cmd = leaf(g, "survey-list", "cctv_survey_list", "list CCTV surveys")
+    cmd.add_argument("--pipe")
+    plant_arg(cmd)
+    status_filter(cmd, cctv.SURVEY_STATUSES)
+    cmd.add_argument("--since")
+    cmd.add_argument("--until")
+    code_leaf(leaf, g, "survey-show", "cctv_survey_show", "show a CCTV survey")
+    cmd = code_leaf(leaf, g, "defect-add", "cctv_defect_add", "record a coded defect")
+    cmd.add_argument("--survey", required=True)
+    cmd.add_argument("--defect-code", required=True)
+    cmd.add_argument("--chainage-m", type=float, required=True)
+    cmd.add_argument("--clock-position", type=int)
+    cmd.add_argument("--extent-pct", type=float)
+    cmd.add_argument("--note", default="")
+    cmd = leaf(g, "defects", "cctv_defects", "list defect observations")
+    cmd.add_argument("--survey")
+    cmd.add_argument("--pipe")
+    cmd.add_argument("--category", choices=cctv.CATEGORIES)
+    cmd.add_argument("--min-severity", type=int)
+    cmd = leaf(g, "grade", "cctv_grade", "segment condition grade from latest survey")
+    cmd.add_argument("--pipe", required=True)
+    cmd = leaf(g, "coverage", "cctv_coverage", "surveyed share of sewer length")
+    plant_arg(cmd, required=True)
+    _period_args(cmd)
+    _report_leaves(leaf, g, "cctv", "survey grades and defect summary", "rank plants by coverage")
