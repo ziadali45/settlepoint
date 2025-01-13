@@ -505,6 +505,39 @@ or above a floor, worst first; exit 1 when non-empty),
 1 when partial or high/critical present), `trade-risk trend`,
 `trade-risk compare` (rank plants by mean risk).
 
+Asset resilience: `resilience assess-add` (consequence x likelihood
+on a 5x5 matrix, score 1-25 with low/moderate/high/extreme bands;
+exit 1 on high or extreme), `resilience assess-list`,
+`resilience exposure-set` (flood, heat, drought or storm-surge
+level 1-5 per plant or asset and scenario; exit 1 at level 4+),
+`resilience exposures`, `resilience option-add` (adaptation option
+with cost and risk-reduction percentage; residual score and cost
+per risk point derived), `resilience option-list`,
+`resilience option-status` (supervisor; implementing requires its
+date), `resilience plan-add`, `resilience plan-list`,
+`resilience plan-show` (budget headroom; exit 1 when over budget),
+`resilience plan-status` (supervisor), `resilience action-add`
+(priority, due date, owner, optional linked option),
+`resilience action-list` (exit 1 when any action is overdue),
+`resilience action-status`, `resilience summary` (current and
+residual risk, hazard levels, adaptation spend, overdue actions;
+exit 1 when partial, extreme risk or overdue work),
+`resilience trend`, `resilience compare` (rank plants by average
+residual risk, lowest first).
+
+Sewer CCTV: `cctv codes` (the internal defect code table:
+structural and service categories with severity grades 1-5),
+`cctv survey-add` (a complete survey must cover 95% of the
+segment), `cctv survey-list`, `cctv survey-show` (exit 1 at
+overall grade 4+), `cctv defect-add` (coded observation with
+chainage and clock position; exit 1 at severity 4+), `cctv defects`,
+`cctv grade` (segment structural/service grades and the
+lining/replacement/cleaning recommendation from the latest
+survey; exit 1 when partial or grade 4+), `cctv coverage`
+(length-weighted surveyed share; exit 1 below 50%),
+`cctv summary` (grade distribution, defect density, advice mix),
+`cctv trend`, `cctv compare` (rank plants by coverage).
+
 Permit forecasting: `permit-forecast forecast` (recent effluent
 lab trend bucketed by the limit averaging period, projected
 breach date, headroom, breach probability and risk band; exit 1
