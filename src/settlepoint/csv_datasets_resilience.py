@@ -254,4 +254,46 @@ RESILIENCE_DATASETS: dict[str, tuple[tuple[str, ...], str]] = {
         " AND (? IS NULL OR a.assessed_on >= ?) AND (? IS NULL OR a.assessed_on <= ?)"
         " ORDER BY a.assessed_on, a.code",
     ),
+    "resilience_assessments": (
+        (
+            "plant_code",
+            "code",
+            "asset_code",
+            "assessed_on",
+            "consequence",
+            "likelihood",
+            "risk_score",
+            "risk_band",
+            "status",
+        ),
+        "SELECT plant_code, code, asset_code, assessed_on, consequence,"
+        " likelihood, risk_score, risk_band, status FROM resilience_assessments"
+        " WHERE (? IS NULL OR plant_code = ?)"
+        " AND (? IS NULL OR assessed_on >= ?) AND (? IS NULL OR assessed_on <= ?)"
+        " ORDER BY assessed_on, code",
+    ),
+    "cctv_defects": (
+        (
+            "plant_code",
+            "survey_code",
+            "pipe_code",
+            "surveyed_on",
+            "code",
+            "defect_code",
+            "category",
+            "severity",
+            "chainage_m",
+            "clock_position",
+            "extent_pct",
+        ),
+        "SELECT c.plant_code, d.survey_code, s.pipe_code, s.surveyed_on,"
+        " d.code, d.defect_code, d.category, d.severity, d.chainage_m,"
+        " d.clock_position, d.extent_pct FROM cctv_defects d"
+        " JOIN cctv_surveys s ON s.code = d.survey_code"
+        " JOIN pipe_segments p ON p.code = s.pipe_code"
+        " JOIN catchments c ON c.code = p.catchment_code"
+        " WHERE (? IS NULL OR c.plant_code = ?)"
+        " AND (? IS NULL OR s.surveyed_on >= ?) AND (? IS NULL OR s.surveyed_on <= ?)"
+        " ORDER BY s.surveyed_on, d.survey_code, d.chainage_m, d.code",
+    ),
 }

@@ -40,7 +40,8 @@ wet_weather_forecasts, dispatch, heat, drought_observations,
 cso_forecasts, blower_observations, biosolids_qa, flush_events,
 fuel_deliveries, fuel_readings, valorisation_dispatches,
 reuse_assessments, pump_optimisation_runs, chem_supply_deliveries,
-dispersion_runs, trade_risk_assessments; optional
+dispersion_runs, trade_risk_assessments, resilience_assessments,
+cctv_defects; optional
 `--plant`/`--since`/`--until` filters),
 `import`, `backup`,
 `restore`, `audit`. Roles: `role set`, `role list`, `role remove`
