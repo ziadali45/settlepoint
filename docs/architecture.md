@@ -102,7 +102,8 @@ and `requirements-build.lock`.
      in `resilience_reports`), sewer CCTV surveys with coded defect
      observations and segment grading (`cctv`, coverage and
      reporting in `cctv_reports`). Resilience and CCTV commands are
-     defined in `cli_parser_resilience`.
+     defined in `cli_parser_resilience` with handlers in
+     `cli_handlers_resilience`.
    - Trade-effluent consents, strength limits and discharge compliance
      (`trade`), strength-based consent charging (`charging`); permit
      renewal workflow (`renewals`), renewal start-by forecasting
