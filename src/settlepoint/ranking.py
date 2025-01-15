@@ -368,18 +368,24 @@ def plant_monthly_rows(store: Store, plant_code: str, aggregate_sql: str) -> tup
     return plant, store.query_all(aggregate_sql, (plant["code"],))
 
 
-def best_worst_months(months: Sequence[Row], metric: str) -> dict[str, Any]:
+def best_worst_months(
+    months: Sequence[Row], metric: str, *, higher_is_better: bool = True
+) -> dict[str, Any]:
     """Best and worst month names by one metric, unrated months aside.
 
     A month whose metric is ``None`` (no feed, no production) is
     not evidence for either extreme, so it cannot win or lose.
+    Risk and grade metrics pass ``higher_is_better=False`` so the
+    worst month is the highest value, not the lowest.
     """
     rated = [month for month in months if month[metric] is not None]
+    pick_best = max if higher_is_better else min
+    pick_worst = min if higher_is_better else max
     return {
-        "best_month": max(rated, key=lambda month: float(month[metric]))["month"]
+        "best_month": pick_best(rated, key=lambda month: float(month[metric]))["month"]
         if rated
         else None,
-        "worst_month": min(rated, key=lambda month: float(month[metric]))["month"]
+        "worst_month": pick_worst(rated, key=lambda month: float(month[metric]))["month"]
         if rated
         else None,
         "partial": not months,
