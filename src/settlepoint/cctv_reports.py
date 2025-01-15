@@ -138,14 +138,10 @@ def cctv_trend(store: Store, plant_code: str) -> Row:
                 ),
             }
         )
-    worst = max(months, key=lambda item: float(item["avg_overall_grade"]), default=None)
-    best = min(months, key=lambda item: float(item["avg_overall_grade"]), default=None)
     return {
         "plant_code": plant["code"],
         "months": months,
-        "worst_month": worst["month"] if worst else None,
-        "best_month": best["month"] if best else None,
-        "partial": not months,
+        **ranking.best_worst_months(months, "avg_overall_grade", higher_is_better=False),
     }
 
 
