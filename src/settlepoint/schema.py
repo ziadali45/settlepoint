@@ -21,8 +21,8 @@ from settlepoint.schema_optimisation import MIGRATIONS as OPTIMISATION_MIGRATION
 from settlepoint.schema_polishing import MIGRATIONS as POLISHING_MIGRATIONS
 from settlepoint.schema_process import MIGRATIONS as PROCESS_MIGRATIONS
 from settlepoint.schema_pump_chem import MIGRATIONS as PUMP_CHEM_MIGRATIONS
-from settlepoint.schema_resources import MIGRATIONS as RESOURCES_MIGRATIONS
 from settlepoint.schema_resilience import MIGRATIONS as RESILIENCE_MIGRATIONS
+from settlepoint.schema_resources import MIGRATIONS as RESOURCES_MIGRATIONS
 from settlepoint.schema_reuse import MIGRATIONS as REUSE_MIGRATIONS
 from settlepoint.schema_safety import MIGRATIONS as SAFETY_MIGRATIONS
 from settlepoint.schema_treatment import MIGRATIONS as TREATMENT_MIGRATIONS

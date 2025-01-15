@@ -31,8 +31,8 @@ from settlepoint.cli_parser_odour_trade import register_dispersion, register_tra
 from settlepoint.cli_parser_ops import register_operations
 from settlepoint.cli_parser_process import register_process
 from settlepoint.cli_parser_pump_chem import register_chem_supply, register_pump_opt
-from settlepoint.cli_parser_resources import register_resources
 from settlepoint.cli_parser_resilience import register_cctv, register_resilience
+from settlepoint.cli_parser_resources import register_resources
 from settlepoint.cli_parser_reuse import register_reuse, register_valorisation
 from settlepoint.cli_parser_sludge_routes import register_sludge_routes, register_wet_weather
 from settlepoint.logging_setup import LOG_LEVELS

@@ -38,8 +38,8 @@ from settlepoint.cli_handlers_odour_trade import ODOUR_TRADE_HANDLERS
 from settlepoint.cli_handlers_ops import OPERATIONS_HANDLERS
 from settlepoint.cli_handlers_process import PROCESS_HANDLERS
 from settlepoint.cli_handlers_pump_chem import PUMP_CHEM_HANDLERS
-from settlepoint.cli_handlers_resources import RESOURCE_HANDLERS
 from settlepoint.cli_handlers_resilience import RESILIENCE_HANDLERS
+from settlepoint.cli_handlers_resources import RESOURCE_HANDLERS
 from settlepoint.cli_handlers_reuse import REUSE_HANDLERS
 from settlepoint.cli_handlers_safety import SAFETY_HANDLERS
 from settlepoint.cli_handlers_sludge_routes import SLUDGE_ROUTE_HANDLERS
