@@ -5,22 +5,20 @@ from __future__ import annotations
 from typing import Any
 
 from settlepoint import cctv, resilience, resilience_plans
-from settlepoint.cli_parser_ops import Group, Leaf, code_leaf, plant_arg, status_arg, status_filter
+from settlepoint.cli_parser_ops import (
+    Group,
+    Leaf,
+    code_leaf,
+    plant_arg,
+    report_leaves,
+    status_arg,
+    status_filter,
+)
 
 
 def _period_args(cmd: Any) -> None:
     cmd.add_argument("--since", required=True)
     cmd.add_argument("--until", required=True)
-
-
-def _report_leaves(leaf: Leaf, g: Any, prefix: str, summary_help: str, compare_help: str) -> None:
-    cmd = leaf(g, "summary", f"{prefix}_summary", summary_help)
-    plant_arg(cmd, required=True)
-    _period_args(cmd)
-    cmd = leaf(g, "trend", f"{prefix}_trend", "monthly trend")
-    plant_arg(cmd, required=True)
-    cmd = leaf(g, "compare", f"{prefix}_compare", compare_help)
-    _period_args(cmd)
 
 
 def register_resilience(sub: Any, leaf: Leaf, group: Group) -> None:
@@ -91,7 +89,7 @@ def register_resilience(sub: Any, leaf: Leaf, group: Group) -> None:
     cmd = code_leaf(leaf, g, "action-status", "resilience_action_status", "change action status")
     status_arg(cmd, resilience_plans.ACTION_STATUSES)
     cmd.add_argument("--completed-on")
-    _report_leaves(
+    report_leaves(
         leaf,
         g,
         "resilience",
@@ -134,4 +132,4 @@ def register_cctv(sub: Any, leaf: Leaf, group: Group) -> None:
     cmd = leaf(g, "coverage", "cctv_coverage", "surveyed share of sewer length")
     plant_arg(cmd, required=True)
     _period_args(cmd)
-    _report_leaves(leaf, g, "cctv", "survey grades and defect summary", "rank plants by coverage")
+    report_leaves(leaf, g, "cctv", "survey grades and defect summary", "rank plants by coverage")

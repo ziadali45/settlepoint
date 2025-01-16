@@ -10,7 +10,7 @@ from settlepoint.cli_parser_ops import (
     Leaf,
     code_leaf,
     plant_arg,
-    report_args,
+    report_leaves,
     status_arg,
     status_filter,
 )
@@ -78,7 +78,9 @@ def register_pump_opt(sub: Any, leaf: Leaf, group: Group) -> None:
     cmd = leaf(g, "runs", "pump_opt_runs", "list optimisation runs")
     cmd.add_argument("--station")
     _window_args(cmd)
-    report_args(leaf, g, "pump_opt", "energy and savings summary", "rank plants by specific energy")
+    report_leaves(
+        leaf, g, "pump_opt", "energy and savings summary", "rank plants by specific energy"
+    )
 
 
 def _chem_args(cmd: Any) -> None:
@@ -149,6 +151,6 @@ def register_chem_supply(sub: Any, leaf: Leaf, group: Group) -> None:
     _as_of_args(cmd, window=False)
     cmd = leaf(g, "reliability", "chem_supply_reliability", "supplier reliability")
     cmd.add_argument("--supplier", required=True)
-    report_args(
+    report_leaves(
         leaf, g, "chem_supply", "deliveries, spend and risk", "rank plants by on-time deliveries"
     )
