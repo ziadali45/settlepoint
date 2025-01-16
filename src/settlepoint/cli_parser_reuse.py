@@ -10,7 +10,7 @@ from settlepoint.cli_parser_ops import (
     Leaf,
     code_leaf,
     plant_arg,
-    report_args,
+    report_leaves,
     status_arg,
     status_filter,
 )
@@ -117,7 +117,7 @@ def register_valorisation(sub: Any, leaf: Leaf, group: Group) -> None:
     cmd.add_argument("--outlet")
     status_filter(cmd, valorisation.DISPATCH_STATUSES)
     _window_args(cmd)
-    report_args(leaf, g, "valorisation", "diversion and net value", "rank plants by diversion")
+    report_leaves(leaf, g, "valorisation", "diversion and net value", "rank plants by diversion")
 
 
 def register_reuse(sub: Any, leaf: Leaf, group: Group) -> None:
@@ -194,4 +194,4 @@ def register_reuse(sub: Any, leaf: Leaf, group: Group) -> None:
     cmd.add_argument("--resolution", default="")
     cmd = leaf(g, "recommend", "reuse_recommend", "tier upgrade/downgrade advice")
     cmd.add_argument("--scheme", required=True)
-    report_args(leaf, g, "reuse", "compliance and supply summary", "rank plants by compliance")
+    report_leaves(leaf, g, "reuse", "compliance and supply summary", "rank plants by compliance")

@@ -44,15 +44,17 @@ def status_filter(cmd: argparse.ArgumentParser, choices: Iterable[str]) -> None:
     cmd.add_argument("--status", choices=tuple(choices))
 
 
-def report_args(leaf: Leaf, group: Any, prefix: str, summary_help: str, compare_help: str) -> None:
-    """Summary/trend/compare report leaves for one command group."""
-    cmd = leaf(group, "summary", f"{prefix}_summary", summary_help)
+def report_leaves(
+    leaf: Leaf, parent: Any, prefix: str, summary_help: str, compare_help: str
+) -> None:
+    """The summary/trend/compare trio every reporting group shares."""
+    cmd = leaf(parent, "summary", f"{prefix}_summary", summary_help)
     plant_arg(cmd, required=True)
     cmd.add_argument("--since", required=True)
     cmd.add_argument("--until", required=True)
-    cmd = leaf(group, "trend", f"{prefix}_trend", "monthly trend")
+    cmd = leaf(parent, "trend", f"{prefix}_trend", "monthly trend")
     plant_arg(cmd, required=True)
-    cmd = leaf(group, "compare", f"{prefix}_compare", compare_help)
+    cmd = leaf(parent, "compare", f"{prefix}_compare", compare_help)
     cmd.add_argument("--since", required=True)
     cmd.add_argument("--until", required=True)
 
