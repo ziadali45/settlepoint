@@ -106,9 +106,12 @@ def create_outlet(
     return get_outlet(store, code)
 
 
-def get_outlet(store: Store, code: str) -> dict[str, Any]:
-    outlet = store.fetch_code("sludge_outlets", "sludge outlet", code)
+def _dress_outlet(outlet: dict[str, Any]) -> dict[str, Any]:
     return {**outlet, "unit_cost_cents_per_wet_tonne": round(unit_cost_cents(outlet))}
+
+
+def get_outlet(store: Store, code: str) -> dict[str, Any]:
+    return _dress_outlet(store.fetch_code("sludge_outlets", "sludge outlet", code))
 
 
 def list_outlets(
@@ -125,7 +128,9 @@ def list_outlets(
             "route": chosen_route,
         },
     )
-    return [get_outlet(store, str(row["code"])) for row in rows]
+    # Rows already carry every column; dressing is pure arithmetic,
+    # so the list never re-queries per outlet.
+    return [_dress_outlet(row) for row in rows]
 
 
 def set_outlet_status(store: Store, actor: str | None, code: str, status: str) -> dict[str, Any]:
