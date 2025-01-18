@@ -222,16 +222,21 @@ def fuel_autonomy(
 
 
 def _latest_by_tank(store: Store, table: str, day_column: str, as_of: str) -> dict[str, Row]:
-    """Latest row per tank; table and column are module literals."""
+    """Latest row per tank; table and column are module literals.
+
+    A window function picks the winner in SQL, so history rows
+    never load into Python just to be discarded.
+    """
     rows = store.query_all(
-        f"SELECT * FROM {table} WHERE {day_column} <= ?"
-        f" ORDER BY tank_code, {day_column} DESC, code DESC",
+        f"SELECT * FROM (SELECT *, ROW_NUMBER() OVER ("
+        f"PARTITION BY tank_code ORDER BY {day_column} DESC, code DESC"
+        f") AS _rank FROM {table} WHERE {day_column} <= ?) WHERE _rank = 1",
         (as_of,),
     )
-    latest: dict[str, Row] = {}
-    for row in rows:
-        latest.setdefault(str(row["tank_code"]), row)
-    return latest
+    return {
+        str(row["tank_code"]): {key: value for key, value in row.items() if key != "_rank"}
+        for row in rows
+    }
 
 
 def tank_entries(store: Store, plant_code: str | None, as_of: str | None) -> list[Row]:

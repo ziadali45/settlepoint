@@ -59,6 +59,7 @@ class Store:
         self._conn = sqlite3.connect(self.path, isolation_level=None)
         self._conn.row_factory = sqlite3.Row
         self._depth = 0
+        self._known_tables: frozenset[str] | None = None
         self._code_tables: frozenset[str] | None = None
         try:
             self._conn.execute("PRAGMA foreign_keys = ON")
@@ -170,15 +171,19 @@ class Store:
 
         Identifiers interpolated into SQL come only from this
         closed set (or the code-keyed subset below); values are
-        always bound parameters.
+        always bound parameters. Cached after first read: the
+        schema cannot change under an open store, because
+        migrations run only in ``__init__`` before any access.
         """
-        return frozenset(
-            str(row[0])
-            for row in self._conn.execute(
-                "SELECT name FROM sqlite_master WHERE type = 'table'"
-            ).fetchall()
-            if re.fullmatch(r"[a-z][a-z0-9_]*", str(row[0]))
-        )
+        if self._known_tables is None:
+            self._known_tables = frozenset(
+                str(row[0])
+                for row in self._conn.execute(
+                    "SELECT name FROM sqlite_master WHERE type = 'table'"
+                ).fetchall()
+                if re.fullmatch(r"[a-z][a-z0-9_]*", str(row[0]))
+            )
+        return self._known_tables
 
     @property
     def _CODE_TABLES(self) -> frozenset[str]:
