@@ -14,6 +14,7 @@ from settlepoint.schema_control import MIGRATIONS as CONTROL_MIGRATIONS
 from settlepoint.schema_dispatch import MIGRATIONS as DISPATCH_MIGRATIONS
 from settlepoint.schema_flow import MIGRATIONS as FLOW_MIGRATIONS
 from settlepoint.schema_foundation import MIGRATIONS as FOUNDATION_MIGRATIONS
+from settlepoint.schema_lab_capacity import MIGRATIONS as LAB_CAPACITY_MIGRATIONS
 from settlepoint.schema_network_ops import MIGRATIONS as NETWORK_OPS_MIGRATIONS
 from settlepoint.schema_odour_trade import MIGRATIONS as ODOUR_TRADE_MIGRATIONS
 from settlepoint.schema_operations import MIGRATIONS as OPERATIONS_MIGRATIONS
@@ -45,8 +46,9 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
     *PUMP_CHEM_MIGRATIONS,
     *ODOUR_TRADE_MIGRATIONS,
     *RESILIENCE_MIGRATIONS,
+    *LAB_CAPACITY_MIGRATIONS,
 )
 
 # The version a fully migrated database reports; bump with each new
 # migration appended in the era modules.
-SCHEMA_VERSION = 84
+SCHEMA_VERSION = 85
