@@ -14,6 +14,7 @@ from __future__ import annotations
 from typing import Any
 
 from settlepoint import entities, specs
+from settlepoint.errors import conflict, invalid
 from settlepoint.store import Store, require_actor
 
 Row = dict[str, Any]
@@ -114,3 +115,133 @@ def list_resources(
 set_resource_status = entities.status_setter(
     RESOURCE_REGISTRY, RESOURCE_TRANSITIONS, RESOURCE_STATUSES, get_resource
 )
+
+
+def create_analyst(
+    store: Store,
+    actor: str | None,
+    code: str,
+    plant_code: str,
+    analyst_name: str,
+    analyst_daily_capacity: int,
+    *,
+    analyst_overtime_per_hour: str = "0",
+) -> Row:
+    """Register an analyst; skills state which benches they may run."""
+    return entities.create_plant_entity(
+        store,
+        require_actor(actor),
+        ANALYST_REGISTRY,
+        specs.require_code(code),
+        plant_code,
+        {
+            "name": specs.require_text(analyst_name, "name"),
+            "status": "active",
+            "daily_capacity": specs.require_whole(
+                analyst_daily_capacity, "daily_capacity", 1, 100000
+            ),
+            "overtime_cents_per_hour": specs.parse_money_cents(
+                analyst_overtime_per_hour, "overtime_per_hour"
+            ),
+        },
+        get_analyst,
+    )
+
+
+def analyst_skills(store: Store, analyst_code: str) -> list[Row]:
+    return store.query_all(
+        "SELECT method_group, proficiency, certified_on, expires_on"
+        " FROM lab_analyst_skills WHERE analyst_code = ? ORDER BY method_group",
+        (analyst_code,),
+    )
+
+
+def get_analyst(store: Store, code: str) -> Row:
+    analyst = store.fetch_code("lab_analysts", "lab analyst", code)
+    shifts = store.query_one_required(
+        "SELECT COUNT(*) AS shifts, COALESCE(SUM(hours), 0) AS shift_hours"
+        " FROM lab_shifts WHERE analyst_code = ? AND status <> 'absent'",
+        (analyst["code"],),
+    )
+    return {
+        **analyst,
+        "overtime_per_hour": specs.format_money(int(analyst["overtime_cents_per_hour"])),
+        "skills": analyst_skills(store, str(analyst["code"])),
+        "shifts": int(shifts["shifts"]),
+        "shift_hours": round(float(shifts["shift_hours"]), 2),
+    }
+
+
+def list_analysts(
+    store: Store, plant_code: str | None = None, status: str | None = None
+) -> list[Row]:
+    """Analysts with skills, one joined query grouped in memory."""
+    plant = specs.optional_code(plant_code, "plant")
+    checked = specs.optional_choice(status, ANALYST_STATUSES, "status")
+    rows = store.query_all(
+        "SELECT a.*, s.method_group AS skill_group, s.proficiency AS skill_proficiency,"
+        " s.certified_on AS skill_certified_on, s.expires_on AS skill_expires_on"
+        " FROM lab_analysts a LEFT JOIN lab_analyst_skills s ON s.analyst_code = a.code"
+        " WHERE (? IS NULL OR a.plant_code = ?) AND (? IS NULL OR a.status = ?)"
+        " ORDER BY a.plant_code, a.code, s.method_group",
+        (plant, plant, checked, checked),
+    )
+    analysts: dict[str, Row] = {}
+    for row in rows:
+        analyst = analysts.setdefault(
+            str(row["code"]),
+            {key: row[key] for key in row if not key.startswith("skill_")} | {"skills": []},
+        )
+        if row["skill_group"] is not None:
+            analyst["skills"].append(
+                {
+                    "method_group": row["skill_group"],
+                    "proficiency": row["skill_proficiency"],
+                    "certified_on": row["skill_certified_on"],
+                    "expires_on": row["skill_expires_on"],
+                }
+            )
+    return list(analysts.values())
+
+
+def set_analyst_skill(
+    store: Store,
+    actor: str | None,
+    analyst_code: str,
+    skill_method_group: str,
+    skill_proficiency: int,
+    skill_certified_on: str,
+    *,
+    skill_expires_on: str | None = None,
+) -> Row:
+    """Certify (or recertify) an analyst for one method group."""
+    actor = require_actor(actor)
+    group = require_group(skill_method_group)
+    proficiency = specs.require_whole(skill_proficiency, "proficiency", 1, 3)
+    certified = specs.parse_date(skill_certified_on, "certified_on")
+    expires = specs.parse_date(skill_expires_on, "expires_on") if skill_expires_on else None
+    if expires is not None and expires < certified:
+        raise invalid("expires_on", "must not precede certified_on")
+    with store.transaction():
+        analyst = store.fetch_code("lab_analysts", "lab analyst", analyst_code)
+        if analyst["status"] == "left":
+            raise conflict("an analyst who has left cannot take new skills")
+        now = specs.format_datetime(specs.now_utc())
+        store.execute(
+            "INSERT INTO lab_analyst_skills (analyst_code, method_group, proficiency,"
+            " certified_on, expires_on, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)"
+            " ON CONFLICT (analyst_code, method_group) DO UPDATE SET"
+            " proficiency = excluded.proficiency, certified_on = excluded.certified_on,"
+            " expires_on = excluded.expires_on, updated_at = excluded.updated_at",
+            (
+                analyst["code"],
+                group,
+                proficiency,
+                certified.isoformat(),
+                expires.isoformat() if expires else None,
+                now,
+                now,
+            ),
+        )
+        store.audit(actor, "skill", "lab_analyst", str(analyst["code"]), group)
+    return get_analyst(store, str(analyst["code"]))
