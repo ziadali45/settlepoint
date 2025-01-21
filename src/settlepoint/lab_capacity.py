@@ -14,7 +14,7 @@ from __future__ import annotations
 from typing import Any
 
 from settlepoint import entities, specs
-from settlepoint.errors import conflict, invalid
+from settlepoint.errors import conflict, duplicate, invalid
 from settlepoint.store import Store, require_actor
 
 Row = dict[str, Any]
@@ -245,3 +245,135 @@ def set_analyst_skill(
         )
         store.audit(actor, "skill", "lab_analyst", str(analyst["code"]), group)
     return get_analyst(store, str(analyst["code"]))
+
+
+def record_shift(
+    store: Store,
+    actor: str | None,
+    code: str,
+    analyst_code: str,
+    shift_date: str,
+    shift_name: str,
+    shift_hours: float,
+    *,
+    shift_status: str = "rostered",
+) -> Row:
+    """Roster one analyst shift; one shift of a name per analyst-day."""
+    actor = require_actor(actor)
+    code = specs.require_code(code)
+    day = specs.parse_date(shift_date, "shift_date").isoformat()
+    name = specs.require_choice(shift_name, SHIFT_NAMES, "shift_name")
+    hours = specs.require_positive_at_most(shift_hours, "hours", 24.0)
+    status = specs.require_choice(shift_status, SHIFT_STATUSES, "status")
+    with store.transaction():
+        analyst = store.fetch_code("lab_analysts", "lab analyst", analyst_code)
+        if analyst["status"] == "left":
+            raise conflict("an analyst who has left cannot be rostered")
+        if store.exists("lab_shifts", code):
+            raise duplicate("lab shift", code)
+        clash = store.query_one(
+            "SELECT code FROM lab_shifts WHERE analyst_code = ?"
+            " AND shift_date = ? AND shift_name = ?",
+            (analyst["code"], day, name),
+        )
+        if clash is not None:
+            raise conflict(f"analyst already has a {name} shift on {day} ({clash['code']})")
+        store.insert_row(
+            "lab_shifts",
+            {
+                "code": code,
+                "analyst_code": analyst["code"],
+                "shift_date": day,
+                "shift_name": name,
+                "hours": hours,
+                "status": status,
+                "created_at": specs.format_datetime(specs.now_utc()),
+            },
+        )
+        store.audit(actor, "shift", "lab_analyst", str(analyst["code"]), f"{day} {name}")
+    return store.fetch_code("lab_shifts", "lab shift", code)
+
+
+def record_capacity_day(
+    store: Store,
+    actor: str | None,
+    code: str,
+    plant_code: str,
+    day_method_group: str,
+    day: str,
+    demand_samples: int,
+    completed_samples: int,
+    backlog_samples: int,
+    *,
+    day_overtime: str = "0",
+    outsourced_samples: int = 0,
+    day_outsource_cost: str = "0",
+) -> Row:
+    """Record one method group's actual demand and throughput for a day.
+
+    Completed plus outsourced may not exceed demand plus the backlog
+    carried in is not tracked here, so the only hard rule is that a
+    day cannot complete more than it was asked for plus what it
+    outsourced; backlog is the closing queue stated by the bench.
+    """
+    actor = require_actor(actor)
+    code = specs.require_code(code)
+    group = require_group(day_method_group)
+    date = specs.parse_date(day, "day").isoformat()
+    counts = {
+        field: specs.require_whole(value, field, 0, 1000000)
+        for field, value in (
+            ("demand_samples", demand_samples),
+            ("completed_samples", completed_samples),
+            ("backlog_samples", backlog_samples),
+            ("outsourced_samples", outsourced_samples),
+        )
+    }
+    if counts["completed_samples"] > counts["demand_samples"] + counts["backlog_samples"]:
+        raise invalid(
+            "completed_samples", "cannot exceed demand plus closing backlog stated"
+        )
+    overtime_cents = specs.parse_money_cents(day_overtime, "overtime_cost")
+    outsource_cents = specs.parse_money_cents(day_outsource_cost, "outsource_cost")
+    if counts["outsourced_samples"] == 0 and outsource_cents > 0:
+        raise invalid("outsource_cost", "stated with no outsourced samples")
+    registry = entities.Registry("lab_capacity_days", "lab capacity day", "lab_capacity_day")
+
+    def day_free(plant: Row) -> None:
+        clash = store.query_one(
+            "SELECT code FROM lab_capacity_days WHERE plant_code = ?"
+            " AND method_group = ? AND day = ?",
+            (plant["code"], group, date),
+        )
+        if clash is not None:
+            raise conflict(f"{group} on {date} is already recorded as {clash['code']}")
+
+    return entities.create_plant_entity(
+        store,
+        actor,
+        registry,
+        code,
+        plant_code,
+        {
+            "method_group": group,
+            "day": date,
+            **counts,
+            "overtime_cents": overtime_cents,
+            "outsource_cents": outsource_cents,
+        },
+        get_capacity_day,
+        check=day_free,
+    )
+
+
+def get_capacity_day(store: Store, code: str) -> Row:
+    row = store.fetch_code("lab_capacity_days", "lab capacity day", code)
+    demand = int(row["demand_samples"])
+    return {
+        **row,
+        "completion_pct": round(100.0 * int(row["completed_samples"]) / demand, 1)
+        if demand
+        else None,
+        "overtime_cost": specs.format_money(int(row["overtime_cents"])),
+        "outsource_cost": specs.format_money(int(row["outsource_cents"])),
+    }
