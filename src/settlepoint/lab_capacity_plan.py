@@ -151,3 +151,116 @@ def forecast_demand(store: Store, plant_code: str, since: str, until: str) -> Ro
         "groups": groups,
         "partial": not schedules,
     }
+
+
+def utilisation(store: Store, plant_code: str, since: str, until: str) -> Row:
+    """Recorded demand against effective capacity over a period.
+
+    Capacity for a group is its effective daily rate (as at the
+    period start) times the number of recorded days for that group,
+    so unrecorded days neither inflate nor hide utilisation.
+    """
+    start, end, _days = _window(since, until)
+    plant = plants.get_plant(store, plant_code)
+    rows = store.query_all(
+        "SELECT method_group, COUNT(*) AS recorded_days,"
+        " SUM(demand_samples) AS demand, SUM(completed_samples) AS completed,"
+        " SUM(backlog_samples) AS backlog, SUM(outsourced_samples) AS outsourced,"
+        " SUM(overtime_cents) AS overtime_cents, SUM(outsource_cents) AS outsource_cents"
+        " FROM lab_capacity_days WHERE plant_code = ? AND day BETWEEN ? AND ?"
+        " GROUP BY method_group ORDER BY method_group",
+        (plant["code"], start.isoformat(), end.isoformat()),
+    )
+    capacities = group_capacities(store, str(plant["code"]), start.isoformat())
+    groups = []
+    for row in rows:
+        capacity = capacities[str(row["method_group"])]
+        effective = int(capacity["effective_capacity"])
+        recorded = int(row["recorded_days"])
+        demand = int(row["demand"])
+        groups.append(
+            {
+                **capacity,
+                "recorded_days": recorded,
+                "demand_samples": demand,
+                "completed_samples": int(row["completed"]),
+                "backlog_samples": int(row["backlog"]),
+                "outsourced_samples": int(row["outsourced"]),
+                "capacity_samples": effective * recorded,
+                "utilisation_pct": ranking.pct(demand, effective * recorded),
+                "completion_pct": ranking.pct(int(row["completed"]), demand),
+                "overtime_cents": int(row["overtime_cents"]),
+                "outsource_cents": int(row["outsource_cents"]),
+            }
+        )
+    demand_total = sum(int(group["demand_samples"]) for group in groups)
+    capacity_total = sum(int(group["capacity_samples"]) for group in groups)
+    over = [group for group in groups if int(group["demand_samples"]) > int(group["capacity_samples"])]
+    return {
+        "plant_code": plant["code"],
+        "since": start.isoformat(),
+        "until": end.isoformat(),
+        "demand_samples": demand_total,
+        "capacity_samples": capacity_total,
+        "utilisation_pct": ranking.pct(demand_total, capacity_total),
+        "over_capacity_groups": [str(group["method_group"]) for group in over],
+        "groups": groups,
+        "partial": not groups,
+    }
+
+
+def backlog_ageing(store: Store, plant_code: str, as_of: str | None = None) -> Row:
+    """Ageing of open ``lab_sla`` jobs, grouped to benches.
+
+    The queue itself is owned by ``lab_sla``; this view only
+    re-groups its open jobs by method group and age bucket so a
+    capacity decision can see which bench the queue sits on.
+    """
+    plant = plants.get_plant(store, plant_code)
+    moment = specs.parse_datetime(as_of, "as_of") if as_of else specs.now_utc()
+    stamp = specs.format_datetime(moment)
+    age_hours = "(julianday(?) - julianday(received_at)) * 24"
+    rows = store.query_all(
+        f"SELECT parameter, COUNT(*) AS open_jobs, SUM(due_at < ?) AS overdue,"
+        f" SUM({age_hours} < 24) AS under_1d,"
+        f" SUM({age_hours} >= 24 AND {age_hours} < 72) AS d1_3,"
+        f" SUM({age_hours} >= 72 AND {age_hours} < 168) AS d3_7,"
+        f" SUM({age_hours} >= 168) AS over_7d, MAX({age_hours}) AS oldest_hours"
+        " FROM lab_jobs WHERE plant_code = ?"
+        " AND status IN ('received', 'in_analysis') GROUP BY parameter",
+        (stamp, stamp, stamp, stamp, stamp, stamp, stamp, stamp, plant["code"]),
+    )
+    groups: dict[str, Row] = {}
+    for row in rows:
+        group_name = lab_capacity.PARAMETER_GROUPS[str(row["parameter"])]
+        entry = groups.setdefault(
+            group_name,
+            {
+                "method_group": group_name,
+                "open_jobs": 0,
+                "overdue": 0,
+                "age_buckets": {"under_1d": 0, "1_to_3d": 0, "3_to_7d": 0, "over_7d": 0},
+                "oldest_age_hours": None,
+            },
+        )
+        entry["open_jobs"] = int(entry["open_jobs"]) + int(row["open_jobs"])
+        entry["overdue"] = int(entry["overdue"]) + int(row["overdue"] or 0)
+        buckets = entry["age_buckets"]
+        buckets["under_1d"] += int(row["under_1d"] or 0)
+        buckets["1_to_3d"] += int(row["d1_3"] or 0)
+        buckets["3_to_7d"] += int(row["d3_7"] or 0)
+        buckets["over_7d"] += int(row["over_7d"] or 0)
+        oldest = round(float(row["oldest_hours"]), 2) if row["oldest_hours"] is not None else None
+        if oldest is not None and (
+            entry["oldest_age_hours"] is None or oldest > float(entry["oldest_age_hours"])
+        ):
+            entry["oldest_age_hours"] = oldest
+    ordered = [groups[name] for name in lab_capacity.METHOD_GROUPS if name in groups]
+    return {
+        "plant_code": plant["code"],
+        "as_of": stamp,
+        "open_jobs": sum(int(group["open_jobs"]) for group in ordered),
+        "overdue": sum(int(group["overdue"]) for group in ordered),
+        "groups": ordered,
+        "partial": not ordered,
+    }
