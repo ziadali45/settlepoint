@@ -242,3 +242,98 @@ def record_study(
         store.audit(actor, "study", "lab_method", str(method["code"]), f"{kind} {verdict}")
     row = store.fetch_code("lab_validation_studies", "validation study", code)
     return {**row, "problems": row["problems"].split(",") if row["problems"] else []}
+
+
+def set_method_status(store: Store, actor: str | None, code: str, status: str) -> Row:
+    """Move a method through its lifecycle, evidence gates enforced.
+
+    ``validated`` needs at least one passing study; ``approved``
+    additionally needs an uncertainty budget with components, so a
+    method cannot reach routine use on a promise.
+    """
+    actor = require_actor(actor)
+    target = specs.require_choice(status, METHOD_STATUSES, "status")
+    with store.transaction():
+        method = store.fetch_code("lab_methods", "lab method", code)
+        specs.require_transition(
+            "lab method", METHOD_TRANSITIONS, str(method["status"]), target
+        )
+        if target in ("validated", "approved"):
+            passing = store.query_one_required(
+                "SELECT COUNT(*) AS n FROM lab_validation_studies"
+                " WHERE method_code = ? AND verdict = 'pass'",
+                (method["code"],),
+            )
+            if int(passing["n"]) == 0:
+                raise conflict(f"method {method['code']} has no passing validation study")
+        if target == "approved":
+            budgets = store.query_one_required(
+                "SELECT COUNT(*) AS n FROM lab_uncertainty_budgets b"
+                " WHERE b.method_code = ? AND EXISTS"
+                " (SELECT 1 FROM lab_uncertainty_components c WHERE c.budget_code = b.code)",
+                (method["code"],),
+            )
+            if int(budgets["n"]) == 0:
+                raise conflict(f"method {method['code']} has no uncertainty budget")
+        store.execute(
+            "UPDATE lab_methods SET status = ? WHERE code = ?", (target, method["code"])
+        )
+        store.audit(actor, "status", "lab_method", str(method["code"]), target)
+    return get_method(store, str(method["code"]))
+
+
+def review_method(
+    store: Store, actor: str | None, code: str, reviewed_on: str
+) -> Row:
+    """Record a method review; next due counts from the review day."""
+    actor = require_actor(actor)
+    reviewed = specs.parse_date(reviewed_on, "reviewed_on")
+    with store.transaction():
+        method = store.fetch_code("lab_methods", "lab method", code)
+        if method["status"] == "retired":
+            raise conflict("a retired method is not reviewed")
+        if method["last_reviewed_on"] and reviewed.isoformat() < str(
+            method["last_reviewed_on"]
+        ):
+            raise invalid("reviewed_on", "must not precede the last review")
+        next_review = reviewed + timedelta(days=int(method["review_interval_days"]))
+        store.execute(
+            "UPDATE lab_methods SET last_reviewed_on = ?, next_review_on = ?"
+            " WHERE code = ?",
+            (reviewed.isoformat(), next_review.isoformat(), method["code"]),
+        )
+        store.audit(actor, "review", "lab_method", str(method["code"]), reviewed.isoformat())
+    return get_method(store, str(method["code"]))
+
+
+def review_due(
+    store: Store,
+    plant_code: str | None = None,
+    *,
+    as_of: str | None = None,
+    within_days: int = 30,
+) -> Row:
+    """Methods due or overdue for review, most overdue first."""
+    plant = specs.optional_code(plant_code, "plant")
+    day = specs.as_of_day(as_of)
+    horizon = day + timedelta(days=specs.require_within_days(within_days))
+    rows = store.query_all(
+        "SELECT *, CAST(julianday(?) - julianday(next_review_on) AS INTEGER)"
+        " AS days_overdue FROM lab_methods"
+        " WHERE status <> 'retired' AND next_review_on <= ?"
+        " AND (? IS NULL OR plant_code = ?)"
+        " ORDER BY next_review_on, code",
+        (day.isoformat(), horizon.isoformat(), plant, plant),
+    )
+    methods = [
+        {**row, "overdue": int(row["days_overdue"]) > 0} for row in rows
+    ]
+    return {
+        "plant_code": plant,
+        "as_of": day.isoformat(),
+        "within_days": within_days,
+        "due": len(methods),
+        "overdue": sum(1 for method in methods if method["overdue"]),
+        "methods": methods,
+        "partial": False,
+    }
