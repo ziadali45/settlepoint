@@ -127,3 +127,54 @@ def get_budget(store: Store, code: str) -> Row:
         "components": components,
         "partial": not components,
     }
+
+
+def add_component(
+    store: Store,
+    actor: str | None,
+    budget_code: str,
+    component_name: str,
+    component_distribution: str,
+    component_input_value: float,
+    *,
+    component_sensitivity: float = 1.0,
+) -> Row:
+    """Add or replace one component and recompute the budget totals.
+
+    The component write and the combined/expanded update share one
+    transaction, so a budget never reports totals that exclude a
+    component it lists.
+    """
+    actor = require_actor(actor)
+    name = specs.require_text(component_name, "name", max_length=100)
+    distribution = specs.require_choice(component_distribution, DISTRIBUTIONS, "distribution")
+    input_value = specs.require_non_negative(component_input_value, "input_value")
+    sensitivity = specs.require_positive(component_sensitivity, "sensitivity")
+    standard = standard_uncertainty(distribution, input_value)
+    with store.transaction():
+        budget = store.fetch_code("lab_uncertainty_budgets", "uncertainty budget", budget_code)
+        now = specs.format_datetime(specs.now_utc())
+        store.execute(
+            "INSERT INTO lab_uncertainty_components (budget_code, name, distribution,"
+            " input_value, sensitivity, standard_uncertainty, created_at, updated_at)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
+            " ON CONFLICT (budget_code, name) DO UPDATE SET"
+            " distribution = excluded.distribution, input_value = excluded.input_value,"
+            " sensitivity = excluded.sensitivity,"
+            " standard_uncertainty = excluded.standard_uncertainty,"
+            " updated_at = excluded.updated_at",
+            (budget["code"], name, distribution, input_value, sensitivity, standard, now, now),
+        )
+        components = store.query_all(
+            "SELECT sensitivity, standard_uncertainty FROM lab_uncertainty_components"
+            " WHERE budget_code = ?",
+            (budget["code"],),
+        )
+        totals = combine(components, float(budget["coverage_factor"]))
+        store.execute(
+            "UPDATE lab_uncertainty_budgets SET combined_uncertainty = ?,"
+            " expanded_uncertainty = ? WHERE code = ?",
+            (totals["combined_uncertainty"], totals["expanded_uncertainty"], budget["code"]),
+        )
+        store.audit(actor, "component", "lab_uncertainty_budget", str(budget["code"]), name)
+    return get_budget(store, str(budget["code"]))
