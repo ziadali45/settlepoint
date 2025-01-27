@@ -178,3 +178,123 @@ def add_component(
         )
         store.audit(actor, "component", "lab_uncertainty_budget", str(budget["code"]), name)
     return get_budget(store, str(budget["code"]))
+
+
+def evaluate_qc(z_scores: list[float]) -> tuple[str, list[str]]:
+    """Verdict for the latest point given the z-score history ending there.
+
+    Reject rules: one point beyond 3s (``1_3s``), two consecutive
+    beyond 2s on the same side (``2_2s``), consecutive points more
+    than 4s apart (``R_4s``), four consecutive beyond 1s on the
+    same side (``4_1s``), ten consecutive on one side of the mean
+    (``10x``). One point beyond 2s alone is a ``1_2s`` warning.
+    """
+    if not z_scores:
+        return "accept", []
+    latest = z_scores[-1]
+    rules: list[str] = []
+    if abs(latest) > 3.0:
+        rules.append("1_3s")
+    if len(z_scores) >= 2:
+        previous = z_scores[-2]
+        if abs(latest) > 2.0 and abs(previous) > 2.0 and (latest > 0) == (previous > 0):
+            rules.append("2_2s")
+        if abs(latest - previous) > 4.0:
+            rules.append("R_4s")
+    if len(z_scores) >= 4:
+        last_four = z_scores[-4:]
+        if all(z > 1.0 for z in last_four) or all(z < -1.0 for z in last_four):
+            rules.append("4_1s")
+    if len(z_scores) >= 10:
+        last_ten = z_scores[-10:]
+        if all(z > 0 for z in last_ten) or all(z < 0 for z in last_ten):
+            rules.append("10x")
+    if rules:
+        return "reject", rules
+    if abs(latest) > 2.0:
+        return "warning", ["1_2s"]
+    return "accept", []
+
+
+def record_qc(
+    store: Store,
+    actor: str | None,
+    code: str,
+    method_code: str,
+    measured_on: str,
+    measured_value: float,
+    *,
+    qc_analyst: str = "",
+) -> Row:
+    """Record one QC result; z-score and chart verdict are computed.
+
+    History is every earlier result for the method in date/code
+    order, so back-dating a point judges it against its own past,
+    not against results recorded after it.
+    """
+    actor = require_actor(actor)
+    code = specs.require_code(code)
+    day = specs.parse_date(measured_on, "measured_on").isoformat()
+    value = specs.require_finite(measured_value, "measured_value")
+    with store.transaction():
+        method = store.fetch_code("lab_methods", "lab method", method_code)
+        if method["status"] == "retired":
+            raise conflict("a retired method cannot take QC results")
+        if store.exists("lab_qc_results", code):
+            raise duplicate("QC result", code)
+        z_score = (value - float(method["qc_target"])) / float(method["qc_sd"])
+        history = store.query_all(
+            "SELECT z_score FROM lab_qc_results WHERE method_code = ?"
+            " AND (measured_on < ? OR (measured_on = ? AND code < ?))"
+            " ORDER BY measured_on, code",
+            (method["code"], day, day, code),
+        )
+        verdict, rules = evaluate_qc([float(row["z_score"]) for row in history] + [z_score])
+        store.insert_row(
+            "lab_qc_results",
+            {
+                "code": code,
+                "method_code": method["code"],
+                "measured_on": day,
+                "measured_value": value,
+                "z_score": round(z_score, 6),
+                "verdict": verdict,
+                "rules": ",".join(rules),
+                "analyst": qc_analyst.strip(),
+                "created_at": specs.format_datetime(specs.now_utc()),
+            },
+        )
+        store.audit(actor, "qc", "lab_method", str(method["code"]), f"{code} {verdict}")
+    row = store.fetch_code("lab_qc_results", "QC result", code)
+    return {**row, "rules": row["rules"].split(",") if row["rules"] else []}
+
+
+def qc_chart(store: Store, method_code: str) -> Row:
+    """The control chart series for one method, oldest first."""
+    method = store.fetch_code("lab_methods", "lab method", method_code)
+    rows = store.query_all(
+        "SELECT * FROM lab_qc_results WHERE method_code = ? ORDER BY measured_on, code",
+        (method["code"],),
+    )
+    points = [
+        {**row, "rules": row["rules"].split(",") if row["rules"] else []} for row in rows
+    ]
+    return {
+        "method_code": method["code"],
+        "plant_code": method["plant_code"],
+        "parameter": method["parameter"],
+        "qc_target": method["qc_target"],
+        "qc_sd": method["qc_sd"],
+        "warning_limits": [
+            round(float(method["qc_target"]) - 2 * float(method["qc_sd"]), 6),
+            round(float(method["qc_target"]) + 2 * float(method["qc_sd"]), 6),
+        ],
+        "control_limits": [
+            round(float(method["qc_target"]) - 3 * float(method["qc_sd"]), 6),
+            round(float(method["qc_target"]) + 3 * float(method["qc_sd"]), 6),
+        ],
+        "points": points,
+        "rejects": sum(1 for point in points if point["verdict"] == "reject"),
+        "warnings": sum(1 for point in points if point["verdict"] == "warning"),
+        "partial": not points,
+    }
