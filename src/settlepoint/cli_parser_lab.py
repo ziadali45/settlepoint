@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import lab_capacity
+from settlepoint import lab_capacity, lab_methods, lab_uncertainty, specs
 from settlepoint.cli_parser_ops import Group, Leaf, code_leaf, plant_arg, status_filter
 
 
@@ -94,3 +94,67 @@ def register_lab_capacity(sub: Any, leaf: Leaf, group: Group) -> None:
     _reports(
         leaf, g, "lab_capacity", "throughput and relief cost", "rank plants by completion"
     )
+
+
+def register_lab_method(sub: Any, leaf: Leaf, group: Group) -> None:
+    g = group("lab-method", "analytical method validation and uncertainty")
+    cmd = code_leaf(leaf, g, "method-add", "lab_method_add", "register an analytical method")
+    plant_arg(cmd, required=True)
+    cmd.add_argument("--name", required=True)
+    cmd.add_argument("--parameter", required=True, choices=specs.PARAMETERS)
+    cmd.add_argument("--technique", required=True)
+    cmd.add_argument("--reporting-limit", type=float, required=True)
+    cmd.add_argument("--qc-target", type=float, required=True)
+    cmd.add_argument("--qc-sd", type=float, required=True)
+    cmd.add_argument("--version-label", default="1")
+    cmd.add_argument("--review-interval-days", type=int, default=365)
+    cmd.add_argument("--last-reviewed-on")
+    cmd = leaf(g, "method-list", "lab_method_list", "list analytical methods")
+    plant_arg(cmd)
+    status_filter(cmd, lab_methods.METHOD_STATUSES)
+    cmd.add_argument("--parameter", choices=specs.PARAMETERS)
+    code_leaf(leaf, g, "method-show", "lab_method_show", "show an analytical method")
+    cmd = code_leaf(leaf, g, "method-status", "lab_method_status", "change method status")
+    cmd.add_argument("status", choices=lab_methods.METHOD_STATUSES)
+    cmd = code_leaf(leaf, g, "method-review", "lab_method_review", "record a method review")
+    cmd.add_argument("--reviewed-on", required=True)
+    cmd = code_leaf(leaf, g, "study-add", "lab_method_study_add", "record a validation study")
+    cmd.add_argument("--method", required=True)
+    cmd.add_argument("--studied-on", required=True)
+    cmd.add_argument("--kind", required=True, choices=lab_methods.STUDY_KINDS)
+    cmd.add_argument("--replicates", type=int, default=1)
+    cmd.add_argument("--analyst", default="")
+    for flag in (
+        "--slope",
+        "--intercept",
+        "--r-squared",
+        "--lod",
+        "--loq",
+        "--recovery-pct",
+        "--rsd-pct",
+    ):
+        cmd.add_argument(flag, type=float)
+    cmd = code_leaf(leaf, g, "budget-add", "lab_method_budget_add", "open an uncertainty budget")
+    cmd.add_argument("--method", required=True)
+    cmd.add_argument("--assessed-on", required=True)
+    cmd.add_argument("--measurand-value", type=float, required=True)
+    cmd.add_argument("--coverage-factor", type=float, default=2.0)
+    cmd = leaf(g, "component-add", "lab_method_component_add", "add an uncertainty component")
+    cmd.add_argument("--budget", required=True)
+    cmd.add_argument("--name", required=True)
+    cmd.add_argument("--distribution", required=True, choices=lab_uncertainty.DISTRIBUTIONS)
+    cmd.add_argument("--input-value", type=float, required=True)
+    cmd.add_argument("--sensitivity", type=float, default=1.0)
+    code_leaf(leaf, g, "budget-show", "lab_method_budget_show", "show an uncertainty budget")
+    cmd = code_leaf(leaf, g, "qc-add", "lab_method_qc_add", "record a QC result")
+    cmd.add_argument("--method", required=True)
+    cmd.add_argument("--measured-on", required=True)
+    cmd.add_argument("--measured-value", type=float, required=True)
+    cmd.add_argument("--analyst", default="")
+    cmd = leaf(g, "qc-chart", "lab_method_qc_chart", "QC control chart")
+    cmd.add_argument("--method", required=True)
+    cmd = leaf(g, "review-due", "lab_method_review_due", "methods due for review")
+    plant_arg(cmd)
+    cmd.add_argument("--as-of")
+    cmd.add_argument("--within-days", type=int, default=30)
+    _reports(leaf, g, "lab_method", "validation and QC health", "rank plants by validation")
