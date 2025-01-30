@@ -2,7 +2,13 @@
 
 from __future__ import annotations
 
-from settlepoint import lab_capacity, lab_capacity_plan
+from settlepoint import (
+    lab_capacity,
+    lab_capacity_plan,
+    lab_method_reports,
+    lab_methods,
+    lab_uncertainty,
+)
 from settlepoint.cli_support import Handler, call, call_negative
 
 LAB_HANDLERS: dict[str, Handler] = {
@@ -121,3 +127,106 @@ LAB_HANDLERS: dict[str, Handler] = {
         lab_capacity_plan.compare_capacity, "partial", "since", "until"
     ),
 }
+
+
+LAB_HANDLERS.update(
+    {
+        "lab_method_add": call(
+            lab_methods.create_method,
+            "actor",
+            "code",
+            "plant",
+            method_name="name",
+            method_parameter="parameter",
+            method_technique="technique",
+            method_reporting_limit="reporting_limit",
+            method_qc_target="qc_target",
+            method_qc_sd="qc_sd",
+            method_version_label="version_label",
+            method_review_interval_days="review_interval_days",
+            method_last_reviewed_on="last_reviewed_on",
+        ),
+        "lab_method_list": call(lab_methods.list_methods, "plant", "status", "parameter"),
+        "lab_method_show": call(lab_methods.get_method, "code"),
+        "lab_method_status": call_negative(
+            lab_methods.set_method_status,
+            lambda r: r["status"] in ("suspended", "retired"),
+            "actor",
+            "code",
+            "status",
+        ),
+        "lab_method_review": call(lab_methods.review_method, "actor", "code", "reviewed_on"),
+        "lab_method_study_add": call_negative(
+            lab_methods.record_study,
+            lambda r: r["verdict"] != "pass",
+            "actor",
+            "code",
+            "method",
+            "studied_on",
+            study_kind="kind",
+            study_replicates="replicates",
+            study_analyst="analyst",
+            study_slope="slope",
+            study_intercept="intercept",
+            study_r_squared="r_squared",
+            study_lod="lod",
+            study_loq="loq",
+            study_recovery_pct="recovery_pct",
+            study_rsd_pct="rsd_pct",
+        ),
+        "lab_method_budget_add": call(
+            lab_uncertainty.create_budget,
+            "actor",
+            "code",
+            "method",
+            "assessed_on",
+            "measurand_value",
+            budget_coverage_factor="coverage_factor",
+        ),
+        "lab_method_component_add": call(
+            lab_uncertainty.add_component,
+            "actor",
+            "budget",
+            component_name="name",
+            component_distribution="distribution",
+            component_input_value="input_value",
+            component_sensitivity="sensitivity",
+        ),
+        "lab_method_budget_show": call_negative(lab_uncertainty.get_budget, "partial", "code"),
+        "lab_method_qc_add": call_negative(
+            lab_uncertainty.record_qc,
+            lambda r: r["verdict"] != "accept",
+            "actor",
+            "code",
+            "method",
+            "measured_on",
+            "measured_value",
+            qc_analyst="analyst",
+        ),
+        "lab_method_qc_chart": call_negative(
+            lab_uncertainty.qc_chart,
+            lambda r: r["partial"] or int(r["rejects"]) > 0,
+            "method",
+        ),
+        "lab_method_review_due": call_negative(
+            lab_methods.review_due,
+            lambda r: int(r["overdue"]) > 0,
+            "plant",
+            as_of="as_of",
+            within_days="within_days",
+        ),
+        "lab_method_summary": call_negative(
+            lab_method_reports.method_summary,
+            lambda r: (
+                r["partial"] or int(r["overdue_reviews"]) > 0 or int(r["failing_studies"]) > 0
+            ),
+            "plant",
+            "since",
+            "until",
+        ),
+        "lab_method_trend": call_negative(lab_method_reports.method_trend, "partial", "plant"),
+        "lab_method_compare": call_negative(
+            lab_method_reports.compare_methods, "partial", "since", "until"
+        ),
+    }
+)
