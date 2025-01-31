@@ -296,4 +296,68 @@ RESILIENCE_DATASETS: dict[str, tuple[tuple[str, ...], str]] = {
         " AND (? IS NULL OR s.surveyed_on >= ?) AND (? IS NULL OR s.surveyed_on <= ?)"
         " ORDER BY s.surveyed_on, d.survey_code, d.chainage_m, d.code",
     ),
+    "lab_capacity_days": (
+        (
+            "plant_code",
+            "code",
+            "method_group",
+            "day",
+            "demand_samples",
+            "completed_samples",
+            "backlog_samples",
+            "overtime_cents",
+            "outsourced_samples",
+            "outsource_cents",
+        ),
+        "SELECT plant_code, code, method_group, day, demand_samples,"
+        " completed_samples, backlog_samples, overtime_cents,"
+        " outsourced_samples, outsource_cents FROM lab_capacity_days"
+        " WHERE (? IS NULL OR plant_code = ?)"
+        " AND (? IS NULL OR day >= ?) AND (? IS NULL OR day <= ?)"
+        " ORDER BY day, method_group, code",
+    ),
+    "lab_validation_studies": (
+        (
+            "plant_code",
+            "code",
+            "method_code",
+            "parameter",
+            "studied_on",
+            "kind",
+            "replicates",
+            "slope",
+            "r_squared",
+            "lod",
+            "loq",
+            "recovery_pct",
+            "rsd_pct",
+            "verdict",
+        ),
+        "SELECT m.plant_code, s.code, s.method_code, m.parameter, s.studied_on,"
+        " s.kind, s.replicates, s.slope, s.r_squared, s.lod, s.loq,"
+        " s.recovery_pct, s.rsd_pct, s.verdict"
+        " FROM lab_validation_studies s JOIN lab_methods m ON m.code = s.method_code"
+        " WHERE (? IS NULL OR m.plant_code = ?)"
+        " AND (? IS NULL OR s.studied_on >= ?) AND (? IS NULL OR s.studied_on <= ?)"
+        " ORDER BY s.studied_on, s.code",
+    ),
+    "lab_qc_results": (
+        (
+            "plant_code",
+            "code",
+            "method_code",
+            "parameter",
+            "measured_on",
+            "measured_value",
+            "z_score",
+            "verdict",
+            "rules",
+        ),
+        "SELECT m.plant_code, q.code, q.method_code, m.parameter, q.measured_on,"
+        " q.measured_value, q.z_score, q.verdict, q.rules"
+        " FROM lab_qc_results q JOIN lab_methods m ON m.code = q.method_code"
+        " WHERE (? IS NULL OR m.plant_code = ?)"
+        " AND (? IS NULL OR q.measured_on >= ?) AND (? IS NULL OR q.measured_on <= ?)"
+        " ORDER BY q.measured_on, q.code",
+    ),
 }

@@ -215,6 +215,16 @@ _TABLE_ORDER: tuple[str, ...] = (
     "resilience_plan_actions",
     "cctv_surveys",
     "cctv_defects",
+    "lab_resources",
+    "lab_analysts",
+    "lab_analyst_skills",
+    "lab_shifts",
+    "lab_capacity_days",
+    "lab_methods",
+    "lab_validation_studies",
+    "lab_uncertainty_budgets",
+    "lab_uncertainty_components",
+    "lab_qc_results",
     "audit_log",
 )
 

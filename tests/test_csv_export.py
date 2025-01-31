@@ -85,6 +85,9 @@ def test_lab_results_csv_and_bad_dataset(
         "trade_risk_assessments",
         "resilience_assessments",
         "cctv_defects",
+        "lab_capacity_days",
+        "lab_validation_studies",
+        "lab_qc_results",
     }
 
 
