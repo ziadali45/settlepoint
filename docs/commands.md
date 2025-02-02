@@ -41,7 +41,8 @@ cso_forecasts, blower_observations, biosolids_qa, flush_events,
 fuel_deliveries, fuel_readings, valorisation_dispatches,
 reuse_assessments, pump_optimisation_runs, chem_supply_deliveries,
 dispersion_runs, trade_risk_assessments, resilience_assessments,
-cctv_defects; optional
+cctv_defects, lab_capacity_days, lab_validation_studies,
+lab_qc_results; optional
 `--plant`/`--since`/`--until` filters),
 `import`, `backup`,
 `restore`, `audit`. Roles: `role set`, `role list`, `role remove`
@@ -538,6 +539,39 @@ survey; exit 1 when partial or grade 4+), `cctv coverage`
 (length-weighted surveyed share; exit 1 below 50%),
 `cctv summary` (grade distribution, defect density, advice mix),
 `cctv trend`, `cctv compare` (rank plants by coverage).
+
+Lab capacity: `lab-capacity resource-add` (instrument or bench with
+daily sample capacity per method group), `lab-capacity resource-list`,
+`lab-capacity resource-show`, `lab-capacity resource-status`
+(supervisor; exit 1 unless active), `lab-capacity analyst-add`,
+`lab-capacity analyst-list`, `lab-capacity analyst-skill` (certify a
+method-group skill with optional expiry), `lab-capacity shift-add`,
+`lab-capacity day-record` (recorded demand/completed/backlog and
+relief cost; exit 1 with a closing backlog), `lab-capacity forecast`
+(sampling-schedule demand against effective resource/analyst
+capacity; exit 1 on excess), `lab-capacity utilisation` (recorded
+demand against capacity; exit 1 over capacity), `lab-capacity backlog`
+(open lab jobs by bench and age; exit 1 when overdue),
+`lab-capacity cost-compare` (overtime versus outsourcing for the
+forecast excess, exact cents), `lab-capacity what-if` (extra
+instrument/analyst capacity against the bottleneck),
+`lab-capacity summary`, `lab-capacity trend`, `lab-capacity compare`
+(rank plants by completion).
+
+Analytical methods: `lab-method method-add` (parameter, technique,
+reporting limit, QC target/SD, review interval), `lab-method method-list`,
+`lab-method method-show`, `lab-method method-status` (supervisor;
+validated needs a passing study, approved an uncertainty budget),
+`lab-method method-review` (supervisor), `lab-method study-add`
+(linearity, LOD/LOQ, recovery or precision study judged against
+stated bands; exit 1 unless pass), `lab-method budget-add`,
+`lab-method component-add` (distribution-divided standard
+uncertainty, root-sum-square combined, expanded at k=2 by default),
+`lab-method budget-show`, `lab-method qc-add` (Westgard-style
+1_3s/2_2s/R_4s/4_1s/10x rejects, 1_2s warning; exit 1 unless
+accept), `lab-method qc-chart`, `lab-method review-due` (exit 1
+when overdue), `lab-method summary`, `lab-method trend`,
+`lab-method compare` (rank plants by validation pass rate).
 
 Permit forecasting: `permit-forecast forecast` (recent effluent
 lab trend bucketed by the limit averaging period, projected

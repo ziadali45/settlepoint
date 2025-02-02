@@ -14,7 +14,7 @@ and `requirements-build.lock`.
    `specs` re-exports the validation helpers for existing callers.
    Typed errors carry stable codes. Nothing here touches the database.
 2. **Store** (`store.py`, `schema.py`) — append-only migrations in
-   `schema` (currently version 84), applied by `store`. The migration
+   `schema` (currently version 86), applied by `store`. The migration
    SQL lives in era modules that `schema` aggregates in version
    order: `schema_foundation` (versions 1-2), `schema_operations`
    (versions 3-10), `schema_control` (versions 11-19),
@@ -35,7 +35,11 @@ and `requirements-build.lock`.
    trade-effluent risk assessments and inspections), and
    `schema_resilience`
    (versions 83-84: asset resilience and climate adaptation; sewer
-   CCTV surveys and coded defect observations).
+   CCTV surveys and coded defect observations), and
+   `schema_lab_capacity` (versions 85-86: laboratory capacity
+   resources, analysts, skills, shifts and recorded days;
+   analytical methods, validation studies, uncertainty budgets
+   and QC results).
    Transactions (`BEGIN IMMEDIATE`; nested calls
    join the outer transaction), savepoints, the audit trail, and
    closed allowlists for code-keyed tables and readable pragmas.
@@ -195,7 +199,13 @@ and `requirements-build.lock`.
      `odour_mitigations`, reporting in `odour_reports`), and
      trade-effluent discharger risk scoring from load
      variability, substances, compliance and spills
-     (`trade_risk`, reporting in `trade_risk_reports`).
+     (`trade_risk`, reporting in `trade_risk_reports`),
+     laboratory capacity
+     resources, analysts, skills and shifts (`lab_capacity`,
+     forecast/utilisation/costing in `lab_capacity_plan`),
+     analytical methods and validation studies (`lab_methods`,
+     uncertainty budgets and QC control charts in
+     `lab_uncertainty`, reporting in `lab_method_reports`).
      Shared summary, monthly-trend and
      plant-ranking shapes for the daily-reading modules live in
      `ranking`, so league-table rules (unmeasured plants last,
@@ -226,7 +236,8 @@ and `requirements-build.lock`.
    `cli_parser_energy_plan`, `cli_parser_flow`,
    `cli_parser_air`, `cli_parser_network_ops`,
    `cli_parser_reuse`, `cli_parser_pump_chem`,
-   `cli_parser_odour_trade`),
+   `cli_parser_odour_trade`, `cli_parser_resilience`,
+   `cli_parser_lab`),
    thin handlers (`cli_handlers_ops`, `cli_handlers_network`,
    `cli_handlers_resources`, `cli_handlers_admin`,
    `cli_handlers_analytics`, `cli_handlers_process`,
@@ -239,7 +250,8 @@ and `requirements-build.lock`.
    `cli_handlers_flow`, `cli_handlers_air`,
    `cli_handlers_network_ops`, `cli_handlers_reuse`,
    `cli_handlers_pump_chem`, `cli_handlers_odour_trade`,
-   shared types in
+   `cli_handlers_resilience`, `cli_handlers_lab`, shared
+   types in
    `cli_support`) that unpack arguments, call one domain function and
    decide the exit code, text rendering (`cli_render`), and the entry
    point (`cli`) that resolves
