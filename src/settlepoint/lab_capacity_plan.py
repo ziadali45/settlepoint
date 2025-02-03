@@ -133,7 +133,11 @@ def forecast_demand(store: Store, plant_code: str, since: str, until: str) -> Ro
             }
         )
     total_demand = sum(demand.values())
-    total_capacity = sum(int(group["capacity_samples"]) for group in groups)
+    # Only benches with scheduled demand count toward the total: a
+    # quiet bench's headroom cannot clear another bench's queue.
+    total_capacity = sum(
+        int(group["capacity_samples"]) for group in groups if int(group["demand_samples"]) > 0
+    )
     bottleneck = max(groups, key=lambda g: int(g["excess_samples"]), default=None)
     return {
         "plant_code": plant["code"],
