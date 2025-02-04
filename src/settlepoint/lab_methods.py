@@ -56,8 +56,7 @@ def create_method(
 ) -> Row:
     """Register an analytical method in draft, review clock running."""
     parameter, unit = specs.check_parameter_unit(
-        method_parameter,
-        specs.PARAMETER_UNITS.get(method_parameter.strip().lower(), ("",))[0],
+        method_parameter, specs.PARAMETER_UNITS.get(method_parameter.strip().lower(), ("",))[0]
     )
     interval = specs.require_whole(method_review_interval_days, "review_interval_days", 1, 3650)
     reviewed = (
@@ -79,9 +78,7 @@ def create_method(
             "version_label": specs.require_text(method_version_label, "version_label"),
             "status": "draft",
             "unit": unit,
-            "reporting_limit": specs.require_positive(
-                method_reporting_limit, "reporting_limit"
-            ),
+            "reporting_limit": specs.require_positive(method_reporting_limit, "reporting_limit"),
             "qc_target": specs.require_finite(method_qc_target, "qc_target"),
             "qc_sd": specs.require_positive(method_qc_sd, "qc_sd"),
             "review_interval_days": interval,
@@ -197,9 +194,7 @@ def record_study(
     day = specs.parse_date(studied_on, "studied_on").isoformat()
     replicates = specs.require_whole(study_replicates, "replicates", 1, 100000)
     values: Row = {
-        "slope": specs.optional_positive(study_slope, "slope")
-        if study_slope is not None
-        else None,
+        "slope": specs.optional_positive(study_slope, "slope") if study_slope is not None else None,
         "intercept": specs.require_finite(study_intercept, "intercept")
         if study_intercept is not None
         else None,
@@ -214,9 +209,12 @@ def record_study(
             values[field] = specs.require_non_negative(float(values[field]), field)
     if values["r_squared"] is not None and float(values["r_squared"]) > 1.0:
         raise invalid("r_squared", "must be between 0 and 1")
-    if values["lod"] is not None and values["loq"] is not None:
-        if float(values["loq"]) < float(values["lod"]):
-            raise invalid("loq", "must not be below lod")
+    if (
+        values["lod"] is not None
+        and values["loq"] is not None
+        and float(values["loq"]) < float(values["lod"])
+    ):
+        raise invalid("loq", "must not be below lod")
     with store.transaction():
         method = store.fetch_code("lab_methods", "lab method", method_code)
         if method["status"] == "retired":
@@ -255,9 +253,7 @@ def set_method_status(store: Store, actor: str | None, code: str, status: str) -
     target = specs.require_choice(status, METHOD_STATUSES, "status")
     with store.transaction():
         method = store.fetch_code("lab_methods", "lab method", code)
-        specs.require_transition(
-            "lab method", METHOD_TRANSITIONS, str(method["status"]), target
-        )
+        specs.require_transition("lab method", METHOD_TRANSITIONS, str(method["status"]), target)
         if target in ("validated", "approved"):
             passing = store.query_one_required(
                 "SELECT COUNT(*) AS n FROM lab_validation_studies"
@@ -275,16 +271,12 @@ def set_method_status(store: Store, actor: str | None, code: str, status: str) -
             )
             if int(budgets["n"]) == 0:
                 raise conflict(f"method {method['code']} has no uncertainty budget")
-        store.execute(
-            "UPDATE lab_methods SET status = ? WHERE code = ?", (target, method["code"])
-        )
+        store.execute("UPDATE lab_methods SET status = ? WHERE code = ?", (target, method["code"]))
         store.audit(actor, "status", "lab_method", str(method["code"]), target)
     return get_method(store, str(method["code"]))
 
 
-def review_method(
-    store: Store, actor: str | None, code: str, reviewed_on: str
-) -> Row:
+def review_method(store: Store, actor: str | None, code: str, reviewed_on: str) -> Row:
     """Record a method review; next due counts from the review day."""
     actor = require_actor(actor)
     reviewed = specs.parse_date(reviewed_on, "reviewed_on")
@@ -292,14 +284,11 @@ def review_method(
         method = store.fetch_code("lab_methods", "lab method", code)
         if method["status"] == "retired":
             raise conflict("a retired method is not reviewed")
-        if method["last_reviewed_on"] and reviewed.isoformat() < str(
-            method["last_reviewed_on"]
-        ):
+        if method["last_reviewed_on"] and reviewed.isoformat() < str(method["last_reviewed_on"]):
             raise invalid("reviewed_on", "must not precede the last review")
         next_review = reviewed + timedelta(days=int(method["review_interval_days"]))
         store.execute(
-            "UPDATE lab_methods SET last_reviewed_on = ?, next_review_on = ?"
-            " WHERE code = ?",
+            "UPDATE lab_methods SET last_reviewed_on = ?, next_review_on = ? WHERE code = ?",
             (reviewed.isoformat(), next_review.isoformat(), method["code"]),
         )
         store.audit(actor, "review", "lab_method", str(method["code"]), reviewed.isoformat())
@@ -307,11 +296,7 @@ def review_method(
 
 
 def review_due(
-    store: Store,
-    plant_code: str | None = None,
-    *,
-    as_of: str | None = None,
-    within_days: int = 30,
+    store: Store, plant_code: str | None = None, *, as_of: str | None = None, within_days: int = 30
 ) -> Row:
     """Methods due or overdue for review, most overdue first."""
     plant = specs.optional_code(plant_code, "plant")
@@ -325,9 +310,7 @@ def review_due(
         " ORDER BY next_review_on, code",
         (day.isoformat(), horizon.isoformat(), plant, plant),
     )
-    methods = [
-        {**row, "overdue": int(row["days_overdue"]) > 0} for row in rows
-    ]
+    methods = [{**row, "overdue": int(row["days_overdue"]) > 0} for row in rows]
     return {
         "plant_code": plant,
         "as_of": day.isoformat(),

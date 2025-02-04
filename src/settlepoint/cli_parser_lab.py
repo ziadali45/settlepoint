@@ -91,9 +91,7 @@ def register_lab_capacity(sub: Any, leaf: Leaf, group: Group) -> None:
     cmd.add_argument("--add-resource-capacity", type=int, default=0)
     cmd.add_argument("--add-analyst-capacity", type=int, default=0)
     cmd.add_argument("--outsource-per-sample", default="0")
-    _reports(
-        leaf, g, "lab_capacity", "throughput and relief cost", "rank plants by completion"
-    )
+    _reports(leaf, g, "lab_capacity", "throughput and relief cost", "rank plants by completion")
 
 
 def register_lab_method(sub: Any, leaf: Leaf, group: Group) -> None:
