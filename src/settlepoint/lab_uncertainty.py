@@ -102,8 +102,7 @@ def budget_components(store: Store, budget_code: str) -> list[Row]:
         {
             **row,
             "variance_contribution_pct": ranking.pct(
-                (float(row["sensitivity"]) * float(row["standard_uncertainty"])) ** 2,
-                variance,
+                (float(row["sensitivity"]) * float(row["standard_uncertainty"])) ** 2, variance
             ),
         }
         for row in rows
@@ -121,9 +120,7 @@ def get_budget(store: Store, code: str) -> Row:
         "plant_code": method["plant_code"],
         "parameter": method["parameter"],
         "unit": method["unit"],
-        "relative_expanded_pct": round(100.0 * expanded / abs(measurand), 4)
-        if measurand
-        else None,
+        "relative_expanded_pct": round(100.0 * expanded / abs(measurand), 4) if measurand else None,
         "components": components,
         "partial": not components,
     }
@@ -276,9 +273,7 @@ def qc_chart(store: Store, method_code: str) -> Row:
         "SELECT * FROM lab_qc_results WHERE method_code = ? ORDER BY measured_on, code",
         (method["code"],),
     )
-    points = [
-        {**row, "rules": row["rules"].split(",") if row["rules"] else []} for row in rows
-    ]
+    points = [{**row, "rules": row["rules"].split(",") if row["rules"] else []} for row in rows]
     return {
         "method_code": method["code"],
         "plant_code": method["plant_code"],

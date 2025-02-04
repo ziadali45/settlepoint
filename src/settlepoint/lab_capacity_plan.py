@@ -199,7 +199,9 @@ def utilisation(store: Store, plant_code: str, since: str, until: str) -> Row:
         )
     demand_total = sum(int(group["demand_samples"]) for group in groups)
     capacity_total = sum(int(group["capacity_samples"]) for group in groups)
-    over = [group for group in groups if int(group["demand_samples"]) > int(group["capacity_samples"])]
+    over = [
+        group for group in groups if int(group["demand_samples"]) > int(group["capacity_samples"])
+    ]
     return {
         "plant_code": plant["code"],
         "since": start.isoformat(),
@@ -355,10 +357,7 @@ def what_if(
     outsource_cents = specs.parse_money_cents(outsource_per_sample, "outsource_per_sample")
     forecast = forecast_demand(store, plant_code, since, until)
     days = int(forecast["days"])
-    current = next(
-        (entry for entry in forecast["groups"] if entry["method_group"] == group),
-        None,
-    )
+    current = next((entry for entry in forecast["groups"] if entry["method_group"] == group), None)
     if current is None:
         capacities = group_capacities(store, str(forecast["plant_code"]), str(forecast["since"]))
         current = {

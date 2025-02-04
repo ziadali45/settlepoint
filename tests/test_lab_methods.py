@@ -43,27 +43,30 @@ def test_method_registration_and_review(store: Store, plant: dict[str, object]) 
     assert [row["code"] for row in lab_methods.list_methods(store, "NORTH")] == ["M1"]
 
 
-def test_validation_bands_and_lifecycle_gates(
-    store: Store, plant: dict[str, object]
-) -> None:
+def test_validation_bands_and_lifecycle_gates(store: Store, plant: dict[str, object]) -> None:
     _method(store)
     with pytest.raises(DomainError) as exc:
         lab_methods.set_method_status(store, ACTOR, "M1", "validated")
     assert exc.value.code == "conflict"
     linearity = lab_methods.record_study(
-        store, ACTOR, "ST1", "M1", "2026-02-01", "linearity",
-        study_slope=1.02, study_r_squared=0.999, study_replicates=6,
+        store,
+        ACTOR,
+        "ST1",
+        "M1",
+        "2026-02-01",
+        "linearity",
+        study_slope=1.02,
+        study_r_squared=0.999,
+        study_replicates=6,
     )
     assert linearity["verdict"] == "pass"
     weak = lab_methods.record_study(
-        store, ACTOR, "ST2", "M1", "2026-02-02", "linearity",
-        study_slope=1.25, study_r_squared=0.98,
+        store, ACTOR, "ST2", "M1", "2026-02-02", "linearity", study_slope=1.25, study_r_squared=0.98
     )
     assert weak["verdict"] == "fail"
     assert weak["problems"] == ["r_squared_below_minimum", "slope_outside_band"]
     limits = lab_methods.record_study(
-        store, ACTOR, "ST3", "M1", "2026-02-03", "lod_loq",
-        study_lod=0.01, study_loq=0.08,
+        store, ACTOR, "ST3", "M1", "2026-02-03", "lod_loq", study_lod=0.01, study_loq=0.08
     )
     assert limits["problems"] == ["loq_above_reporting_limit"]
     recovery = lab_methods.record_study(
@@ -74,9 +77,7 @@ def test_validation_bands_and_lifecycle_gates(
         store, ACTOR, "ST5", "M1", "2026-02-05", "precision", study_rsd_pct=14.0
     )
     assert precision["problems"] == ["rsd_above_maximum"]
-    incomplete = lab_methods.record_study(
-        store, ACTOR, "ST6", "M1", "2026-02-06", "recovery"
-    )
+    incomplete = lab_methods.record_study(store, ACTOR, "ST6", "M1", "2026-02-06", "recovery")
     assert incomplete["verdict"] == "incomplete"
     assert lab_methods.set_method_status(store, ACTOR, "M1", "validated")["status"] == "validated"
     with pytest.raises(DomainError) as exc:
@@ -100,9 +101,7 @@ def test_uncertainty_root_sum_square_exact(store: Store, plant: dict[str, object
     assert budget["relative_expanded_pct"] == 10.0
     contributions = {c["name"]: c["variance_contribution_pct"] for c in budget["components"]}
     assert contributions == {"calibration": 64.0, "repeatability": 36.0}
-    replaced = lab_uncertainty.add_component(
-        store, ACTOR, "U1", "calibration", "normal", 0.0
-    )
+    replaced = lab_uncertainty.add_component(store, ACTOR, "U1", "calibration", "normal", 0.0)
     assert replaced["combined_uncertainty"] == 0.3
     assert replaced["expanded_uncertainty"] == 0.6
 

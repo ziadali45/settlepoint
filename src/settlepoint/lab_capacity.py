@@ -330,9 +330,7 @@ def record_capacity_day(
         )
     }
     if counts["completed_samples"] > counts["demand_samples"] + counts["backlog_samples"]:
-        raise invalid(
-            "completed_samples", "cannot exceed demand plus closing backlog stated"
-        )
+        raise invalid("completed_samples", "cannot exceed demand plus closing backlog stated")
     overtime_cents = specs.parse_money_cents(day_overtime, "overtime_cost")
     outsource_cents = specs.parse_money_cents(day_outsource_cost, "outsource_cost")
     if counts["outsourced_samples"] == 0 and outsource_cents > 0:

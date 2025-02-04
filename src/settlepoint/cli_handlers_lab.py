@@ -204,9 +204,7 @@ LAB_HANDLERS.update(
             qc_analyst="analyst",
         ),
         "lab_method_qc_chart": call_negative(
-            lab_uncertainty.qc_chart,
-            lambda r: r["partial"] or int(r["rejects"]) > 0,
-            "method",
+            lab_uncertainty.qc_chart, lambda r: r["partial"] or int(r["rejects"]) > 0, "method"
         ),
         "lab_method_review_due": call_negative(
             lab_methods.review_due,
