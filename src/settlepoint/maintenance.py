@@ -159,7 +159,7 @@ def create_incident(
     actor: str | None,
     code: str,
     plant_code: str,
-    title: str,
+    incident_title: str,
     *,
     severity: str = "minor",
     description: str = "",
@@ -167,7 +167,7 @@ def create_incident(
 ) -> dict[str, Any]:
     actor = require_actor(actor)
     code = specs.require_code(code)
-    title = specs.require_text(title, "title")
+    title = specs.require_text(incident_title, "title")
     severity = specs.require_choice(severity, specs.INCIDENT_SEVERITIES, "severity")
     opened = specs.parse_datetime(opened_at, "opened_at") if opened_at else specs.now_utc()
     with store.transaction():

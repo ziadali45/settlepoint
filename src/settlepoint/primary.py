@@ -34,7 +34,7 @@ def create_tank(
     actor: str | None,
     code: str,
     plant_code: str,
-    tank_name: str,
+    name: str,
     surface_area_m2: float,
     *,
     volume_m3: float | None = None,
@@ -48,7 +48,7 @@ def create_tank(
         specs.require_code(code),
         plant_code,
         {
-            "name": specs.require_text(tank_name, "name"),
+            "name": specs.require_text(name, "name"),
             "surface_area_m2": specs.require_positive(surface_area_m2, "surface_area_m2"),
             "volume_m3": specs.optional_positive(volume_m3, "volume_m3"),
             "max_sor_m_h": specs.require_positive(max_sor_m_h, "max_sor_m_h"),
