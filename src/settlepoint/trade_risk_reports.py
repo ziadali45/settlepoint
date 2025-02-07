@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import plants, specs
+from settlepoint import plants, queries, specs
 from settlepoint.store import Store
 from settlepoint.trade_risk import BANDS
 
@@ -77,28 +77,28 @@ def risk_summary(store: Store, plant_code: str, since: str, until: str) -> Row:
     }
 
 
+def _dress_trend_month(row: Row) -> Row:
+    return {
+        "month": row["month"],
+        "assessments": int(row["assessments"]),
+        "mean_score": _rounded(row["mean_score"]),
+        "worst_score": _rounded(row["worst_score"]),
+        "high_or_critical": int(row["high_or_critical"]),
+    }
+
+
 def risk_trend(store: Store, plant_code: str) -> Row:
     """Monthly mean and worst scores for one plant, oldest first."""
-    plant = plants.get_plant(store, plant_code)
-    rows = store.query_all(
+    return queries.plant_monthly_trend(
+        store,
+        plant_code,
         "SELECT substr(a.assessed_on, 1, 7) AS month, COUNT(*) AS assessments,"
         " AVG(a.total_score) AS mean_score, MAX(a.total_score) AS worst_score,"
         " SUM(a.band IN ('high', 'critical')) AS high_or_critical"
         " FROM trade_risk_assessments a JOIN trade_consents c ON c.code = a.consent_code"
         " WHERE c.plant_code = ? GROUP BY month ORDER BY month",
-        (plant["code"],),
+        _dress_trend_month,
     )
-    months = [
-        {
-            "month": row["month"],
-            "assessments": int(row["assessments"]),
-            "mean_score": _rounded(row["mean_score"]),
-            "worst_score": _rounded(row["worst_score"]),
-            "high_or_critical": int(row["high_or_critical"]),
-        }
-        for row in rows
-    ]
-    return {"plant_code": plant["code"], "months": months, "partial": not months}
 
 
 def compare_risk(store: Store, since: str, until: str) -> Row:

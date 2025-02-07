@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import chem_supply_risk, plants, ranking, specs
+from settlepoint import chem_supply_risk, plants, queries, ranking, specs
 from settlepoint.store import Store
 
 Row = dict[str, Any]
@@ -86,20 +86,15 @@ def chem_supply_summary(store: Store, plant_code: str, since: str, until: str) -
 
 def chem_supply_trend(store: Store, plant_code: str) -> Row:
     """Monthly contracted deliveries and spend for one plant."""
-    plant = plants.get_plant(store, plant_code)
-    rows = store.query_all(
+    return queries.plant_monthly_trend(
+        store,
+        plant_code,
         f"SELECT substr(d.ordered_on, 1, 7) AS month, {_DELIVERY_TOTALS}"
         + _DELIVERY_JOIN
         + " WHERE c.plant_code = ? GROUP BY month ORDER BY month",
-        (plant["code"],),
+        _dress,
+        ("total_spend_cents", "spend_cents"),
     )
-    months = [_dress(row) for row in rows]
-    return {
-        "plant_code": plant["code"],
-        "months": months,
-        "total_spend_cents": sum(int(month["spend_cents"]) for month in months),
-        "partial": not months,
-    }
 
 
 def compare_chem_supply(store: Store, since: str, until: str) -> Row:
