@@ -20,7 +20,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from settlepoint import specs
+from settlepoint import plants, specs
 from settlepoint.errors import not_found
 from settlepoint.store import Store
 
@@ -147,3 +147,26 @@ def plant_choice_rows(
     filters = specs.code_status_filters("plant_code", plant_code, "plant", status, shape.statuses)
     filters[shape.column] = specs.optional_choice(value, shape.choices, shape.column)
     return store.list_rows(shape.table, shape.order_by, filters)
+
+
+def plant_monthly_trend(
+    store: Store,
+    plant_code: str,
+    sql: str,
+    dress: Callable[[Row], Row],
+    total: tuple[str, str] | None = None,
+) -> Row:
+    """Monthly trend payload for one plant from a module SQL literal.
+
+    The SQL selects ``month`` plus the module's aggregates for the
+    bound plant code, grouped and ordered by month; ``dress``
+    converts each aggregate row. ``total`` optionally names a
+    payload key and the dressed month field summed into it.
+    """
+    plant = plants.get_plant(store, plant_code)
+    months = [dress(row) for row in store.query_all(sql, (plant["code"],))]
+    result: Row = {"plant_code": plant["code"], "months": months, "partial": not months}
+    if total is not None:
+        key, field = total
+        result[key] = sum(int(month[field]) for month in months)
+    return result

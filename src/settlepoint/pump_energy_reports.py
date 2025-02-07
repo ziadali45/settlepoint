@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import plants, ranking, specs
+from settlepoint import plants, queries, ranking, specs
 from settlepoint.store import Store
 
 Row = dict[str, Any]
@@ -76,20 +76,15 @@ def pump_energy_summary(store: Store, plant_code: str, since: str, until: str) -
 
 def pump_energy_trend(store: Store, plant_code: str) -> Row:
     """Monthly optimisation energy and savings for one plant."""
-    plant = plants.get_plant(store, plant_code)
-    rows = store.query_all(
+    return queries.plant_monthly_trend(
+        store,
+        plant_code,
         f"SELECT substr(r.run_on, 1, 7) AS month, {_TOTALS_SQL}"
         + _JOIN_SQL
         + " WHERE s.plant_code = ? GROUP BY month ORDER BY month",
-        (plant["code"],),
+        _dress,
+        ("total_savings_cents", "savings_cents"),
     )
-    months = [_dress(row) for row in rows]
-    return {
-        "plant_code": plant["code"],
-        "months": months,
-        "total_savings_cents": sum(int(month["savings_cents"]) for month in months),
-        "partial": not months,
-    }
 
 
 def compare_pump_energy(store: Store, since: str, until: str) -> Row:

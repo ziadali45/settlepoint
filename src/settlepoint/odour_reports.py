@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import plants, specs
+from settlepoint import plants, queries, specs
 from settlepoint.store import Store
 
 Row = dict[str, Any]
@@ -103,29 +103,29 @@ def dispersion_summary(store: Store, plant_code: str, since: str, until: str) ->
     }
 
 
+def _dress_trend_month(row: Row) -> Row:
+    return {
+        "month": row["month"],
+        "runs": int(row["runs"]),
+        "exceeding_runs": int(row["exceeding"]),
+        "exceedance_pct": round(100.0 * int(row["exceeding"]) / int(row["runs"]), 1),
+        "worst_predicted_ou_m3": _rounded(row["worst_ou_m3"]),
+        "mean_odour_hours_pct": _rounded(row["mean_hours_pct"]),
+    }
+
+
 def dispersion_trend(store: Store, plant_code: str) -> Row:
     """Monthly run outcomes for one plant, oldest first."""
-    plant = plants.get_plant(store, plant_code)
-    rows = store.query_all(
+    return queries.plant_monthly_trend(
+        store,
+        plant_code,
         "SELECT substr(run_on, 1, 7) AS month, COUNT(*) AS runs,"
         " SUM(exceeds_threshold) AS exceeding, MAX(predicted_ou_m3) AS worst_ou_m3,"
         " AVG(odour_hours_pct) AS mean_hours_pct"
         " FROM odour_dispersion_runs WHERE plant_code = ?"
         " GROUP BY month ORDER BY month",
-        (plant["code"],),
+        _dress_trend_month,
     )
-    months = [
-        {
-            "month": row["month"],
-            "runs": int(row["runs"]),
-            "exceeding_runs": int(row["exceeding"]),
-            "exceedance_pct": round(100.0 * int(row["exceeding"]) / int(row["runs"]), 1),
-            "worst_predicted_ou_m3": _rounded(row["worst_ou_m3"]),
-            "mean_odour_hours_pct": _rounded(row["mean_hours_pct"]),
-        }
-        for row in rows
-    ]
-    return {"plant_code": plant["code"], "months": months, "partial": not months}
 
 
 def compare_dispersion(store: Store, since: str, until: str) -> Row:
