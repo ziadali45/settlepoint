@@ -4,7 +4,16 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 
-from settlepoint import assets, chem_supply, chem_supply_risk, chemicals, plants, pump_energy
+from settlepoint import (
+    assets,
+    chem_supply,
+    chem_supply_risk,
+    chemicals,
+    plants,
+    pump_energy,
+    resilience,
+    resilience_plans,
+)
 from settlepoint.store import Store
 from tests.conftest import ACTOR
 from tests.test_coverage_branches import raises_code
@@ -333,3 +342,91 @@ def test_efficiency_clamps_and_selection_power_limit() -> None:
             "efficiency_pct": 80.0,
         }
     ]
+
+
+def test_assessment_asset_scope_and_option_refusals(store: Store, plant: dict[str, object]) -> None:
+    plants.create_plant(store, ACTOR, "SOUTH", "South Works", 10000.0)
+    assets.create_asset(store, ACTOR, "SPUMP", "SOUTH", "South pump", "pump")
+    assets.create_asset(store, ACTOR, "RPUMP", "NORTH", "Retired pump", "pump")
+    assets.set_asset_status(store, ACTOR, "RPUMP", "retired")
+    with raises_code("invalid_input"):
+        resilience.create_assessment(
+            store, ACTOR, "BAD1", "NORTH", "2026-01-10", 5, 4, asset_code="SPUMP"
+        )
+    with raises_code("conflict"):
+        resilience.create_assessment(
+            store, ACTOR, "BAD2", "NORTH", "2026-01-10", 5, 4, asset_code="RPUMP"
+        )
+    with raises_code("not_found"):
+        resilience.get_assessment(store, "GHOST")
+    resilience.create_assessment(store, ACTOR, "RA1", "NORTH", "2026-01-10", 5, 4)
+    current = resilience.create_assessment(store, ACTOR, "RA2", "NORTH", "2026-06-10", 4, 4)
+    assert (current["risk_score"], current["risk_band"]) == (16, "high")
+    with raises_code("conflict"):
+        resilience.create_option(store, ACTOR, "BAD3", "RA1", "Wall", "barrier", "10000", 50.0)
+    with raises_code("invalid_input"):
+        resilience.create_option(store, ACTOR, "BAD4", "RA2", "Wall", "barrier", "10000", 101.0)
+    with raises_code("not_found"):
+        resilience.get_option(store, "GHOST")
+    priced = resilience.create_option(store, ACTOR, "OP1", "RA2", "Wall", "barrier", "10000", 50.0)
+    assert (priced["residual_score"], priced["cost_cents_per_point"]) == (8.0, 125000)
+    unpriced = resilience.create_option(store, ACTOR, "OP2", "RA2", "Study", "other", "5000", 0.0)
+    assert (unpriced["residual_score"], unpriced["residual_band"]) == (16.0, "high")
+    assert unpriced["cost_cents_per_point"] is None
+    listed = resilience.list_options(store, "NORTH", "RA2", status="proposed")
+    assert [(row["code"], row["cost_cents_per_point"]) for row in listed] == [
+        ("OP1", 125000),
+        ("OP2", None),
+    ]
+    assert [row["code"] for row in resilience.list_options(store, kind="other")] == ["OP2"]
+    with raises_code("invalid_input"):
+        resilience.set_option_status(store, ACTOR, "OP1", "approved", implemented_on="2026-09-01")
+
+
+def test_plan_listing_and_action_refusals(store: Store, plant: dict[str, object]) -> None:
+    with raises_code("not_found"):
+        resilience_plans.get_plan(store, "GHOST")
+    plan = resilience_plans.create_plan(
+        store, ACTOR, "PL1", "NORTH", "Climate plan", 2030, budget="80000"
+    )
+    assert (plan["budget"], plan["headroom_cents"], plan["completion_pct"]) == (
+        "80000.00",
+        8_000_000,
+        None,
+    )
+    resilience_plans.create_plan(store, ACTOR, "PL2", "NORTH", "Later plan", 2035)
+    assert [row["code"] for row in resilience_plans.list_plans(store, "NORTH", "draft")] == [
+        "PL1",
+        "PL2",
+    ]
+    assert resilience_plans.list_plans(store, status="active") == []
+    action = resilience_plans.add_action(store, ACTOR, "AC1", "PL1", "Survey", 2, "2026-03-01")
+    assert (action["cost_cents"], action["cost"], action["option_code"]) == (0, "0.00", None)
+    assert resilience_plans.get_action(store, "AC1", as_of="2026-06-01")["overdue"] is True
+    with raises_code("not_found"):
+        resilience_plans.get_action(store, "GHOST")
+    with raises_code("conflict"):
+        resilience_plans.set_action_status(store, ACTOR, "AC1", "done")
+    with raises_code("conflict"):
+        resilience_plans.set_action_status(
+            store, ACTOR, "AC1", "in_progress", completed_on="2026-06-02"
+        )
+    plants.create_plant(store, ACTOR, "SOUTH", "South Works", 10000.0)
+    resilience.create_assessment(store, ACTOR, "RAS", "SOUTH", "2026-01-10", 3, 3)
+    resilience.create_option(store, ACTOR, "OPS", "RAS", "Wall", "barrier", "10000", 50.0)
+    with raises_code("conflict"):
+        resilience_plans.add_action(
+            store, ACTOR, "AC2", "PL1", "Wall", 1, "2027-01-01", option_code="OPS"
+        )
+    resilience.create_assessment(store, ACTOR, "RAN", "NORTH", "2026-01-10", 3, 3)
+    resilience.create_option(store, ACTOR, "OPR", "RAN", "Wall", "barrier", "10000", 50.0)
+    resilience.set_option_status(store, ACTOR, "OPR", "rejected")
+    with raises_code("conflict"):
+        resilience_plans.add_action(
+            store, ACTOR, "AC3", "PL1", "Wall", 1, "2027-01-01", option_code="OPR"
+        )
+    resilience_plans.set_plan_status(store, ACTOR, "PL2", "active")
+    done_plan = resilience_plans.set_plan_status(store, ACTOR, "PL2", "completed")
+    assert done_plan["status"] == "completed"
+    with raises_code("conflict"):
+        resilience_plans.add_action(store, ACTOR, "AC4", "PL2", "Late", 1, "2027-01-01")
