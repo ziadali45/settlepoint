@@ -130,3 +130,71 @@ def test_risk_without_consumption_or_primary(store: Store, plant: dict[str, obje
         "single_supplier",
         "contract_expiring_within_30_days",
     ]
+
+
+def test_risk_cover_below_lead_and_below_fourteen_days(
+    store: Store, plant: dict[str, object]
+) -> None:
+    chem_supply.create_supplier(store, ACTOR, "SUP1", "Primary Chemicals", 4.0)
+    chem_supply.create_supplier(store, ACTOR, "SUP2", "Alternate Chemicals", 7.0)
+    seed_chemical(store, "FERRIC", 20.0)
+    seed_contract(store, "CON1", "FERRIC", "SUP1")
+    chem_supply.record_delivery(
+        store, ACTOR, "DLV1", "CON1", "2026-03-01", "2026-03-05", 10.0, delivered_on="2026-03-04"
+    )
+    low = chem_supply_risk.shortage_risk(
+        store, "NORTH", "FERRIC", as_of=TODAY.isoformat(), window_days=10
+    )
+    assert (low["cover_days"], low["lead_time_days"], low["primary_on_time_pct"]) == (
+        2.0,
+        4.0,
+        100.0,
+    )
+    assert (low["risk_score"], low["risk_band"]) == (65.0, "high")
+    assert [f["factor"] for f in low["factors"]] == ["cover_below_lead_time", "not_dual_sourced"]
+    seed_chemical(store, "ALUM", 100.0)
+    seed_contract(store, "CON2", "ALUM", "SUP1", lead_time_days=2.0)
+    seed_contract(store, "CON3", "ALUM", "SUP2", role="alternate")
+    chem_supply.record_delivery(
+        store, ACTOR, "DLV2", "CON2", "2026-03-01", "2026-03-05", 10.0, delivered_on="2026-03-04"
+    )
+    thin = chem_supply_risk.shortage_risk(
+        store, "NORTH", "ALUM", as_of=TODAY.isoformat(), window_days=10
+    )
+    assert (thin["cover_days"], thin["lead_time_days"], thin["dual_sourced"]) == (10.0, 2.0, True)
+    assert (thin["risk_score"], thin["risk_band"]) == (10.0, "low")
+    assert [(f["factor"], f["points"]) for f in thin["factors"]] == [("cover_below_14_days", 10.0)]
+
+
+def test_risk_expiring_contract_and_mediocre_on_time(
+    store: Store, plant: dict[str, object]
+) -> None:
+    chem_supply.create_supplier(store, ACTOR, "SUP1", "Primary Chemicals", 4.0)
+    chem_supply.create_supplier(store, ACTOR, "SUP2", "Alternate Chemicals", 7.0)
+    seed_chemical(store, "FERRIC", 1000.0)
+    seed_contract(store, "CON1", "FERRIC", "SUP1", ends_on=SOON)
+    seed_contract(store, "CON2", "FERRIC", "SUP2", role="alternate")
+    for index in range(10):
+        delivered = "2026-03-07" if index == 9 else "2026-03-04"
+        chem_supply.record_delivery(
+            store,
+            ACTOR,
+            f"DLV{index}",
+            "CON1",
+            "2026-03-01",
+            "2026-03-05",
+            10.0,
+            delivered_on=delivered,
+        )
+    dual = chem_supply_risk.dual_sourcing_check(store, "NORTH", "FERRIC", as_of=TODAY.isoformat())
+    assert dual["dual_sourced"] is True
+    assert dual["problems"] == ["contract_expiring_within_30_days"]
+    risk = chem_supply_risk.shortage_risk(
+        store, "NORTH", "FERRIC", as_of=TODAY.isoformat(), window_days=10
+    )
+    assert (risk["cover_days"], risk["primary_on_time_pct"]) == (100.0, 90.0)
+    assert (risk["risk_score"], risk["risk_band"]) == (17.0, "low")
+    assert [(f["factor"], f["points"]) for f in risk["factors"]] == [
+        ("contract_expiring", 10.0),
+        ("mediocre_on_time", 7.0),
+    ]
