@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 
-from settlepoint import chem_supply, chem_supply_risk, chemicals
+from settlepoint import assets, chem_supply, chem_supply_risk, chemicals, plants, pump_energy
 from settlepoint.store import Store
 from tests.conftest import ACTOR
 from tests.test_coverage_branches import raises_code
@@ -197,4 +197,139 @@ def test_risk_expiring_contract_and_mediocre_on_time(
     assert [(f["factor"], f["points"]) for f in risk["factors"]] == [
         ("contract_expiring", 10.0),
         ("mediocre_on_time", 7.0),
+    ]
+
+
+def seed_station(store: Store, code: str = "PS1") -> None:
+    pump_energy.create_station(
+        store, ACTOR, code, "NORTH", f"Station {code}", max_flow_m3h=1000.0, wet_well_max_m=3.0
+    )
+
+
+def test_station_and_duty_point_refusals(store: Store, plant: dict[str, object]) -> None:
+    with raises_code("invalid_input"):
+        pump_energy.create_station(
+            store,
+            ACTOR,
+            "BAD1",
+            "NORTH",
+            "Bad",
+            min_flow_m3h=100.0,
+            max_flow_m3h=100.0,
+            wet_well_max_m=3.0,
+        )
+    with raises_code("invalid_input"):
+        pump_energy.create_station(
+            store,
+            ACTOR,
+            "BAD2",
+            "NORTH",
+            "Bad",
+            max_flow_m3h=100.0,
+            wet_well_min_m=2.0,
+            wet_well_max_m=2.0,
+        )
+    seed_station(store)
+    plants.create_plant(store, ACTOR, "SOUTH", "South Works", 10000.0)
+    assets.create_asset(store, ACTOR, "PUMP1", "NORTH", "Pump 1", "pump")
+    assets.create_asset(store, ACTOR, "PUMP2", "SOUTH", "Pump 2", "pump")
+    assets.create_asset(store, ACTOR, "PUMP3", "NORTH", "Pump 3", "pump")
+    with raises_code("invalid_input"):
+        pump_energy.create_duty_point(
+            store,
+            ACTOR,
+            "BAD3",
+            "PS1",
+            "PUMP1",
+            "duty",
+            400.0,
+            20.0,
+            40.0,
+            min_speed_pct=80.0,
+            max_speed_pct=70.0,
+        )
+    with raises_code("invalid_input"):
+        pump_energy.create_duty_point(
+            store, ACTOR, "BAD4", "PS1", "PUMP2", "duty", 400.0, 20.0, 40.0
+        )
+    duty = pump_energy.create_duty_point(
+        store, ACTOR, "D1", "PS1", "PUMP1", "duty", 400.0, 20.0, 40.0
+    )
+    assert (duty["code"], duty["curve_points"], duty["plant_code"]) == ("D1", 0, "NORTH")
+    with raises_code("duplicate"):
+        pump_energy.create_duty_point(
+            store, ACTOR, "D1", "PS1", "PUMP3", "assist", 400.0, 20.0, 40.0
+        )
+    with raises_code("not_found"):
+        pump_energy.get_duty_point(store, "GHOST")
+    pump_energy.set_station_status(store, ACTOR, "PS1", "retired")
+    with raises_code("conflict"):
+        pump_energy.create_duty_point(
+            store, ACTOR, "D2", "PS1", "PUMP3", "assist", 400.0, 20.0, 40.0
+        )
+    with raises_code("conflict"):
+        pump_energy.create_tariff_window(store, ACTOR, "LATE", "PS1", "Late", 6, 22, "0.20")
+
+
+def test_tariff_selection_refusals_and_covering_window(
+    store: Store, plant: dict[str, object]
+) -> None:
+    seed_station(store)
+    seed_station(store, "PS2")
+    seed_station(store, "PS3")
+    day = pump_energy.create_tariff_window(store, ACTOR, "DAY", "PS1", "Day", 6, 22, "0.20")
+    assert (day["price_per_kwh"], day["overnight"]) == ("0.2", False)
+    pump_energy.create_tariff_window(store, ACTOR, "NIGHT", "PS2", "Night", 22, 6, "0.10")
+    with raises_code("duplicate"):
+        pump_energy.create_tariff_window(store, ACTOR, "DAY", "PS1", "Again", 6, 22, "0.20")
+    with raises_code("invalid_input"):
+        pump_energy.select_tariff(store, "PS1", "NIGHT", 23)
+    with raises_code("conflict"):
+        pump_energy.select_tariff(store, "PS1", "DAY", 23)
+    chosen = pump_energy.select_tariff(store, "PS1", "DAY", 12)
+    assert (chosen["code"], chosen["price_millicents_per_kwh"]) == ("DAY", 20000)
+    with raises_code("conflict"):
+        pump_energy.select_tariff(store, "PS3", None, 12)
+    with raises_code("conflict"):
+        pump_energy.select_tariff(store, "PS2", None, 12)
+    cheapest = pump_energy.select_tariff(store, "PS2", None, 23)
+    assert (cheapest["code"], cheapest["overnight"]) == ("NIGHT", True)
+
+
+def test_efficiency_clamps_and_selection_power_limit() -> None:
+    points = [
+        {"flow_m3h": 100.0, "efficiency_pct": 60.0},
+        {"flow_m3h": 300.0, "efficiency_pct": 80.0},
+    ]
+    assert pump_energy.efficiency_at(points, 50.0) == 60.0
+    assert pump_energy.efficiency_at(points, 100.0) == 60.0
+    assert pump_energy.efficiency_at(points, 200.0) == 70.0
+    assert pump_energy.efficiency_at(points, 400.0) == 80.0
+    duty = {
+        "code": "D1",
+        "asset_code": "PUMP1",
+        "role": "duty",
+        "rated_flow_m3h": 400.0,
+        "rated_head_m": 20.0,
+        "rated_power_kw": 40.0,
+        "min_speed_pct": 50.0,
+        "max_speed_pct": 100.0,
+        "curve": [{"flow_m3h": 200.0, "efficiency_pct": 80.0}],
+    }
+    assert pump_energy.evaluate_selection(({**duty, "curve": []},), 360.0, 10.0) is None
+    assert pump_energy.evaluate_selection(({**duty, "rated_power_kw": 1.0},), 360.0, 10.0) is None
+    feasible = pump_energy.evaluate_selection((duty,), 360.0, 10.0)
+    assert feasible is not None
+    assert feasible["codes"] == ("D1",)
+    assert feasible["speed_pct"] == 90.0
+    assert feasible["selections"] == [
+        {
+            "duty_code": "D1",
+            "asset_code": "PUMP1",
+            "role": "duty",
+            "speed_pct": 90.0,
+            "flow_m3h": 360.0,
+            "power_kw": 12.262,
+            "efficiency_pct": 80.0,
+        }
     ]
