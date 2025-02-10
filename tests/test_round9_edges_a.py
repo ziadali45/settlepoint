@@ -139,6 +139,26 @@ def test_risk_without_consumption_or_primary(store: Store, plant: dict[str, obje
         "single_supplier",
         "contract_expiring_within_30_days",
     ]
+    orphan = chem_supply_risk.shortage_risk(
+        store, "NORTH", "ALUM", as_of=TODAY.isoformat(), window_days=10
+    )
+    assert (orphan["risk_score"], orphan["risk_band"]) == (60.0, "high")
+    assert [(f["factor"], f["points"]) for f in orphan["factors"]] == [
+        ("no_consumption_history", 15.0),
+        ("not_dual_sourced", 25.0),
+        ("contract_expiring", 10.0),
+        ("no_delivery_history", 10.0),
+    ]
+    seed_chemical(store, "SODA", 0.0, dose=0.0)
+    bare = chem_supply_risk.shortage_risk(
+        store, "NORTH", "SODA", as_of=TODAY.isoformat(), window_days=10
+    )
+    assert (bare["risk_score"], bare["risk_band"]) == (55.0, "high")
+    assert [(f["factor"], f["points"]) for f in bare["factors"]] == [
+        ("no_consumption_history", 15.0),
+        ("not_dual_sourced", 25.0),
+        ("no_primary_contract", 15.0),
+    ]
 
 
 def test_risk_cover_below_lead_and_below_fourteen_days(
