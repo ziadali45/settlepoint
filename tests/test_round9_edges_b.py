@@ -10,6 +10,7 @@ from settlepoint import (
     lab_capacity_plan,
     odour_dispersion,
     odour_mitigations,
+    plants,
     sampling,
     trade,
     trade_risk,
@@ -230,3 +231,71 @@ def test_lab_bottlenecks_forecast_projection_and_what_if(
     assert metals["bottleneck_before"] == "both"
     assert metals["bottleneck_after"] == "resource"
     assert metals["effective_capacity_after"] == 10
+
+
+def test_lab_capacity_guards_and_zero_demand_day(store: Store, plant: dict[str, object]) -> None:
+    _seed_lab(store)
+    with pytest.raises(DomainError) as exc:
+        lab_capacity.set_analyst_skill(
+            store, ACTOR, "ANA1", "nutrients", 2, "2026-02-01", skill_expires_on="2026-01-31"
+        )
+    assert exc.value.code == "invalid_input"
+    assert "expires_on" in exc.value.message
+    shift = lab_capacity.record_shift(store, ACTOR, "SH1", "ANA1", "2026-03-02", "day", 8.0)
+    assert shift["hours"] == 8.0
+    assert shift["status"] == "rostered"
+    with pytest.raises(DomainError) as exc:
+        lab_capacity.record_shift(store, ACTOR, "SH1", "ANA1", "2026-03-03", "swing", 8.0)
+    assert exc.value.code == "duplicate"
+    with pytest.raises(DomainError) as exc:
+        lab_capacity.record_capacity_day(
+            store, ACTOR, "D1", "NORTH", "metals", "2026-03-02", 10, 11, 0
+        )
+    assert exc.value.code == "invalid_input"
+    assert "completed_samples" in exc.value.message
+    with pytest.raises(DomainError) as exc:
+        lab_capacity.record_capacity_day(
+            store, ACTOR, "D2", "NORTH", "metals", "2026-03-02", 10, 5, 5, day_outsource_cost="1.00"
+        )
+    assert exc.value.code == "invalid_input"
+    assert "outsource_cost" in exc.value.message
+    zero = lab_capacity.record_capacity_day(
+        store, ACTOR, "D0", "NORTH", "metals", "2026-03-02", 0, 0, 0
+    )
+    assert zero["completion_pct"] is None
+    assert zero["overtime_cost"] == "0.00"
+    assert zero["outsource_cost"] == "0.00"
+
+
+def test_cost_compare_outsource_and_either(store: Store, plant: dict[str, object]) -> None:
+    plants.create_plant(store, ACTOR, "SOUTH", "South Works", 10000.0)
+    lab_capacity.create_resource(
+        store, ACTOR, "SNUT1", "SOUTH", "South bench", "bench", "nutrients", 1
+    )
+    lab_capacity.create_analyst(store, ACTOR, "SANA1", "SOUTH", "Sue", 1)
+    lab_capacity.set_analyst_skill(store, ACTOR, "SANA1", "nutrients", 2, "2026-01-01")
+    for code in ("SS1", "SS2", "SS3"):
+        sampling.create_schedule(
+            store, ACTOR, code, "SOUTH", "effluent", "ammonia_n", 1, "2026-03-01"
+        )
+    forecast = lab_capacity_plan.forecast_demand(store, "SOUTH", "2026-03-01", "2026-03-07")
+    assert forecast["demand_samples"] == 21
+    assert forecast["capacity_samples"] == 7
+    assert forecast["excess_samples"] == 14
+    assert forecast["bottleneck_group"] == "nutrients"
+    outsource = lab_capacity_plan.cost_compare(
+        store, "SOUTH", "2026-03-01", "2026-03-07", "5.00", "2.00"
+    )
+    assert outsource["recommendation"] == "outsource"
+    assert outsource["overtime_total_cents"] == 7000
+    assert outsource["outsource_total_cents"] == 2800
+    assert outsource["saving_cents"] == 4200
+    assert outsource["overtime_hours"] == 2.8
+    equal = lab_capacity_plan.cost_compare(
+        store, "SOUTH", "2026-03-01", "2026-03-07", "3.00", "3.00"
+    )
+    assert equal["recommendation"] == "either"
+    assert equal["overtime_total_cents"] == 4200
+    assert equal["outsource_total_cents"] == 4200
+    assert equal["saving_cents"] == 0
+    assert equal["saving"] == "0.00"
