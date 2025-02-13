@@ -4,7 +4,16 @@ from __future__ import annotations
 
 import pytest
 
-from settlepoint import billing, odour_dispersion, odour_mitigations, trade, trade_risk
+from settlepoint import (
+    billing,
+    lab_capacity,
+    lab_capacity_plan,
+    odour_dispersion,
+    odour_mitigations,
+    sampling,
+    trade,
+    trade_risk,
+)
 from settlepoint.errors import DomainError
 from settlepoint.store import Store
 from tests.conftest import ACTOR
@@ -131,3 +140,93 @@ def test_trade_risk_single_day_partial_list_and_not_found(
     with pytest.raises(DomainError) as exc:
         trade_risk.get_inspection(store, "NOPE")
     assert exc.value.code == "not_found"
+
+
+def _seed_lab(store: Store) -> None:
+    lab_capacity.create_resource(store, ACTOR, "MET10", "NORTH", "ICP", "instrument", "metals", 10)
+    lab_capacity.create_resource(store, ACTOR, "NUT5", "NORTH", "Bench", "bench", "nutrients", 5)
+    lab_capacity.create_analyst(store, ACTOR, "ANA1", "NORTH", "Ana", 10)
+    lab_capacity.set_analyst_skill(store, ACTOR, "ANA1", "metals", 3, "2026-01-01")
+    lab_capacity.create_analyst(store, ACTOR, "ANA2", "NORTH", "Ben", 20)
+    lab_capacity.set_analyst_skill(store, ACTOR, "ANA2", "nutrients", 2, "2026-01-01")
+    lab_capacity.create_analyst(store, ACTOR, "ANA3", "NORTH", "Cid", 7)
+    lab_capacity.set_analyst_skill(store, ACTOR, "ANA3", "solids", 1, "2026-01-01")
+    lab_capacity.create_analyst(store, ACTOR, "NOSKILL", "NORTH", "Dee", 9)
+
+
+def test_lab_bottlenecks_forecast_projection_and_what_if(
+    store: Store, plant: dict[str, object]
+) -> None:
+    _seed_lab(store)
+    capacities = lab_capacity_plan.group_capacities(store, "NORTH", "2026-03-01")
+    assert capacities["metals"]["effective_capacity"] == 10
+    assert capacities["metals"]["bottleneck"] == "both"
+    assert capacities["nutrients"]["effective_capacity"] == 5
+    assert capacities["nutrients"]["bottleneck"] == "resource"
+    assert capacities["solids"]["analyst_capacity"] == 7
+    assert capacities["solids"]["effective_capacity"] == 0
+    assert capacities["organics"]["bottleneck"] == "none"
+    analysts = {row["code"]: row for row in lab_capacity.list_analysts(store, "NORTH")}
+    assert list(analysts) == ["ANA1", "ANA2", "ANA3", "NOSKILL"]
+    assert analysts["NOSKILL"]["skills"] == []
+    assert analysts["ANA1"]["skills"] == [
+        {
+            "method_group": "metals",
+            "proficiency": 3,
+            "certified_on": "2026-01-01",
+            "expires_on": None,
+        }
+    ]
+    # Weekly ammonia due 20 Feb projects to 6 Mar inside the window: one sample.
+    sampling.create_schedule(
+        store, ACTOR, "WEEKLY", "NORTH", "effluent", "ammonia_n", 7, "2026-02-20"
+    )
+    forecast = lab_capacity_plan.forecast_demand(store, "NORTH", "2026-03-01", "2026-03-07")
+    assert forecast["days"] == 7
+    assert forecast["schedules"] == 1
+    assert forecast["demand_samples"] == 1
+    assert forecast["capacity_samples"] == 35
+    assert forecast["excess_samples"] == 0
+    assert forecast["bottleneck_group"] is None
+    assert forecast["partial"] is False
+    nutrients = next(g for g in forecast["groups"] if g["method_group"] == "nutrients")
+    assert nutrients["peak_day_demand"] == 1
+    assert nutrients["peak_utilisation_pct"] == 20.0
+    assert nutrients["headroom_samples"] == 34
+    cost = lab_capacity_plan.cost_compare(
+        store, "NORTH", "2026-03-01", "2026-03-07", "2.00", "5.00"
+    )
+    assert cost["recommendation"] == "within_capacity"
+    assert cost["excess_samples"] == 0
+    assert cost["overtime_total_cents"] == 0
+    assert cost["outsource_total_cents"] == 0
+    assert cost["saving_cents"] == 0
+    assert cost["overtime_hours"] == 0.0
+    with pytest.raises(DomainError) as exc:
+        lab_capacity_plan.what_if(store, "NORTH", "2026-03-01", "2026-03-07", "nutrients")
+    assert exc.value.code == "invalid_input"
+    # Organics has neither demand nor capacity, so it is absent from the
+    # forecast groups; adding both sides equally makes it jointly bound.
+    organics = lab_capacity_plan.what_if(
+        store,
+        "NORTH",
+        "2026-03-01",
+        "2026-03-07",
+        "organics",
+        add_resource_capacity=5,
+        add_analyst_capacity=5,
+    )
+    assert organics["demand_samples"] == 0
+    assert organics["effective_capacity_before"] == 0
+    assert organics["effective_capacity_after"] == 5
+    assert organics["bottleneck_before"] == "none"
+    assert organics["bottleneck_after"] == "both"
+    assert organics["utilisation_pct_before"] is None
+    assert organics["utilisation_pct_after"] == 0.0
+    assert organics["excess_avoided"] == 0
+    metals = lab_capacity_plan.what_if(
+        store, "NORTH", "2026-03-01", "2026-03-07", "metals", add_analyst_capacity=5
+    )
+    assert metals["bottleneck_before"] == "both"
+    assert metals["bottleneck_after"] == "resource"
+    assert metals["effective_capacity_after"] == 10
