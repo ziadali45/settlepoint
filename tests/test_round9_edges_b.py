@@ -6,10 +6,13 @@ import pytest
 
 from settlepoint import (
     billing,
+    cctv,
     lab_capacity,
     lab_capacity_plan,
     lab_methods,
     lab_uncertainty,
+    network,
+    network_assets,
     odour_dispersion,
     odour_mitigations,
     plants,
@@ -411,3 +414,44 @@ def test_retired_method_guards_and_duplicate_budget_qc(
     with pytest.raises(DomainError) as exc:
         lab_uncertainty.record_qc(store, ACTOR, "Q2", "M2", "2026-02-03", 10.0)
     assert exc.value.code == "conflict"
+
+
+def test_cctv_service_grade_and_abandoned_guards(store: Store, plant: dict[str, object]) -> None:
+    assert cctv.recommendation(2, 3) == {
+        "action": "cleaning_jetting",
+        "urgency": "planned",
+        "rationale": "service grade 3: clean and re-survey",
+    }
+    network.create_catchment(store, ACTOR, "NE", "NORTH", "North East", 100.0, 10000)
+    network_assets.create_manhole(store, ACTOR, "MH1", "NE", 3.0, 55.0, 52.0)
+    network_assets.create_manhole(store, ACTOR, "MH2", "NE", 3.0, 54.0, 51.0)
+    network_assets.create_manhole(store, ACTOR, "MH3", "NE", 3.0, 53.0, 50.0)
+    network_assets.create_pipe(store, ACTOR, "P1", "MH1", "MH2", 300, 100.0, "clay")
+    network_assets.create_pipe(store, ACTOR, "P2", "MH2", "MH3", 300, 100.0, "concrete")
+    survey = cctv.create_survey(store, ACTOR, "S1", "P1", "2026-01-10", 100.0)
+    assert survey["coverage_pct"] == 100.0
+    assert survey["overall_grade"] == 1
+    with pytest.raises(DomainError) as exc:
+        cctv.get_survey(store, "NOPE")
+    assert exc.value.code == "not_found"
+    with pytest.raises(DomainError) as exc:
+        cctv.add_defect(store, ACTOR, "D1", "S1", "ROO", 10.0, extent_pct=101.0)
+    assert exc.value.code == "invalid_input"
+    assert "extent_pct" in exc.value.message
+    abandoned = cctv.create_survey(
+        store, ACTOR, "SAB", "P1", "2026-01-11", 40.0, status="abandoned"
+    )
+    assert abandoned["coverage_pct"] == 40.0
+    assert abandoned["status"] == "abandoned"
+    with pytest.raises(DomainError) as exc:
+        cctv.add_defect(store, ACTOR, "D2", "SAB", "ROO", 10.0)
+    assert exc.value.code == "conflict"
+    assert network_assets.set_pipe_status(store, ACTOR, "P2", "abandoned")["status"] == "abandoned"
+    with pytest.raises(DomainError) as exc:
+        cctv.create_survey(store, ACTOR, "S2", "P2", "2026-01-12", 100.0)
+    assert exc.value.code == "conflict"
+    assert "abandoned" in exc.value.message
+    segment = cctv.segment_grade(store, "P1")
+    assert segment["latest_survey_code"] == "S1"
+    assert segment["surveys"] == 2
+    assert segment["partial"] is False
