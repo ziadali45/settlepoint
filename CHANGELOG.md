@@ -2,6 +2,36 @@
 
 ## Unreleased
 
+## 0.9.0
+
+- Pump-station energy optimisation: stations with flow, wet-well
+  and starts constraints, duty points with efficiency curves,
+  tariff windows, and optimisation runs choosing the cheapest
+  feasible duty selection with specific energy and savings.
+  Chemical supply resilience: suppliers, primary/alternate
+  contracts, delivery reliability, stock cover, reorder points,
+  shortage risk and dual-sourcing checks.
+- Odour dispersion modelling: emission sources, receptors,
+  meteorological scenarios, Gaussian-plume screening runs with
+  odour-hour estimates, and mitigation comparison. Trade-effluent
+  risk scoring: weighted discharger scores from load variability,
+  substances, compliance and spills, with banding, watchlists
+  and inspection scheduling.
+- Asset resilience and climate adaptation: 5x5 criticality
+  scoring, climate hazard exposure, adaptation options priced by
+  residual risk, and prioritised resilience plans. Sewer CCTV
+  defect coding: internal defect code table, surveys with
+  coverage rules, coded observations, segment grading and
+  rehabilitation recommendations.
+- Laboratory capacity planning: instruments, analysts, skills,
+  shifts, demand forecasts, bottleneck and backlog analysis,
+  overtime-versus-outsourcing costing and what-if capacity.
+  Analytical method validation: validation studies, measurement
+  uncertainty budgets, and QC control-chart rules.
+- Shared list-query, trend and summary shapes cut near-duplicate
+  functions; latest tank rows and governing selections moved to
+  SQL window functions. Schema version 86.
+
 ## 0.8.0
 
 - Drought and low-flow management: per-catchment plans with
