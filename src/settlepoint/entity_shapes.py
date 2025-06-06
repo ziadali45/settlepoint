@@ -17,11 +17,11 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from settlepoint import specs
+from settlepoint import plants, specs
 from settlepoint.store import Store
 
 Row = dict[str, Any]
@@ -138,3 +138,98 @@ def list_entity_readings(
         (entity["code"], *specs.optional_date_range(since, until)),
     )
     return [{**row, **verdict(entity, row)} for row in rows]
+
+
+def hydraulic_capacity(
+    store: Store,
+    plant_code: str,
+    peak_flow_m3d: float,
+    list_fn: Callable[[Store, str], list[Row]],
+    area_key: str,
+    rate_key: str,
+    count_key: str,
+) -> dict[str, Any]:
+    """Peak-flow headroom of a plant's in-service hydraulic assets.
+
+    Capacity is area times design rate over a day, summed over
+    in-service units only; standby plant is resilience, not
+    duty capacity, so it is excluded on purpose.
+    """
+    peak = specs.require_non_negative(peak_flow_m3d, "peak_flow_m3d")
+    plant = plants.get_plant(store, plant_code)
+    units = [unit for unit in list_fn(store, str(plant["code"])) if unit["status"] == "in_service"]
+    capacity = sum(float(unit[area_key]) * float(unit[rate_key]) * 24.0 for unit in units)
+    return {
+        "plant_code": plant["code"],
+        count_key: len(units),
+        "hydraulic_capacity_m3d": round(capacity, 1),
+        "peak_flow_m3d": peak,
+        "headroom_m3d": round(capacity - peak, 1),
+        "covers_peak": capacity >= peak,
+        "partial": not units,
+    }
+
+
+def due_list(
+    items: Iterable[Row],
+    *,
+    skip_status: str,
+    due_key: str,
+    never_state: str,
+    as_of: str | None = None,
+    within_days: int = 30,
+) -> dict[str, Any]:
+    """Assets overdue or due soon, including never-done ones.
+
+    A missing due date is its own state (never done), a past
+    date is overdue, and the horizon bounds due soon.
+    """
+    day = specs.as_of_day(as_of)
+    horizon = specs.require_within_days(within_days)
+    due: list[Row] = []
+    for item in items:
+        if item["status"] == skip_status:
+            continue
+        next_due = item[due_key]
+        if next_due is None:
+            due.append({**item, "due_state": never_state, "days_left": None})
+            continue
+        days_left = (specs.parse_date(str(next_due), due_key) - day).days
+        if days_left <= horizon:
+            state = "overdue" if days_left < 0 else "due_soon"
+            due.append({**item, "due_state": state, "days_left": days_left})
+    return {
+        "as_of": day.isoformat(),
+        "within_days": horizon,
+        "due": due,
+        "overdue": sum(1 for item in due if item["due_state"] != "due_soon"),
+        "partial": False,
+    }
+
+
+@dataclass(frozen=True)
+class DueShape:
+    """One due-list shape: skipped status, due-date key, never state."""
+
+    skip_status: str
+    due_key: str
+    never_state: str
+
+
+def plant_due_list(
+    store: Store,
+    list_fn: Callable[[Store, str | None], list[Row]],
+    shape: DueShape,
+    plant_code: str | None = None,
+    as_of: str | None = None,
+    within_days: int = 30,
+) -> dict[str, Any]:
+    """Due list over one plant's assets, from a named shape."""
+    return due_list(
+        list_fn(store, plant_code),
+        skip_status=shape.skip_status,
+        due_key=shape.due_key,
+        never_state=shape.never_state,
+        as_of=as_of,
+        within_days=within_days,
+    )
