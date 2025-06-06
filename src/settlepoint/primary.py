@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import entities, ranking, specs
+from settlepoint import entities, entity_shapes, ranking, specs
 from settlepoint.store import Store, require_actor
 
 TANK_STATUSES = ("in_service", "standby", "out_of_service")
@@ -61,24 +61,28 @@ def create_tank(
     )
 
 
-def get_tank(store: Store, code: str) -> dict[str, Any]:
-    tank = store.fetch_code("primary_tanks", "primary tank", code)
-    latest = store.query_one(
-        "SELECT * FROM primary_tank_readings WHERE tank_code = ? ORDER BY read_on DESC LIMIT 1",
-        (tank["code"],),
-    )
+_LATEST = (entity_shapes.LatestSpec("reading", "primary_tank_readings", "tank_code", ("read_on",)),)
+
+
+def _dress_tank(tank: dict[str, Any], latest: entity_shapes.Latest) -> dict[str, Any]:
+    reading = latest["reading"]
     return {
         **tank,
-        "latest_read_on": latest["read_on"] if latest else None,
-        "latest_tss_removal_pct": (_verdict(tank, latest)["tss_removal_pct"] if latest else None),
+        "latest_read_on": reading["read_on"] if reading else None,
+        "latest_tss_removal_pct": (_verdict(tank, reading)["tss_removal_pct"] if reading else None),
     }
+
+
+def get_tank(store: Store, code: str) -> dict[str, Any]:
+    tank = store.fetch_code("primary_tanks", "primary tank", code)
+    return entity_shapes.dress_entity(store, tank, _LATEST, _dress_tank)
 
 
 def list_tanks(
     store: Store, plant_code: str | None = None, status: str | None = None
 ) -> list[dict[str, Any]]:
-    return ranking.list_plant_entities(
-        store, "primary_tanks", TANK_STATUSES, get_tank, plant_code, status
+    return entity_shapes.list_plant_entities(
+        store, "primary_tanks", TANK_STATUSES, _dress_tank, _LATEST, plant_code, status
     )
 
 
@@ -184,7 +188,7 @@ def record_reading(
 def list_readings(
     store: Store, tank_code: str, since: str | None = None, until: str | None = None
 ) -> list[dict[str, Any]]:
-    return ranking.list_entity_readings(
+    return entity_shapes.list_entity_readings(
         store,
         "primary_tanks",
         "primary tank",
@@ -221,7 +225,7 @@ def tank_summary(
 
 def capacity_check(store: Store, plant_code: str, peak_flow_m3d: float) -> dict[str, Any]:
     """Hydraulic capacity of in-service primary tanks at peak flow."""
-    return ranking.hydraulic_capacity(
+    return entity_shapes.hydraulic_capacity(
         store,
         plant_code,
         peak_flow_m3d,

@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import entities, ranking, specs
+from settlepoint import entities, entity_shapes, ranking, specs
 from settlepoint.errors import duplicate, invalid
 from settlepoint.store import Store, require_actor
 
@@ -66,33 +66,37 @@ def create_filter(
     )
 
 
-def get_filter(store: Store, code: str) -> dict[str, Any]:
-    unit = store.fetch_code("tertiary_filters", "tertiary filter", code)
-    latest = store.query_one(
-        "SELECT * FROM tertiary_filter_readings WHERE filter_code = ?"
-        " ORDER BY read_on DESC LIMIT 1",
-        (unit["code"],),
-    )
-    backwash = store.query_one(
-        "SELECT washed_at FROM tertiary_filter_backwashes WHERE filter_code = ?"
-        " ORDER BY washed_at DESC LIMIT 1",
-        (unit["code"],),
-    )
+_LATEST = (
+    entity_shapes.LatestSpec("reading", "tertiary_filter_readings", "filter_code", ("read_on",)),
+    entity_shapes.LatestSpec(
+        "backwash", "tertiary_filter_backwashes", "filter_code", ("washed_at",)
+    ),
+)
+
+
+def _dress_filter(unit: dict[str, Any], latest: entity_shapes.Latest) -> dict[str, Any]:
+    reading = latest["reading"]
+    backwash = latest["backwash"]
     return {
         **unit,
-        "latest_read_on": latest["read_on"] if latest else None,
+        "latest_read_on": reading["read_on"] if reading else None,
         "latest_filtration_rate_m_h": (
-            _verdict(unit, latest)["filtration_rate_m_h"] if latest else None
+            _verdict(unit, reading)["filtration_rate_m_h"] if reading else None
         ),
         "latest_backwash_at": backwash["washed_at"] if backwash else None,
     }
 
 
+def get_filter(store: Store, code: str) -> dict[str, Any]:
+    unit = store.fetch_code("tertiary_filters", "tertiary filter", code)
+    return entity_shapes.dress_entity(store, unit, _LATEST, _dress_filter)
+
+
 def list_filters(
     store: Store, plant_code: str | None = None, status: str | None = None
 ) -> list[dict[str, Any]]:
-    return ranking.list_plant_entities(
-        store, "tertiary_filters", FILTER_STATUSES, get_filter, plant_code, status
+    return entity_shapes.list_plant_entities(
+        store, "tertiary_filters", FILTER_STATUSES, _dress_filter, _LATEST, plant_code, status
     )
 
 
@@ -164,7 +168,7 @@ def record_reading(
 def list_readings(
     store: Store, filter_code: str, since: str | None = None, until: str | None = None
 ) -> list[dict[str, Any]]:
-    return ranking.list_entity_readings(
+    return entity_shapes.list_entity_readings(
         store,
         "tertiary_filters",
         "tertiary filter",
@@ -303,7 +307,7 @@ def filter_trend(store: Store, filter_code: str) -> dict[str, Any]:
 
 def capacity_check(store: Store, plant_code: str, peak_flow_m3d: float) -> dict[str, Any]:
     """Hydraulic capacity of in-service filters at peak flow."""
-    return ranking.hydraulic_capacity(
+    return entity_shapes.hydraulic_capacity(
         store,
         plant_code,
         peak_flow_m3d,
