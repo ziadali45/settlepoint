@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import entities, ranking, specs
+from settlepoint import entities, entity_shapes, ranking, specs
 from settlepoint.store import Store, require_actor
 
 CLARIFIER_STATUSES = ("in_service", "standby", "out_of_service")
@@ -55,24 +55,30 @@ def create_clarifier(
     )
 
 
-def get_clarifier(store: Store, code: str) -> dict[str, Any]:
-    clarifier = store.fetch_code("clarifiers", "clarifier", code)
-    latest = store.query_one(
-        "SELECT * FROM clarifier_readings WHERE clarifier_code = ? ORDER BY read_on DESC LIMIT 1",
-        (clarifier["code"],),
-    )
+_LATEST = (
+    entity_shapes.LatestSpec("reading", "clarifier_readings", "clarifier_code", ("read_on",)),
+)
+
+
+def _dress_clarifier(clarifier: dict[str, Any], latest: entity_shapes.Latest) -> dict[str, Any]:
+    reading = latest["reading"]
     return {
         **clarifier,
-        "latest_read_on": latest["read_on"] if latest else None,
-        "latest_sor_m_h": _verdict(clarifier, latest)["sor_m_h"] if latest else None,
+        "latest_read_on": reading["read_on"] if reading else None,
+        "latest_sor_m_h": _verdict(clarifier, reading)["sor_m_h"] if reading else None,
     }
+
+
+def get_clarifier(store: Store, code: str) -> dict[str, Any]:
+    clarifier = store.fetch_code("clarifiers", "clarifier", code)
+    return entity_shapes.dress_entity(store, clarifier, _LATEST, _dress_clarifier)
 
 
 def list_clarifiers(
     store: Store, plant_code: str | None = None, status: str | None = None
 ) -> list[dict[str, Any]]:
-    return ranking.list_plant_entities(
-        store, "clarifiers", CLARIFIER_STATUSES, get_clarifier, plant_code, status
+    return entity_shapes.list_plant_entities(
+        store, "clarifiers", CLARIFIER_STATUSES, _dress_clarifier, _LATEST, plant_code, status
     )
 
 
@@ -157,7 +163,7 @@ def record_reading(
 def list_readings(
     store: Store, clarifier_code: str, since: str | None = None, until: str | None = None
 ) -> list[dict[str, Any]]:
-    return ranking.list_entity_readings(
+    return entity_shapes.list_entity_readings(
         store,
         "clarifiers",
         "clarifier",
@@ -196,7 +202,7 @@ def clarifier_summary(
 
 def capacity_check(store: Store, plant_code: str, peak_flow_m3d: float) -> dict[str, Any]:
     """Hydraulic capacity of in-service clarifiers at peak flow."""
-    return ranking.hydraulic_capacity(
+    return entity_shapes.hydraulic_capacity(
         store,
         plant_code,
         peak_flow_m3d,
