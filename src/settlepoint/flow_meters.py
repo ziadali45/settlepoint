@@ -14,7 +14,7 @@ import statistics
 from datetime import timedelta
 from typing import Any
 
-from settlepoint import entities, plants, ranking, specs
+from settlepoint import entities, entity_shapes, plants, ranking, specs
 from settlepoint.errors import conflict, duplicate, invalid
 from settlepoint.store import Store, require_actor
 
@@ -25,7 +25,10 @@ TRANSITIONS: dict[str, tuple[str, ...]] = {
     "out_of_service": ("in_service", "retired"),
     "retired": (),
 }
-_DUE = ranking.DueShape("retired", "next_due_on", "never_calibrated")
+_DUE = entity_shapes.DueShape("retired", "next_due_on", "never_calibrated")
+_LATEST = (
+    entity_shapes.LatestSpec("check", "flow_meter_checks", "meter_code", ("checked_on", "code")),
+)
 
 
 def create_meter(
@@ -78,9 +81,8 @@ def latest_check(store: Store, meter_code: str) -> dict[str, Any] | None:
     )
 
 
-def get_meter(store: Store, code: str) -> dict[str, Any]:
-    meter = store.fetch_code("flow_meters", "flow meter", code)
-    check = latest_check(store, str(meter["code"]))
+def _dress_meter(meter: dict[str, Any], latest: entity_shapes.Latest) -> dict[str, Any]:
+    check = latest["check"]
     return {
         **meter,
         "latest_check_on": check["checked_on"] if check else None,
@@ -91,11 +93,16 @@ def get_meter(store: Store, code: str) -> dict[str, Any]:
     }
 
 
+def get_meter(store: Store, code: str) -> dict[str, Any]:
+    meter = store.fetch_code("flow_meters", "flow meter", code)
+    return entity_shapes.dress_entity(store, meter, _LATEST, _dress_meter)
+
+
 def list_meters(
     store: Store, plant_code: str | None = None, status: str | None = None
 ) -> list[dict[str, Any]]:
-    return ranking.list_plant_entities(
-        store, "flow_meters", specs.FLOW_METER_STATUSES, get_meter, plant_code, status
+    return entity_shapes.list_plant_entities(
+        store, "flow_meters", specs.FLOW_METER_STATUSES, _dress_meter, _LATEST, plant_code, status
     )
 
 
@@ -205,7 +212,7 @@ def due_meters(
     store: Store, plant_code: str | None = None, as_of: str | None = None, within_days: int = 30
 ) -> dict[str, Any]:
     """Meters overdue or due soon, including never-calibrated ones."""
-    return ranking.plant_due_list(store, list_meters, _DUE, plant_code, as_of, within_days)
+    return entity_shapes.plant_due_list(store, list_meters, _DUE, plant_code, as_of, within_days)
 
 
 def correction_factor(store: Store, meter_code: str) -> dict[str, Any]:
