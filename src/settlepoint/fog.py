@@ -15,7 +15,7 @@ import itertools
 from datetime import timedelta
 from typing import Any
 
-from settlepoint import entities, plants, ranking, specs
+from settlepoint import entities, entity_shapes, plants, ranking, specs
 from settlepoint.errors import duplicate, invalid
 from settlepoint.store import Store, require_actor
 
@@ -25,7 +25,13 @@ TRANSITIONS: dict[str, tuple[str, ...]] = {
     "blocked": ("in_service", "removed"),
     "removed": (),
 }
-_DUE = ranking.DueShape("removed", "next_service_due_on", "never_serviced")
+_DUE = entity_shapes.DueShape("removed", "next_service_due_on", "never_serviced")
+_LATEST = (
+    entity_shapes.LatestSpec(
+        "inspection", "fog_inspections", "trap_code", ("inspected_on", "code")
+    ),
+    entity_shapes.LatestSpec("service", "fog_services", "trap_code", ("serviced_on", "code")),
+)
 
 
 def create_trap(
@@ -58,26 +64,9 @@ def create_trap(
     )
 
 
-def latest_inspection(store: Store, trap_code: str) -> dict[str, Any] | None:
-    return store.query_one(
-        "SELECT * FROM fog_inspections WHERE trap_code = ?"
-        " ORDER BY inspected_on DESC, code DESC LIMIT 1",
-        (trap_code,),
-    )
-
-
-def latest_service(store: Store, trap_code: str) -> dict[str, Any] | None:
-    return store.query_one(
-        "SELECT * FROM fog_services WHERE trap_code = ?"
-        " ORDER BY serviced_on DESC, code DESC LIMIT 1",
-        (trap_code,),
-    )
-
-
-def get_trap(store: Store, code: str) -> dict[str, Any]:
-    trap = store.fetch_code("grease_traps", "grease trap", code)
-    inspection = latest_inspection(store, str(trap["code"]))
-    service = latest_service(store, str(trap["code"]))
+def _dress_trap(trap: dict[str, Any], latest: entity_shapes.Latest) -> dict[str, Any]:
+    inspection = latest["inspection"]
+    service = latest["service"]
     next_due = None
     if service is not None:
         due = specs.parse_date(str(service["serviced_on"]), "serviced_on") + timedelta(
@@ -93,11 +82,16 @@ def get_trap(store: Store, code: str) -> dict[str, Any]:
     }
 
 
+def get_trap(store: Store, code: str) -> dict[str, Any]:
+    trap = store.fetch_code("grease_traps", "grease trap", code)
+    return entity_shapes.dress_entity(store, trap, _LATEST, _dress_trap)
+
+
 def list_traps(
     store: Store, plant_code: str | None = None, status: str | None = None
 ) -> list[dict[str, Any]]:
-    return ranking.list_plant_entities(
-        store, "grease_traps", specs.GREASE_TRAP_STATUSES, get_trap, plant_code, status
+    return entity_shapes.list_plant_entities(
+        store, "grease_traps", specs.GREASE_TRAP_STATUSES, _dress_trap, _LATEST, plant_code, status
     )
 
 
@@ -237,7 +231,7 @@ def due_traps(
     store: Store, plant_code: str | None = None, as_of: str | None = None, within_days: int = 30
 ) -> dict[str, Any]:
     """Traps overdue or due service, including never-serviced ones."""
-    return ranking.plant_due_list(store, list_traps, _DUE, plant_code, as_of, within_days)
+    return entity_shapes.plant_due_list(store, list_traps, _DUE, plant_code, as_of, within_days)
 
 
 def fill_rate(store: Store, trap_code: str) -> dict[str, Any]:
