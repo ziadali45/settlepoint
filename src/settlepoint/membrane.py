@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import entities, plants, ranking, specs
+from settlepoint import entities, entity_shapes, plants, ranking, specs
 from settlepoint.errors import duplicate, invalid
 from settlepoint.store import Store, require_actor
 
@@ -62,26 +62,36 @@ def create_train(
     )
 
 
-def get_train(store: Store, code: str) -> dict[str, Any]:
-    train = store.fetch_code("membrane_trains", "membrane train", code)
-    latest = store.query_one(
-        "SELECT * FROM membrane_readings WHERE train_code = ? ORDER BY read_on DESC LIMIT 1",
-        (train["code"],),
-    )
+_LATEST = (entity_shapes.LatestSpec("reading", "membrane_readings", "train_code", ("read_on",)),)
+
+
+def _dress_train(train: dict[str, Any], latest: entity_shapes.Latest) -> dict[str, Any]:
+    reading = latest["reading"]
     return {
         **train,
-        "latest_read_on": latest["read_on"] if latest else None,
-        "latest_permeability": _verdict(train, latest)["permeability_lmh_per_kpa"]
-        if latest
+        "latest_read_on": reading["read_on"] if reading else None,
+        "latest_permeability": _verdict(train, reading)["permeability_lmh_per_kpa"]
+        if reading
         else None,
     }
+
+
+def get_train(store: Store, code: str) -> dict[str, Any]:
+    train = store.fetch_code("membrane_trains", "membrane train", code)
+    return entity_shapes.dress_entity(store, train, _LATEST, _dress_train)
 
 
 def list_trains(
     store: Store, plant_code: str | None = None, status: str | None = None
 ) -> list[dict[str, Any]]:
-    return ranking.list_plant_entities(
-        store, "membrane_trains", specs.MEMBRANE_TRAIN_STATUSES, get_train, plant_code, status
+    return entity_shapes.list_plant_entities(
+        store,
+        "membrane_trains",
+        specs.MEMBRANE_TRAIN_STATUSES,
+        _dress_train,
+        _LATEST,
+        plant_code,
+        status,
     )
 
 

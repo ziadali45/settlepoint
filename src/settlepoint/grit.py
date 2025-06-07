@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import entities, plants, ranking, specs
+from settlepoint import entities, entity_shapes, plants, ranking, specs
 from settlepoint.errors import conflict, duplicate, invalid
 from settlepoint.store import Store, require_actor
 
@@ -89,27 +89,31 @@ def _verdict(unit: dict[str, Any], row: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def get_unit(store: Store, code: str) -> dict[str, Any]:
-    unit = store.fetch_code("grit_units", "grit unit", code)
-    latest = store.query_one(
-        "SELECT * FROM grit_readings WHERE unit_code = ? ORDER BY read_on DESC LIMIT 1",
-        (unit["code"],),
-    )
-    verdict = _verdict(unit, latest) if latest else None
+_LATEST = (entity_shapes.LatestSpec("reading", "grit_readings", "unit_code", ("read_on",)),)
+
+
+def _dress_unit(unit: dict[str, Any], latest: entity_shapes.Latest) -> dict[str, Any]:
+    reading = latest["reading"]
+    verdict = _verdict(unit, reading) if reading else None
     return {
         **unit,
-        "latest_read_on": latest["read_on"] if latest else None,
+        "latest_read_on": reading["read_on"] if reading else None,
         "latest_capture_kg_per_ml": verdict["capture_kg_per_ml"] if verdict else None,
-        "latest_volatile_pct": latest["volatile_pct"] if latest else None,
+        "latest_volatile_pct": reading["volatile_pct"] if reading else None,
         "latest_wash_quality": verdict["wash_quality"] if verdict else None,
     }
+
+
+def get_unit(store: Store, code: str) -> dict[str, Any]:
+    unit = store.fetch_code("grit_units", "grit unit", code)
+    return entity_shapes.dress_entity(store, unit, _LATEST, _dress_unit)
 
 
 def list_units(
     store: Store, plant_code: str | None = None, status: str | None = None
 ) -> list[dict[str, Any]]:
-    return ranking.list_plant_entities(
-        store, "grit_units", GRIT_STATUSES, get_unit, plant_code, status
+    return entity_shapes.list_plant_entities(
+        store, "grit_units", GRIT_STATUSES, _dress_unit, _LATEST, plant_code, status
     )
 
 

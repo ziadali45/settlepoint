@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import entities, ranking, specs
+from settlepoint import entities, entity_shapes, ranking, specs
 from settlepoint.store import Store, require_actor
 
 THICKENER_KINDS = ("gravity", "gravity_belt", "rotary_drum", "daf")
@@ -66,24 +66,30 @@ def create_thickener(
     )
 
 
-def get_thickener(store: Store, code: str) -> dict[str, Any]:
-    unit = store.fetch_code("thickeners", "thickener", code)
-    latest = store.query_one(
-        "SELECT * FROM thickener_readings WHERE thickener_code = ? ORDER BY read_on DESC LIMIT 1",
-        (unit["code"],),
-    )
+_LATEST = (
+    entity_shapes.LatestSpec("reading", "thickener_readings", "thickener_code", ("read_on",)),
+)
+
+
+def _dress_thickener(unit: dict[str, Any], latest: entity_shapes.Latest) -> dict[str, Any]:
+    reading = latest["reading"]
     return {
         **unit,
-        "latest_read_on": latest["read_on"] if latest else None,
-        "latest_thickened_pct": latest["thickened_solids_pct"] if latest else None,
+        "latest_read_on": reading["read_on"] if reading else None,
+        "latest_thickened_pct": reading["thickened_solids_pct"] if reading else None,
     }
+
+
+def get_thickener(store: Store, code: str) -> dict[str, Any]:
+    unit = store.fetch_code("thickeners", "thickener", code)
+    return entity_shapes.dress_entity(store, unit, _LATEST, _dress_thickener)
 
 
 def list_thickeners(
     store: Store, plant_code: str | None = None, status: str | None = None
 ) -> list[dict[str, Any]]:
-    return ranking.list_plant_entities(
-        store, "thickeners", THICKENER_STATUSES, get_thickener, plant_code, status
+    return entity_shapes.list_plant_entities(
+        store, "thickeners", THICKENER_STATUSES, _dress_thickener, _LATEST, plant_code, status
     )
 
 
@@ -174,7 +180,7 @@ def record_reading(
 def list_readings(
     store: Store, thickener_code: str, since: str | None = None, until: str | None = None
 ) -> list[dict[str, Any]]:
-    return ranking.list_entity_readings(
+    return entity_shapes.list_entity_readings(
         store,
         "thickeners",
         "thickener",
