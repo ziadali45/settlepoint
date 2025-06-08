@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import entities, plants, ranking, specs
+from settlepoint import entities, entity_shapes, plants, ranking, specs
 from settlepoint.errors import conflict, duplicate, invalid
 from settlepoint.store import Store, require_actor
 
@@ -73,16 +73,26 @@ def create_project(
     )
 
 
+def _dress_project(project: dict[str, Any], _latest: entity_shapes.Latest) -> dict[str, Any]:
+    return {**project, "budget": specs.format_money(int(project["budget_cents"]))}
+
+
 def get_project(store: Store, code: str) -> dict[str, Any]:
     project = store.fetch_code("lining_projects", "lining project", code)
-    return {**project, "budget": specs.format_money(int(project["budget_cents"]))}
+    return _dress_project(project, {})
 
 
 def list_projects(
     store: Store, plant_code: str | None = None, status: str | None = None
 ) -> list[dict[str, Any]]:
-    return ranking.list_plant_entities(
-        store, "lining_projects", specs.LINING_PROJECT_STATUSES, get_project, plant_code, status
+    return entity_shapes.list_plant_entities(
+        store,
+        "lining_projects",
+        specs.LINING_PROJECT_STATUSES,
+        _dress_project,
+        (),
+        plant_code,
+        status,
     )
 
 

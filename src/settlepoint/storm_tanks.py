@@ -13,7 +13,7 @@ from __future__ import annotations
 from datetime import timedelta
 from typing import Any
 
-from settlepoint import entities, plants, ranking, specs
+from settlepoint import entities, entity_shapes, plants, ranking, specs
 from settlepoint.errors import conflict, duplicate, invalid
 from settlepoint.store import Store, require_actor
 
@@ -66,9 +66,14 @@ def current_level(store: Store, tank_code: str) -> float:
     return float(row["level_after_m3"]) if row else 0.0
 
 
-def get_tank(store: Store, code: str) -> dict[str, Any]:
-    tank = store.fetch_code("storm_tanks", "storm tank", code)
-    level = current_level(store, str(tank["code"]))
+_LATEST = (
+    entity_shapes.LatestSpec("event", "storm_tank_events", "tank_code", ("started_at", "code")),
+)
+
+
+def _dress_tank(tank: dict[str, Any], latest: entity_shapes.Latest) -> dict[str, Any]:
+    event = latest["event"]
+    level = float(event["level_after_m3"]) if event else 0.0
     return {
         **tank,
         "current_level_m3": level,
@@ -77,11 +82,16 @@ def get_tank(store: Store, code: str) -> dict[str, Any]:
     }
 
 
+def get_tank(store: Store, code: str) -> dict[str, Any]:
+    tank = store.fetch_code("storm_tanks", "storm tank", code)
+    return entity_shapes.dress_entity(store, tank, _LATEST, _dress_tank)
+
+
 def list_tanks(
     store: Store, plant_code: str | None = None, status: str | None = None
 ) -> list[dict[str, Any]]:
-    return ranking.list_plant_entities(
-        store, "storm_tanks", specs.STORM_TANK_STATUSES, get_tank, plant_code, status
+    return entity_shapes.list_plant_entities(
+        store, "storm_tanks", specs.STORM_TANK_STATUSES, _dress_tank, _LATEST, plant_code, status
     )
 
 
