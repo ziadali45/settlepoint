@@ -356,3 +356,53 @@ _READ_FIELD_AND_ADMIN = (
     "work_order_list",
     "work_order_overdue",
 )
+
+READ_HANDLERS = frozenset(
+    _READ_CORE_OPERATIONS + _READ_NETWORK_BILLING_LAB + _READ_PROGRAMMES + _READ_FIELD_AND_ADMIN
+)
+
+SUPERVISOR_HANDLERS = frozenset(
+    {
+        "backup",
+        "biosolids_decide",
+        "calibration_adjust",
+        "dispatch_plan",
+        "dispatch_unit_status",
+        "heat_sink_status",
+        "heat_source_status",
+        "consent_charge_invoice",
+        "consent_charge_void",
+        "consent_status",
+        "consent_tariff_set",
+        "export",
+        "export_csv",
+        "import",
+        "invoice_transition",
+        "permit_forecast_snapshot_add",
+        "permit_renewal_transition",
+        "permit_status",
+        "plant_status",
+        "sludge_route_outlet_status",
+        "sludge_route_plan_cancel",
+        "sludge_route_plan_confirm",
+        "lab_capacity_resource_status",
+        "lab_method_review",
+        "lab_method_status",
+        "reuse_scheme_status",
+        "reuse_tier_limit",
+        "pump_opt_station_status",
+        "chem_supply_contract_status",
+        "chem_supply_supplier_status",
+        "resilience_option_status",
+        "resilience_plan_status",
+        "valorisation_outlet_status",
+        "dispersion_mitigation_status",
+        "dispersion_source_status",
+        "wet_weather_profile_set",
+        "drought_plan_add",
+        "drought_stage_set",
+        "cso_profile_add",
+    }
+)
+
+ADMIN_HANDLERS = frozenset({"restore", "role_remove", "role_set"})
