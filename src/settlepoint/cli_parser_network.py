@@ -11,49 +11,110 @@ from typing import Any
 
 from settlepoint import specs
 from settlepoint.cli_parser_ops import Group, Leaf, code_leaf, plant_arg, status_arg, status_filter
+from settlepoint.cli_parser_spec import (
+    AS_OF,
+    CODE,
+    PLANT,
+    PLANT_REQUIRED,
+    Arg,
+    Command,
+    CommandGroup,
+    register_group,
+)
+
+_CATCHMENT = CommandGroup(
+    "catchment",
+    "sewer catchments",
+    Command(
+        "add",
+        "catchment_add",
+        "add a catchment",
+        CODE,
+        PLANT_REQUIRED,
+        "name",
+        Arg("--area-ha", float, True),
+        Arg("--population-equivalent", 0),
+    ),
+    Command(
+        "list",
+        "catchment_list",
+        "list catchments",
+        PLANT,
+        Arg("--status", specs.CATCHMENT_STATUSES),
+    ),
+    Command("show", "catchment_show", "show a catchment", CODE),
+    Command(
+        "status",
+        "catchment_status",
+        "change catchment status",
+        CODE,
+        Arg("status", specs.CATCHMENT_STATUSES),
+    ),
+    Command(
+        "forecast",
+        "catchment_forecast",
+        "growth and load forecast",
+        CODE,
+        Arg("--growth-pct-per-year", 1.0),
+        Arg("--development-pe-per-year", 0),
+        Arg("--horizon-years", 20),
+        AS_OF,
+    ),
+    Command(
+        "scenarios",
+        "catchment_scenarios",
+        "low/central/high growth",
+        CODE,
+        Arg("--horizon-years", 20),
+        AS_OF,
+    ),
+    Command(
+        "plant-forecast",
+        "plant_growth_forecast",
+        "all catchments of a plant",
+        PLANT_REQUIRED,
+        Arg("--growth-pct-per-year", 1.0),
+        Arg("--development-pe-per-year", 0),
+        Arg("--horizon-years", 20),
+        AS_OF,
+    ),
+)
+
+_MANHOLE = CommandGroup(
+    "manhole",
+    "manholes",
+    Command(
+        "add",
+        "manhole_add",
+        "add a manhole",
+        CODE,
+        Arg("--catchment", True),
+        Arg("--depth-m", float, True),
+        Arg("--cover-level-m", float, True),
+        Arg("--invert-level-m", float, True),
+        Arg("--location", ""),
+    ),
+    Command(
+        "list",
+        "manhole_list",
+        "list manholes",
+        "--catchment",
+        Arg("--status", specs.MANHOLE_STATUSES),
+    ),
+    Command("show", "manhole_show", "show a manhole", CODE),
+    Command(
+        "status",
+        "manhole_status",
+        "change manhole status",
+        CODE,
+        Arg("status", specs.MANHOLE_STATUSES),
+    ),
+)
 
 
 def register_network(sub: Any, leaf: Leaf, group: Group) -> None:
-    g = group("catchment", "sewer catchments")
-    cmd = code_leaf(leaf, g, "add", "catchment_add", "add a catchment")
-    plant_arg(cmd, required=True)
-    cmd.add_argument("name")
-    cmd.add_argument("--area-ha", type=float, required=True)
-    cmd.add_argument("--population-equivalent", type=int, default=0)
-    cmd = leaf(g, "list", "catchment_list", "list catchments")
-    plant_arg(cmd)
-    status_filter(cmd, specs.CATCHMENT_STATUSES)
-    code_leaf(leaf, g, "show", "catchment_show", "show a catchment")
-    cmd = code_leaf(leaf, g, "status", "catchment_status", "change catchment status")
-    status_arg(cmd, specs.CATCHMENT_STATUSES)
-    cmd = code_leaf(leaf, g, "forecast", "catchment_forecast", "growth and load forecast")
-    cmd.add_argument("--growth-pct-per-year", type=float, default=1.0)
-    cmd.add_argument("--development-pe-per-year", type=int, default=0)
-    cmd.add_argument("--horizon-years", type=int, default=20)
-    cmd.add_argument("--as-of")
-    cmd = code_leaf(leaf, g, "scenarios", "catchment_scenarios", "low/central/high growth")
-    cmd.add_argument("--horizon-years", type=int, default=20)
-    cmd.add_argument("--as-of")
-    cmd = leaf(g, "plant-forecast", "plant_growth_forecast", "all catchments of a plant")
-    plant_arg(cmd, required=True)
-    cmd.add_argument("--growth-pct-per-year", type=float, default=1.0)
-    cmd.add_argument("--development-pe-per-year", type=int, default=0)
-    cmd.add_argument("--horizon-years", type=int, default=20)
-    cmd.add_argument("--as-of")
-
-    g = group("manhole", "manholes")
-    cmd = code_leaf(leaf, g, "add", "manhole_add", "add a manhole")
-    cmd.add_argument("--catchment", required=True)
-    cmd.add_argument("--depth-m", type=float, required=True)
-    cmd.add_argument("--cover-level-m", type=float, required=True)
-    cmd.add_argument("--invert-level-m", type=float, required=True)
-    cmd.add_argument("--location", default="")
-    cmd = leaf(g, "list", "manhole_list", "list manholes")
-    cmd.add_argument("--catchment")
-    status_filter(cmd, specs.MANHOLE_STATUSES)
-    code_leaf(leaf, g, "show", "manhole_show", "show a manhole")
-    cmd = code_leaf(leaf, g, "status", "manhole_status", "change manhole status")
-    status_arg(cmd, specs.MANHOLE_STATUSES)
+    register_group(leaf, group, _CATCHMENT)
+    register_group(leaf, group, _MANHOLE)
 
     g = group("pipe", "pipe segments")
     cmd = code_leaf(leaf, g, "add", "pipe_add", "add a pipe segment")
