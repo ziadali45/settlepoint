@@ -112,51 +112,79 @@ _MANHOLE = CommandGroup(
 )
 
 
+_PIPE = CommandGroup(
+    "pipe",
+    "pipe segments",
+    Command(
+        "add",
+        "pipe_add",
+        "add a pipe segment",
+        CODE,
+        Arg("--upstream", True),
+        Arg("--downstream", True),
+        Arg("--diameter-mm", int, True),
+        Arg("--length-m", float, True),
+        Arg("--material", specs.PIPE_MATERIALS, True),
+        "--installed-on",
+    ),
+    Command(
+        "list",
+        "pipe_list",
+        "list pipe segments",
+        "--catchment",
+        Arg("--status", specs.PIPE_STATUSES),
+        Arg("--material", specs.PIPE_MATERIALS),
+    ),
+    Command("show", "pipe_show", "show a pipe segment", CODE),
+    Command(
+        "status", "pipe_status", "change pipe status", CODE, Arg("status", specs.PIPE_STATUSES)
+    ),
+    Command(
+        "rehab-ranking",
+        "pipe_rehab_ranking",
+        "rehabilitation priority ranking",
+        "--catchment",
+        AS_OF,
+        Arg("--min-score", 0.0),
+        Arg("--limit", 100),
+    ),
+    Command(
+        "rehab-programme",
+        "pipe_rehab_programme",
+        "budget-limited rehab programme",
+        Arg("--budget", True, help_text="USD budget"),
+        "--catchment",
+        AS_OF,
+    ),
+)
+
+_INSPECTION = CommandGroup(
+    "inspection",
+    "pipe inspections",
+    Command(
+        "add",
+        "inspection_add",
+        "record a pipe inspection",
+        CODE,
+        Arg("--pipe", True),
+        Arg("--inspected-on", True),
+        Arg("--method", specs.INSPECTION_METHODS, True),
+        Arg("--condition-grade", int, True),
+        Arg("--inspector", True),
+        Arg("--defects", ""),
+        "--next-due-on",
+    ),
+    Command("list", "inspection_list", "list pipe inspections", "--pipe", Arg("--min-grade", int)),
+    Command("due", "inspection_due", "pipes due for inspection", AS_OF),
+    Command("condition", "inspection_condition", "condition summary by grade", "--catchment"),
+)
+
+
 def register_network(sub: Any, leaf: Leaf, group: Group) -> None:
     register_group(leaf, group, _CATCHMENT)
     register_group(leaf, group, _MANHOLE)
-
-    g = group("pipe", "pipe segments")
-    cmd = code_leaf(leaf, g, "add", "pipe_add", "add a pipe segment")
-    cmd.add_argument("--upstream", required=True)
-    cmd.add_argument("--downstream", required=True)
-    cmd.add_argument("--diameter-mm", type=int, required=True)
-    cmd.add_argument("--length-m", type=float, required=True)
-    cmd.add_argument("--material", required=True, choices=specs.PIPE_MATERIALS)
-    cmd.add_argument("--installed-on")
-    cmd = leaf(g, "list", "pipe_list", "list pipe segments")
-    cmd.add_argument("--catchment")
-    status_filter(cmd, specs.PIPE_STATUSES)
-    cmd.add_argument("--material", choices=specs.PIPE_MATERIALS)
-    code_leaf(leaf, g, "show", "pipe_show", "show a pipe segment")
-    cmd = code_leaf(leaf, g, "status", "pipe_status", "change pipe status")
-    status_arg(cmd, specs.PIPE_STATUSES)
-    cmd = leaf(g, "rehab-ranking", "pipe_rehab_ranking", "rehabilitation priority ranking")
-    cmd.add_argument("--catchment")
-    cmd.add_argument("--as-of")
-    cmd.add_argument("--min-score", type=float, default=0.0)
-    cmd.add_argument("--limit", type=int, default=100)
-    cmd = leaf(g, "rehab-programme", "pipe_rehab_programme", "budget-limited rehab programme")
-    cmd.add_argument("--budget", required=True, help="USD budget")
-    cmd.add_argument("--catchment")
-    cmd.add_argument("--as-of")
-
-    g = group("inspection", "pipe inspections")
-    cmd = code_leaf(leaf, g, "add", "inspection_add", "record a pipe inspection")
-    cmd.add_argument("--pipe", required=True)
-    cmd.add_argument("--inspected-on", required=True)
-    cmd.add_argument("--method", required=True, choices=specs.INSPECTION_METHODS)
-    cmd.add_argument("--condition-grade", type=int, required=True)
-    cmd.add_argument("--inspector", required=True)
-    cmd.add_argument("--defects", default="")
-    cmd.add_argument("--next-due-on")
-    cmd = leaf(g, "list", "inspection_list", "list pipe inspections")
-    cmd.add_argument("--pipe")
-    cmd.add_argument("--min-grade", type=int)
-    cmd = leaf(g, "due", "inspection_due", "pipes due for inspection")
-    cmd.add_argument("--as-of")
-    cmd = leaf(g, "condition", "inspection_condition", "condition summary by grade")
-    cmd.add_argument("--catchment")
+    register_group(leaf, group, _PIPE)
+    register_group(leaf, group, _INSPECTION)
 
     g = group("overflow", "overflow (CSO) events")
     cmd = code_leaf(leaf, g, "add", "overflow_add", "record an overflow event")
