@@ -16,6 +16,8 @@ from settlepoint.cli_parser_spec import (
     CODE,
     PLANT,
     PLANT_REQUIRED,
+    SINCE,
+    UNTIL,
     Arg,
     Command,
     CommandGroup,
@@ -180,63 +182,98 @@ _INSPECTION = CommandGroup(
 )
 
 
+_OVERFLOW = CommandGroup(
+    "overflow",
+    "overflow (CSO) events",
+    Command(
+        "add",
+        "overflow_add",
+        "record an overflow event",
+        CODE,
+        Arg("--catchment", True),
+        Arg("--started-at", True),
+        Arg("--cause", specs.OVERFLOW_CAUSES, True),
+        Arg("--estimated-volume-m3", 0.0),
+        "--manhole",
+        Arg("--receiving-water", ""),
+        "--ended-at",
+    ),
+    Command(
+        "list",
+        "overflow_list",
+        "list overflow events",
+        "--catchment",
+        Arg("--status", specs.OVERFLOW_STATUSES),
+        SINCE,
+        UNTIL,
+    ),
+    Command(
+        "transition",
+        "overflow_transition",
+        "move an overflow event",
+        CODE,
+        Arg("status", specs.OVERFLOW_STATUSES),
+        "--ended-at",
+        Arg("--estimated-volume-m3", float),
+    ),
+    Command(
+        "summary",
+        "overflow_summary",
+        "overflow volume and duration summary",
+        "--catchment",
+        SINCE,
+        UNTIL,
+    ),
+    Command(
+        "compliance",
+        "overflow_compliance",
+        "spill frequency/duration assessment",
+        Arg("--catchment", True),
+        SINCE,
+        UNTIL,
+        Arg("--max-spills", 10),
+        Arg("--max-duration-hours", 100.0),
+    ),
+    Command("network-compliance", "overflow_network_compliance", "all catchments", SINCE, UNTIL),
+)
+
+_FLOOD = CommandGroup(
+    "flood",
+    "flood defences and freeboard",
+    Command(
+        "add",
+        "flood_add",
+        "register a flood defence",
+        CODE,
+        PLANT_REQUIRED,
+        "name",
+        Arg("--kind", specs.FLOOD_DEFENCE_KINDS, True),
+        Arg("--crest-level-m", float, True),
+        Arg("--design-flood-level-m", float, True),
+        Arg("--condition-grade", 3),
+        "--last-inspected-on",
+    ),
+    Command("list", "flood_list", "list flood defences", PLANT, AS_OF),
+    Command(
+        "inspect",
+        "flood_inspect",
+        "record a defence inspection",
+        CODE,
+        Arg("--on-date", True),
+        Arg("--condition-grade", int),
+        Arg("--crest-level-m", float),
+    ),
+    Command("summary", "flood_summary", "weakest defence and at-risk list", PLANT, AS_OF),
+)
+
+
 def register_network(sub: Any, leaf: Leaf, group: Group) -> None:
     register_group(leaf, group, _CATCHMENT)
     register_group(leaf, group, _MANHOLE)
     register_group(leaf, group, _PIPE)
     register_group(leaf, group, _INSPECTION)
-
-    g = group("overflow", "overflow (CSO) events")
-    cmd = code_leaf(leaf, g, "add", "overflow_add", "record an overflow event")
-    cmd.add_argument("--catchment", required=True)
-    cmd.add_argument("--started-at", required=True)
-    cmd.add_argument("--cause", required=True, choices=specs.OVERFLOW_CAUSES)
-    cmd.add_argument("--estimated-volume-m3", type=float, default=0.0)
-    cmd.add_argument("--manhole")
-    cmd.add_argument("--receiving-water", default="")
-    cmd.add_argument("--ended-at")
-    cmd = leaf(g, "list", "overflow_list", "list overflow events")
-    cmd.add_argument("--catchment")
-    status_filter(cmd, specs.OVERFLOW_STATUSES)
-    cmd.add_argument("--since")
-    cmd.add_argument("--until")
-    cmd = code_leaf(leaf, g, "transition", "overflow_transition", "move an overflow event")
-    status_arg(cmd, specs.OVERFLOW_STATUSES)
-    cmd.add_argument("--ended-at")
-    cmd.add_argument("--estimated-volume-m3", type=float)
-    cmd = leaf(g, "summary", "overflow_summary", "overflow volume and duration summary")
-    cmd.add_argument("--catchment")
-    cmd.add_argument("--since")
-    cmd.add_argument("--until")
-    cmd = leaf(g, "compliance", "overflow_compliance", "spill frequency/duration assessment")
-    cmd.add_argument("--catchment", required=True)
-    cmd.add_argument("--since")
-    cmd.add_argument("--until")
-    cmd.add_argument("--max-spills", type=int, default=10)
-    cmd.add_argument("--max-duration-hours", type=float, default=100.0)
-    cmd = leaf(g, "network-compliance", "overflow_network_compliance", "all catchments")
-    cmd.add_argument("--since")
-    cmd.add_argument("--until")
-
-    g = group("flood", "flood defences and freeboard")
-    cmd = code_leaf(leaf, g, "add", "flood_add", "register a flood defence")
-    plant_arg(cmd, required=True)
-    cmd.add_argument("name")
-    cmd.add_argument("--kind", required=True, choices=specs.FLOOD_DEFENCE_KINDS)
-    cmd.add_argument("--crest-level-m", type=float, required=True)
-    cmd.add_argument("--design-flood-level-m", type=float, required=True)
-    cmd.add_argument("--condition-grade", type=int, default=3)
-    cmd.add_argument("--last-inspected-on")
-    cmd = leaf(g, "list", "flood_list", "list flood defences")
-    plant_arg(cmd)
-    cmd.add_argument("--as-of")
-    cmd = code_leaf(leaf, g, "inspect", "flood_inspect", "record a defence inspection")
-    cmd.add_argument("--on-date", required=True)
-    cmd.add_argument("--condition-grade", type=int)
-    cmd.add_argument("--crest-level-m", type=float)
-    cmd = leaf(g, "summary", "flood_summary", "weakest defence and at-risk list")
-    plant_arg(cmd)
-    cmd.add_argument("--as-of")
+    register_group(leaf, group, _OVERFLOW)
+    register_group(leaf, group, _FLOOD)
 
     g = group("lining", "sewer lining and rehabilitation delivery")
     cmd = code_leaf(leaf, g, "project-add", "lining_project_add", "add a lining project")
