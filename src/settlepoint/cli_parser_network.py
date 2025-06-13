@@ -10,7 +10,7 @@ from __future__ import annotations
 from typing import Any
 
 from settlepoint import specs
-from settlepoint.cli_parser_ops import Group, Leaf, code_leaf, plant_arg, status_arg, status_filter
+from settlepoint.cli_parser_ops import Group, Leaf
 from settlepoint.cli_parser_spec import (
     AS_OF,
     CODE,
@@ -267,6 +267,89 @@ _FLOOD = CommandGroup(
 )
 
 
+_LINING = CommandGroup(
+    "lining",
+    "sewer lining and rehabilitation delivery",
+    Command(
+        "project-add",
+        "lining_project_add",
+        "add a lining project",
+        CODE,
+        PLANT_REQUIRED,
+        "name",
+        Arg("--contractor", ""),
+        Arg("--budget", "0"),
+        "--planned-start",
+        "--planned-end",
+    ),
+    Command(
+        "projects",
+        "lining_projects",
+        "list lining projects",
+        PLANT,
+        Arg("--status", specs.LINING_PROJECT_STATUSES),
+    ),
+    Command("project-show", "lining_project_show", "show a lining project", CODE),
+    Command(
+        "project-status",
+        "lining_project_status",
+        "change project status",
+        CODE,
+        Arg("status", specs.LINING_PROJECT_STATUSES),
+    ),
+    Command(
+        "run-add",
+        "lining_run_add",
+        "add a lining run",
+        CODE,
+        "project",
+        "pipe",
+        Arg("method", specs.LINING_METHODS),
+        Arg("--length-m", float, True),
+        Arg("--liner-diameter-mm", int, True),
+        Arg("--cost", "0"),
+    ),
+    Command(
+        "runs",
+        "lining_runs",
+        "list lining runs",
+        "--project",
+        Arg("--status", specs.LINING_RUN_STATUSES),
+    ),
+    Command("run-show", "lining_run_show", "show a lining run", CODE),
+    Command(
+        "run-advance",
+        "lining_run_advance",
+        "advance a run stage",
+        CODE,
+        Arg("status", specs.LINING_RUN_STATUSES),
+        "--on-date",
+    ),
+    Command(
+        "qa",
+        "lining_qa",
+        "record a QA test",
+        CODE,
+        "run",
+        Arg("--tested-on", True),
+        "test_kind",
+        Arg("result", ("pass", "fail")),
+        Arg("--measured-value", float),
+        Arg("--note", ""),
+    ),
+    Command("qa-tests", "lining_qa_tests", "list QA tests", "--run"),
+    Command("summary", "lining_summary", "metres by stage and budget", CODE),
+    Command(
+        "forecast",
+        "lining_forecast",
+        "weeks to finish remaining metres",
+        CODE,
+        Arg("--metres-per-week", float, True),
+    ),
+    Command("rehab-summary", "lining_rehab_summary", "plant lining delivery", PLANT_REQUIRED),
+)
+
+
 def register_network(sub: Any, leaf: Leaf, group: Group) -> None:
     register_group(leaf, group, _CATCHMENT)
     register_group(leaf, group, _MANHOLE)
@@ -274,46 +357,4 @@ def register_network(sub: Any, leaf: Leaf, group: Group) -> None:
     register_group(leaf, group, _INSPECTION)
     register_group(leaf, group, _OVERFLOW)
     register_group(leaf, group, _FLOOD)
-
-    g = group("lining", "sewer lining and rehabilitation delivery")
-    cmd = code_leaf(leaf, g, "project-add", "lining_project_add", "add a lining project")
-    plant_arg(cmd, required=True)
-    cmd.add_argument("name")
-    cmd.add_argument("--contractor", default="")
-    cmd.add_argument("--budget", default="0")
-    cmd.add_argument("--planned-start")
-    cmd.add_argument("--planned-end")
-    cmd = leaf(g, "projects", "lining_projects", "list lining projects")
-    plant_arg(cmd)
-    status_filter(cmd, specs.LINING_PROJECT_STATUSES)
-    code_leaf(leaf, g, "project-show", "lining_project_show", "show a lining project")
-    cmd = code_leaf(leaf, g, "project-status", "lining_project_status", "change project status")
-    status_arg(cmd, specs.LINING_PROJECT_STATUSES)
-    cmd = code_leaf(leaf, g, "run-add", "lining_run_add", "add a lining run")
-    cmd.add_argument("project")
-    cmd.add_argument("pipe")
-    cmd.add_argument("method", choices=specs.LINING_METHODS)
-    cmd.add_argument("--length-m", type=float, required=True)
-    cmd.add_argument("--liner-diameter-mm", type=int, required=True)
-    cmd.add_argument("--cost", default="0")
-    cmd = leaf(g, "runs", "lining_runs", "list lining runs")
-    cmd.add_argument("--project")
-    status_filter(cmd, specs.LINING_RUN_STATUSES)
-    code_leaf(leaf, g, "run-show", "lining_run_show", "show a lining run")
-    cmd = code_leaf(leaf, g, "run-advance", "lining_run_advance", "advance a run stage")
-    status_arg(cmd, specs.LINING_RUN_STATUSES)
-    cmd.add_argument("--on-date")
-    cmd = code_leaf(leaf, g, "qa", "lining_qa", "record a QA test")
-    cmd.add_argument("run")
-    cmd.add_argument("--tested-on", required=True)
-    cmd.add_argument("test_kind")
-    cmd.add_argument("result", choices=("pass", "fail"))
-    cmd.add_argument("--measured-value", type=float)
-    cmd.add_argument("--note", default="")
-    cmd = leaf(g, "qa-tests", "lining_qa_tests", "list QA tests")
-    cmd.add_argument("--run")
-    code_leaf(leaf, g, "summary", "lining_summary", "metres by stage and budget")
-    cmd = code_leaf(leaf, g, "forecast", "lining_forecast", "weeks to finish remaining metres")
-    cmd.add_argument("--metres-per-week", type=float, required=True)
-    cmd = leaf(g, "rehab-summary", "lining_rehab_summary", "plant lining delivery")
-    plant_arg(cmd, required=True)
+    register_group(leaf, group, _LINING)
