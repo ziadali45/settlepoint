@@ -11,81 +11,154 @@ from typing import Any
 
 from settlepoint import specs
 from settlepoint.cli_parser_ops import Group, Leaf, code_leaf, plant_arg, status_arg, status_filter
+from settlepoint.cli_parser_spec import (
+    CODE,
+    PLANT,
+    PLANT_REQUIRED,
+    SINCE,
+    SINCE_REQUIRED,
+    UNTIL,
+    UNTIL_REQUIRED,
+    Arg,
+    Command,
+    CommandGroup,
+    register_group,
+)
+
+_SLUDGE = CommandGroup(
+    "sludge",
+    "sludge and biosolids batches",
+    Command(
+        "add",
+        "sludge_add",
+        "record a sludge batch",
+        CODE,
+        PLANT_REQUIRED,
+        Arg("--produced-on", True),
+        Arg("--wet-tonnes", float, True),
+        Arg("--dry-solids-pct", float, True),
+        "--unit",
+    ),
+    Command(
+        "list", "sludge_list", "list sludge batches", PLANT, Arg("--status", specs.SLUDGE_STATUSES)
+    ),
+    Command("show", "sludge_show", "show a sludge batch", CODE),
+    Command(
+        "transition",
+        "sludge_transition",
+        "move a sludge batch",
+        CODE,
+        Arg("status", specs.SLUDGE_STATUSES),
+        Arg("--disposal-route", specs.DISPOSAL_ROUTES),
+        "--disposed-on",
+        Arg("--contractor", ""),
+        "--cost",
+    ),
+    Command(
+        "summary", "sludge_summary", "sludge production and disposal summary", PLANT, SINCE, UNTIL
+    ),
+)
+
+_MANIFEST = CommandGroup(
+    "manifest",
+    "sludge transfer manifests",
+    Command(
+        "add",
+        "manifest_add",
+        "prepare a transfer manifest",
+        CODE,
+        Arg("--batch", True),
+        Arg("--carrier", True),
+        Arg("--destination", True),
+        Arg("--vehicle", ""),
+    ),
+    Command(
+        "list",
+        "manifest_list",
+        "list transfer manifests",
+        "--batch",
+        Arg("--status", specs.MANIFEST_STATUSES),
+    ),
+    Command("show", "manifest_show", "show a transfer manifest", CODE),
+    Command(
+        "transition",
+        "manifest_transition",
+        "move a transfer manifest",
+        CODE,
+        Arg("status", specs.MANIFEST_STATUSES),
+        "--at",
+        Arg("--received-wet-tonnes", float),
+        Arg("--note", ""),
+    ),
+    Command("summary", "manifest_summary", "manifest totals and variance", PLANT),
+)
+
+
+_ENERGY = CommandGroup(
+    "energy",
+    "energy meters and consumption",
+    Command(
+        "meter-add",
+        "energy_meter_add",
+        "add an energy meter",
+        CODE,
+        PLANT_REQUIRED,
+        "name",
+        Arg("--kind", specs.ENERGY_KINDS, True),
+        Arg("--tariff", "0", help_text="USD per unit, e.g. 0.125"),
+    ),
+    Command(
+        "meter-list",
+        "energy_meter_list",
+        "list energy meters",
+        PLANT,
+        Arg("--kind", specs.ENERGY_KINDS),
+    ),
+    Command(
+        "record",
+        "energy_record",
+        "record a daily energy reading",
+        Arg("--meter", True),
+        "date",
+        Arg("consumption", float),
+    ),
+    Command(
+        "readings", "energy_readings", "list energy readings", Arg("--meter", True), SINCE, UNTIL
+    ),
+    Command(
+        "summary",
+        "energy_summary",
+        "energy consumption and intensity summary",
+        PLANT_REQUIRED,
+        SINCE_REQUIRED,
+        UNTIL_REQUIRED,
+    ),
+    Command(
+        "tariff-add",
+        "energy_tariff_add",
+        "add a dated tariff period",
+        CODE,
+        Arg("--meter", True),
+        Arg("--starts-on", True),
+        "--ends-on",
+        Arg("--tariff", True, help_text="USD per unit, e.g. 0.20"),
+    ),
+    Command("tariffs", "energy_tariffs", "list tariff periods for a meter", Arg("--meter", True)),
+    Command(
+        "balance",
+        "energy_balance",
+        "grid import versus generation",
+        PLANT_REQUIRED,
+        SINCE_REQUIRED,
+        UNTIL_REQUIRED,
+    ),
+)
 
 
 def register_resources(sub: Any, leaf: Leaf, group: Group) -> None:
-    g = group("sludge", "sludge and biosolids batches")
-    cmd = code_leaf(leaf, g, "add", "sludge_add", "record a sludge batch")
-    plant_arg(cmd, required=True)
-    cmd.add_argument("--produced-on", required=True)
-    cmd.add_argument("--wet-tonnes", type=float, required=True)
-    cmd.add_argument("--dry-solids-pct", type=float, required=True)
-    cmd.add_argument("--unit")
-    cmd = leaf(g, "list", "sludge_list", "list sludge batches")
-    plant_arg(cmd)
-    status_filter(cmd, specs.SLUDGE_STATUSES)
-    code_leaf(leaf, g, "show", "sludge_show", "show a sludge batch")
-    cmd = code_leaf(leaf, g, "transition", "sludge_transition", "move a sludge batch")
-    status_arg(cmd, specs.SLUDGE_STATUSES)
-    cmd.add_argument("--disposal-route", choices=specs.DISPOSAL_ROUTES)
-    cmd.add_argument("--disposed-on")
-    cmd.add_argument("--contractor", default="")
-    cmd.add_argument("--cost")
-    cmd = leaf(g, "summary", "sludge_summary", "sludge production and disposal summary")
-    plant_arg(cmd)
-    cmd.add_argument("--since")
-    cmd.add_argument("--until")
-
-    g = group("manifest", "sludge transfer manifests")
-    cmd = code_leaf(leaf, g, "add", "manifest_add", "prepare a transfer manifest")
-    cmd.add_argument("--batch", required=True)
-    cmd.add_argument("--carrier", required=True)
-    cmd.add_argument("--destination", required=True)
-    cmd.add_argument("--vehicle", default="")
-    cmd = leaf(g, "list", "manifest_list", "list transfer manifests")
-    cmd.add_argument("--batch")
-    status_filter(cmd, specs.MANIFEST_STATUSES)
-    code_leaf(leaf, g, "show", "manifest_show", "show a transfer manifest")
-    cmd = code_leaf(leaf, g, "transition", "manifest_transition", "move a transfer manifest")
-    status_arg(cmd, specs.MANIFEST_STATUSES)
-    cmd.add_argument("--at")
-    cmd.add_argument("--received-wet-tonnes", type=float)
-    cmd.add_argument("--note", default="")
-    cmd = leaf(g, "summary", "manifest_summary", "manifest totals and variance")
-    plant_arg(cmd)
-
-    g = group("energy", "energy meters and consumption")
-    cmd = code_leaf(leaf, g, "meter-add", "energy_meter_add", "add an energy meter")
-    plant_arg(cmd, required=True)
-    cmd.add_argument("name")
-    cmd.add_argument("--kind", required=True, choices=specs.ENERGY_KINDS)
-    cmd.add_argument("--tariff", default="0", help="USD per unit, e.g. 0.125")
-    cmd = leaf(g, "meter-list", "energy_meter_list", "list energy meters")
-    plant_arg(cmd)
-    cmd.add_argument("--kind", choices=specs.ENERGY_KINDS)
-    cmd = leaf(g, "record", "energy_record", "record a daily energy reading")
-    cmd.add_argument("--meter", required=True)
-    cmd.add_argument("date")
-    cmd.add_argument("consumption", type=float)
-    cmd = leaf(g, "readings", "energy_readings", "list energy readings")
-    cmd.add_argument("--meter", required=True)
-    cmd.add_argument("--since")
-    cmd.add_argument("--until")
-    cmd = leaf(g, "summary", "energy_summary", "energy consumption and intensity summary")
-    plant_arg(cmd, required=True)
-    cmd.add_argument("--since", required=True)
-    cmd.add_argument("--until", required=True)
-    cmd = code_leaf(leaf, g, "tariff-add", "energy_tariff_add", "add a dated tariff period")
-    cmd.add_argument("--meter", required=True)
-    cmd.add_argument("--starts-on", required=True)
-    cmd.add_argument("--ends-on")
-    cmd.add_argument("--tariff", required=True, help="USD per unit, e.g. 0.20")
-    cmd = leaf(g, "tariffs", "energy_tariffs", "list tariff periods for a meter")
-    cmd.add_argument("--meter", required=True)
-    cmd = leaf(g, "balance", "energy_balance", "grid import versus generation")
-    plant_arg(cmd, required=True)
-    cmd.add_argument("--since", required=True)
-    cmd.add_argument("--until", required=True)
+    register_group(leaf, group, _SLUDGE)
+    register_group(leaf, group, _MANIFEST)
+    register_group(leaf, group, _ENERGY)
 
     g = group("consent", "trade-effluent consents")
     cmd = code_leaf(leaf, g, "add", "consent_add", "grant a trade-effluent consent")
