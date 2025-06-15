@@ -155,78 +155,126 @@ _ENERGY = CommandGroup(
 )
 
 
+_CONSENT = CommandGroup(
+    "consent",
+    "trade-effluent consents",
+    Command(
+        "add",
+        "consent_add",
+        "grant a trade-effluent consent",
+        CODE,
+        Arg("--customer", True),
+        PLANT_REQUIRED,
+        Arg("--issued-on", True),
+        Arg("--expires-on", True),
+        Arg("--max-daily-flow-m3", float, True),
+    ),
+    Command(
+        "list",
+        "consent_list",
+        "list trade-effluent consents",
+        "--customer",
+        PLANT,
+        Arg("--status", specs.CONSENT_STATUSES),
+    ),
+    Command("show", "consent_show", "show a trade-effluent consent", CODE),
+    Command(
+        "status",
+        "consent_status",
+        "change consent status",
+        CODE,
+        Arg("status", specs.CONSENT_STATUSES),
+    ),
+    Command(
+        "limit-add",
+        "consent_limit_add",
+        "add a consent strength limit",
+        "consent",
+        Arg("parameter", specs.PARAMETERS),
+        Arg("limit_value", float),
+        "unit",
+    ),
+    Command("limits", "consent_limits", "list consent strength limits", "consent"),
+    Command(
+        "discharge",
+        "consent_discharge",
+        "record a day's discharge",
+        "consent",
+        "date",
+        Arg("flow_m3", float),
+    ),
+    Command(
+        "discharges", "consent_discharges", "list recorded discharges", "consent", SINCE, UNTIL
+    ),
+    Command(
+        "result-add",
+        "consent_result_add",
+        "add a sampled discharge result",
+        "consent",
+        "date",
+        Arg("parameter", specs.PARAMETERS),
+        Arg("value", float),
+        "unit",
+    ),
+    Command(
+        "compliance", "consent_compliance", "check consent compliance", "consent", SINCE, UNTIL
+    ),
+    Command(
+        "tariff-set",
+        "consent_tariff_set",
+        "set the consent charging tariff",
+        "consent",
+        Arg("--fixed", "0", help_text="fixed charge USD per period"),
+        Arg("--reception-per-m3", "0", help_text="USD per m3"),
+        Arg("--volume-per-m3", "0", help_text="USD per m3"),
+        Arg("--bod-per-kg", "0", help_text="USD per kg BOD5"),
+        Arg("--ss-per-kg", "0", help_text="USD per kg suspended solids"),
+        Arg("--reference-bod-mg-l", 300.0),
+        Arg("--reference-ss-mg-l", 400.0),
+        Arg("--exceedance-surcharge-pct", 0.0),
+    ),
+    Command("tariff", "consent_tariff", "show the consent charging tariff", "consent"),
+    Command(
+        "charge-estimate",
+        "consent_charge_estimate",
+        "estimate a period charge",
+        "consent",
+        SINCE_REQUIRED,
+        UNTIL_REQUIRED,
+    ),
+    Command(
+        "charge-create",
+        "consent_charge_create",
+        "persist a draft charge",
+        CODE,
+        Arg("--consent", True),
+        SINCE_REQUIRED,
+        UNTIL_REQUIRED,
+    ),
+    Command(
+        "charges",
+        "consent_charges",
+        "list consent charges",
+        "--consent",
+        Arg("--status", specs.CHARGE_STATUSES),
+    ),
+    Command(
+        "charge-invoice",
+        "consent_charge_invoice",
+        "invoice a draft charge",
+        CODE,
+        Arg("--invoice", True),
+    ),
+    Command("charge-void", "consent_charge_void", "void a draft charge", CODE),
+    Command("charge-summary", "consent_charge_summary", "charge totals by status", "--customer"),
+)
+
+
 def register_resources(sub: Any, leaf: Leaf, group: Group) -> None:
     register_group(leaf, group, _SLUDGE)
     register_group(leaf, group, _MANIFEST)
     register_group(leaf, group, _ENERGY)
-
-    g = group("consent", "trade-effluent consents")
-    cmd = code_leaf(leaf, g, "add", "consent_add", "grant a trade-effluent consent")
-    cmd.add_argument("--customer", required=True)
-    plant_arg(cmd, required=True)
-    cmd.add_argument("--issued-on", required=True)
-    cmd.add_argument("--expires-on", required=True)
-    cmd.add_argument("--max-daily-flow-m3", type=float, required=True)
-    cmd = leaf(g, "list", "consent_list", "list trade-effluent consents")
-    cmd.add_argument("--customer")
-    plant_arg(cmd)
-    status_filter(cmd, specs.CONSENT_STATUSES)
-    code_leaf(leaf, g, "show", "consent_show", "show a trade-effluent consent")
-    cmd = code_leaf(leaf, g, "status", "consent_status", "change consent status")
-    status_arg(cmd, specs.CONSENT_STATUSES)
-    cmd = leaf(g, "limit-add", "consent_limit_add", "add a consent strength limit")
-    cmd.add_argument("consent")
-    cmd.add_argument("parameter", choices=specs.PARAMETERS)
-    cmd.add_argument("limit_value", type=float)
-    cmd.add_argument("unit")
-    cmd = leaf(g, "limits", "consent_limits", "list consent strength limits")
-    cmd.add_argument("consent")
-    cmd = leaf(g, "discharge", "consent_discharge", "record a day's discharge")
-    cmd.add_argument("consent")
-    cmd.add_argument("date")
-    cmd.add_argument("flow_m3", type=float)
-    cmd = leaf(g, "discharges", "consent_discharges", "list recorded discharges")
-    cmd.add_argument("consent")
-    cmd.add_argument("--since")
-    cmd.add_argument("--until")
-    cmd = leaf(g, "result-add", "consent_result_add", "add a sampled discharge result")
-    cmd.add_argument("consent")
-    cmd.add_argument("date")
-    cmd.add_argument("parameter", choices=specs.PARAMETERS)
-    cmd.add_argument("value", type=float)
-    cmd.add_argument("unit")
-    cmd = leaf(g, "compliance", "consent_compliance", "check consent compliance")
-    cmd.add_argument("consent")
-    cmd.add_argument("--since")
-    cmd.add_argument("--until")
-    cmd = leaf(g, "tariff-set", "consent_tariff_set", "set the consent charging tariff")
-    cmd.add_argument("consent")
-    cmd.add_argument("--fixed", default="0", help="fixed charge USD per period")
-    cmd.add_argument("--reception-per-m3", default="0", help="USD per m3")
-    cmd.add_argument("--volume-per-m3", default="0", help="USD per m3")
-    cmd.add_argument("--bod-per-kg", default="0", help="USD per kg BOD5")
-    cmd.add_argument("--ss-per-kg", default="0", help="USD per kg suspended solids")
-    cmd.add_argument("--reference-bod-mg-l", type=float, default=300.0)
-    cmd.add_argument("--reference-ss-mg-l", type=float, default=400.0)
-    cmd.add_argument("--exceedance-surcharge-pct", type=float, default=0.0)
-    cmd = leaf(g, "tariff", "consent_tariff", "show the consent charging tariff")
-    cmd.add_argument("consent")
-    cmd = leaf(g, "charge-estimate", "consent_charge_estimate", "estimate a period charge")
-    cmd.add_argument("consent")
-    cmd.add_argument("--since", required=True)
-    cmd.add_argument("--until", required=True)
-    cmd = code_leaf(leaf, g, "charge-create", "consent_charge_create", "persist a draft charge")
-    cmd.add_argument("--consent", required=True)
-    cmd.add_argument("--since", required=True)
-    cmd.add_argument("--until", required=True)
-    cmd = leaf(g, "charges", "consent_charges", "list consent charges")
-    cmd.add_argument("--consent")
-    status_filter(cmd, specs.CHARGE_STATUSES)
-    cmd = code_leaf(leaf, g, "charge-invoice", "consent_charge_invoice", "invoice a draft charge")
-    cmd.add_argument("--invoice", required=True)
-    code_leaf(leaf, g, "charge-void", "consent_charge_void", "void a draft charge")
-    cmd = leaf(g, "charge-summary", "consent_charge_summary", "charge totals by status")
-    cmd.add_argument("--customer")
+    register_group(leaf, group, _CONSENT)
 
     g = group("purchase-order", "chemical purchase orders")
     cmd = code_leaf(leaf, g, "create", "po_create", "create a purchase order")
