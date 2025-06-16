@@ -10,7 +10,7 @@ from __future__ import annotations
 from typing import Any
 
 from settlepoint import specs
-from settlepoint.cli_parser_ops import Group, Leaf, code_leaf, plant_arg, status_arg, status_filter
+from settlepoint.cli_parser_ops import Group, Leaf
 from settlepoint.cli_parser_spec import (
     AS_OF,
     CODE,
@@ -375,6 +375,109 @@ _TANKER = CommandGroup(
 )
 
 
+_LANDBANK = CommandGroup(
+    "landbank",
+    "sludge landbank fields and nutrient loading",
+    Command(
+        "field-add",
+        "landbank_field_add",
+        "register a landbank field",
+        CODE,
+        "name",
+        Arg("--area-ha", float, True),
+        Arg("--nitrogen-limit-kg-ha", 250.0),
+        Arg("--phosphorus-limit-kg-ha", 80.0),
+    ),
+    Command(
+        "fields", "landbank_fields", "list landbank fields", Arg("--status", specs.FIELD_STATUSES)
+    ),
+    Command(
+        "field-status",
+        "landbank_field_status",
+        "change field status",
+        CODE,
+        Arg("status", specs.FIELD_STATUSES),
+    ),
+    Command(
+        "apply",
+        "landbank_apply",
+        "spread a sludge batch on a field",
+        CODE,
+        Arg("--field", True),
+        Arg("--batch", True),
+        Arg("--on-date", True),
+        Arg("--dry-tonnes", float),
+        Arg("--nitrogen-pct", 4.0),
+        Arg("--phosphorus-pct", 2.0),
+    ),
+    Command("applications", "landbank_applications", "list field applications", "--field"),
+    Command("summary", "landbank_summary", "rolling nutrient loading and headroom", AS_OF),
+)
+
+_SCREENINGS = CommandGroup(
+    "screenings",
+    "screenings, grit and scum loads",
+    Command(
+        "record",
+        "screenings_record",
+        "log a screenings or grit load",
+        CODE,
+        PLANT_REQUIRED,
+        Arg("--kind", specs.SCREENINGS_KINDS, True),
+        Arg("--on-date", True),
+        Arg("--wet-tonnes", float, True),
+        Arg("--washed", bool),
+        Arg("--destination", ""),
+        "--cost",
+    ),
+    Command(
+        "list",
+        "screenings_list",
+        "list screenings loads",
+        PLANT,
+        Arg("--kind", specs.SCREENINGS_KINDS),
+        SINCE,
+        UNTIL,
+    ),
+    Command(
+        "summary",
+        "screenings_summary",
+        "mass per megalitre and disposal cost",
+        PLANT_REQUIRED,
+        SINCE_REQUIRED,
+        UNTIL_REQUIRED,
+    ),
+    Command("trend", "screenings_trend", "monthly screenings mass by kind", PLANT_REQUIRED),
+)
+
+_SEPTAGE = CommandGroup(
+    "septage",
+    "septage receiving",
+    Command(
+        "receive",
+        "septage_receive",
+        "log a septage load",
+        CODE,
+        PLANT_REQUIRED,
+        Arg("--haulier", True),
+        Arg("--source", specs.SEPTAGE_SOURCES, True),
+        Arg("--on-date", True),
+        Arg("--volume-m3", float, True),
+        Arg("--bod-mg-l", float),
+        "--charge",
+    ),
+    Command("list", "septage_list", "list septage loads", PLANT, "--haulier", SINCE, UNTIL),
+    Command(
+        "summary",
+        "septage_summary",
+        "received load, revenue and peak day",
+        PLANT_REQUIRED,
+        SINCE_REQUIRED,
+        UNTIL_REQUIRED,
+    ),
+)
+
+
 def register_resources(sub: Any, leaf: Leaf, group: Group) -> None:
     register_group(leaf, group, _SLUDGE)
     register_group(leaf, group, _MANIFEST)
@@ -382,65 +485,6 @@ def register_resources(sub: Any, leaf: Leaf, group: Group) -> None:
     register_group(leaf, group, _CONSENT)
     register_group(leaf, group, _PURCHASE_ORDER)
     register_group(leaf, group, _TANKER)
-
-    g = group("landbank", "sludge landbank fields and nutrient loading")
-    cmd = code_leaf(leaf, g, "field-add", "landbank_field_add", "register a landbank field")
-    cmd.add_argument("name")
-    cmd.add_argument("--area-ha", type=float, required=True)
-    cmd.add_argument("--nitrogen-limit-kg-ha", type=float, default=250.0)
-    cmd.add_argument("--phosphorus-limit-kg-ha", type=float, default=80.0)
-    cmd = leaf(g, "fields", "landbank_fields", "list landbank fields")
-    status_filter(cmd, specs.FIELD_STATUSES)
-    cmd = code_leaf(leaf, g, "field-status", "landbank_field_status", "change field status")
-    status_arg(cmd, specs.FIELD_STATUSES)
-    cmd = code_leaf(leaf, g, "apply", "landbank_apply", "spread a sludge batch on a field")
-    cmd.add_argument("--field", required=True)
-    cmd.add_argument("--batch", required=True)
-    cmd.add_argument("--on-date", required=True)
-    cmd.add_argument("--dry-tonnes", type=float)
-    cmd.add_argument("--nitrogen-pct", type=float, default=4.0)
-    cmd.add_argument("--phosphorus-pct", type=float, default=2.0)
-    cmd = leaf(g, "applications", "landbank_applications", "list field applications")
-    cmd.add_argument("--field")
-    cmd = leaf(g, "summary", "landbank_summary", "rolling nutrient loading and headroom")
-    cmd.add_argument("--as-of")
-
-    g = group("screenings", "screenings, grit and scum loads")
-    cmd = code_leaf(leaf, g, "record", "screenings_record", "log a screenings or grit load")
-    plant_arg(cmd, required=True)
-    cmd.add_argument("--kind", required=True, choices=specs.SCREENINGS_KINDS)
-    cmd.add_argument("--on-date", required=True)
-    cmd.add_argument("--wet-tonnes", type=float, required=True)
-    cmd.add_argument("--washed", action="store_true")
-    cmd.add_argument("--destination", default="")
-    cmd.add_argument("--cost")
-    cmd = leaf(g, "list", "screenings_list", "list screenings loads")
-    plant_arg(cmd)
-    cmd.add_argument("--kind", choices=specs.SCREENINGS_KINDS)
-    cmd.add_argument("--since")
-    cmd.add_argument("--until")
-    cmd = leaf(g, "summary", "screenings_summary", "mass per megalitre and disposal cost")
-    plant_arg(cmd, required=True)
-    cmd.add_argument("--since", required=True)
-    cmd.add_argument("--until", required=True)
-    cmd = leaf(g, "trend", "screenings_trend", "monthly screenings mass by kind")
-    plant_arg(cmd, required=True)
-
-    g = group("septage", "septage receiving")
-    cmd = code_leaf(leaf, g, "receive", "septage_receive", "log a septage load")
-    plant_arg(cmd, required=True)
-    cmd.add_argument("--haulier", required=True)
-    cmd.add_argument("--source", required=True, choices=specs.SEPTAGE_SOURCES)
-    cmd.add_argument("--on-date", required=True)
-    cmd.add_argument("--volume-m3", type=float, required=True)
-    cmd.add_argument("--bod-mg-l", type=float)
-    cmd.add_argument("--charge")
-    cmd = leaf(g, "list", "septage_list", "list septage loads")
-    plant_arg(cmd)
-    cmd.add_argument("--haulier")
-    cmd.add_argument("--since")
-    cmd.add_argument("--until")
-    cmd = leaf(g, "summary", "septage_summary", "received load, revenue and peak day")
-    plant_arg(cmd, required=True)
-    cmd.add_argument("--since", required=True)
-    cmd.add_argument("--until", required=True)
+    register_group(leaf, group, _LANDBANK)
+    register_group(leaf, group, _SCREENINGS)
+    register_group(leaf, group, _SEPTAGE)
