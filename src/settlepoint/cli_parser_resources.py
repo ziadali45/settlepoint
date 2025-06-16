@@ -12,6 +12,7 @@ from typing import Any
 from settlepoint import specs
 from settlepoint.cli_parser_ops import Group, Leaf, code_leaf, plant_arg, status_arg, status_filter
 from settlepoint.cli_parser_spec import (
+    AS_OF,
     CODE,
     PLANT,
     PLANT_REQUIRED,
@@ -270,74 +271,117 @@ _CONSENT = CommandGroup(
 )
 
 
+_PURCHASE_ORDER = CommandGroup(
+    "purchase-order",
+    "chemical purchase orders",
+    Command(
+        "create",
+        "po_create",
+        "create a purchase order",
+        CODE,
+        PLANT_REQUIRED,
+        Arg("--supplier", True),
+        Arg("--line", list, True, help_text="'CHEMICAL|quantity|unit-cost-usd', repeatable"),
+        "--expected-on",
+    ),
+    Command(
+        "list",
+        "po_list",
+        "list purchase orders",
+        PLANT,
+        Arg("--status", specs.PURCHASE_ORDER_STATUSES),
+    ),
+    Command("show", "po_show", "show a purchase order", CODE),
+    Command(
+        "transition",
+        "po_transition",
+        "move a purchase order",
+        CODE,
+        Arg("status", specs.PURCHASE_ORDER_STATUSES),
+        "--on-date",
+    ),
+    Command(
+        "receive",
+        "po_receive",
+        "receive a line into stock",
+        CODE,
+        Arg("--line", int, True),
+        Arg("--quantity", float, True),
+        "--on-date",
+    ),
+    Command("late", "po_late", "orders past expected date", AS_OF),
+)
+
+_TANKER = CommandGroup(
+    "tanker",
+    "tanker scheduling for sludge and chemicals",
+    Command(
+        "add",
+        "tanker_add",
+        "register a tanker",
+        CODE,
+        "name",
+        Arg("--capacity-m3", float, True),
+        Arg("--compartments", 1),
+        PLANT,
+    ),
+    Command("list", "tanker_list", "list tankers", Arg("--status", specs.TANKER_STATUSES)),
+    Command(
+        "status",
+        "tanker_status",
+        "change tanker status",
+        CODE,
+        Arg("status", specs.TANKER_STATUSES),
+    ),
+    Command(
+        "schedule",
+        "tanker_schedule",
+        "schedule a tanker job",
+        CODE,
+        Arg("--tanker", True),
+        PLANT_REQUIRED,
+        Arg("--kind", specs.TANKER_JOB_KINDS, True),
+        Arg("--on-date", True),
+        Arg("--volume-m3", float, True),
+        Arg("--window-start", "08:00"),
+        Arg("--window-end", "16:00"),
+        "--batch",
+        "--chemical",
+        Arg("--destination", ""),
+        Arg("--note", ""),
+    ),
+    Command(
+        "jobs",
+        "tanker_jobs",
+        "list tanker jobs",
+        "--tanker",
+        PLANT,
+        Arg("--status", specs.TANKER_JOB_STATUSES),
+        "--on-date",
+    ),
+    Command(
+        "transition",
+        "tanker_transition",
+        "move a tanker job",
+        CODE,
+        Arg("status", specs.TANKER_JOB_STATUSES),
+        Arg("--actual-volume-m3", float),
+        "--completed-on",
+    ),
+    Command(
+        "day-plan", "tanker_day_plan", "booked load per tanker for a day", Arg("--on-date", True)
+    ),
+    Command("summary", "tanker_summary", "volumes moved and overdue jobs", SINCE, UNTIL, AS_OF),
+)
+
+
 def register_resources(sub: Any, leaf: Leaf, group: Group) -> None:
     register_group(leaf, group, _SLUDGE)
     register_group(leaf, group, _MANIFEST)
     register_group(leaf, group, _ENERGY)
     register_group(leaf, group, _CONSENT)
-
-    g = group("purchase-order", "chemical purchase orders")
-    cmd = code_leaf(leaf, g, "create", "po_create", "create a purchase order")
-    plant_arg(cmd, required=True)
-    cmd.add_argument("--supplier", required=True)
-    cmd.add_argument(
-        "--line",
-        action="append",
-        required=True,
-        help="'CHEMICAL|quantity|unit-cost-usd', repeatable",
-    )
-    cmd.add_argument("--expected-on")
-    cmd = leaf(g, "list", "po_list", "list purchase orders")
-    plant_arg(cmd)
-    status_filter(cmd, specs.PURCHASE_ORDER_STATUSES)
-    code_leaf(leaf, g, "show", "po_show", "show a purchase order")
-    cmd = code_leaf(leaf, g, "transition", "po_transition", "move a purchase order")
-    status_arg(cmd, specs.PURCHASE_ORDER_STATUSES)
-    cmd.add_argument("--on-date")
-    cmd = code_leaf(leaf, g, "receive", "po_receive", "receive a line into stock")
-    cmd.add_argument("--line", type=int, required=True)
-    cmd.add_argument("--quantity", type=float, required=True)
-    cmd.add_argument("--on-date")
-    cmd = leaf(g, "late", "po_late", "orders past expected date")
-    cmd.add_argument("--as-of")
-
-    g = group("tanker", "tanker scheduling for sludge and chemicals")
-    cmd = code_leaf(leaf, g, "add", "tanker_add", "register a tanker")
-    cmd.add_argument("name")
-    cmd.add_argument("--capacity-m3", type=float, required=True)
-    cmd.add_argument("--compartments", type=int, default=1)
-    plant_arg(cmd)
-    cmd = leaf(g, "list", "tanker_list", "list tankers")
-    status_filter(cmd, specs.TANKER_STATUSES)
-    cmd = code_leaf(leaf, g, "status", "tanker_status", "change tanker status")
-    status_arg(cmd, specs.TANKER_STATUSES)
-    cmd = code_leaf(leaf, g, "schedule", "tanker_schedule", "schedule a tanker job")
-    cmd.add_argument("--tanker", required=True)
-    plant_arg(cmd, required=True)
-    cmd.add_argument("--kind", required=True, choices=specs.TANKER_JOB_KINDS)
-    cmd.add_argument("--on-date", required=True)
-    cmd.add_argument("--volume-m3", type=float, required=True)
-    cmd.add_argument("--window-start", default="08:00")
-    cmd.add_argument("--window-end", default="16:00")
-    cmd.add_argument("--batch")
-    cmd.add_argument("--chemical")
-    cmd.add_argument("--destination", default="")
-    cmd.add_argument("--note", default="")
-    cmd = leaf(g, "jobs", "tanker_jobs", "list tanker jobs")
-    cmd.add_argument("--tanker")
-    plant_arg(cmd)
-    status_filter(cmd, specs.TANKER_JOB_STATUSES)
-    cmd.add_argument("--on-date")
-    cmd = code_leaf(leaf, g, "transition", "tanker_transition", "move a tanker job")
-    status_arg(cmd, specs.TANKER_JOB_STATUSES)
-    cmd.add_argument("--actual-volume-m3", type=float)
-    cmd.add_argument("--completed-on")
-    cmd = leaf(g, "day-plan", "tanker_day_plan", "booked load per tanker for a day")
-    cmd.add_argument("--on-date", required=True)
-    cmd = leaf(g, "summary", "tanker_summary", "volumes moved and overdue jobs")
-    cmd.add_argument("--since")
-    cmd.add_argument("--until")
-    cmd.add_argument("--as-of")
+    register_group(leaf, group, _PURCHASE_ORDER)
+    register_group(leaf, group, _TANKER)
 
     g = group("landbank", "sludge landbank fields and nutrient loading")
     cmd = code_leaf(leaf, g, "field-add", "landbank_field_add", "register a landbank field")
