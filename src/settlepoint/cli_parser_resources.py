@@ -10,6 +10,7 @@ from __future__ import annotations
 from typing import Any
 
 from settlepoint import specs
+from settlepoint.cli_parser_logistics import register_logistics
 from settlepoint.cli_parser_ops import Group, Leaf
 from settlepoint.cli_parser_spec import (
     AS_OF,
@@ -483,8 +484,4 @@ def register_resources(sub: Any, leaf: Leaf, group: Group) -> None:
     register_group(leaf, group, _MANIFEST)
     register_group(leaf, group, _ENERGY)
     register_group(leaf, group, _CONSENT)
-    register_group(leaf, group, _PURCHASE_ORDER)
-    register_group(leaf, group, _TANKER)
-    register_group(leaf, group, _LANDBANK)
-    register_group(leaf, group, _SCREENINGS)
-    register_group(leaf, group, _SEPTAGE)
+    register_logistics(leaf, group)
