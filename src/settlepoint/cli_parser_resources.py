@@ -1,8 +1,9 @@
 """Argument definitions for plant-resource commands.
 
 Covers sludge batches and their disposal lifecycle, energy meters and
-daily readings, and trade-effluent consents. Tariffs are decimal USD
-per unit; the domain stores them exactly as milli-cents.
+daily readings, and trade-effluent consents; logistics groups register
+from ``cli_parser_logistics``. Tariffs are decimal USD per unit; the
+domain stores them exactly as milli-cents.
 """
 
 from __future__ import annotations
@@ -13,7 +14,6 @@ from settlepoint import specs
 from settlepoint.cli_parser_logistics import register_logistics
 from settlepoint.cli_parser_ops import Group, Leaf
 from settlepoint.cli_parser_spec import (
-    AS_OF,
     CODE,
     PLANT,
     PLANT_REQUIRED,
@@ -269,109 +269,6 @@ _CONSENT = CommandGroup(
     ),
     Command("charge-void", "consent_charge_void", "void a draft charge", CODE),
     Command("charge-summary", "consent_charge_summary", "charge totals by status", "--customer"),
-)
-
-
-_LANDBANK = CommandGroup(
-    "landbank",
-    "sludge landbank fields and nutrient loading",
-    Command(
-        "field-add",
-        "landbank_field_add",
-        "register a landbank field",
-        CODE,
-        "name",
-        Arg("--area-ha", float, True),
-        Arg("--nitrogen-limit-kg-ha", 250.0),
-        Arg("--phosphorus-limit-kg-ha", 80.0),
-    ),
-    Command(
-        "fields", "landbank_fields", "list landbank fields", Arg("--status", specs.FIELD_STATUSES)
-    ),
-    Command(
-        "field-status",
-        "landbank_field_status",
-        "change field status",
-        CODE,
-        Arg("status", specs.FIELD_STATUSES),
-    ),
-    Command(
-        "apply",
-        "landbank_apply",
-        "spread a sludge batch on a field",
-        CODE,
-        Arg("--field", True),
-        Arg("--batch", True),
-        Arg("--on-date", True),
-        Arg("--dry-tonnes", float),
-        Arg("--nitrogen-pct", 4.0),
-        Arg("--phosphorus-pct", 2.0),
-    ),
-    Command("applications", "landbank_applications", "list field applications", "--field"),
-    Command("summary", "landbank_summary", "rolling nutrient loading and headroom", AS_OF),
-)
-
-_SCREENINGS = CommandGroup(
-    "screenings",
-    "screenings, grit and scum loads",
-    Command(
-        "record",
-        "screenings_record",
-        "log a screenings or grit load",
-        CODE,
-        PLANT_REQUIRED,
-        Arg("--kind", specs.SCREENINGS_KINDS, True),
-        Arg("--on-date", True),
-        Arg("--wet-tonnes", float, True),
-        Arg("--washed", bool),
-        Arg("--destination", ""),
-        "--cost",
-    ),
-    Command(
-        "list",
-        "screenings_list",
-        "list screenings loads",
-        PLANT,
-        Arg("--kind", specs.SCREENINGS_KINDS),
-        SINCE,
-        UNTIL,
-    ),
-    Command(
-        "summary",
-        "screenings_summary",
-        "mass per megalitre and disposal cost",
-        PLANT_REQUIRED,
-        SINCE_REQUIRED,
-        UNTIL_REQUIRED,
-    ),
-    Command("trend", "screenings_trend", "monthly screenings mass by kind", PLANT_REQUIRED),
-)
-
-_SEPTAGE = CommandGroup(
-    "septage",
-    "septage receiving",
-    Command(
-        "receive",
-        "septage_receive",
-        "log a septage load",
-        CODE,
-        PLANT_REQUIRED,
-        Arg("--haulier", True),
-        Arg("--source", specs.SEPTAGE_SOURCES, True),
-        Arg("--on-date", True),
-        Arg("--volume-m3", float, True),
-        Arg("--bod-mg-l", float),
-        "--charge",
-    ),
-    Command("list", "septage_list", "list septage loads", PLANT, "--haulier", SINCE, UNTIL),
-    Command(
-        "summary",
-        "septage_summary",
-        "received load, revenue and peak day",
-        PLANT_REQUIRED,
-        SINCE_REQUIRED,
-        UNTIL_REQUIRED,
-    ),
 )
 
 
