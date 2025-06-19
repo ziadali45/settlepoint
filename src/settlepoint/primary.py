@@ -65,12 +65,12 @@ _LATEST = (entity_shapes.LatestSpec("reading", "primary_tank_readings", "tank_co
 
 
 def _dress_tank(tank: dict[str, Any], latest: entity_shapes.Latest) -> dict[str, Any]:
-    reading = latest["reading"]
-    return {
-        **tank,
-        "latest_read_on": reading["read_on"] if reading else None,
-        "latest_tss_removal_pct": (_verdict(tank, reading)["tss_removal_pct"] if reading else None),
-    }
+    return entity_shapes.dress_latest_reading(
+        tank,
+        latest,
+        "latest_tss_removal_pct",
+        lambda row, reading: _verdict(row, reading)["tss_removal_pct"],
+    )
 
 
 def get_tank(store: Store, code: str) -> dict[str, Any]:

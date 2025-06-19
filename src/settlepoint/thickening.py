@@ -72,12 +72,9 @@ _LATEST = (
 
 
 def _dress_thickener(unit: dict[str, Any], latest: entity_shapes.Latest) -> dict[str, Any]:
-    reading = latest["reading"]
-    return {
-        **unit,
-        "latest_read_on": reading["read_on"] if reading else None,
-        "latest_thickened_pct": reading["thickened_solids_pct"] if reading else None,
-    }
+    return entity_shapes.dress_latest_reading(
+        unit, latest, "latest_thickened_pct", lambda _row, reading: reading["thickened_solids_pct"]
+    )
 
 
 def get_thickener(store: Store, code: str) -> dict[str, Any]:
