@@ -66,14 +66,12 @@ _LATEST = (entity_shapes.LatestSpec("reading", "membrane_readings", "train_code"
 
 
 def _dress_train(train: dict[str, Any], latest: entity_shapes.Latest) -> dict[str, Any]:
-    reading = latest["reading"]
-    return {
-        **train,
-        "latest_read_on": reading["read_on"] if reading else None,
-        "latest_permeability": _verdict(train, reading)["permeability_lmh_per_kpa"]
-        if reading
-        else None,
-    }
+    return entity_shapes.dress_latest_reading(
+        train,
+        latest,
+        "latest_permeability",
+        lambda row, reading: _verdict(row, reading)["permeability_lmh_per_kpa"],
+    )
 
 
 def get_train(store: Store, code: str) -> dict[str, Any]:

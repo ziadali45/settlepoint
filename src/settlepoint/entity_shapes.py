@@ -21,7 +21,8 @@ from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from settlepoint import plants, specs
+from settlepoint import specs
+from settlepoint.plants import get_plant
 from settlepoint.store import Store
 
 Row = dict[str, Any]
@@ -92,6 +93,23 @@ def dress_entity(store: Store, row: Row, latest: Sequence[LatestSpec], dress: Dr
     return dress(row, latest_rows(store, latest, [code])[code])
 
 
+def dress_latest_reading(
+    row: Row, latest: Latest, value_key: str, value: Callable[[Row, Row], Any]
+) -> Row:
+    """Asset dressed with its latest reading date and one derived value.
+
+    Registries whose show view is exactly that pair (clarifiers,
+    membranes, primary tanks, thickeners) share this shape; the
+    module supplies only which value the latest reading yields.
+    """
+    reading = latest["reading"]
+    return {
+        **row,
+        "latest_read_on": reading["read_on"] if reading else None,
+        value_key: value(row, reading) if reading else None,
+    }
+
+
 def list_plant_entities(
     store: Store,
     table: str,
@@ -156,7 +174,7 @@ def hydraulic_capacity(
     duty capacity, so it is excluded on purpose.
     """
     peak = specs.require_non_negative(peak_flow_m3d, "peak_flow_m3d")
-    plant = plants.get_plant(store, plant_code)
+    plant = get_plant(store, plant_code)
     units = [unit for unit in list_fn(store, str(plant["code"])) if unit["status"] == "in_service"]
     capacity = sum(float(unit[area_key]) * float(unit[rate_key]) * 24.0 for unit in units)
     return {

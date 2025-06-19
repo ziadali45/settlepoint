@@ -61,12 +61,9 @@ _LATEST = (
 
 
 def _dress_clarifier(clarifier: dict[str, Any], latest: entity_shapes.Latest) -> dict[str, Any]:
-    reading = latest["reading"]
-    return {
-        **clarifier,
-        "latest_read_on": reading["read_on"] if reading else None,
-        "latest_sor_m_h": _verdict(clarifier, reading)["sor_m_h"] if reading else None,
-    }
+    return entity_shapes.dress_latest_reading(
+        clarifier, latest, "latest_sor_m_h", lambda row, reading: _verdict(row, reading)["sor_m_h"]
+    )
 
 
 def get_clarifier(store: Store, code: str) -> dict[str, Any]:
