@@ -209,13 +209,18 @@ and `requirements-build.lock`.
      Shared summary, monthly-trend and
      plant-ranking shapes for the daily-reading modules live in
      `ranking`, so league-table rules (unmeasured plants last,
-     stable ties) are defined once; the shared list-query shapes
+     stable ties) are defined once; asset-registry listing shapes
+     (batched latest-reading dressing, hydraulic capacity, due
+     lists) live in `entity_shapes`, so listing a registry costs
+     one query per latest-row source, not one per asset; the
+     shared list-query shapes
      (optional code/plant/status filters, date windows, verdict
      merging around each module's own SQL literal) live in
      `queries`; the shared registry-creation
      sequence (plant check, duplicate refusal, stamped insert,
      audit) lives in `entities`.
-   - Actor roles and write permissions (`permissions`).
+   - Actor roles and write permissions (`permissions`, handler
+     classification tables in `permissions_handlers`).
    - Cross-entity reports and the operations digest (`reports`),
      JSON export/import and backup/restore (`transfer`), CSV dataset
      exports (`csv_export`, datasets in `csv_datasets_operations`
@@ -226,7 +231,8 @@ and `requirements-build.lock`.
    Aggregations are set-based SQL, not whole-table loads.
 4. **CLI** — argument definitions (`cli_parser`, `cli_parser_ops`,
    declarative group tables registered through `cli_parser_spec`,
-   `cli_parser_network`, `cli_parser_resources`, `cli_parser_admin`,
+   `cli_parser_network`, `cli_parser_resources`,
+   `cli_parser_logistics`, `cli_parser_admin`,
    `cli_parser_analytics`, `cli_parser_process`,
    `cli_parser_treatment`, `cli_parser_solids`,
    `cli_parser_compliance`, `cli_parser_chemicals`,
