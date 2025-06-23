@@ -145,3 +145,111 @@ def set_campaign_status(store: Store, actor: str | None, code: str, status: str)
             f"{campaign['code']} {campaign['status']}->{status}",
         )
     return get_campaign(store, code)
+
+
+def record_sample(
+    store: Store,
+    actor: str | None,
+    code: str,
+    campaign_code: str,
+    sample_sampled_on: str,
+    sample_aliquots: int = 1,
+    sample_composite_hours: float = 0.0,
+    sample_bod_mg_l: float | None = None,
+    sample_ss_mg_l: float | None = None,
+) -> Row:
+    """Record one taken sample under an active campaign.
+
+    Composite kinds must actually composite: at least two aliquots
+    over a stated window. A grab claiming either is a data-entry
+    error, refused rather than normalised away.
+    """
+    actor = require_actor(actor)
+    code = specs.require_code(code)
+    day = specs.parse_date(sample_sampled_on, "sampled_on")
+    aliquots = specs.require_whole(sample_aliquots, "aliquots", 1, 1000)
+    hours = specs.require_non_negative(sample_composite_hours, "composite_hours")
+    if hours > 168:
+        raise invalid("composite_hours", "must not exceed 168")
+    bod = specs.optional_non_negative({"bod_mg_l": sample_bod_mg_l})["bod_mg_l"]
+    ss = specs.optional_non_negative({"ss_mg_l": sample_ss_mg_l})["ss_mg_l"]
+    if bod is None and ss is None:
+        raise invalid("strength", "at least one of bod_mg_l and ss_mg_l is required")
+    with store.transaction():
+        campaign = get_campaign(store, campaign_code)
+        if campaign["status"] != "active":
+            raise invalid("campaign", f"campaign is {campaign['status']}, not active")
+        if not str(campaign["period_start"]) <= day.isoformat() <= str(campaign["period_end"]):
+            raise invalid("sampled_on", "outside the campaign period")
+        if campaign["sample_kind"] == "grab":
+            if aliquots != 1 or hours != 0:
+                raise invalid("aliquots", "a grab sample is one aliquot with no window")
+        elif aliquots < 2 or hours <= 0:
+            raise invalid("aliquots", "a composite sample needs 2+ aliquots over a window")
+        if store.exists("charge_strength_samples", code):
+            raise duplicate("strength sample", code)
+        store.execute(
+            "INSERT INTO charge_strength_samples (code, campaign_code, sampled_on,"
+            " aliquots, composite_hours, bod_mg_l, ss_mg_l, status, created_at)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, 'taken', ?)",
+            (
+                code,
+                campaign["code"],
+                day.isoformat(),
+                aliquots,
+                hours,
+                bod,
+                ss,
+                specs.format_datetime(specs.now_utc()),
+            ),
+        )
+        store.audit(
+            actor,
+            "campaign_sample",
+            "trade_consent",
+            str(campaign["consent_code"]),
+            f"{campaign['code']}/{code} bod={bod} ss={ss}",
+        )
+    return get_sample(store, code)
+
+
+def get_sample(store: Store, code: str) -> Row:
+    return store.fetch_code("charge_strength_samples", "strength sample", code)
+
+
+def list_samples(store: Store, campaign_code: str, status: str | None = None) -> list[Row]:
+    campaign = get_campaign(store, campaign_code)
+    status = specs.optional_choice(status, SAMPLE_STATUSES, "status")
+    return store.query_all(
+        "SELECT * FROM charge_strength_samples WHERE campaign_code = ?"
+        " AND (? IS NULL OR status = ?) ORDER BY sampled_on, code",
+        (campaign["code"], status, status),
+    )
+
+
+def set_sample_status(store: Store, actor: str | None, code: str, status: str) -> Row:
+    """Reject a taken sample (broken bottle, lab failure); no un-reject."""
+    actor = require_actor(actor)
+    status = specs.require_choice(status, SAMPLE_STATUSES, "status")
+    with store.transaction():
+        sample = get_sample(store, code)
+        specs.require_transition(
+            "strength sample",
+            {"taken": ("rejected",), "rejected": ()},
+            str(sample["status"]),
+            status,
+        )
+        campaign = get_campaign(store, str(sample["campaign_code"]))
+        if campaign["status"] == "complete":
+            raise invalid("campaign", "a completed campaign's samples are frozen")
+        store.execute(
+            "UPDATE charge_strength_samples SET status = ? WHERE code = ?", (status, sample["code"])
+        )
+        store.audit(
+            actor,
+            "campaign_sample_status",
+            "trade_consent",
+            str(campaign["consent_code"]),
+            f"{sample['code']} {sample['status']}->{status}",
+        )
+    return get_sample(store, code)
