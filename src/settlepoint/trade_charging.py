@@ -253,3 +253,101 @@ def set_sample_status(store: Store, actor: str | None, code: str, status: str) -
             f"{sample['code']} {sample['status']}->{status}",
         )
     return get_sample(store, code)
+
+
+def campaign_progress(store: Store, code: str) -> Row:
+    """Planned versus taken, with aliquot-weighted mean strength."""
+    campaign = get_campaign(store, code)
+    stats = store.query_one_required(
+        "SELECT COUNT(*) AS taken,"
+        " SUM(CASE WHEN status = 'rejected' THEN 1 ELSE 0 END) AS rejected,"
+        " SUM(CASE WHEN status = 'taken' AND bod_mg_l IS NOT NULL"
+        "      THEN bod_mg_l * aliquots END) AS bod_weighted,"
+        " SUM(CASE WHEN status = 'taken' AND bod_mg_l IS NOT NULL"
+        "      THEN aliquots END) AS bod_aliquots,"
+        " SUM(CASE WHEN status = 'taken' AND ss_mg_l IS NOT NULL"
+        "      THEN ss_mg_l * aliquots END) AS ss_weighted,"
+        " SUM(CASE WHEN status = 'taken' AND ss_mg_l IS NOT NULL"
+        "      THEN aliquots END) AS ss_aliquots,"
+        " MAX(CASE WHEN status = 'taken' THEN sampled_on END) AS latest_sampled_on"
+        " FROM charge_strength_samples WHERE campaign_code = ?",
+        (campaign["code"],),
+    )
+    planned = int(campaign["planned_samples"])
+    taken = int(campaign["taken_samples"])
+
+    def weighted(total: object, weight: object) -> float | None:
+        if total is None or not weight:
+            return None
+        return round(float(total) / float(weight), 3)  # type: ignore[arg-type]
+
+    return {
+        **campaign,
+        "rejected_samples": int(stats["rejected"] or 0),
+        "coverage_pct": round(100.0 * taken / planned, 2),
+        "extra_samples": max(0, taken - planned),
+        "mean_bod_mg_l": weighted(stats["bod_weighted"], stats["bod_aliquots"]),
+        "mean_ss_mg_l": weighted(stats["ss_weighted"], stats["ss_aliquots"]),
+        "latest_sampled_on": stats["latest_sampled_on"],
+        "plan_met": taken >= planned,
+        "partial": taken < planned,
+    }
+
+
+def strength_profile(store: Store, consent_code: str, period_start: str, period_end: str) -> Row:
+    """All strength evidence for a consent period, both sources.
+
+    Campaign samples and discharge-day results are reported side
+    by side rather than merged: they are sampled differently, and
+    a charge challenge turns on exactly that difference.
+    """
+    consent = get_consent(store, consent_code)
+    start, end = specs.require_date_range(period_start, period_end)
+    campaign = store.query_one_required(
+        "SELECT COUNT(DISTINCT c.code) AS campaigns, COUNT(s.code) AS samples,"
+        " AVG(s.bod_mg_l) AS mean_bod_mg_l, AVG(s.ss_mg_l) AS mean_ss_mg_l,"
+        " MAX(s.sampled_on) AS latest_sampled_on"
+        " FROM charge_sampling_campaigns c"
+        " LEFT JOIN charge_strength_samples s ON s.campaign_code = c.code"
+        "   AND s.status = 'taken' AND s.sampled_on BETWEEN ? AND ?"
+        " WHERE c.consent_code = ? AND c.period_start <= ? AND c.period_end >= ?",
+        (start, end, consent["code"], end, start),
+    )
+    results = store.query_all(
+        "SELECT parameter, COUNT(*) AS samples, AVG(value) AS mean_value,"
+        " MAX(discharge_date) AS latest_on FROM consent_results"
+        " WHERE consent_code = ? AND parameter IN ('bod5', 'tss')"
+        "   AND discharge_date BETWEEN ? AND ? GROUP BY parameter",
+        (consent["code"], start, end),
+    )
+    by_parameter = {str(row["parameter"]): row for row in results}
+    bod = by_parameter.get("bod5", {})
+    ss = by_parameter.get("tss", {})
+    latest = max(
+        [
+            str(value)
+            for value in (campaign["latest_sampled_on"], bod.get("latest_on"), ss.get("latest_on"))
+            if value
+        ],
+        default=None,
+    )
+    return {
+        "consent_code": consent["code"],
+        "customer_code": consent["customer_code"],
+        "period_start": start,
+        "period_end": end,
+        "campaigns": int(campaign["campaigns"]),
+        "campaign_samples": int(campaign["samples"]),
+        "campaign_mean_bod_mg_l": _rounded(campaign["mean_bod_mg_l"]),
+        "campaign_mean_ss_mg_l": _rounded(campaign["mean_ss_mg_l"]),
+        "result_bod_samples": int(bod.get("samples", 0)),
+        "result_mean_bod_mg_l": _rounded(bod.get("mean_value")),
+        "result_ss_samples": int(ss.get("samples", 0)),
+        "result_mean_ss_mg_l": _rounded(ss.get("mean_value")),
+        "latest_strength_on": latest,
+        "partial": latest is None or not bod or not ss,
+    }
+
+
+def _rounded(value: object) -> float | None:
+    return None if value is None else round(float(value), 3)  # type: ignore[arg-type]
