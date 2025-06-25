@@ -137,3 +137,91 @@ def get_adjustment(store: Store, code: str) -> Row:
         raise not_found("charge adjustment", code)
     row["amount"] = specs.format_money(int(row["amount_cents"]))
     return row
+
+
+def list_adjustments(
+    store: Store,
+    charge_code: str | None = None,
+    status: str | None = None,
+    adjustment_kind: str | None = None,
+) -> list[Row]:
+    charge = specs.optional_code(charge_code, "charge")
+    status = specs.optional_choice(status, ADJUSTMENT_STATUSES, "status")
+    kind = specs.optional_choice(adjustment_kind, ADJUSTMENT_KINDS, "kind")
+    rows = store.query_all(
+        "SELECT a.*, ch.consent_code, c.customer_code"
+        " FROM charge_adjustments a"
+        " JOIN consent_charges ch ON ch.code = a.charge_code"
+        " JOIN trade_consents c ON c.code = ch.consent_code"
+        " WHERE (? IS NULL OR a.charge_code = ?) AND (? IS NULL OR a.status = ?)"
+        "   AND (? IS NULL OR a.kind = ?)"
+        " ORDER BY a.created_at, a.code",
+        (charge, charge, status, status, kind, kind),
+    )
+    for row in rows:
+        row["amount"] = specs.format_money(int(row["amount_cents"]))
+    return rows
+
+
+def transition_adjustment(
+    store: Store,
+    actor: str | None,
+    code: str,
+    status: str,
+    adjustment_applied_on: str | None = None,
+) -> Row:
+    """Approve, apply, reject or void a note.
+
+    Approval is segregated: the actor who drafted a note cannot
+    approve or reject it. Applying a credit re-checks the
+    effective total inside the transaction, so two approved
+    credits cannot together over-credit one charge.
+    """
+    actor = require_actor(actor)
+    status = specs.require_choice(status, ADJUSTMENT_STATUSES, "status")
+    applied_on = (
+        specs.parse_date(adjustment_applied_on, "applied_on").isoformat()
+        if adjustment_applied_on
+        else specs.now_utc().date().isoformat()
+    )
+    with store.transaction():
+        note = get_adjustment(store, code)
+        specs.require_transition(
+            "charge adjustment", ADJUSTMENT_TRANSITIONS, str(note["status"]), status
+        )
+        if status in ("approved", "rejected") and actor == note["requested_by"]:
+            raise invalid("actor", "the requester cannot decide their own adjustment")
+        if status == "applied" and note["kind"] == "credit":
+            credits, debits, _pending = _applied_sums(store, str(note["charge_code"]))
+            charge = charging.get_charge(store, str(note["charge_code"]))
+            headroom = int(charge["total_cents"]) - credits + debits
+            if int(note["amount_cents"]) > headroom:
+                raise invalid("amount", "credit exceeds the charge's effective total")
+        decided = status in ("approved", "rejected")
+        store.execute(
+            "UPDATE charge_adjustments SET status = ?,"
+            " decided_by = CASE WHEN ? THEN ? ELSE decided_by END,"
+            " decided_at = CASE WHEN ? THEN ? ELSE decided_at END,"
+            " applied_on = CASE WHEN ? = 'applied' THEN ? ELSE applied_on END"
+            " WHERE code = ?",
+            (
+                status,
+                1 if decided else 0,
+                actor,
+                1 if decided else 0,
+                specs.format_datetime(specs.now_utc()),
+                status,
+                applied_on,
+                note["code"],
+            ),
+        )
+        store.audit(
+            actor,
+            "adjustment_transition",
+            "trade_consent",
+            str(note["consent_code"]),
+            f"{note['code']} {note['status']}->{status}",
+        )
+    result = get_adjustment(store, code)
+    result["effective"] = effective_charge(store, str(result["charge_code"]))
+    return result
