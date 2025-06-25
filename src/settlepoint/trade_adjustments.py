@@ -1,0 +1,139 @@
+"""Charge adjustment notes and estimated-versus-actual reconciliation.
+
+A persisted charge is never edited after the fact. When a meter
+is found misreading or a resample overturns the strength behind
+a bill, the correction is an adjustment note against the charge:
+drafted by one actor, approved by another, then applied, so the
+effective total is always the charge plus its applied notes and
+the trail shows who moved money and why. Reconciliation freezes
+the same comparison for a whole period: what the charge assumed
+against what the discharge record now says.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from settlepoint import charging, specs
+from settlepoint.errors import duplicate, invalid, not_found
+from settlepoint.store import Store, require_actor
+
+Row = dict[str, Any]
+ADJUSTMENT_KINDS = ("credit", "debit")
+ADJUSTMENT_REASONS = (
+    "meter_error",
+    "strength_resample",
+    "volume_correction",
+    "tariff_error",
+    "late_sample",
+    "goodwill",
+    "other",
+)
+ADJUSTMENT_STATUSES = ("draft", "approved", "applied", "rejected", "void")
+ADJUSTMENT_TRANSITIONS: dict[str, tuple[str, ...]] = {
+    "draft": ("approved", "rejected", "void"),
+    "approved": ("applied", "void"),
+    "applied": (),
+    "rejected": (),
+    "void": (),
+}
+RECONCILIATION_STATUSES = ("open", "accepted", "disputed", "closed")
+RECONCILIATION_TRANSITIONS: dict[str, tuple[str, ...]] = {
+    "open": ("accepted", "disputed"),
+    "accepted": ("closed",),
+    "disputed": ("accepted", "closed"),
+    "closed": (),
+}
+
+
+def _applied_sums(store: Store, charge_code: str) -> tuple[int, int, int]:
+    row = store.query_one_required(
+        "SELECT COALESCE(SUM(CASE WHEN status = 'applied' AND kind = 'credit'"
+        "      THEN amount_cents END), 0) AS credits,"
+        " COALESCE(SUM(CASE WHEN status = 'applied' AND kind = 'debit'"
+        "      THEN amount_cents END), 0) AS debits,"
+        " COALESCE(SUM(CASE WHEN status = 'approved' THEN amount_cents END), 0)"
+        "   AS approved_pending"
+        " FROM charge_adjustments WHERE charge_code = ?",
+        (charge_code,),
+    )
+    return int(row["credits"]), int(row["debits"]), int(row["approved_pending"])
+
+
+def effective_charge(store: Store, charge_code: str) -> Row:
+    """A charge with its applied adjustment notes folded in."""
+    charge = charging.get_charge(store, charge_code)
+    credits, debits, pending = _applied_sums(store, str(charge["code"]))
+    effective = int(charge["total_cents"]) - credits + debits
+    return {
+        **charge,
+        "applied_credit_cents": credits,
+        "applied_debit_cents": debits,
+        "approved_pending_cents": pending,
+        "effective_cents": effective,
+        "effective": specs.format_money(effective),
+        "partial": pending > 0,
+    }
+
+
+def create_adjustment(
+    store: Store,
+    actor: str | None,
+    code: str,
+    charge_code: str,
+    adjustment_kind: str,
+    adjustment_reason_code: str,
+    adjustment_amount_cents: int,
+) -> Row:
+    """Draft a credit or debit note against a live charge."""
+    actor = require_actor(actor)
+    code = specs.require_code(code)
+    kind = specs.require_choice(adjustment_kind, ADJUSTMENT_KINDS, "kind")
+    reason = specs.require_choice(adjustment_reason_code, ADJUSTMENT_REASONS, "reason_code")
+    amount = specs.require_whole(adjustment_amount_cents, "amount_cents", 1, 10**12)
+    with store.transaction():
+        charge = charging.get_charge(store, charge_code)
+        if charge["status"] == "void":
+            raise invalid("charge", "a void charge cannot be adjusted")
+        if store.exists("charge_adjustments", code):
+            raise duplicate("charge adjustment", code)
+        if kind == "credit":
+            credits, debits, _pending = _applied_sums(store, str(charge["code"]))
+            if amount > int(charge["total_cents"]) - credits + debits:
+                raise invalid("amount", "credit exceeds the charge's effective total")
+        store.execute(
+            "INSERT INTO charge_adjustments (code, charge_code, kind, reason_code,"
+            " amount_cents, status, requested_by, created_at)"
+            " VALUES (?, ?, ?, ?, ?, 'draft', ?, ?)",
+            (
+                code,
+                charge["code"],
+                kind,
+                reason,
+                amount,
+                actor,
+                specs.format_datetime(specs.now_utc()),
+            ),
+        )
+        store.audit(
+            actor,
+            "adjustment_create",
+            "trade_consent",
+            str(charge["consent_code"]),
+            f"{code} {kind} {amount} on {charge['code']} ({reason})",
+        )
+    return get_adjustment(store, code)
+
+
+def get_adjustment(store: Store, code: str) -> Row:
+    row = store.query_one(
+        "SELECT a.*, ch.consent_code, c.customer_code, c.plant_code"
+        " FROM charge_adjustments a"
+        " JOIN consent_charges ch ON ch.code = a.charge_code"
+        " JOIN trade_consents c ON c.code = ch.consent_code WHERE a.code = ?",
+        (specs.require_code(code),),
+    )
+    if row is None:
+        raise not_found("charge adjustment", code)
+    row["amount"] = specs.format_money(int(row["amount_cents"]))
+    return row
