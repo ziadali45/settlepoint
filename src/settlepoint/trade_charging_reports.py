@@ -137,3 +137,140 @@ def tariff_what_if(
         "cheaper_under_alternative": delta < 0,
         "partial": bool(current["partial"]),
     }
+
+
+def tariff_compare(store: Store, period_start: str, period_end: str) -> Row:
+    """Effective rate per cubic metre by consent over a period.
+
+    Persisted non-void charges are the evidence; active consents
+    with no charge in the period are counted and make the answer
+    partial rather than quietly dropping out of the league.
+    """
+    start, end = specs.require_date_range(period_start, period_end)
+    rows = store.query_all(
+        "SELECT ch.consent_code, c.customer_code, c.plant_code,"
+        " COUNT(*) AS charges, SUM(ch.volume_m3) AS volume_m3,"
+        " SUM(ch.total_cents) AS total_cents, SUM(ch.surcharge_cents) AS surcharge_cents,"
+        " COALESCE(SUM(adj.net_cents), 0) AS adjustment_cents"
+        " FROM consent_charges ch JOIN trade_consents c ON c.code = ch.consent_code"
+        " LEFT JOIN (SELECT charge_code,"
+        "   SUM(CASE WHEN kind = 'debit' THEN amount_cents ELSE -amount_cents END)"
+        "     AS net_cents FROM charge_adjustments WHERE status = 'applied'"
+        "   GROUP BY charge_code) adj ON adj.charge_code = ch.code"
+        " WHERE ch.status != 'void' AND ch.period_start >= ? AND ch.period_end <= ?"
+        " GROUP BY ch.consent_code ORDER BY ch.consent_code",
+        (start, end),
+    )
+    missing = store.query_one_required(
+        "SELECT COUNT(*) AS n FROM trade_consents c WHERE c.status = 'active'"
+        " AND NOT EXISTS (SELECT 1 FROM consent_charges ch"
+        "   WHERE ch.consent_code = c.code AND ch.status != 'void'"
+        "     AND ch.period_start >= ? AND ch.period_end <= ?)",
+        (start, end),
+    )
+    total_cents = sum(int(row["total_cents"]) for row in rows)
+    for row in rows:
+        effective = int(row["total_cents"]) + int(row["adjustment_cents"])
+        row["effective_cents"] = effective
+        row["volume_m3"] = round(float(row["volume_m3"]), 3)
+        row["cents_per_m3"] = (
+            round(effective / float(row["volume_m3"]), 2) if row["volume_m3"] else None
+        )
+        row["share_pct"] = ranking.pct(int(row["total_cents"]), total_cents, 2)
+    ranked = sorted(
+        rows,
+        key=lambda row: (
+            row["cents_per_m3"] is None,
+            -(row["cents_per_m3"] or 0),
+            str(row["consent_code"]),
+        ),
+    )
+    for position, row in enumerate(ranked, start=1):
+        row["rank"] = position
+    return {
+        "period_start": start,
+        "period_end": end,
+        "consents": ranked,
+        "charged_consents": len(ranked),
+        "active_consents_without_charge": int(missing["n"]),
+        "total_cents": total_cents,
+        "partial": int(missing["n"]) > 0 or not ranked,
+    }
+
+
+_ARREARS_BUCKETS = ("current", "days_1_30", "days_31_60", "days_61_90", "days_over_90")
+
+
+def _arrears_bucket(days_overdue: int) -> str:
+    if days_overdue <= 0:
+        return "current"
+    if days_overdue <= 30:
+        return "days_1_30"
+    if days_overdue <= 60:
+        return "days_31_60"
+    if days_overdue <= 90:
+        return "days_61_90"
+    return "days_over_90"
+
+
+def arrears_ageing(
+    store: Store, customer_code: str | None = None, arrears_as_of: str | None = None
+) -> Row:
+    """Unpaid trade-charge invoices aged by customer.
+
+    Only invoiced charges count, at invoice total less payments
+    recorded against that invoice; applied adjustment notes are
+    shown alongside because they change what should be chased
+    even though the issued invoice does not move.
+    """
+    customer = specs.optional_code(customer_code, "customer")
+    as_of = specs.as_of_day(arrears_as_of)
+    rows = store.query_all(
+        "SELECT c.customer_code, ch.code AS charge_code, ch.consent_code,"
+        " i.code AS invoice_code, i.status AS invoice_status,"
+        " COALESCE(i.due_on, i.period_end) AS due_on,"
+        " i.total_cents, i.paid_cents,"
+        " CAST(julianday(?) - julianday(COALESCE(i.due_on, i.period_end))"
+        "   AS INTEGER) AS days_overdue,"
+        " COALESCE(adj.net_cents, 0) AS adjustment_cents"
+        " FROM consent_charges ch"
+        " JOIN trade_consents c ON c.code = ch.consent_code"
+        " JOIN invoices i ON i.code = ch.invoice_code"
+        " LEFT JOIN (SELECT charge_code,"
+        "   SUM(CASE WHEN kind = 'debit' THEN amount_cents ELSE -amount_cents END)"
+        "     AS net_cents FROM charge_adjustments WHERE status = 'applied'"
+        "   GROUP BY charge_code) adj ON adj.charge_code = ch.code"
+        " WHERE ch.status = 'invoiced' AND i.status != 'void'"
+        "   AND i.total_cents > i.paid_cents"
+        "   AND (? IS NULL OR c.customer_code = ?)"
+        " ORDER BY c.customer_code, due_on, ch.code",
+        (as_of.isoformat(), customer, customer),
+    )
+    customers: dict[str, Row] = {}
+    for row in rows:
+        row["outstanding_cents"] = int(row["total_cents"]) - int(row["paid_cents"])
+        row["bucket"] = _arrears_bucket(int(row["days_overdue"]))
+        entry = customers.setdefault(
+            str(row["customer_code"]),
+            {
+                "customer_code": row["customer_code"],
+                "invoices": 0,
+                "outstanding_cents": 0,
+                "adjustment_cents": 0,
+                **dict.fromkeys(_ARREARS_BUCKETS, 0),
+            },
+        )
+        entry["invoices"] += 1
+        entry["outstanding_cents"] += row["outstanding_cents"]
+        entry["adjustment_cents"] += int(row["adjustment_cents"])
+        entry[row["bucket"]] += row["outstanding_cents"]
+    overdue = sum(int(row["outstanding_cents"]) for row in rows if row["days_overdue"] > 0)
+    return {
+        "customer_code": customer,
+        "as_of": as_of.isoformat(),
+        "customers": sorted(customers.values(), key=lambda e: str(e["customer_code"])),
+        "invoices": rows,
+        "outstanding_cents": sum(int(row["outstanding_cents"]) for row in rows),
+        "overdue_cents": overdue,
+        "partial": overdue > 0,
+    }
