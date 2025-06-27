@@ -17,6 +17,7 @@ from typing import Any
 from settlepoint import charging, ranking, specs
 from settlepoint.errors import invalid
 from settlepoint.store import Store
+from settlepoint.trade import get_consent
 
 Row = dict[str, Any]
 
@@ -273,4 +274,83 @@ def arrears_ageing(
         "outstanding_cents": sum(int(row["outstanding_cents"]) for row in rows),
         "overdue_cents": overdue,
         "partial": overdue > 0,
+    }
+
+
+def charging_trend(store: Store, consent_code: str) -> Row:
+    """Monthly charged totals for one consent, adjustments included."""
+    consent_row = get_consent(store, consent_code)
+    months = store.query_all(
+        "SELECT substr(ch.period_start, 1, 7) AS month, COUNT(*) AS charges,"
+        " SUM(ch.volume_m3) AS volume_m3, SUM(ch.bod_kg) AS bod_kg,"
+        " SUM(ch.ss_kg) AS ss_kg, SUM(ch.surcharge_cents) AS surcharge_cents,"
+        " SUM(ch.total_cents) AS total_cents,"
+        " COALESCE(SUM(adj.net_cents), 0) AS adjustment_cents"
+        " FROM consent_charges ch"
+        " LEFT JOIN (SELECT charge_code,"
+        "   SUM(CASE WHEN kind = 'debit' THEN amount_cents ELSE -amount_cents END)"
+        "     AS net_cents FROM charge_adjustments WHERE status = 'applied'"
+        "   GROUP BY charge_code) adj ON adj.charge_code = ch.code"
+        " WHERE ch.consent_code = ? AND ch.status != 'void'"
+        " GROUP BY month ORDER BY month",
+        (consent_code,),
+    )
+    previous: int | None = None
+    for month in months:
+        effective = int(month["total_cents"]) + int(month["adjustment_cents"])
+        month["effective_cents"] = effective
+        month["volume_m3"] = round(float(month["volume_m3"]), 3)
+        month["change_pct"] = (
+            None if previous is None else ranking.pct(effective - previous, previous, 2)
+        )
+        previous = effective
+    return {
+        "consent_code": consent_code,
+        "customer_code": consent_row["customer_code"],
+        "months": months,
+        "total_cents": sum(int(month["total_cents"]) for month in months),
+        "effective_cents": sum(int(month["effective_cents"]) for month in months),
+        "partial": len(months) < 2,
+    }
+
+
+COMPARE_GROUPINGS = ("plant", "customer")
+
+
+def charging_compare(
+    store: Store, period_start: str, period_end: str, compare_by: str = "plant"
+) -> Row:
+    """Charged totals grouped by plant or by customer, ranked."""
+    grouping = specs.require_choice(compare_by, COMPARE_GROUPINGS, "by")
+    start, end = specs.require_date_range(period_start, period_end)
+    # Closed literal chosen by the validated grouping, never caller text.
+    column = "c.plant_code" if grouping == "plant" else "c.customer_code"
+    rows = store.query_all(
+        f"SELECT {column} AS group_code, COUNT(DISTINCT ch.consent_code) AS consents,"
+        " COUNT(*) AS charges, SUM(ch.volume_m3) AS volume_m3,"
+        " SUM(ch.surcharge_cents) AS surcharge_cents,"
+        " SUM(ch.total_cents) AS total_cents,"
+        " COALESCE(SUM(adj.net_cents), 0) AS adjustment_cents"
+        " FROM consent_charges ch JOIN trade_consents c ON c.code = ch.consent_code"
+        " LEFT JOIN (SELECT charge_code,"
+        "   SUM(CASE WHEN kind = 'debit' THEN amount_cents ELSE -amount_cents END)"
+        "     AS net_cents FROM charge_adjustments WHERE status = 'applied'"
+        "   GROUP BY charge_code) adj ON adj.charge_code = ch.code"
+        " WHERE ch.status != 'void' AND ch.period_start >= ? AND ch.period_end <= ?"
+        f" GROUP BY {column} ORDER BY total_cents DESC, group_code",
+        (start, end),
+    )
+    total = sum(int(row["total_cents"]) for row in rows)
+    for position, row in enumerate(rows, start=1):
+        row["rank"] = position
+        row["effective_cents"] = int(row["total_cents"]) + int(row["adjustment_cents"])
+        row["volume_m3"] = round(float(row["volume_m3"]), 3)
+        row["share_pct"] = ranking.pct(int(row["total_cents"]), total, 2)
+    return {
+        "by": grouping,
+        "period_start": start,
+        "period_end": end,
+        "groups": rows,
+        "total_cents": total,
+        "partial": not rows,
     }
