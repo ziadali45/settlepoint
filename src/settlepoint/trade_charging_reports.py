@@ -14,7 +14,7 @@ from datetime import timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
-from settlepoint import charging, ranking, specs
+from settlepoint import billing, charging, ranking, specs
 from settlepoint.errors import invalid
 from settlepoint.store import Store
 from settlepoint.trade import get_consent
@@ -353,4 +353,109 @@ def charging_compare(
         "groups": rows,
         "total_cents": total,
         "partial": not rows,
+    }
+
+
+def charging_watchlist(
+    store: Store,
+    plant_code: str | None = None,
+    watchlist_as_of: str | None = None,
+    stale_days: int = 90,
+) -> Row:
+    """Active consents whose charging evidence needs attention.
+
+    Reasons: no tariff, strength results stale or absent, planned
+    campaign samples missing after the campaign period, repeated
+    exceedance surcharges in the last year, draft charges left
+    uninvoiced. A consent with no reasons is not listed.
+    """
+    plant = specs.optional_code(plant_code, "plant")
+    as_of = specs.as_of_day(watchlist_as_of)
+    stale = specs.require_whole(stale_days, "stale_days", 1, 730)
+    stale_before = (as_of - timedelta(days=stale)).isoformat()
+    year_before = (as_of - timedelta(days=365)).isoformat()
+    rows = store.query_all(
+        "SELECT c.code AS consent_code, c.customer_code, c.plant_code,"
+        " EXISTS (SELECT 1 FROM consent_tariffs t WHERE t.consent_code = c.code)"
+        "   AS has_tariff,"
+        " (SELECT MAX(discharge_date) FROM consent_results r"
+        "   WHERE r.consent_code = c.code AND r.parameter IN ('bod5', 'tss'))"
+        "   AS latest_strength_on,"
+        " (SELECT COUNT(*) FROM consent_charges ch WHERE ch.consent_code = c.code"
+        "   AND ch.surcharge_cents > 0 AND ch.status != 'void'"
+        "   AND ch.period_start >= ?) AS surcharge_charges,"
+        " (SELECT COUNT(*) FROM consent_charges ch WHERE ch.consent_code = c.code"
+        "   AND ch.status = 'draft') AS draft_charges,"
+        " COALESCE((SELECT SUM(camp.planned_samples - COALESCE(taken.n, 0))"
+        "   FROM charge_sampling_campaigns camp"
+        "   LEFT JOIN (SELECT campaign_code, COUNT(*) AS n"
+        "              FROM charge_strength_samples"
+        "              WHERE status = 'taken' GROUP BY campaign_code) taken"
+        "     ON taken.campaign_code = camp.code"
+        "   WHERE camp.consent_code = c.code AND camp.period_end < ?"
+        "     AND camp.status IN ('planned', 'active')"
+        "     AND COALESCE(taken.n, 0) < camp.planned_samples), 0) AS missing_samples"
+        " FROM trade_consents c WHERE c.status = 'active'"
+        "   AND (? IS NULL OR c.plant_code = ?) ORDER BY c.code",
+        (year_before, as_of.isoformat(), plant, plant),
+    )
+    flagged: list[Row] = []
+    for row in rows:
+        reasons: list[str] = []
+        if not row["has_tariff"]:
+            reasons.append("no_tariff")
+        latest = row["latest_strength_on"]
+        if latest is None:
+            reasons.append("no_strength_results")
+        elif str(latest) < stale_before:
+            reasons.append("stale_strength")
+        if int(row["missing_samples"]) > 0:
+            reasons.append("missing_campaign_samples")
+        if int(row["surcharge_charges"]) >= 2:
+            reasons.append("repeated_surcharges")
+        if int(row["draft_charges"]) > 0:
+            reasons.append("draft_charges")
+        if reasons:
+            flagged.append({**row, "reasons": reasons})
+    return {
+        "plant_code": plant,
+        "as_of": as_of.isoformat(),
+        "stale_days": stale,
+        "active_consents": len(rows),
+        "flagged": flagged,
+        "flagged_consents": len(flagged),
+        "partial": bool(flagged),
+    }
+
+
+def customer_statement(store: Store, customer_code: str) -> Row:
+    """Every live trade charge for a customer, effective and owed."""
+    customer = billing.get_customer(store, customer_code)
+    rows = store.query_all(
+        "SELECT ch.*, c.plant_code, i.status AS invoice_status,"
+        " i.total_cents AS invoice_total_cents, i.paid_cents,"
+        " COALESCE(adj.net_cents, 0) AS adjustment_cents"
+        " FROM consent_charges ch JOIN trade_consents c ON c.code = ch.consent_code"
+        " LEFT JOIN invoices i ON i.code = ch.invoice_code"
+        " LEFT JOIN (SELECT charge_code,"
+        "   SUM(CASE WHEN kind = 'debit' THEN amount_cents ELSE -amount_cents END)"
+        "     AS net_cents FROM charge_adjustments WHERE status = 'applied'"
+        "   GROUP BY charge_code) adj ON adj.charge_code = ch.code"
+        " WHERE c.customer_code = ? AND ch.status != 'void'"
+        " ORDER BY ch.period_start, ch.code",
+        (customer["code"],),
+    )
+    for row in rows:
+        row["effective_cents"] = int(row["total_cents"]) + int(row["adjustment_cents"])
+        row["outstanding_cents"] = (
+            int(row["invoice_total_cents"]) - int(row["paid_cents"]) if row["invoice_code"] else 0
+        )
+    return {
+        "customer_code": customer["code"],
+        "charges": rows,
+        "charge_count": len(rows),
+        "charged_cents": sum(int(row["total_cents"]) for row in rows),
+        "effective_cents": sum(int(row["effective_cents"]) for row in rows),
+        "outstanding_cents": sum(int(row["outstanding_cents"]) for row in rows),
+        "partial": any(row["status"] == "draft" for row in rows),
     }
