@@ -351,3 +351,83 @@ def strength_profile(store: Store, consent_code: str, period_start: str, period_
 
 def _rounded(value: object) -> float | None:
     return None if value is None else round(float(value), 3)  # type: ignore[arg-type]
+
+
+def charging_summary(
+    store: Store, plant_code: str | None, period_start: str, period_end: str
+) -> Row:
+    """Charging health for a plant (or all plants) over a period."""
+    plant = specs.optional_code(plant_code, "plant")
+    start, end = specs.require_date_range(period_start, period_end)
+    charges = store.query_all(
+        "SELECT ch.status, COUNT(*) AS charges, SUM(ch.total_cents) AS total_cents,"
+        " SUM(ch.surcharge_cents) AS surcharge_cents, SUM(ch.volume_m3) AS volume_m3"
+        " FROM consent_charges ch JOIN trade_consents c ON c.code = ch.consent_code"
+        " WHERE (? IS NULL OR c.plant_code = ?)"
+        "   AND ch.period_start >= ? AND ch.period_end <= ?"
+        " GROUP BY ch.status ORDER BY ch.status",
+        (plant, plant, start, end),
+    )
+    adjustments = store.query_all(
+        "SELECT a.status, a.kind, COUNT(*) AS notes, SUM(a.amount_cents) AS amount_cents"
+        " FROM charge_adjustments a"
+        " JOIN consent_charges ch ON ch.code = a.charge_code"
+        " JOIN trade_consents c ON c.code = ch.consent_code"
+        " WHERE (? IS NULL OR c.plant_code = ?)"
+        "   AND ch.period_start >= ? AND ch.period_end <= ?"
+        " GROUP BY a.status, a.kind ORDER BY a.status, a.kind",
+        (plant, plant, start, end),
+    )
+    campaigns = store.query_one_required(
+        "SELECT COUNT(DISTINCT camp.code) AS campaigns,"
+        " COUNT(s.code) AS taken_samples"
+        " FROM charge_sampling_campaigns camp"
+        " JOIN trade_consents c ON c.code = camp.consent_code"
+        " LEFT JOIN charge_strength_samples s ON s.campaign_code = camp.code"
+        "   AND s.status = 'taken'"
+        " WHERE (? IS NULL OR c.plant_code = ?)"
+        "   AND camp.period_start >= ? AND camp.period_end <= ?"
+        "   AND camp.status != 'cancelled'",
+        (plant, plant, start, end),
+    )
+    reconciliations = store.query_one_required(
+        "SELECT COUNT(*) AS reconciliations,"
+        " COALESCE(SUM(variance_cents), 0) AS variance_cents,"
+        " SUM(CASE WHEN status = 'disputed' THEN 1 ELSE 0 END) AS disputed"
+        " FROM charge_reconciliations r"
+        " JOIN trade_consents c ON c.code = r.consent_code"
+        " WHERE (? IS NULL OR c.plant_code = ?)"
+        "   AND r.period_start >= ? AND r.period_end <= ?",
+        (plant, plant, start, end),
+    )
+    # SUM over the campaign join would multiply planned_samples by
+    # samples taken; recompute planned on campaigns alone.
+    planned = store.query_one_required(
+        "SELECT COALESCE(SUM(camp.planned_samples), 0) AS planned_samples"
+        " FROM charge_sampling_campaigns camp"
+        " JOIN trade_consents c ON c.code = camp.consent_code"
+        " WHERE (? IS NULL OR c.plant_code = ?)"
+        "   AND camp.period_start >= ? AND camp.period_end <= ?"
+        "   AND camp.status != 'cancelled'",
+        (plant, plant, start, end),
+    )
+    missing = max(0, int(planned["planned_samples"]) - int(campaigns["taken_samples"]))
+    by_status = {str(row["status"]): row for row in charges}
+    return {
+        "plant_code": plant,
+        "period_start": start,
+        "period_end": end,
+        "charges_by_status": charges,
+        "draft_cents": int(by_status.get("draft", {}).get("total_cents", 0) or 0),
+        "invoiced_cents": int(by_status.get("invoiced", {}).get("total_cents", 0) or 0),
+        "surcharge_cents": sum(int(row["surcharge_cents"] or 0) for row in charges),
+        "adjustments": adjustments,
+        "campaigns": int(campaigns["campaigns"]),
+        "planned_samples": int(planned["planned_samples"]),
+        "taken_samples": int(campaigns["taken_samples"]),
+        "missing_samples": missing,
+        "reconciliations": int(reconciliations["reconciliations"]),
+        "reconciliation_variance_cents": int(reconciliations["variance_cents"]),
+        "disputed_reconciliations": int(reconciliations["disputed"] or 0),
+        "partial": missing > 0 or int(reconciliations["disputed"] or 0) > 0,
+    }
