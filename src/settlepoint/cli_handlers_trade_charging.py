@@ -141,3 +141,16 @@ TRADE_CHARGING_HANDLERS: dict[str, Handler] = {
         stale_days="stale_days",
     ),
 }
+
+TRADE_CHARGING_HANDLERS.update(
+    {
+        "trade_charging_statement": call_negative(
+            trade_charging_reports.customer_statement,
+            lambda r: r["partial"] or int(r["outstanding_cents"]) > 0,
+            "customer",
+        ),
+        "trade_charging_summary": call_negative(
+            trade_charging.charging_summary, "partial", "plant", "period_start", "period_end"
+        ),
+    }
+)

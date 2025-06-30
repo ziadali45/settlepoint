@@ -36,6 +36,7 @@ from settlepoint.cli_parser_resilience import register_cctv, register_resilience
 from settlepoint.cli_parser_resources import register_resources
 from settlepoint.cli_parser_reuse import register_reuse, register_valorisation
 from settlepoint.cli_parser_sludge_routes import register_sludge_routes, register_wet_weather
+from settlepoint.cli_parser_trade_charging import register_trade_charging
 from settlepoint.logging_setup import LOG_LEVELS
 
 
@@ -100,6 +101,7 @@ def build_parser() -> argparse.ArgumentParser:
     register_cctv(sub, leaf, group)
     register_lab_capacity(sub, leaf, group)
     register_lab_method(sub, leaf, group)
+    register_trade_charging(sub, leaf, group)
     return parser
 
 

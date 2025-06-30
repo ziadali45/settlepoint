@@ -355,6 +355,25 @@ _READ_FIELD_AND_ADMIN = (
     "work_order_cost_summary",
     "work_order_list",
     "work_order_overdue",
+    "trade_charging_adjustment_list",
+    "trade_charging_adjustment_show",
+    "trade_charging_arrears",
+    "trade_charging_campaign_list",
+    "trade_charging_campaign_progress",
+    "trade_charging_campaign_show",
+    "trade_charging_compare",
+    "trade_charging_effective_total",
+    "trade_charging_forecast",
+    "trade_charging_reconciliation_list",
+    "trade_charging_reconciliation_show",
+    "trade_charging_sample_list",
+    "trade_charging_statement",
+    "trade_charging_strength_profile",
+    "trade_charging_summary",
+    "trade_charging_tariff_compare",
+    "trade_charging_tariff_what_if",
+    "trade_charging_trend",
+    "trade_charging_watchlist",
 )
 
 READ_HANDLERS = frozenset(
@@ -402,6 +421,9 @@ SUPERVISOR_HANDLERS = frozenset(
         "drought_plan_add",
         "drought_stage_set",
         "cso_profile_add",
+        "trade_charging_adjustment_transition",
+        "trade_charging_campaign_status",
+        "trade_charging_reconciliation_transition",
     }
 )
 
