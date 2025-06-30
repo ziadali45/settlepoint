@@ -225,6 +225,10 @@ _TABLE_ORDER: tuple[str, ...] = (
     "lab_uncertainty_budgets",
     "lab_uncertainty_components",
     "lab_qc_results",
+    "charge_sampling_campaigns",
+    "charge_strength_samples",
+    "charge_adjustments",
+    "charge_reconciliations",
     "audit_log",
 )
 

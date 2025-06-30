@@ -45,6 +45,7 @@ from settlepoint.cli_handlers_reuse import REUSE_HANDLERS
 from settlepoint.cli_handlers_safety import SAFETY_HANDLERS
 from settlepoint.cli_handlers_sludge_routes import SLUDGE_ROUTE_HANDLERS
 from settlepoint.cli_handlers_solids import SOLIDS_HANDLERS
+from settlepoint.cli_handlers_trade_charging import TRADE_CHARGING_HANDLERS
 from settlepoint.cli_handlers_treatment import TREATMENT_HANDLERS
 from settlepoint.cli_handlers_waste_streams import WASTE_STREAM_HANDLERS
 from settlepoint.cli_parser import build_parser, leaf_commands
@@ -83,6 +84,7 @@ HANDLERS: dict[str, Handler] = {
     **ODOUR_TRADE_HANDLERS,
     **RESILIENCE_HANDLERS,
     **LAB_HANDLERS,
+    **TRADE_CHARGING_HANDLERS,
 }
 DEFAULT_DB = "settlepoint.db"
 
