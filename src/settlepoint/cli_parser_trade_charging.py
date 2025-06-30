@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import trade_adjustments, trade_charging
-from settlepoint.cli_parser_ops import Group, Leaf, code_leaf, status_filter
+from settlepoint import trade_adjustments, trade_charging, trade_charging_reports
+from settlepoint.cli_parser_ops import Group, Leaf, code_leaf, plant_arg, status_filter
 
 
 def _period(cmd: Any) -> None:
@@ -110,3 +110,31 @@ def _register_reports(leaf: Leaf, g: Any) -> None:
     cmd.add_argument("--forecast-days", type=int, default=30)
     cmd.add_argument("--basis-days", type=int, default=90)
     cmd.add_argument("--as-of")
+    cmd = _consent_period(
+        leaf, g, "tariff-what-if", "trade_charging_tariff_what_if", "re-price under a tariff"
+    )
+    cmd.add_argument("--alt-fixed", default="0", help="USD amount")
+    cmd.add_argument("--alt-reception", default="0", help="USD per m3")
+    cmd.add_argument("--alt-volume", default="0", help="USD per m3")
+    cmd.add_argument("--alt-bod", default="0", help="USD per kg")
+    cmd.add_argument("--alt-ss", default="0", help="USD per kg")
+    cmd.add_argument("--alt-surcharge-pct", type=float, default=0.0)
+    cmd = leaf(g, "tariff-compare", "trade_charging_tariff_compare", "effective rate by consent")
+    _period(cmd)
+    cmd = leaf(g, "arrears", "trade_charging_arrears", "unpaid trade invoices by age")
+    cmd.add_argument("--customer")
+    cmd.add_argument("--as-of")
+    cmd = leaf(g, "trend", "trade_charging_trend", "monthly charging trend")
+    cmd.add_argument("--consent", required=True)
+    cmd = leaf(g, "compare", "trade_charging_compare", "charging by plant or customer")
+    _period(cmd)
+    cmd.add_argument("--by", choices=trade_charging_reports.COMPARE_GROUPINGS, default="plant")
+    cmd = leaf(g, "watchlist", "trade_charging_watchlist", "consents needing attention")
+    plant_arg(cmd)
+    cmd.add_argument("--as-of")
+    cmd.add_argument("--stale-days", type=int, default=90)
+    cmd = leaf(g, "statement", "trade_charging_statement", "customer trade statement")
+    cmd.add_argument("--customer", required=True)
+    cmd = leaf(g, "summary", "trade_charging_summary", "charging health summary")
+    plant_arg(cmd)
+    _period(cmd)
