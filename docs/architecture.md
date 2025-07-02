@@ -14,7 +14,7 @@ and `requirements-build.lock`.
    `specs` re-exports the validation helpers for existing callers.
    Typed errors carry stable codes. Nothing here touches the database.
 2. **Store** (`store.py`, `schema.py`) — append-only migrations in
-   `schema` (currently version 86), applied by `store`. The migration
+   `schema` (currently version 88), applied by `store`. The migration
    SQL lives in era modules that `schema` aggregates in version
    order: `schema_foundation` (versions 1-2), `schema_operations`
    (versions 3-10), `schema_control` (versions 11-19),
@@ -39,7 +39,9 @@ and `requirements-build.lock`.
    `schema_lab_capacity` (versions 85-86: laboratory capacity
    resources, analysts, skills, shifts and recorded days;
    analytical methods, validation studies, uncertainty budgets
-   and QC results).
+   and QC results), and `schema_trade_charging` (versions 87-88:
+   strength sampling campaigns and samples; charge adjustment
+   notes and estimated-versus-actual reconciliations).
    Transactions (`BEGIN IMMEDIATE`; nested calls
    join the outer transaction), savepoints, the audit trail, and
    closed allowlists for code-keyed tables and readable pragmas.
@@ -109,7 +111,11 @@ and `requirements-build.lock`.
      defined in `cli_parser_resilience` with handlers in
      `cli_handlers_resilience`.
    - Trade-effluent consents, strength limits and discharge compliance
-     (`trade`), strength-based consent charging (`charging`); permit
+     (`trade`), strength-based consent charging (`charging`),
+     sampling campaigns and charging summary (`trade_charging`),
+     adjustment notes and reconciliations (`trade_adjustments`),
+     forecasts, tariff comparisons, arrears, trend, watchlist and
+     statements (`trade_charging_reports`); permit
      renewal workflow (`renewals`), renewal start-by forecasting
      from measured decision lead times (`renewal_forecast`),
      operator certifications (`certifications`).
@@ -223,8 +229,8 @@ and `requirements-build.lock`.
      classification tables in `permissions_handlers`).
    - Cross-entity reports and the operations digest (`reports`),
      JSON export/import and backup/restore (`transfer`), CSV dataset
-     exports (`csv_export`, datasets in `csv_datasets_operations`
-     and `csv_datasets_resilience`),
+     exports (`csv_export`, datasets in `csv_datasets_operations`,
+     `csv_datasets_resilience` and `csv_datasets_trade_charging`),
      database health (`health`),
      Prometheus-format operational metrics (`metrics`),
      data-quality audit worklist (`data_quality`).
@@ -243,7 +249,7 @@ and `requirements-build.lock`.
    `cli_parser_air`, `cli_parser_network_ops`,
    `cli_parser_reuse`, `cli_parser_pump_chem`,
    `cli_parser_odour_trade`, `cli_parser_resilience`,
-   `cli_parser_lab`),
+   `cli_parser_lab`, `cli_parser_trade_charging`),
    thin handlers (`cli_handlers_ops`, `cli_handlers_network`,
    `cli_handlers_resources`, `cli_handlers_admin`,
    `cli_handlers_analytics`, `cli_handlers_process`,
@@ -256,7 +262,8 @@ and `requirements-build.lock`.
    `cli_handlers_flow`, `cli_handlers_air`,
    `cli_handlers_network_ops`, `cli_handlers_reuse`,
    `cli_handlers_pump_chem`, `cli_handlers_odour_trade`,
-   `cli_handlers_resilience`, `cli_handlers_lab`, shared
+   `cli_handlers_resilience`, `cli_handlers_lab`,
+   `cli_handlers_trade_charging`, shared
    types in
    `cli_support`) that unpack arguments, call one domain function and
    decide the exit code, text rendering (`cli_render`), and the entry
