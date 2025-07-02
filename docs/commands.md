@@ -42,7 +42,8 @@ fuel_deliveries, fuel_readings, valorisation_dispatches,
 reuse_assessments, pump_optimisation_runs, chem_supply_deliveries,
 dispersion_runs, trade_risk_assessments, resilience_assessments,
 cctv_defects, lab_capacity_days, lab_validation_studies,
-lab_qc_results; optional
+lab_qc_results, charge_strength_samples, charge_adjustments,
+charge_reconciliations; optional
 `--plant`/`--since`/`--until` filters),
 `import`, `backup`,
 `restore`, `audit`. Roles: `role set`, `role list`, `role remove`
@@ -572,6 +573,42 @@ uncertainty, root-sum-square combined, expanded at k=2 by default),
 accept), `lab-method qc-chart`, `lab-method review-due` (exit 1
 when overdue), `lab-method summary`, `lab-method trend`,
 `lab-method compare` (rank plants by validation pass rate).
+
+Trade-effluent charging depth: `trade-charging campaign-add`
+(planned strength sampling for a consent period),
+`trade-charging campaign-list`, `trade-charging campaign-show`,
+`trade-charging campaign-status` (supervisor; completing short of
+plan is refused), `trade-charging sample-add` (composite kinds
+need 2+ aliquots over a window), `trade-charging sample-list`,
+`trade-charging sample-status` (reject; exit 1),
+`trade-charging campaign-progress` (planned versus taken with
+aliquot-weighted strength; exit 1 when short),
+`trade-charging strength-profile` (campaign and discharge-day
+strength side by side; exit 1 when partial),
+`trade-charging adjustment-add` (draft credit/debit note),
+`trade-charging adjustment-list`, `trade-charging adjustment-show`,
+`trade-charging adjustment-transition` (supervisor; approver
+cannot be the requester), `trade-charging effective-total`
+(charge plus applied notes; exit 1 with approved notes pending),
+`trade-charging reconciliation-add` (estimated charge against
+the current discharge record; exit 1 on variance),
+`trade-charging reconciliation-list`,
+`trade-charging reconciliation-show`,
+`trade-charging reconciliation-transition` (supervisor),
+`trade-charging forecast` (next charge from a stated basis
+window; exit 1 when strength was assumed),
+`trade-charging tariff-what-if` (re-price a period under an
+alternative tariff), `trade-charging tariff-compare` (effective
+cents per m3 by consent; exit 1 when an active consent has no
+charge), `trade-charging arrears` (unpaid trade invoices aged
+by customer; exit 1 when overdue), `trade-charging trend`
+(monthly totals for one consent), `trade-charging compare`
+(by plant or customer), `trade-charging watchlist` (no tariff,
+stale or missing strength, missing campaign samples, repeated
+surcharges, draft charges; exit 1 when flagged),
+`trade-charging statement` (customer charges, effective and
+outstanding), `trade-charging summary` (charging health by
+plant and period; exit 1 on missing samples or disputes).
 
 Permit forecasting: `permit-forecast forecast` (recent effluent
 lab trend bucketed by the limit averaging period, projected

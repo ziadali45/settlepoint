@@ -88,6 +88,9 @@ def test_lab_results_csv_and_bad_dataset(
         "lab_capacity_days",
         "lab_validation_studies",
         "lab_qc_results",
+        "charge_strength_samples",
+        "charge_adjustments",
+        "charge_reconciliations",
     }
 
 
