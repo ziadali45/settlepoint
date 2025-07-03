@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from settlepoint import billing, charging, trade, trade_charging
+from settlepoint import billing, charging, trade, trade_adjustments, trade_charging
 from settlepoint.errors import DomainError
 from settlepoint.store import Store
 from tests.conftest import ACTOR
@@ -150,3 +150,77 @@ def test_campaign_and_sample_validation(store: Store, consent: dict[str, object]
     assert cancelled["status"] == "cancelled"
     with pytest.raises(DomainError):
         trade_charging.get_campaign(store, "NOPE")
+
+
+def test_grab_campaign_and_strength_profile(store: Store, consent: dict[str, object]) -> None:
+    seed_charge(store)
+    trade_charging.create_campaign(
+        store, ACTOR, "GRAB1", "TE1", "2026-03-01", "2026-03-31", 1, "grab"
+    )
+    trade_charging.set_campaign_status(store, SUPERVISOR, "GRAB1", "active")
+    with pytest.raises(DomainError):
+        trade_charging.record_sample(
+            store, ACTOR, "G0", "GRAB1", "2026-03-03", 2, 4.0, sample_bod_mg_l=100.0
+        )
+    trade_charging.record_sample(
+        store,
+        ACTOR,
+        "G1",
+        "GRAB1",
+        "2026-03-03",
+        1,
+        0.0,
+        sample_bod_mg_l=260.0,
+        sample_ss_mg_l=340.0,
+    )
+    profile = trade_charging.strength_profile(store, "TE1", "2026-03-01", "2026-03-31")
+    assert profile["campaign_samples"] == 1
+    assert profile["campaign_mean_bod_mg_l"] == 260.0
+    assert profile["result_mean_bod_mg_l"] == 350.0
+    assert profile["result_mean_ss_mg_l"] == 300.0
+    assert profile["latest_strength_on"] == "2026-03-03"
+    assert profile["partial"] is False
+    empty = trade_charging.strength_profile(store, "TE1", "2026-06-01", "2026-06-30")
+    assert empty["latest_strength_on"] is None
+    assert empty["partial"] is True
+
+
+def test_adjustment_lifecycle_and_effective_total(store: Store, consent: dict[str, object]) -> None:
+    seed_charge(store)
+    note = trade_adjustments.create_adjustment(
+        store, ACTOR, "ADJ1", "CH1", "credit", "meter_error", 1250
+    )
+    assert note["status"] == "draft"
+    assert note["amount"] == "12.50"
+    assert note["customer_code"] == "ACME"
+    with pytest.raises(DomainError) as excinfo:
+        trade_adjustments.transition_adjustment(store, ACTOR, "ADJ1", "approved")
+    assert excinfo.value.code == "invalid_input"
+    approved = trade_adjustments.transition_adjustment(store, SUPERVISOR, "ADJ1", "approved")
+    assert approved["decided_by"] == SUPERVISOR
+    pending = trade_adjustments.effective_charge(store, "CH1")
+    assert pending["effective_cents"] == 181250
+    assert pending["approved_pending_cents"] == 1250
+    assert pending["partial"] is True
+    applied = trade_adjustments.transition_adjustment(
+        store, SUPERVISOR, "ADJ1", "applied", "2026-04-02"
+    )
+    assert applied["applied_on"] == "2026-04-02"
+    assert applied["effective"]["effective_cents"] == 180000
+    assert applied["effective"]["effective"] == "1800.00"
+    debit = trade_adjustments.create_adjustment(
+        store, ACTOR, "ADJ2", "CH1", "debit", "late_sample", 500
+    )
+    assert debit["kind"] == "debit"
+    trade_adjustments.transition_adjustment(store, SUPERVISOR, "ADJ2", "approved")
+    trade_adjustments.transition_adjustment(store, SUPERVISOR, "ADJ2", "applied")
+    effective = trade_adjustments.effective_charge(store, "CH1")
+    assert effective["applied_credit_cents"] == 1250
+    assert effective["applied_debit_cents"] == 500
+    assert effective["effective_cents"] == 180500
+    assert effective["partial"] is False
+    listed = trade_adjustments.list_adjustments(store, "CH1", "applied")
+    assert [row["code"] for row in listed] == ["ADJ1", "ADJ2"]
+    with pytest.raises(DomainError) as excinfo:
+        trade_adjustments.transition_adjustment(store, SUPERVISOR, "ADJ1", "void")
+    assert excinfo.value.code == "invalid_transition"
