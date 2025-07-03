@@ -224,3 +224,65 @@ def test_adjustment_lifecycle_and_effective_total(store: Store, consent: dict[st
     with pytest.raises(DomainError) as excinfo:
         trade_adjustments.transition_adjustment(store, SUPERVISOR, "ADJ1", "void")
     assert excinfo.value.code == "invalid_transition"
+
+
+def test_adjustment_validation_and_rejection(store: Store, consent: dict[str, object]) -> None:
+    seed_charge(store)
+    with pytest.raises(DomainError):
+        trade_adjustments.create_adjustment(store, ACTOR, "A0", "CH1", "credit", "goodwill", 0)
+    with pytest.raises(DomainError):
+        trade_adjustments.create_adjustment(store, ACTOR, "A0", "CH1", "refund", "goodwill", 10)
+    with pytest.raises(DomainError) as excinfo:
+        trade_adjustments.create_adjustment(store, ACTOR, "A0", "CH1", "credit", "goodwill", 181251)
+    assert excinfo.value.code == "invalid_input"
+    trade_adjustments.create_adjustment(store, ACTOR, "A1", "CH1", "credit", "goodwill", 180000)
+    trade_adjustments.create_adjustment(store, ACTOR, "A2", "CH1", "credit", "goodwill", 180000)
+    for code in ("A1", "A2"):
+        trade_adjustments.transition_adjustment(store, SUPERVISOR, code, "approved")
+    trade_adjustments.transition_adjustment(store, SUPERVISOR, "A1", "applied")
+    with pytest.raises(DomainError) as excinfo:
+        trade_adjustments.transition_adjustment(store, SUPERVISOR, "A2", "applied")
+    assert excinfo.value.code == "invalid_input"
+    voided = trade_adjustments.transition_adjustment(store, SUPERVISOR, "A2", "void")
+    assert voided["status"] == "void"
+    trade_adjustments.create_adjustment(store, ACTOR, "A3", "CH1", "debit", "other", 100)
+    rejected = trade_adjustments.transition_adjustment(store, SUPERVISOR, "A3", "rejected")
+    assert rejected["status"] == "rejected"
+    charging.create_charge(store, ACTOR, "CHV", "TE1", "2026-04-01", "2026-04-30")
+    charging.void_charge(store, ACTOR, "CHV")
+    with pytest.raises(DomainError):
+        trade_adjustments.create_adjustment(store, ACTOR, "A4", "CHV", "credit", "other", 100)
+    with pytest.raises(DomainError) as excinfo:
+        trade_adjustments.get_adjustment(store, "NOPE")
+    assert excinfo.value.code == "not_found"
+
+
+def test_reconciliation_freezes_variance(store: Store, consent: dict[str, object]) -> None:
+    seed_charge(store)
+    trade.record_discharge(store, ACTOR, "TE1", "2026-03-03", 100.0)
+    trade.add_discharge_result(store, ACTOR, "TE1", "2026-03-03", "bod5", 100.0, "mg/L")
+    trade.add_discharge_result(store, ACTOR, "TE1", "2026-03-03", "tss", 200.0, "mg/L")
+    recon = trade_adjustments.create_reconciliation(store, ACTOR, "REC1", "CH1")
+    assert recon["status"] == "open"
+    assert recon["estimated_cents"] == 181250
+    assert recon["actual_cents"] == 190375
+    assert recon["variance_cents"] == 9125
+    assert recon["variance"] == "91.25"
+    assert recon["volume_variance_m3"] == 100.0
+    assert recon["volume_variance_pct"] == 10.0
+    assert recon["bod_variance_pct"] == 2.63
+    assert recon["ss_variance_pct"] == 2.67
+    assert recon["partial"] is False
+    with pytest.raises(DomainError) as excinfo:
+        trade_adjustments.create_reconciliation(store, ACTOR, "REC2", "CH1")
+    assert excinfo.value.code == "duplicate"
+    disputed = trade_adjustments.transition_reconciliation(store, SUPERVISOR, "REC1", "disputed")
+    assert disputed["status"] == "disputed"
+    accepted = trade_adjustments.transition_reconciliation(store, SUPERVISOR, "REC1", "accepted")
+    assert accepted["status"] == "accepted"
+    closed = trade_adjustments.transition_reconciliation(store, SUPERVISOR, "REC1", "closed")
+    assert closed["status"] == "closed"
+    assert [r["code"] for r in trade_adjustments.list_reconciliations(store, "TE1")] == ["REC1"]
+    with pytest.raises(DomainError) as excinfo:
+        trade_adjustments.transition_reconciliation(store, SUPERVISOR, "REC1", "open")
+    assert excinfo.value.code == "invalid_transition"
