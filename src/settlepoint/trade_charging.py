@@ -392,8 +392,8 @@ def charging_summary(
     )
     reconciliations = store.query_one_required(
         "SELECT COUNT(*) AS reconciliations,"
-        " COALESCE(SUM(variance_cents), 0) AS variance_cents,"
-        " SUM(CASE WHEN status = 'disputed' THEN 1 ELSE 0 END) AS disputed"
+        " COALESCE(SUM(r.variance_cents), 0) AS variance_cents,"
+        " SUM(CASE WHEN r.status = 'disputed' THEN 1 ELSE 0 END) AS disputed"
         " FROM charge_reconciliations r"
         " JOIN trade_consents c ON c.code = r.consent_code"
         " WHERE (? IS NULL OR c.plant_code = ?)"

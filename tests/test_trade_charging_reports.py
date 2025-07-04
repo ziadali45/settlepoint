@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from settlepoint import billing, charging, trade, trade_charging_reports
+from settlepoint import billing, charging, payments, trade, trade_charging, trade_charging_reports
 from settlepoint.errors import DomainError
 from settlepoint.store import Store
 from tests.conftest import ACTOR
@@ -117,3 +117,80 @@ def test_trend_and_group_compare(seeded: Store) -> None:
     with pytest.raises(DomainError) as excinfo:
         trade_charging_reports.charging_trend(seeded, "NOPE")
     assert excinfo.value.code == "not_found"
+
+
+def _invoice_march(store: Store) -> None:
+    charging.invoice_charge(store, ACTOR, "CH1", "INV1")
+    billing.transition_invoice(store, ACTOR, "INV1", "issued")
+    payments.record_payment(store, ACTOR, "PAY1", "INV1", "2026-04-15", 81250)
+
+
+def test_arrears_ageing_and_statement(seeded: Store) -> None:
+    _invoice_march(seeded)
+    arrears = trade_charging_reports.arrears_ageing(seeded, None, "2026-06-15")
+    assert arrears["outstanding_cents"] == 100000
+    assert arrears["overdue_cents"] == 100000
+    assert arrears["partial"] is True
+    customer = arrears["customers"][0]
+    assert customer["customer_code"] == "ACME"
+    assert customer["days_31_60"] == 100000
+    assert customer["current"] == 0
+    invoice = arrears["invoices"][0]
+    assert invoice["due_on"] == "2026-04-30"
+    assert invoice["days_overdue"] == 46
+    assert invoice["bucket"] == "days_31_60"
+    current = trade_charging_reports.arrears_ageing(seeded, "ACME", "2026-04-30")
+    assert current["overdue_cents"] == 0
+    assert current["invoices"][0]["bucket"] == "current"
+    none = trade_charging_reports.arrears_ageing(seeded, "BETA", "2026-06-15")
+    assert none["outstanding_cents"] == 0
+    statement = trade_charging_reports.customer_statement(seeded, "ACME")
+    assert statement["charge_count"] == 2
+    assert statement["charged_cents"] == 201250
+    assert statement["effective_cents"] == 201250
+    assert statement["outstanding_cents"] == 100000
+    assert statement["partial"] is True
+
+
+def test_watchlist_reasons(seeded: Store) -> None:
+    billing.create_customer(seeded, ACTOR, "GAMMA", "Gamma Plating")
+    trade.create_consent(seeded, ACTOR, "TE3", "GAMMA", "NORTH", "2026-01-01", "2026-12-31", 100.0)
+    trade_charging.create_campaign(seeded, ACTOR, "CAMP9", "TE1", "2026-03-01", "2026-03-31", 4)
+    watchlist = trade_charging_reports.charging_watchlist(seeded, "NORTH", "2026-07-01", 90)
+    assert watchlist["active_consents"] == 3
+    assert watchlist["flagged_consents"] == 3
+    assert watchlist["partial"] is True
+    by_code = {row["consent_code"]: row for row in watchlist["flagged"]}
+    assert by_code["TE1"]["missing_samples"] == 4
+    assert by_code["TE1"]["reasons"] == [
+        "stale_strength",
+        "missing_campaign_samples",
+        "draft_charges",
+    ]
+    assert "stale_strength" in by_code["TE2"]["reasons"]
+    assert by_code["TE3"]["reasons"] == ["no_tariff", "no_strength_results"]
+    fresh = trade_charging_reports.charging_watchlist(seeded, "NORTH", "2026-04-02", 90)
+    fresh_codes = {row["consent_code"] for row in fresh["flagged"]}
+    assert "TE2" in fresh_codes  # draft March charge still uninvoiced
+
+
+def test_charging_summary(seeded: Store) -> None:
+    _invoice_march(seeded)
+    trade_charging.create_campaign(seeded, ACTOR, "CAMP1", "TE1", "2026-03-01", "2026-03-31", 2)
+    trade_charging.set_campaign_status(seeded, ACTOR, "CAMP1", "active")
+    trade_charging.record_sample(
+        seeded, ACTOR, "S1", "CAMP1", "2026-03-05", 4, 24.0, sample_bod_mg_l=300.0
+    )
+    summary = trade_charging.charging_summary(seeded, "NORTH", "2026-03-01", "2026-04-30")
+    assert summary["invoiced_cents"] == 181250
+    assert summary["draft_cents"] == 30000
+    assert summary["surcharge_cents"] == 34250
+    assert summary["campaigns"] == 1
+    assert summary["planned_samples"] == 2
+    assert summary["taken_samples"] == 1
+    assert summary["missing_samples"] == 1
+    assert summary["reconciliations"] == 0
+    assert summary["partial"] is True
+    empty = trade_charging.charging_summary(seeded, None, "2026-06-01", "2026-06-30")
+    assert empty["draft_cents"] == 0
+    assert empty["partial"] is False
