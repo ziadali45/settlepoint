@@ -21,6 +21,15 @@ from settlepoint.trade import get_consent
 
 Row = dict[str, Any]
 
+# Applied adjustment notes netted per charge; joined wherever an
+# effective (post-adjustment) figure is reported.
+_APPLIED_NET_JOIN = (
+    " LEFT JOIN (SELECT charge_code,"
+    " SUM(CASE WHEN kind = 'debit' THEN amount_cents ELSE -amount_cents END)"
+    " AS net_cents FROM charge_adjustments WHERE status = 'applied'"
+    " GROUP BY charge_code) adj ON adj.charge_code = ch.code"
+)
+
 
 def _round_cents(value: Decimal) -> int:
     return int(value.quantize(Decimal("1"), rounding=ROUND_HALF_UP))
@@ -154,11 +163,8 @@ def tariff_compare(store: Store, period_start: str, period_end: str) -> Row:
         " SUM(ch.total_cents) AS total_cents, SUM(ch.surcharge_cents) AS surcharge_cents,"
         " COALESCE(SUM(adj.net_cents), 0) AS adjustment_cents"
         " FROM consent_charges ch JOIN trade_consents c ON c.code = ch.consent_code"
-        " LEFT JOIN (SELECT charge_code,"
-        "   SUM(CASE WHEN kind = 'debit' THEN amount_cents ELSE -amount_cents END)"
-        "     AS net_cents FROM charge_adjustments WHERE status = 'applied'"
-        "   GROUP BY charge_code) adj ON adj.charge_code = ch.code"
-        " WHERE ch.status != 'void' AND ch.period_start >= ? AND ch.period_end <= ?"
+        + _APPLIED_NET_JOIN
+        + " WHERE ch.status != 'void' AND ch.period_start >= ? AND ch.period_end <= ?"
         " GROUP BY ch.consent_code ORDER BY ch.consent_code",
         (start, end),
     )
@@ -237,11 +243,8 @@ def arrears_ageing(
         " FROM consent_charges ch"
         " JOIN trade_consents c ON c.code = ch.consent_code"
         " JOIN invoices i ON i.code = ch.invoice_code"
-        " LEFT JOIN (SELECT charge_code,"
-        "   SUM(CASE WHEN kind = 'debit' THEN amount_cents ELSE -amount_cents END)"
-        "     AS net_cents FROM charge_adjustments WHERE status = 'applied'"
-        "   GROUP BY charge_code) adj ON adj.charge_code = ch.code"
-        " WHERE ch.status = 'invoiced' AND i.status != 'void'"
+        + _APPLIED_NET_JOIN
+        + " WHERE ch.status = 'invoiced' AND i.status != 'void'"
         "   AND i.total_cents > i.paid_cents"
         "   AND (? IS NULL OR c.customer_code = ?)"
         " ORDER BY c.customer_code, due_on, ch.code",
@@ -287,11 +290,8 @@ def charging_trend(store: Store, consent_code: str) -> Row:
         " SUM(ch.total_cents) AS total_cents,"
         " COALESCE(SUM(adj.net_cents), 0) AS adjustment_cents"
         " FROM consent_charges ch"
-        " LEFT JOIN (SELECT charge_code,"
-        "   SUM(CASE WHEN kind = 'debit' THEN amount_cents ELSE -amount_cents END)"
-        "     AS net_cents FROM charge_adjustments WHERE status = 'applied'"
-        "   GROUP BY charge_code) adj ON adj.charge_code = ch.code"
-        " WHERE ch.consent_code = ? AND ch.status != 'void'"
+        + _APPLIED_NET_JOIN
+        + " WHERE ch.consent_code = ? AND ch.status != 'void'"
         " GROUP BY month ORDER BY month",
         (consent_code,),
     )
@@ -332,11 +332,8 @@ def charging_compare(
         " SUM(ch.total_cents) AS total_cents,"
         " COALESCE(SUM(adj.net_cents), 0) AS adjustment_cents"
         " FROM consent_charges ch JOIN trade_consents c ON c.code = ch.consent_code"
-        " LEFT JOIN (SELECT charge_code,"
-        "   SUM(CASE WHEN kind = 'debit' THEN amount_cents ELSE -amount_cents END)"
-        "     AS net_cents FROM charge_adjustments WHERE status = 'applied'"
-        "   GROUP BY charge_code) adj ON adj.charge_code = ch.code"
-        " WHERE ch.status != 'void' AND ch.period_start >= ? AND ch.period_end <= ?"
+        + _APPLIED_NET_JOIN
+        + " WHERE ch.status != 'void' AND ch.period_start >= ? AND ch.period_end <= ?"
         f" GROUP BY {column} ORDER BY total_cents DESC, group_code",
         (start, end),
     )
@@ -437,11 +434,8 @@ def customer_statement(store: Store, customer_code: str) -> Row:
         " COALESCE(adj.net_cents, 0) AS adjustment_cents"
         " FROM consent_charges ch JOIN trade_consents c ON c.code = ch.consent_code"
         " LEFT JOIN invoices i ON i.code = ch.invoice_code"
-        " LEFT JOIN (SELECT charge_code,"
-        "   SUM(CASE WHEN kind = 'debit' THEN amount_cents ELSE -amount_cents END)"
-        "     AS net_cents FROM charge_adjustments WHERE status = 'applied'"
-        "   GROUP BY charge_code) adj ON adj.charge_code = ch.code"
-        " WHERE c.customer_code = ? AND ch.status != 'void'"
+        + _APPLIED_NET_JOIN
+        + " WHERE c.customer_code = ? AND ch.status != 'void'"
         " ORDER BY ch.period_start, ch.code",
         (customer["code"],),
     )

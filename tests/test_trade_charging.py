@@ -8,6 +8,7 @@ from settlepoint import billing, charging, trade, trade_adjustments, trade_charg
 from settlepoint.errors import DomainError
 from settlepoint.store import Store
 from tests.conftest import ACTOR
+from tests.test_charging import _discharges, _tariff
 
 SUPERVISOR = "sue"
 
@@ -22,24 +23,8 @@ def consent(store: Store, plant: dict[str, object]) -> dict[str, object]:
 
 def seed_charge(store: Store) -> dict[str, object]:
     """March charge: 1000 m3, BOD 380 kg, SS 300 kg, total 181250."""
-    charging.set_tariff(
-        store,
-        ACTOR,
-        "TE1",
-        fixed_cents=10000,
-        reception_cents_per_m3=20,
-        volume_cents_per_m3=30,
-        bod_cents_per_kg=150,
-        ss_cents_per_kg=100,
-        reference_bod_mg_l=300.0,
-        reference_ss_mg_l=400.0,
-        exceedance_surcharge_pct=25.0,
-    )
-    trade.record_discharge(store, ACTOR, "TE1", "2026-03-01", 400.0)
-    trade.record_discharge(store, ACTOR, "TE1", "2026-03-02", 600.0)
-    trade.add_discharge_result(store, ACTOR, "TE1", "2026-03-01", "bod5", 200.0, "mg/L")
-    trade.add_discharge_result(store, ACTOR, "TE1", "2026-03-02", "bod5", 500.0, "mg/L")
-    trade.add_discharge_result(store, ACTOR, "TE1", "2026-03-01", "tss", 300.0, "mg/L")
+    _tariff(store)
+    _discharges(store)
     return charging.create_charge(store, ACTOR, "CH1", "TE1", "2026-03-01", "2026-03-31")
 
 
