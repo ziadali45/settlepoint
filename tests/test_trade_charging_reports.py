@@ -194,3 +194,37 @@ def test_charging_summary(seeded: Store) -> None:
     empty = trade_charging.charging_summary(seeded, None, "2026-06-01", "2026-06-30")
     assert empty["draft_cents"] == 0
     assert empty["partial"] is False
+
+
+def test_arrears_buckets_and_repeated_surcharges(seeded: Store) -> None:
+    _invoice_march(seeded)
+    for as_of, bucket in (
+        ("2026-05-15", "days_1_30"),
+        ("2026-07-15", "days_61_90"),
+        ("2026-09-01", "days_over_90"),
+    ):
+        arrears = trade_charging_reports.arrears_ageing(seeded, "ACME", as_of)
+        assert arrears["invoices"][0]["bucket"] == bucket
+        assert arrears["customers"][0][bucket] == 100000
+    trade.record_discharge(seeded, ACTOR, "TE1", "2026-05-01", 600.0)
+    trade.add_discharge_result(seeded, ACTOR, "TE1", "2026-05-01", "bod5", 200.0, "mg/L")
+    trade.add_discharge_result(seeded, ACTOR, "TE1", "2026-05-01", "tss", 200.0, "mg/L")
+    may = charging.create_charge(seeded, ACTOR, "CH4", "TE1", "2026-05-01", "2026-05-31")
+    assert may["surcharge_cents"] > 0
+    watchlist = trade_charging_reports.charging_watchlist(seeded, "NORTH", "2026-05-10", 90)
+    by_code = {row["consent_code"]: row for row in watchlist["flagged"]}
+    assert by_code["TE1"]["surcharge_charges"] == 2
+    assert "repeated_surcharges" in by_code["TE1"]["reasons"]
+    with pytest.raises(DomainError):
+        trade_charging_reports.tariff_what_if(
+            seeded, "TE1", "2026-03-01", "2026-03-31", alt_fixed_cents=-1
+        )
+    with pytest.raises(DomainError):
+        trade_charging_reports.tariff_what_if(
+            seeded,
+            "TE1",
+            "2026-03-01",
+            "2026-03-31",
+            alt_fixed_cents=100,
+            alt_exceedance_surcharge_pct=1001.0,
+        )
