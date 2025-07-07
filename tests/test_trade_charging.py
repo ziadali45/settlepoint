@@ -271,3 +271,54 @@ def test_reconciliation_freezes_variance(store: Store, consent: dict[str, object
     with pytest.raises(DomainError) as excinfo:
         trade_adjustments.transition_reconciliation(store, SUPERVISOR, "REC1", "open")
     assert excinfo.value.code == "invalid_transition"
+
+
+def test_empty_campaign_progress_and_frozen_samples(
+    store: Store, consent: dict[str, object]
+) -> None:
+    seed_charge(store)
+    trade_charging.create_campaign(store, ACTOR, "CAMP1", "TE1", "2026-03-01", "2026-03-31", 1)
+    progress = trade_charging.campaign_progress(store, "CAMP1")
+    assert progress["taken_samples"] == 0
+    assert progress["mean_bod_mg_l"] is None
+    assert progress["latest_sampled_on"] is None
+    trade_charging.set_campaign_status(store, SUPERVISOR, "CAMP1", "active")
+    trade_charging.record_sample(
+        store, ACTOR, "S1", "CAMP1", "2026-03-05", 4, 24.0, sample_bod_mg_l=300.0
+    )
+    trade_charging.set_campaign_status(store, SUPERVISOR, "CAMP1", "complete")
+    with pytest.raises(DomainError):
+        trade_charging.set_sample_status(store, ACTOR, "S1", "rejected")
+    charging.create_charge(store, ACTOR, "CHV", "TE1", "2026-04-01", "2026-04-30")
+    charging.void_charge(store, ACTOR, "CHV")
+    with pytest.raises(DomainError):
+        trade_adjustments.create_reconciliation(store, ACTOR, "RECV", "CHV")
+    with pytest.raises(DomainError) as excinfo:
+        trade_charging.create_campaign(store, ACTOR, "CAMP1", "TE1", "2026-04-01", "2026-04-30", 1)
+    assert excinfo.value.code == "duplicate"
+    trade_charging.create_campaign(store, ACTOR, "CAMP2", "TE1", "2026-04-01", "2026-04-30", 2)
+    trade_charging.set_campaign_status(store, SUPERVISOR, "CAMP2", "active")
+    with pytest.raises(DomainError):
+        trade_charging.record_sample(
+            store, ACTOR, "S2", "CAMP2", "2026-04-05", 4, 200.0, sample_bod_mg_l=100.0
+        )
+    trade_charging.record_sample(
+        store, ACTOR, "S2", "CAMP2", "2026-04-05", 4, 24.0, sample_bod_mg_l=100.0
+    )
+    with pytest.raises(DomainError) as excinfo:
+        trade_charging.record_sample(
+            store, ACTOR, "S2", "CAMP2", "2026-04-06", 4, 24.0, sample_bod_mg_l=100.0
+        )
+    assert excinfo.value.code == "duplicate"
+    trade_adjustments.create_adjustment(store, ACTOR, "ADJX", "CH1", "debit", "other", 100)
+    with pytest.raises(DomainError) as excinfo:
+        trade_adjustments.create_adjustment(store, ACTOR, "ADJX", "CH1", "debit", "other", 100)
+    assert excinfo.value.code == "duplicate"
+    trade_adjustments.create_reconciliation(store, ACTOR, "RECX", "CH1")
+    charging.create_charge(store, ACTOR, "CHZ", "TE1", "2026-05-01", "2026-05-31")
+    with pytest.raises(DomainError) as excinfo:
+        trade_adjustments.create_reconciliation(store, ACTOR, "RECX", "CHZ")
+    assert excinfo.value.code == "duplicate"
+    empty = trade_adjustments.create_reconciliation(store, ACTOR, "RECZ", "CHZ")
+    assert empty["volume_variance_pct"] == 0.0
+    assert empty["partial"] is True
