@@ -78,4 +78,55 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
             ON storm_return_snapshots(catchment_code, classification);
         """,
     ),
+    (
+        90,
+        """
+        CREATE TABLE storm_monitor_days (
+            catchment_code TEXT NOT NULL REFERENCES catchments(code),
+            read_on TEXT NOT NULL,
+            rainfall_mm REAL NOT NULL CHECK (rainfall_mm >= 0),
+            monitor_uptime_pct REAL NOT NULL
+                CHECK (monitor_uptime_pct >= 0 AND monitor_uptime_pct <= 100),
+            gauge_status TEXT NOT NULL DEFAULT 'ok',
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            PRIMARY KEY (catchment_code, read_on)
+        );
+        CREATE INDEX idx_storm_monitor_days_date
+            ON storm_monitor_days(read_on, catchment_code);
+        CREATE TABLE storm_return_checks (
+            period_code TEXT NOT NULL REFERENCES storm_return_periods(code),
+            check_key TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'pending',
+            checked_by TEXT NOT NULL DEFAULT '',
+            checked_on TEXT,
+            note TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            PRIMARY KEY (period_code, check_key)
+        );
+        CREATE INDEX idx_storm_checks_status
+            ON storm_return_checks(period_code, status);
+        CREATE TABLE storm_investigations (
+            code TEXT PRIMARY KEY,
+            overflow_code TEXT NOT NULL REFERENCES overflow_events(code),
+            opened_on TEXT NOT NULL,
+            owner TEXT NOT NULL DEFAULT '',
+            due_on TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'open',
+            root_cause TEXT NOT NULL DEFAULT '',
+            finding TEXT NOT NULL DEFAULT '',
+            closed_on TEXT,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            CHECK (due_on >= opened_on),
+            CHECK (closed_on IS NULL OR closed_on >= opened_on)
+        );
+        CREATE UNIQUE INDEX idx_storm_investigations_open
+            ON storm_investigations(overflow_code)
+            WHERE status <> 'closed';
+        CREATE INDEX idx_storm_investigations_status
+            ON storm_investigations(status, due_on);
+        """,
+    ),
 )
