@@ -14,7 +14,7 @@ and `requirements-build.lock`.
    `specs` re-exports the validation helpers for existing callers.
    Typed errors carry stable codes. Nothing here touches the database.
 2. **Store** (`store.py`, `schema.py`) — append-only migrations in
-   `schema` (currently version 88), applied by `store`. The migration
+   `schema` (currently version 90), applied by `store`. The migration
    SQL lives in era modules that `schema` aggregates in version
    order: `schema_foundation` (versions 1-2), `schema_operations`
    (versions 3-10), `schema_control` (versions 11-19),
@@ -39,9 +39,12 @@ and `requirements-build.lock`.
    `schema_lab_capacity` (versions 85-86: laboratory capacity
    resources, analysts, skills, shifts and recorded days;
    analytical methods, validation studies, uncertainty budgets
-   and QC results), and `schema_trade_charging` (versions 87-88:
+   and QC results), `schema_trade_charging` (versions 87-88:
    strength sampling campaigns and samples; charge adjustment
-   notes and estimated-versus-actual reconciliations).
+   notes and estimated-versus-actual reconciliations), and
+   `schema_storm_compliance` (versions 89-90: storm overflow
+   targets, return periods and frozen catchment snapshots;
+   monitor days, return checks and dry-spill investigations).
    Transactions (`BEGIN IMMEDIATE`; nested calls
    join the outer transaction), savepoints, the audit trail, and
    closed allowlists for code-keyed tables and readable pragmas.
