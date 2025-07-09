@@ -20,8 +20,9 @@ from datetime import date
 from typing import Any
 
 from settlepoint import entities, ranking, specs, spill_compliance
+from settlepoint.errors import conflict, invalid
 from settlepoint.network import get_catchment
-from settlepoint.store import Store
+from settlepoint.store import Store, require_actor
 
 Row = dict[str, Any]
 PERIOD_KINDS = ("monthly", "annual")
@@ -127,4 +128,150 @@ def catchment_stats(store: Store, catchment_code: str, since: str, until: str) -
         "partial": (
             int(spills["missing_duration"] or 0) > 0 or completeness < COMPLETENESS_FLOOR_PCT
         ),
+    }
+
+
+def create_target(
+    store: Store,
+    actor: str | None,
+    code: str,
+    catchment_code: str,
+    effective_from: str,
+    max_spills: int,
+    max_duration_hours: float,
+    *,
+    effective_to: str | None = None,
+    max_dry_spills: int = 0,
+) -> Row:
+    """State one catchment target; overlapping targets are refused.
+
+    Two targets covering the same day would leave classification
+    ambiguous, so the overlap check runs inside the transaction
+    against every existing target of the catchment.
+    """
+    actor = require_actor(actor)
+    code = specs.require_code(code)
+    start = specs.parse_date(effective_from, "effective_from")
+    end = specs.parse_date(effective_to, "effective_to") if effective_to else None
+    if end is not None and end < start:
+        raise invalid("effective_to", "must not precede effective_from")
+    values = {
+        "effective_from": start.isoformat(),
+        "effective_to": end.isoformat() if end else None,
+        "max_spills": specs.require_whole(max_spills, "max_spills", 0, 100000),
+        "max_duration_hours": specs.require_non_negative(max_duration_hours, "max_duration_hours"),
+        "max_dry_spills": specs.require_whole(max_dry_spills, "max_dry_spills", 0, 100000),
+    }
+
+    def no_overlap(catchment: Row) -> None:
+        clash = store.query_one(
+            "SELECT code FROM storm_targets WHERE catchment_code = ?"
+            " AND effective_from <= COALESCE(?, '9999-12-31')"
+            " AND COALESCE(effective_to, '9999-12-31') >= ?",
+            (catchment["code"], values["effective_to"], values["effective_from"]),
+        )
+        if clash is not None:
+            raise conflict(f"target overlaps {clash['code']} for this catchment")
+
+    return entities.create_child_entity(
+        store,
+        actor,
+        TARGET_REGISTRY,
+        code,
+        get_catchment,
+        catchment_code,
+        "catchment_code",
+        values,
+        get_target,
+        audit_prefix="catchment",
+        check=no_overlap,
+    )
+
+
+def get_target(store: Store, code: str) -> Row:
+    row = store.fetch_code("storm_targets", "storm target", code)
+    catchment = get_catchment(store, str(row["catchment_code"]))
+    return {**row, "plant_code": catchment["plant_code"]}
+
+
+def list_targets(
+    store: Store, catchment_code: str | None = None, plant_code: str | None = None
+) -> list[Row]:
+    catchment = specs.optional_code(catchment_code, "catchment")
+    plant = specs.optional_code(plant_code, "plant")
+    rows = store.query_all(
+        "SELECT t.code FROM storm_targets t"
+        " JOIN catchments c ON c.code = t.catchment_code"
+        " WHERE (? IS NULL OR t.catchment_code = ?)"
+        " AND (? IS NULL OR c.plant_code = ?)"
+        " ORDER BY t.catchment_code, t.effective_from, t.code",
+        (catchment, catchment, plant, plant),
+    )
+    return [get_target(store, str(row["code"])) for row in rows]
+
+
+def target_in_force(store: Store, catchment_code: str, on_date: str) -> Row | None:
+    """The target covering one date, or ``None`` when none was stated."""
+    day = specs.parse_date(on_date, "on_date").isoformat()
+    row = store.query_one(
+        "SELECT code FROM storm_targets WHERE catchment_code = ?"
+        " AND effective_from <= ?"
+        " AND (effective_to IS NULL OR effective_to >= ?)"
+        " ORDER BY effective_from DESC LIMIT 1",
+        (catchment_code, day, day),
+    )
+    return get_target(store, str(row["code"])) if row else None
+
+
+def record_monitor_day(
+    store: Store,
+    actor: str | None,
+    catchment_code: str,
+    read_on: str,
+    rainfall_mm: float,
+    monitor_uptime_pct: float,
+    *,
+    gauge_status: str = "ok",
+) -> Row:
+    """Record (or correct) one catchment monitor day, audited.
+
+    Gauge status and uptime must agree: an offline gauge cannot
+    claim uptime, and a healthy gauge below the completeness floor
+    is degraded by definition, so both are refused rather than
+    stored as a contradiction a return would inherit.
+    """
+    actor = require_actor(actor)
+    day = specs.parse_date(read_on, "read_on").isoformat()
+    rainfall = specs.require_non_negative(rainfall_mm, "rainfall_mm")
+    uptime = specs.require_non_negative(monitor_uptime_pct, "monitor_uptime_pct")
+    if uptime > 100.0:
+        raise invalid("monitor_uptime_pct", "must not exceed 100")
+    status = specs.require_choice(gauge_status, GAUGE_STATUSES, "gauge_status")
+    if status == "offline" and uptime > 0:
+        raise invalid("monitor_uptime_pct", "an offline gauge has zero uptime")
+    if status == "ok" and uptime < COMPLETENESS_FLOOR_PCT:
+        raise invalid("gauge_status", "uptime below 90 percent is degraded, not ok")
+    with store.transaction():
+        catchment = get_catchment(store, catchment_code)
+        now = specs.format_datetime(specs.now_utc())
+        store.execute(
+            "INSERT INTO storm_monitor_days (catchment_code, read_on, rainfall_mm,"
+            " monitor_uptime_pct, gauge_status, created_at, updated_at)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?)"
+            " ON CONFLICT (catchment_code, read_on) DO UPDATE SET"
+            " rainfall_mm = excluded.rainfall_mm,"
+            " monitor_uptime_pct = excluded.monitor_uptime_pct,"
+            " gauge_status = excluded.gauge_status,"
+            " updated_at = excluded.updated_at",
+            (catchment["code"], day, rainfall, uptime, status, now, now),
+        )
+        store.audit(actor, "monitor_day", "catchment", str(catchment["code"]), day)
+    return {
+        "catchment_code": catchment["code"],
+        "plant_code": catchment["plant_code"],
+        "read_on": day,
+        "rainfall_mm": rainfall,
+        "monitor_uptime_pct": uptime,
+        "gauge_status": status,
+        "partial": uptime < COMPLETENESS_FLOOR_PCT,
     }
