@@ -425,3 +425,19 @@ def get_period(store: Store, code: str) -> Row:
             or any(int(snap["missing_duration"]) > 0 for snap in snapshots)
         ),
     }
+
+
+def list_periods(
+    store: Store, plant_code: str | None = None, status: str | None = None, kind: str | None = None
+) -> list[Row]:
+    plant = specs.optional_code(plant_code, "plant")
+    wanted = specs.optional_choice(status, PERIOD_STATUSES, "status")
+    period_kind = specs.optional_choice(kind, PERIOD_KINDS, "kind")
+    rows = store.query_all(
+        "SELECT code FROM storm_return_periods"
+        " WHERE (? IS NULL OR plant_code = ?) AND (? IS NULL OR status = ?)"
+        " AND (? IS NULL OR kind = ?)"
+        " ORDER BY period_start DESC, plant_code, code",
+        (plant, plant, wanted, wanted, period_kind, period_kind),
+    )
+    return [get_period(store, str(row["code"])) for row in rows]
