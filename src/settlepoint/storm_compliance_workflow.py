@@ -149,3 +149,86 @@ def set_check(
         )
         store.audit(actor, "check", "storm_return_period", str(period["code"]), f"{key}={wanted}")
     return storm_compliance.get_period(store, code)
+
+
+def sign_off_period(
+    store: Store, actor: str | None, code: str, *, signed_off_on: str | None = None
+) -> Row:
+    """Sign off a prepared return; the preparer cannot sign their own.
+
+    Every checklist item must pass or be waived with its reason.
+    A breach classification does not block sign-off: the return
+    reports performance honestly, it does not require it to be good.
+    """
+    actor = require_actor(actor)
+    day = specs.parse_date(signed_off_on, "signed_off_on") if signed_off_on else None
+    with store.transaction():
+        period = storm_compliance.get_period(store, code)
+        if period["status"] != "prepared":
+            raise conflict(f"return period is {period['status']}; only a prepared return signs off")
+        if actor == period["prepared_by"]:
+            raise conflict("the preparer cannot sign off their own return")
+        unresolved = [
+            str(check["check_key"])
+            for check in period["checks"]
+            if check["status"] in ("pending", "fail")
+        ]
+        if unresolved:
+            raise conflict(f"unresolved checks: {', '.join(unresolved)}")
+        if day is not None and day.isoformat() < str(period["period_end"]):
+            raise invalid("signed_off_on", "must not precede the period end")
+        now = specs.format_datetime(specs.now_utc())
+        store.execute(
+            "UPDATE storm_return_periods SET status = 'signed_off', signed_off_by = ?,"
+            " signed_off_on = ?, updated_at = ? WHERE code = ?",
+            (actor, day.isoformat() if day else now[:10], now, period["code"]),
+        )
+        store.audit(actor, "sign_off", "storm_return_period", str(period["code"]), actor)
+    return storm_compliance.get_period(store, code)
+
+
+def submit_period(
+    store: Store, actor: str | None, code: str, *, submitted_on: str | None = None
+) -> Row:
+    """Submit a signed-off return; lateness is reported, not hidden."""
+    actor = require_actor(actor)
+    day = specs.parse_date(submitted_on, "submitted_on") if submitted_on else None
+    with store.transaction():
+        period = storm_compliance.get_period(store, code)
+        if period["status"] != "signed_off":
+            raise conflict(f"return period is {period['status']}; only a signed-off return submits")
+        if day is not None and day.isoformat() < str(period["signed_off_on"]):
+            raise invalid("submitted_on", "must not precede sign-off")
+        now = specs.format_datetime(specs.now_utc())
+        store.execute(
+            "UPDATE storm_return_periods SET status = 'submitted', submitted_on = ?,"
+            " updated_at = ? WHERE code = ?",
+            (day.isoformat() if day else now[:10], now, period["code"]),
+        )
+        store.audit(
+            actor, "submit", "storm_return_period", str(period["code"]), str(period["due_on"])
+        )
+    return storm_compliance.get_period(store, code)
+
+
+def supersede_period(store: Store, actor: str | None, code: str, *, note: str = "") -> Row:
+    """Withdraw a return so a replacement can cover the same period.
+
+    A submitted return may be superseded (the correction path), but
+    its snapshots stay frozen for audit; nothing is deleted.
+    """
+    actor = require_actor(actor)
+    note_text = specs.optional_text(note, "note")
+    with store.transaction():
+        period = storm_compliance.get_period(store, code)
+        if period["status"] == "superseded":
+            raise conflict("return period is already superseded")
+        now = specs.format_datetime(specs.now_utc())
+        store.execute(
+            "UPDATE storm_return_periods SET status = 'superseded',"
+            " note = CASE WHEN ? <> '' THEN ? ELSE note END, updated_at = ?"
+            " WHERE code = ?",
+            (note_text, note_text, now, period["code"]),
+        )
+        store.audit(actor, "supersede", "storm_return_period", str(period["code"]), note_text)
+    return storm_compliance.get_period(store, code)
