@@ -128,3 +128,64 @@ def list_investigations(
         (wanted, wanted, catchment, catchment),
     )
     return [get_investigation(store, str(row["code"]), as_of=as_of) for row in rows]
+
+
+def transition_investigation(
+    store: Store,
+    actor: str | None,
+    code: str,
+    status: str,
+    *,
+    root_cause: str | None = None,
+    finding: str | None = None,
+    owner: str | None = None,
+    closed_on: str | None = None,
+) -> Row:
+    """Move a case through its states with the evidence each needs.
+
+    Root cause is required to claim one is found, a finding is
+    required to close, and closing before the case opened is
+    refused. Owner can be reassigned on any transition.
+    """
+    actor = require_actor(actor)
+    target = specs.require_choice(status, STATUSES, "status")
+    cause = specs.optional_choice(root_cause, ROOT_CAUSES, "root_cause")
+    finding_text = specs.optional_text(finding, "finding") if finding is not None else None
+    owner_text = specs.optional_text(owner, "owner", max_length=200) if owner is not None else None
+    closed = specs.parse_date(closed_on, "closed_on") if closed_on else None
+    with store.transaction():
+        case = store.fetch_code("storm_investigations", "storm investigation", code)
+        current = str(case["status"])
+        specs.require_transition("storm investigation", TRANSITIONS, current, target)
+        effective_cause = cause or str(case["root_cause"])
+        effective_finding = finding_text if finding_text is not None else str(case["finding"])
+        if target == "root_cause_found" and not effective_cause:
+            raise invalid("root_cause", "required when a root cause is found")
+        if target == "closed" and not effective_finding:
+            raise invalid("finding", "required to close an investigation")
+        if target == "closed" and not effective_cause:
+            raise invalid("root_cause", "required to close an investigation")
+        if closed is not None and closed.isoformat() < str(case["opened_on"]):
+            raise invalid("closed_on", "must not precede opened_on")
+        now = specs.format_datetime(specs.now_utc())
+        store.execute(
+            "UPDATE storm_investigations SET status = ?, root_cause = ?,"
+            " finding = ?, owner = COALESCE(?, owner),"
+            " closed_on = CASE WHEN ? = 'closed' THEN COALESCE(?, ?) ELSE closed_on END,"
+            " updated_at = ? WHERE code = ?",
+            (
+                target,
+                effective_cause,
+                effective_finding,
+                owner_text,
+                target,
+                closed.isoformat() if closed else None,
+                now[:10],
+                now,
+                case["code"],
+            ),
+        )
+        store.audit(
+            actor, "status", "storm_investigation", str(case["code"]), f"{current}->{target}"
+        )
+    return get_investigation(store, code)
