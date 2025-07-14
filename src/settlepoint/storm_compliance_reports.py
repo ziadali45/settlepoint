@@ -12,7 +12,13 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import ranking, specs, storm_compliance, storm_compliance_workflow
+from settlepoint import (
+    ranking,
+    specs,
+    spill_compliance,
+    storm_compliance,
+    storm_compliance_workflow,
+)
 from settlepoint.plants import get_plant
 from settlepoint.store import Store
 
@@ -133,4 +139,127 @@ def completeness_report(store: Store, period_code: str) -> Row:
         "weights": {"monitor_coverage": 0.5, "duration_known": 0.3, "checks": 0.2},
         "score_pct": score,
         "partial": score is None or score < storm_compliance.COMPLETENESS_FLOOR_PCT,
+    }
+
+
+def dry_spills(store: Store, plant_code: str, since: str, until: str) -> Row:
+    """Dry-weather spills of a plant with their investigation state."""
+    plant = get_plant(store, plant_code)
+    start, end = specs.require_date_range(since, until)
+    rows = store.query_all(
+        "SELECT o.code, o.catchment_code, o.started_at, o.ended_at, o.cause,"
+        " o.status, o.estimated_volume_m3,"
+        " i.code AS investigation_code, i.status AS investigation_status"
+        " FROM overflow_events o JOIN catchments c ON c.code = o.catchment_code"
+        " LEFT JOIN storm_investigations i ON i.overflow_code = o.code"
+        "   AND i.status <> 'closed'"
+        " WHERE c.plant_code = ? AND o.cause IN (?, ?, ?, ?)"
+        " AND date(o.started_at) BETWEEN ? AND ?"
+        " ORDER BY o.started_at, o.code",
+        (plant["code"], *spill_compliance.DRY_WEATHER_CAUSES, start, end),
+    )
+    uninvestigated = [row for row in rows if row["investigation_code"] is None]
+    return {
+        "plant_code": plant["code"],
+        "since": start,
+        "until": end,
+        "dry_spills": len(rows),
+        "uninvestigated": len(uninvestigated),
+        "uninvestigated_codes": [row["code"] for row in uninvestigated],
+        "events": rows,
+        "partial": bool(uninvestigated),
+    }
+
+
+def watchlist(
+    store: Store, plant_code: str, since: str, until: str, *, as_of: str | None = None
+) -> Row:
+    """Everything about a plant's storm compliance needing attention.
+
+    Breaching and at-risk catchments, missing event durations,
+    monitor coverage below the floor, uninvestigated dry spills,
+    overdue investigations and overdue unsubmitted returns, worst
+    first. An empty watchlist is a clean answer, not partial.
+    """
+    plant = get_plant(store, plant_code)
+    start, end = specs.require_date_range(since, until)
+    today = specs.as_of_day(as_of).isoformat()
+    items: list[Row] = []
+    for code in _plant_catchments(store, str(plant["code"])):
+        report = classification_report(store, code, start, end)
+        if report["classification"] in ("breach", "at_risk", "unclassified"):
+            items.append(
+                {
+                    "kind": f"classification_{report['classification']}",
+                    "catchment_code": code,
+                    "spills": report["spills"],
+                    "dry_spills": report["dry_spills"],
+                    "severity": {"breach": 0, "at_risk": 2, "unclassified": 3}[
+                        str(report["classification"])
+                    ],
+                }
+            )
+        if int(report["missing_duration"]) > 0:
+            items.append(
+                {
+                    "kind": "missing_duration",
+                    "catchment_code": code,
+                    "events": report["missing_duration"],
+                    "severity": 1,
+                }
+            )
+        if float(report["completeness_pct"]) < storm_compliance.COMPLETENESS_FLOOR_PCT:
+            items.append(
+                {
+                    "kind": "monitor_coverage",
+                    "catchment_code": code,
+                    "completeness_pct": report["completeness_pct"],
+                    "severity": 2,
+                }
+            )
+    dry = dry_spills(store, str(plant["code"]), start, end)
+    for code in dry["uninvestigated_codes"]:
+        items.append({"kind": "uninvestigated_dry_spill", "overflow_code": code, "severity": 1})
+    overdue_cases = store.query_all(
+        "SELECT i.code, i.due_on FROM storm_investigations i"
+        " JOIN overflow_events o ON o.code = i.overflow_code"
+        " JOIN catchments c ON c.code = o.catchment_code"
+        " WHERE c.plant_code = ? AND i.status <> 'closed' AND i.due_on < ?"
+        " ORDER BY i.due_on, i.code",
+        (plant["code"], today),
+    )
+    for case in overdue_cases:
+        items.append(
+            {
+                "kind": "overdue_investigation",
+                "investigation_code": case["code"],
+                "due_on": case["due_on"],
+                "severity": 1,
+            }
+        )
+    overdue_returns = store.query_all(
+        "SELECT code, due_on, status FROM storm_return_periods"
+        " WHERE plant_code = ? AND status NOT IN ('submitted', 'superseded')"
+        " AND due_on < ? ORDER BY due_on, code",
+        (plant["code"], today),
+    )
+    for period in overdue_returns:
+        items.append(
+            {
+                "kind": "overdue_return",
+                "period_code": period["code"],
+                "due_on": period["due_on"],
+                "status": period["status"],
+                "severity": 0,
+            }
+        )
+    items.sort(key=lambda item: (int(item["severity"]), str(item["kind"])))
+    return {
+        "plant_code": plant["code"],
+        "since": start,
+        "until": end,
+        "as_of": today,
+        "items": items,
+        "count": len(items),
+        "partial": bool(items),
     }
