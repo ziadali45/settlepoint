@@ -92,3 +92,24 @@ def register_storm_compliance(sub: Any, leaf: Leaf, group: Group) -> None:
     cmd.add_argument("--finding")
     cmd.add_argument("--owner")
     cmd.add_argument("--closed-on")
+    cmd = leaf(g, "classification", "storm_classification", "classify one catchment")
+    cmd.add_argument("--catchment", required=True)
+    _period(cmd)
+    _plant_period(
+        leaf, g, "rainfall-adjusted", "storm_rainfall_adjusted", "spills per 100mm of rain"
+    )
+    code_leaf(leaf, g, "completeness", "storm_completeness", "score return completeness")
+    _plant_period(leaf, g, "dry-spills", "storm_dry_spills", "dry spills and investigations")
+    cmd = _plant_period(leaf, g, "watchlist", "storm_watchlist", "compliance watchlist")
+    cmd.add_argument("--as-of")
+    _plant_period(leaf, g, "summary", "storm_summary", "plant compliance summary")
+    cmd = leaf(g, "trend", "storm_trend", "monthly compliance trend")
+    plant_arg(cmd, required=True)
+    cmd = leaf(g, "compare", "storm_compare", "rank plants rainfall-adjusted")
+    _period(cmd)
+    _plant_period(
+        leaf, g, "catchment-compare", "storm_catchment_compare", "rank catchments of a plant"
+    )
+    cmd = leaf(g, "year-on-year", "storm_year_on_year", "year against previous year")
+    plant_arg(cmd, required=True)
+    cmd.add_argument("--year", type=int, required=True)
