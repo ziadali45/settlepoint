@@ -229,6 +229,12 @@ _TABLE_ORDER: tuple[str, ...] = (
     "charge_strength_samples",
     "charge_adjustments",
     "charge_reconciliations",
+    "storm_targets",
+    "storm_return_periods",
+    "storm_return_snapshots",
+    "storm_monitor_days",
+    "storm_return_checks",
+    "storm_investigations",
     "audit_log",
 )
 
