@@ -43,7 +43,8 @@ reuse_assessments, pump_optimisation_runs, chem_supply_deliveries,
 dispersion_runs, trade_risk_assessments, resilience_assessments,
 cctv_defects, lab_capacity_days, lab_validation_studies,
 lab_qc_results, charge_strength_samples, charge_adjustments,
-charge_reconciliations; optional
+charge_reconciliations, storm_return_snapshots, storm_monitor_days,
+storm_investigations; optional
 `--plant`/`--since`/`--until` filters),
 `import`, `backup`,
 `restore`, `audit`. Roles: `role set`, `role list`, `role remove`
@@ -609,6 +610,40 @@ surcharges, draft charges; exit 1 when flagged),
 `trade-charging statement` (customer charges, effective and
 outstanding), `trade-charging summary` (charging health by
 plant and period; exit 1 on missing samples or disputes).
+
+Storm compliance returns: `storm-compliance target-add`
+(supervisor; spill, duration and dry-spill ceilings per catchment,
+effective-dated, overlaps refused), `storm-compliance target-list`,
+`storm-compliance target-show`, `storm-compliance monitor-record`
+(daily rainfall and event-duration monitor uptime; exit 1 below
+90 percent uptime), `storm-compliance monitor-list`,
+`storm-compliance period-add` (monthly or annual return period),
+`storm-compliance period-list`, `storm-compliance period-show`
+(exit 1 when partial), `storm-compliance period-freeze` (freeze
+one snapshot per catchment against the target in force and seed
+the preparation checklist), `storm-compliance check-set` (exit 1
+while checks are pending or failed; waivers need a reason),
+`storm-compliance period-sign-off` (supervisor; preparer cannot
+sign their own return), `storm-compliance period-submit`
+(supervisor; exit 1 when submitted late),
+`storm-compliance period-supersede` (supervisor; exit 1),
+`storm-compliance investigation-open` (dry-weather spill case;
+exit 1 without an owner), `storm-compliance investigation-list`
+(exit 1 with overdue cases), `storm-compliance investigation-show`,
+`storm-compliance investigation-status` (root cause and finding
+required to close; exit 1 when escalated),
+`storm-compliance classification` (compliant, at-risk, breach or
+unclassified against the target in force; exit 1 unless compliant
+and complete), `storm-compliance rainfall-adjusted` (spills and
+duration per 100mm of rain), `storm-compliance completeness`
+(weighted coverage, duration and checklist score),
+`storm-compliance dry-spills` (exit 1 with uninvestigated dry
+spills), `storm-compliance watchlist` (breaches, missing
+durations, coverage, overdue cases and returns; exit 1 with
+items), `storm-compliance summary`, `storm-compliance trend`,
+`storm-compliance compare` (rank plants by rainfall-adjusted
+spills), `storm-compliance catchment-compare`,
+`storm-compliance year-on-year`.
 
 Permit forecasting: `permit-forecast forecast` (recent effluent
 lab trend bucketed by the limit averaging period, projected
