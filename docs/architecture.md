@@ -214,7 +214,13 @@ and `requirements-build.lock`.
      forecast/utilisation/costing in `lab_capacity_plan`),
      analytical methods and validation studies (`lab_methods`,
      uncertainty budgets and QC control charts in
-     `lab_uncertainty`, reporting in `lab_method_reports`).
+     `lab_uncertainty`, reporting in `lab_method_reports`),
+     storm overflow compliance returns with effective-dated
+     catchment targets, monitor days and frozen snapshots
+     (`storm_compliance`, preparation checklist, sign-off and
+     submission in `storm_compliance_workflow`, dry-spill cases
+     in `storm_investigations`, reporting in
+     `storm_compliance_reports`).
      Shared summary, monthly-trend and
      plant-ranking shapes for the daily-reading modules live in
      `ranking`, so league-table rules (unmeasured plants last,
@@ -233,7 +239,8 @@ and `requirements-build.lock`.
    - Cross-entity reports and the operations digest (`reports`),
      JSON export/import and backup/restore (`transfer`), CSV dataset
      exports (`csv_export`, datasets in `csv_datasets_operations`,
-     `csv_datasets_resilience` and `csv_datasets_trade_charging`),
+     `csv_datasets_resilience`, `csv_datasets_trade_charging` and
+     `csv_datasets_storm_compliance`),
      database health (`health`),
      Prometheus-format operational metrics (`metrics`),
      data-quality audit worklist (`data_quality`).
@@ -252,7 +259,8 @@ and `requirements-build.lock`.
    `cli_parser_air`, `cli_parser_network_ops`,
    `cli_parser_reuse`, `cli_parser_pump_chem`,
    `cli_parser_odour_trade`, `cli_parser_resilience`,
-   `cli_parser_lab`, `cli_parser_trade_charging`),
+   `cli_parser_lab`, `cli_parser_trade_charging`,
+   `cli_parser_storm_compliance`),
    thin handlers (`cli_handlers_ops`, `cli_handlers_network`,
    `cli_handlers_resources`, `cli_handlers_admin`,
    `cli_handlers_analytics`, `cli_handlers_process`,
@@ -266,7 +274,8 @@ and `requirements-build.lock`.
    `cli_handlers_network_ops`, `cli_handlers_reuse`,
    `cli_handlers_pump_chem`, `cli_handlers_odour_trade`,
    `cli_handlers_resilience`, `cli_handlers_lab`,
-   `cli_handlers_trade_charging`, shared
+   `cli_handlers_trade_charging`, `cli_handlers_storm_compliance`,
+   shared
    types in
    `cli_support`) that unpack arguments, call one domain function and
    decide the exit code, text rendering (`cli_render`), and the entry
