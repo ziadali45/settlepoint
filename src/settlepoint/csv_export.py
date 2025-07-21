@@ -16,6 +16,7 @@ from typing import Any
 from settlepoint import specs
 from settlepoint.csv_datasets_operations import OPERATIONS_DATASETS
 from settlepoint.csv_datasets_resilience import RESILIENCE_DATASETS
+from settlepoint.csv_datasets_storm_compliance import STORM_COMPLIANCE_DATASETS
 from settlepoint.csv_datasets_trade_charging import TRADE_CHARGING_DATASETS
 from settlepoint.errors import invalid
 from settlepoint.store import Store
@@ -61,6 +62,7 @@ _DATASETS: dict[str, tuple[tuple[str, ...], str]] = {
     **OPERATIONS_DATASETS,
     **RESILIENCE_DATASETS,
     **TRADE_CHARGING_DATASETS,
+    **STORM_COMPLIANCE_DATASETS,
     "nutrients": _plant_day(
         "nutrient_readings",
         (
