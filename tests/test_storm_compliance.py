@@ -230,3 +230,85 @@ def test_dry_spill_investigation_lifecycle(store: Store, plant: dict[str, object
     assert closed["status"] == "closed"
     assert closed["age_days"] == 8
     assert [row["code"] for row in storm_investigations.list_investigations(store)] == ["INV1"]
+
+
+def test_watchlist_dry_spills_and_trend(store: Store, plant: dict[str, object]) -> None:
+    _seed(store)
+    dry = storm_compliance_reports.dry_spills(store, "NORTH", *FEB)
+    assert dry["dry_spills"] == 1
+    assert dry["uninvestigated_codes"] == ["OV4"]
+    assert dry["partial"] is True
+    watch = storm_compliance_reports.watchlist(store, "NORTH", *FEB, as_of="2026-03-01")
+    kinds = [item["kind"] for item in watch["items"]]
+    assert kinds == [
+        "classification_breach",
+        "uninvestigated_dry_spill",
+        "classification_at_risk",
+        "monitor_coverage",
+    ]
+    assert watch["count"] == 4
+    trend = storm_compliance_reports.trend(store, "NORTH")
+    assert trend["total_spills"] == 6
+    assert trend["months"][0]["month"] == "2026-02"
+    assert trend["months"][0]["dry_spills"] == 1
+    assert trend["months"][0]["mean_rainfall_mm"] == 42.0
+    assert trend["months"][0]["spills_per_100mm"] == 14.2857
+    compared = storm_compliance_reports.catchment_compare(store, "NORTH", *FEB)
+    assert compared["best_catchment"] == "NE"
+    assert compared["worst_catchment"] == "SW"
+    plants = storm_compliance_reports.compare(store, *FEB)
+    assert plants["best_rainfall_adjusted"] == "NORTH"
+    assert plants["partial"] is True
+
+
+def test_year_on_year_and_missing_duration(store: Store, plant: dict[str, object]) -> None:
+    _seed(store)
+    network_overflows.create_overflow(
+        store,
+        ACTOR,
+        "OV0",
+        "NE",
+        "2025-06-01T01:00:00Z",
+        "heavy_rainfall",
+        10.0,
+        ended_at="2025-06-01T02:00:00Z",
+    )
+    for day in range(1, 29):
+        storm_compliance.record_monitor_day(store, ACTOR, "NE", f"2025-02-{day:02d}", 4.0, 100.0)
+        storm_compliance.record_monitor_day(store, ACTOR, "SW", f"2025-02-{day:02d}", 4.0, 100.0)
+    report = storm_compliance_reports.year_on_year(store, "NORTH", 2026)
+    assert report["current"]["total_spills"] == 6
+    assert report["previous"]["total_spills"] == 1
+    assert report["spills_delta"] == 5
+    assert report["previous"]["mean_rainfall_mm"] == 112.0
+    assert report["improved"] is False
+    network_overflows.create_overflow(
+        store, ACTOR, "OVOPEN", "SW", "2026-02-20T01:00:00Z", "heavy_rainfall", 5.0
+    )
+    south = storm_compliance_reports.classification_report(store, "SW", *FEB)
+    assert south["missing_duration"] == 1
+    assert south["open_spills"] == 1
+    assert south["partial"] is True
+    watch = storm_compliance_reports.watchlist(store, "NORTH", *FEB, as_of="2026-03-01")
+    assert "missing_duration" in [item["kind"] for item in watch["items"]]
+
+
+def test_unclassified_and_empty_reports(store: Store, plant: dict[str, object]) -> None:
+    network.create_catchment(store, ACTOR, "NE", "NORTH", "North East", 100.0, 10000)
+    report = storm_compliance_reports.classification_report(store, "NE", *FEB)
+    assert report["classification"] == "unclassified"
+    assert report["spills_per_100mm"] is None
+    assert report["partial"] is True
+    period = storm_compliance.create_period(
+        store, ACTOR, "RET1", "NORTH", "monthly", *FEB, "2026-03-31"
+    )
+    score = storm_compliance_reports.completeness_report(store, "RET1")
+    assert score["score_pct"] is None
+    assert score["partial"] is True
+    assert period["mean_completeness_pct"] is None
+    trend = storm_compliance_reports.trend(store, "NORTH")
+    assert trend["months"] == []
+    assert trend["partial"] is True
+    with pytest.raises(DomainError) as exc:
+        storm_compliance_reports.year_on_year(store, "NORTH", 1999)
+    assert exc.value.code == "invalid_input"
