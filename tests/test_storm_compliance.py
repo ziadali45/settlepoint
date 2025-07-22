@@ -4,7 +4,14 @@ from __future__ import annotations
 
 import pytest
 
-from settlepoint import network, network_overflows, storm_compliance, storm_compliance_reports
+from settlepoint import (
+    network,
+    network_overflows,
+    storm_compliance,
+    storm_compliance_reports,
+    storm_compliance_workflow,
+    storm_investigations,
+)
 from settlepoint.errors import DomainError
 from settlepoint.store import Store
 from tests.conftest import ACTOR
@@ -100,3 +107,126 @@ def test_target_overlap_and_monitor_validation(store: Store, plant: dict[str, ob
     assert storm_compliance.classify(7, 10.0, 0, target) == "compliant"
     assert storm_compliance.classify(8, 10.0, 0, target) == "at_risk"
     assert storm_compliance.classify(11, 10.0, 0, target) == "breach"
+
+
+def test_return_workflow_freeze_checks_signoff_submit(
+    store: Store, plant: dict[str, object]
+) -> None:
+    _seed(store)
+    with pytest.raises(DomainError) as exc:
+        storm_compliance.create_period(
+            store, ACTOR, "BAD", "NORTH", "monthly", "2026-02-02", "2026-02-28", "2026-03-31"
+        )
+    assert exc.value.code == "invalid_input"
+    period = storm_compliance.create_period(
+        store, ACTOR, "RET26-02", "NORTH", "monthly", *FEB, "2026-03-31"
+    )
+    assert period["status"] == "draft"
+    assert period["partial"] is True
+    with pytest.raises(DomainError) as exc:
+        storm_compliance.create_period(
+            store, ACTOR, "RET26-02B", "NORTH", "monthly", *FEB, "2026-03-31"
+        )
+    assert exc.value.code == "conflict"
+    frozen = storm_compliance_workflow.freeze_period(store, ACTOR, "RET26-02")
+    assert frozen["status"] == "prepared"
+    assert frozen["prepared_by"] == ACTOR
+    assert frozen["total_spills"] == 6
+    assert frozen["classifications"]["breach"] == 1
+    assert [check["status"] for check in frozen["checks"]] == ["pending"] * 5
+    snapshots = {snap["catchment_code"]: snap for snap in frozen["snapshots"]}
+    assert snapshots["NE"]["classification"] == "breach"
+    assert snapshots["SW"]["completeness_pct"] == 50.0
+    with pytest.raises(DomainError) as exc:
+        storm_compliance_workflow.freeze_period(store, ACTOR, "RET26-02")
+    assert exc.value.code == "conflict"
+    with pytest.raises(DomainError) as exc:
+        storm_compliance_workflow.sign_off_period(store, "bob", "RET26-02")
+    assert exc.value.code == "conflict"
+    for key in storm_compliance_workflow.CHECK_KEYS:
+        if key == "monitor_coverage_reviewed":
+            storm_compliance_workflow.set_check(
+                store, ACTOR, "RET26-02", key, "waived", note="SW gauge degraded, disclosed"
+            )
+        else:
+            storm_compliance_workflow.set_check(
+                store, ACTOR, "RET26-02", key, "pass", checked_on="2026-03-05"
+            )
+    with pytest.raises(DomainError) as exc:
+        storm_compliance_workflow.sign_off_period(store, ACTOR, "RET26-02")
+    assert exc.value.code == "conflict"
+    signed = storm_compliance_workflow.sign_off_period(
+        store, "bob", "RET26-02", signed_off_on="2026-03-10"
+    )
+    assert signed["status"] == "signed_off"
+    score = storm_compliance_reports.completeness_report(store, "RET26-02")
+    assert score["score_pct"] == 87.5
+    assert score["checks_resolved"] == 5
+    assert score["partial"] is True
+    submitted = storm_compliance_workflow.submit_period(
+        store, "bob", "RET26-02", submitted_on="2026-04-02"
+    )
+    assert submitted["submitted_late"] is True
+    listed = storm_compliance.list_periods(store, "NORTH", status="submitted")
+    assert [row["code"] for row in listed] == ["RET26-02"]
+
+
+def test_supersede_and_replace_period(store: Store, plant: dict[str, object]) -> None:
+    _seed(store)
+    storm_compliance.create_period(store, ACTOR, "RET1", "NORTH", "monthly", *FEB, "2026-03-31")
+    storm_compliance_workflow.freeze_period(store, ACTOR, "RET1")
+    superseded = storm_compliance_workflow.supersede_period(
+        store, ACTOR, "RET1", note="late event found"
+    )
+    assert superseded["status"] == "superseded"
+    assert len(superseded["snapshots"]) == 2
+    replacement = storm_compliance.create_period(
+        store, ACTOR, "RET2", "NORTH", "monthly", *FEB, "2026-03-31", supersedes="RET1"
+    )
+    assert replacement["status"] == "draft"
+    assert storm_compliance.get_period(store, "RET1")["superseded_by"] == "RET2"
+    with pytest.raises(DomainError) as exc:
+        storm_compliance_workflow.supersede_period(store, ACTOR, "RET1")
+    assert exc.value.code == "conflict"
+    annual = storm_compliance.create_period(
+        store, ACTOR, "RET26", "NORTH", "annual", "2026-01-01", "2026-12-31", "2027-01-31"
+    )
+    assert annual["kind"] == "annual"
+
+
+def test_dry_spill_investigation_lifecycle(store: Store, plant: dict[str, object]) -> None:
+    _seed(store)
+    with pytest.raises(DomainError) as exc:
+        storm_investigations.open_investigation(
+            store, ACTOR, "INVX", "OV1", "2026-02-10", "2026-02-20"
+        )
+    assert exc.value.code == "conflict"
+    case = storm_investigations.open_investigation(
+        store, ACTOR, "INV1", "OV4", "2026-02-10", "2026-02-20", owner="sam"
+    )
+    assert case["catchment_code"] == "NE"
+    assert case["partial"] is False
+    with pytest.raises(DomainError) as exc:
+        storm_investigations.open_investigation(
+            store, ACTOR, "INV2", "OV4", "2026-02-11", "2026-02-21"
+        )
+    assert exc.value.code == "conflict"
+    overdue = storm_investigations.get_investigation(store, "INV1", as_of="2026-02-25")
+    assert overdue["overdue"] is True
+    assert overdue["age_days"] == 15
+    storm_investigations.transition_investigation(store, ACTOR, "INV1", "investigating")
+    with pytest.raises(DomainError) as exc:
+        storm_investigations.transition_investigation(store, ACTOR, "INV1", "root_cause_found")
+    assert exc.value.code == "invalid_input"
+    storm_investigations.transition_investigation(
+        store, ACTOR, "INV1", "root_cause_found", root_cause="blockage"
+    )
+    with pytest.raises(DomainError) as exc:
+        storm_investigations.transition_investigation(store, ACTOR, "INV1", "closed")
+    assert exc.value.code == "invalid_input"
+    closed = storm_investigations.transition_investigation(
+        store, ACTOR, "INV1", "closed", finding="Fatberg cleared and jetted", closed_on="2026-02-18"
+    )
+    assert closed["status"] == "closed"
+    assert closed["age_days"] == 8
+    assert [row["code"] for row in storm_investigations.list_investigations(store)] == ["INV1"]
