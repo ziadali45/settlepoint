@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
 from settlepoint import (
+    csv_export,
     network,
     network_overflows,
     storm_compliance,
@@ -312,3 +315,21 @@ def test_unclassified_and_empty_reports(store: Store, plant: dict[str, object]) 
     with pytest.raises(DomainError) as exc:
         storm_compliance_reports.year_on_year(store, "NORTH", 1999)
     assert exc.value.code == "invalid_input"
+
+
+def test_storm_csv_datasets_export(store: Store, plant: dict[str, object], tmp_path: Path) -> None:
+    _seed(store)
+    storm_compliance.create_period(store, ACTOR, "RET1", "NORTH", "monthly", *FEB, "2026-03-31")
+    storm_compliance_workflow.freeze_period(store, ACTOR, "RET1")
+    storm_investigations.open_investigation(
+        store, ACTOR, "INV1", "OV4", "2026-02-10", "2026-02-20", owner="sam"
+    )
+    root = tmp_path
+    snapshots = csv_export.export_csv(store, "storm_return_snapshots", root / "snap.csv", "NORTH")
+    assert snapshots["rows"] == 2
+    assert "NE,TNE,4,1" in (root / "snap.csv").read_text(encoding="utf-8")
+    monitors = csv_export.export_csv(store, "storm_monitor_days", root / "mon.csv", "NORTH", *FEB)
+    assert monitors["rows"] == 56
+    cases = csv_export.export_csv(store, "storm_investigations", root / "inv.csv", "NORTH")
+    assert cases["rows"] == 1
+    assert "INV1,OV4" in (root / "inv.csv").read_text(encoding="utf-8")

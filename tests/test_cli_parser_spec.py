@@ -56,8 +56,8 @@ def _by_dest(shapes: dict[str, tuple[str, tuple[ArgShape, ...]]], path: str) -> 
 
 def test_leaf_command_surface_is_stable() -> None:
     commands = leaf_commands(build_parser())
-    assert len(commands) == 837
-    assert len(set(commands)) == 837
+    assert len(commands) == 864
+    assert len(set(commands)) == 864
     shapes = _shapes()
     assert sorted(shapes) == commands
     assert {handler for handler, _ in shapes.values()} <= set(HANDLERS)
