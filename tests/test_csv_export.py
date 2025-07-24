@@ -91,6 +91,9 @@ def test_lab_results_csv_and_bad_dataset(
         "charge_strength_samples",
         "charge_adjustments",
         "charge_reconciliations",
+        "storm_return_snapshots",
+        "storm_monitor_days",
+        "storm_investigations",
     }
 
 
