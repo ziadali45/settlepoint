@@ -333,3 +333,87 @@ def test_storm_csv_datasets_export(store: Store, plant: dict[str, object], tmp_p
     cases = csv_export.export_csv(store, "storm_investigations", root / "inv.csv", "NORTH")
     assert cases["rows"] == 1
     assert "INV1,OV4" in (root / "inv.csv").read_text(encoding="utf-8")
+
+
+def test_validation_edges(store: Store, plant: dict[str, object]) -> None:
+    network.create_catchment(store, ACTOR, "NE", "NORTH", "North East", 100.0, 10000)
+    with pytest.raises(DomainError) as exc:
+        storm_compliance.create_target(
+            store, ACTOR, "T1", "NE", "2026-02-01", 1, 1.0, effective_to="2026-01-01"
+        )
+    assert exc.value.code == "invalid_input"
+    with pytest.raises(DomainError) as exc:
+        storm_compliance.record_monitor_day(store, ACTOR, "NE", "2026-02-01", 1.0, 101.0)
+    assert exc.value.code == "invalid_input"
+    offline = storm_compliance.record_monitor_day(
+        store, ACTOR, "NE", "2026-02-01", 0.0, 0.0, gauge_status="offline"
+    )
+    assert offline["partial"] is True
+    corrected = storm_compliance.record_monitor_day(store, ACTOR, "NE", "2026-02-01", 3.0, 100.0)
+    assert corrected["rainfall_mm"] == 3.0
+    assert len(storm_compliance.list_monitor_days(store, plant_code="NORTH")) == 1
+    with pytest.raises(DomainError) as exc:
+        storm_compliance.create_period(store, ACTOR, "R1", "NORTH", "monthly", *FEB, "2026-02-27")
+    assert exc.value.code == "invalid_input"
+    with pytest.raises(DomainError) as exc:
+        storm_compliance.create_period(
+            store, ACTOR, "R1", "NORTH", "annual", "2026-02-01", "2026-12-31", "2027-01-31"
+        )
+    assert exc.value.code == "invalid_input"
+    storm_compliance.create_period(store, ACTOR, "R1", "NORTH", "monthly", *FEB, "2026-03-31")
+    with pytest.raises(DomainError) as exc:
+        storm_compliance.create_period(
+            store,
+            ACTOR,
+            "R2",
+            "NORTH",
+            "monthly",
+            "2026-03-01",
+            "2026-03-31",
+            "2026-04-30",
+            supersedes="R1",
+        )
+    assert exc.value.code == "conflict"
+    with pytest.raises(DomainError) as exc:
+        storm_compliance_workflow.set_check(store, ACTOR, "R1", "events_reconciled", "pass")
+    assert exc.value.code == "conflict"
+    storm_compliance_workflow.freeze_period(store, ACTOR, "R1")
+    with pytest.raises(DomainError) as exc:
+        storm_compliance_workflow.set_check(store, ACTOR, "R1", "events_reconciled", "waived")
+    assert exc.value.code == "invalid_input"
+    with pytest.raises(DomainError) as exc:
+        storm_compliance_workflow.set_check(
+            store, ACTOR, "R1", "events_reconciled", "pass", checked_on="2026-02-01"
+        )
+    assert exc.value.code == "invalid_input"
+    reset = storm_compliance_workflow.set_check(store, ACTOR, "R1", "events_reconciled", "pending")
+    assert reset["checks"][1]["status"] == "pending"
+    with pytest.raises(DomainError) as exc:
+        storm_compliance_workflow.submit_period(store, ACTOR, "R1")
+    assert exc.value.code == "conflict"
+
+
+def test_freeze_without_catchments_and_default_dates(
+    store: Store, plant: dict[str, object]
+) -> None:
+    storm_compliance.create_period(store, ACTOR, "R1", "NORTH", "monthly", *FEB, "2026-03-31")
+    with pytest.raises(DomainError) as exc:
+        storm_compliance_workflow.freeze_period(store, ACTOR, "R1")
+    assert exc.value.code == "conflict"
+    network.create_catchment(store, ACTOR, "NE", "NORTH", "North East", 100.0, 10000)
+    storm_compliance_workflow.freeze_period(store, ACTOR, "R1")
+    for key in storm_compliance_workflow.CHECK_KEYS:
+        storm_compliance_workflow.set_check(store, ACTOR, "R1", key, "pass")
+    with pytest.raises(DomainError) as exc:
+        storm_compliance_workflow.sign_off_period(store, "bob", "R1", signed_off_on="2026-02-01")
+    assert exc.value.code == "invalid_input"
+    signed = storm_compliance_workflow.sign_off_period(store, "bob", "R1")
+    assert signed["signed_off_on"] is not None
+    with pytest.raises(DomainError) as exc:
+        storm_compliance_workflow.submit_period(store, "bob", "R1", submitted_on="2020-01-01")
+    assert exc.value.code == "invalid_input"
+    submitted = storm_compliance_workflow.submit_period(store, "bob", "R1")
+    assert submitted["status"] == "submitted"
+    with pytest.raises(DomainError) as exc:
+        storm_compliance_workflow.sign_off_period(store, "bob", "R1")
+    assert exc.value.code == "conflict"
