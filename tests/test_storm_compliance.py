@@ -417,3 +417,67 @@ def test_freeze_without_catchments_and_default_dates(
     with pytest.raises(DomainError) as exc:
         storm_compliance_workflow.sign_off_period(store, "bob", "R1")
     assert exc.value.code == "conflict"
+
+
+def test_investigation_escalation_and_overdue_watchlist(
+    store: Store, plant: dict[str, object]
+) -> None:
+    _seed(store)
+    case = storm_investigations.open_investigation(
+        store, ACTOR, "INV1", "OV4", "2026-02-10", "2026-02-20"
+    )
+    assert case["partial"] is True
+    escalated = storm_investigations.transition_investigation(
+        store, ACTOR, "INV1", "escalated", owner="lee"
+    )
+    assert escalated["owner"] == "lee"
+    storm_investigations.transition_investigation(store, ACTOR, "INV1", "investigating")
+    storm_compliance.create_period(store, ACTOR, "R1", "NORTH", "monthly", *FEB, "2026-03-31")
+    watch = storm_compliance_reports.watchlist(store, "NORTH", *FEB, as_of="2026-04-15")
+    kinds = [item["kind"] for item in watch["items"]]
+    assert "overdue_investigation" in kinds
+    assert "overdue_return" in kinds
+    assert watch["items"][0]["kind"] in ("classification_breach", "overdue_return")
+    with pytest.raises(DomainError) as exc:
+        storm_investigations.transition_investigation(
+            store,
+            ACTOR,
+            "INV1",
+            "closed",
+            root_cause="blockage",
+            finding="done",
+            closed_on="2026-02-01",
+        )
+    assert exc.value.code == "invalid_transition"
+    storm_investigations.transition_investigation(
+        store, ACTOR, "INV1", "root_cause_found", root_cause="blockage"
+    )
+    storm_investigations.transition_investigation(store, ACTOR, "INV1", "action_agreed")
+    closed = storm_investigations.transition_investigation(
+        store, ACTOR, "INV1", "closed", finding="Jetting programme agreed"
+    )
+    assert closed["closed_on"] is not None
+    reopened = storm_investigations.open_investigation(
+        store, ACTOR, "INV2", "OV4", "2026-03-01", "2026-03-10", owner="sam"
+    )
+    assert reopened["status"] == "open"
+
+
+def test_empty_plant_reports(store: Store, plant: dict[str, object]) -> None:
+    adjusted = storm_compliance_reports.rainfall_adjusted(store, "NORTH", *FEB)
+    assert adjusted["catchments"] == []
+    assert adjusted["mean_rainfall_mm"] is None
+    assert adjusted["spills_per_100mm"] is None
+    assert adjusted["partial"] is True
+    compared = storm_compliance_reports.catchment_compare(store, "NORTH", *FEB)
+    assert compared["best_catchment"] is None
+    assert compared["worst_catchment"] is None
+    summary = storm_compliance_reports.summary(store, "NORTH", *FEB)
+    assert summary["return_periods"] == 0
+    assert summary["mean_completeness_pct"] is None
+    report = storm_compliance_reports.year_on_year(store, "NORTH", 2026)
+    assert report["spills_per_100mm_delta"] is None
+    assert report["improved"] is False
+    dry = storm_compliance_reports.dry_spills(store, "NORTH", *FEB)
+    assert dry["dry_spills"] == 0
+    assert dry["partial"] is False
