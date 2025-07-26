@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from pathlib import Path
+import pathlib
 
 import pytest
 
@@ -317,7 +317,9 @@ def test_unclassified_and_empty_reports(store: Store, plant: dict[str, object]) 
     assert exc.value.code == "invalid_input"
 
 
-def test_storm_csv_datasets_export(store: Store, plant: dict[str, object], tmp_path: Path) -> None:
+def test_storm_csv_datasets_export(
+    store: Store, plant: dict[str, object], tmp_path: pathlib.Path
+) -> None:
     _seed(store)
     storm_compliance.create_period(store, ACTOR, "RET1", "NORTH", "monthly", *FEB, "2026-03-31")
     storm_compliance_workflow.freeze_period(store, ACTOR, "RET1")
