@@ -8,15 +8,15 @@ from settlepoint import storm_compliance, storm_compliance_workflow, storm_inves
 from settlepoint.cli_parser_ops import Group, Leaf, code_leaf, plant_arg, status_filter
 
 
-def _period(cmd: Any) -> None:
-    cmd.add_argument("--since", required=True)
-    cmd.add_argument("--until", required=True)
+def _window(cmd: Any) -> None:
+    for flag in ("--since", "--until"):
+        cmd.add_argument(flag, required=True)
 
 
 def _plant_period(leaf: Leaf, g: Any, name: str, handler: str, help_text: str) -> Any:
     cmd = leaf(g, name, handler, help_text)
     plant_arg(cmd, required=True)
-    _period(cmd)
+    _window(cmd)
     return cmd
 
 
@@ -94,7 +94,7 @@ def register_storm_compliance(sub: Any, leaf: Leaf, group: Group) -> None:
     cmd.add_argument("--closed-on")
     cmd = leaf(g, "classification", "storm_classification", "classify one catchment")
     cmd.add_argument("--catchment", required=True)
-    _period(cmd)
+    _window(cmd)
     _plant_period(
         leaf, g, "rainfall-adjusted", "storm_rainfall_adjusted", "spills per 100mm of rain"
     )
@@ -106,7 +106,7 @@ def register_storm_compliance(sub: Any, leaf: Leaf, group: Group) -> None:
     cmd = leaf(g, "trend", "storm_trend", "monthly compliance trend")
     plant_arg(cmd, required=True)
     cmd = leaf(g, "compare", "storm_compare", "rank plants rainfall-adjusted")
-    _period(cmd)
+    _window(cmd)
     _plant_period(
         leaf, g, "catchment-compare", "storm_catchment_compare", "rank catchments of a plant"
     )
