@@ -483,3 +483,58 @@ def test_empty_plant_reports(store: Store, plant: dict[str, object]) -> None:
     dry = storm_compliance_reports.dry_spills(store, "NORTH", *FEB)
     assert dry["dry_spills"] == 0
     assert dry["partial"] is False
+
+
+def test_replacement_and_investigation_date_edges(store: Store, plant: dict[str, object]) -> None:
+    _seed(store)
+    with pytest.raises(DomainError) as exc:
+        storm_compliance.create_period(
+            store, ACTOR, "RX", "NORTH", "monthly", "2026-02-28", "2026-02-01", "2026-03-31"
+        )
+    assert exc.value.code == "invalid_input"
+    storm_compliance.create_period(
+        store, ACTOR, "RANN", "NORTH", "annual", "2026-01-01", "2026-12-31", "2027-01-31"
+    )
+    storm_compliance_workflow.supersede_period(store, ACTOR, "RANN")
+    with pytest.raises(DomainError) as exc:
+        storm_compliance.create_period(
+            store, ACTOR, "RFEB", "NORTH", "monthly", *FEB, "2026-03-31", supersedes="RANN"
+        )
+    assert exc.value.code == "conflict"
+    storm_compliance.create_period(store, ACTOR, "RFEB", "NORTH", "monthly", *FEB, "2026-03-31")
+    storm_compliance_workflow.supersede_period(store, ACTOR, "RFEB")
+    with pytest.raises(DomainError) as exc:
+        storm_compliance.create_period(
+            store,
+            ACTOR,
+            "RMAR",
+            "NORTH",
+            "monthly",
+            "2026-03-01",
+            "2026-03-31",
+            "2026-04-30",
+            supersedes="RFEB",
+        )
+    assert exc.value.code == "conflict"
+    with pytest.raises(DomainError) as exc:
+        storm_investigations.open_investigation(
+            store, ACTOR, "INV1", "OV4", "2026-02-10", "2026-02-09"
+        )
+    assert exc.value.code == "invalid_input"
+    with pytest.raises(DomainError) as exc:
+        storm_investigations.open_investigation(
+            store, ACTOR, "INV1", "OV4", "2026-02-01", "2026-02-20"
+        )
+    assert exc.value.code == "invalid_input"
+    storm_investigations.open_investigation(
+        store, ACTOR, "INV1", "OV4", "2026-02-10", "2026-02-20", owner="sam"
+    )
+    storm_investigations.transition_investigation(store, ACTOR, "INV1", "investigating")
+    storm_investigations.transition_investigation(
+        store, ACTOR, "INV1", "root_cause_found", root_cause="blockage"
+    )
+    with pytest.raises(DomainError) as exc:
+        storm_investigations.transition_investigation(
+            store, ACTOR, "INV1", "closed", finding="done", closed_on="2026-02-01"
+        )
+    assert exc.value.code == "invalid_input"

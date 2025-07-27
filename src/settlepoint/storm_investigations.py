@@ -163,8 +163,6 @@ def transition_investigation(
             raise invalid("root_cause", "required when a root cause is found")
         if target == "closed" and not effective_finding:
             raise invalid("finding", "required to close an investigation")
-        if target == "closed" and not effective_cause:
-            raise invalid("root_cause", "required to close an investigation")
         if closed is not None and closed.isoformat() < str(case["opened_on"]):
             raise invalid("closed_on", "must not precede opened_on")
         now = specs.format_datetime(specs.now_utc())
