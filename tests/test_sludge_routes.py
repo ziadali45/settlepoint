@@ -89,6 +89,16 @@ def test_outlet_creation_validation_and_listing(store: Store, plant: dict[str, o
     assert bad.value.code == "invalid_transition"
 
 
+def test_price_rounds_half_cents_up_exactly() -> None:
+    # 1.005 t at 100 cents is exactly 100.5 cents; binary float
+    # multiplication lands just below the half and would bill 100.
+    outlet = {"gate_fee_cents_per_wet_tonne": 100, "haul_cents_per_tonne_km": 0, "distance_km": 0.0}
+    priced = sludge_routes.price(outlet, 1.005, 25.0)
+    assert priced["cost_cents"] == 101
+    assert priced["gate_cents"] == 101
+    assert priced["haul_cents"] == 0
+
+
 def test_quote_prices_gate_haul_and_carbon(store: Store, plant: dict[str, object]) -> None:
     seed_outlets(store)
     add_batch(store, "B1")
