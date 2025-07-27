@@ -11,6 +11,7 @@ assignment lives in ``sludge_route_plans``.
 
 from __future__ import annotations
 
+from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
 from settlepoint import plants, sludge, specs
@@ -26,16 +27,26 @@ _OUTLET_TRANSITIONS: dict[str, tuple[str, ...]] = {
 }
 
 
-def unit_cost_cents(outlet: dict[str, Any]) -> float:
-    """Gate plus haul for one wet tonne, before rounding."""
-    haul = float(outlet["haul_cents_per_tonne_km"]) * float(outlet["distance_km"])
-    return float(outlet["gate_fee_cents_per_wet_tonne"]) + haul
+def unit_cost_cents(outlet: dict[str, Any]) -> Decimal:
+    """Gate plus haul for one wet tonne, before rounding.
+
+    Decimal on the distance's decimal spelling, like every other
+    money path: binary-float multiplication lands a half cent
+    low on quantities such as 1.005 tonnes at 100 cents.
+    """
+    haul = Decimal(int(outlet["haul_cents_per_tonne_km"])) * Decimal(str(outlet["distance_km"]))
+    return Decimal(int(outlet["gate_fee_cents_per_wet_tonne"])) + haul
+
+
+def _cents(amount: Decimal) -> int:
+    return int(amount.quantize(Decimal("1"), rounding=ROUND_HALF_UP))
 
 
 def price(outlet: dict[str, Any], wet_tonnes: float, dry_solids_pct: float) -> dict[str, Any]:
     unit = unit_cost_cents(outlet)
-    cost = int(wet_tonnes * unit + 0.5)
-    gate = int(wet_tonnes * float(outlet["gate_fee_cents_per_wet_tonne"]) + 0.5)
+    wet = Decimal(str(wet_tonnes))
+    cost = _cents(wet * unit)
+    gate = _cents(wet * Decimal(int(outlet["gate_fee_cents_per_wet_tonne"])))
     dry = wet_tonnes * dry_solids_pct / 100.0
     co2 = wet_tonnes * float(outlet["distance_km"]) * HAUL_CO2_KG_PER_TONNE_KM
     return {
@@ -44,7 +55,7 @@ def price(outlet: dict[str, Any], wet_tonnes: float, dry_solids_pct: float) -> d
         "gate_cents": gate,
         "haul_cents": cost - gate,
         "cost_cents": cost,
-        "cost_per_wet_tonne_cents": round(unit),
+        "cost_per_wet_tonne_cents": _cents(unit),
         "cost_per_dry_tonne_cents": round(cost / dry) if dry else None,
         "co2_kg": round(co2, 2),
         "co2_kg_per_dry_tonne": round(co2 / dry, 2) if dry else None,
@@ -107,7 +118,7 @@ def create_outlet(
 
 
 def _dress_outlet(outlet: dict[str, Any]) -> dict[str, Any]:
-    return {**outlet, "unit_cost_cents_per_wet_tonne": round(unit_cost_cents(outlet))}
+    return {**outlet, "unit_cost_cents_per_wet_tonne": _cents(unit_cost_cents(outlet))}
 
 
 def get_outlet(store: Store, code: str) -> dict[str, Any]:
