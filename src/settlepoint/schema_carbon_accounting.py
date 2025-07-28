@@ -61,4 +61,56 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
             ON abatement_projects(plant_code, status, category);
         """,
     ),
+    (
+        92,
+        """
+        CREATE TABLE abatement_savings (
+            code TEXT PRIMARY KEY,
+            project_code TEXT NOT NULL REFERENCES abatement_projects(code),
+            period_month TEXT NOT NULL,
+            realised_kg REAL NOT NULL CHECK (realised_kg >= 0),
+            saving_cents INTEGER NOT NULL DEFAULT 0 CHECK (saving_cents >= 0),
+            note TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL
+        );
+        CREATE UNIQUE INDEX idx_abatement_savings_month
+            ON abatement_savings(project_code, period_month);
+        CREATE TABLE carbon_ledger_months (
+            code TEXT PRIMARY KEY,
+            plant_code TEXT NOT NULL REFERENCES plants(code),
+            month_start TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'frozen',
+            total_kg REAL NOT NULL CHECK (total_kg >= 0),
+            purchased_electricity_kg REAL NOT NULL CHECK (purchased_electricity_kg >= 0),
+            direct_fuels_kg REAL NOT NULL CHECK (direct_fuels_kg >= 0),
+            chemical_embodied_kg REAL NOT NULL CHECK (chemical_embodied_kg >= 0),
+            avoided_kg REAL NOT NULL CHECK (avoided_kg >= 0),
+            flow_m3 REAL NOT NULL CHECK (flow_m3 >= 0),
+            energy_readings INTEGER NOT NULL CHECK (energy_readings >= 0),
+            partial INTEGER NOT NULL DEFAULT 0 CHECK (partial IN (0, 1)),
+            factor_basis TEXT NOT NULL DEFAULT '',
+            restates_code TEXT REFERENCES carbon_ledger_months(code),
+            restatement_reason TEXT NOT NULL DEFAULT '',
+            closed_by TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        );
+        CREATE UNIQUE INDEX idx_carbon_ledger_frozen
+            ON carbon_ledger_months(plant_code, month_start) WHERE status = 'frozen';
+        CREATE INDEX idx_carbon_ledger_plant
+            ON carbon_ledger_months(plant_code, month_start, status);
+        CREATE TABLE carbon_ledger_lines (
+            ledger_code TEXT NOT NULL REFERENCES carbon_ledger_months(code),
+            source_key TEXT NOT NULL,
+            source_kind TEXT NOT NULL,
+            chemical_code TEXT REFERENCES chemicals(code),
+            consumption REAL NOT NULL CHECK (consumption >= 0),
+            unit TEXT NOT NULL,
+            factor_kg_per_unit REAL,
+            factor_code TEXT REFERENCES emission_factors(code),
+            basis TEXT NOT NULL,
+            emissions_kg REAL NOT NULL CHECK (emissions_kg >= 0),
+            PRIMARY KEY (ledger_code, source_key)
+        );
+        """,
+    ),
 )
