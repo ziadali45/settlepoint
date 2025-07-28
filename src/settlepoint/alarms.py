@@ -209,65 +209,69 @@ def alarm_summary(
     """Open alarms, escalations due, response times, repeat sources."""
     plant = specs.optional_code(plant_code, "plant")
     moment = _parse_moment(as_of, "as_of")
-    rows = store.query_all(
-        "SELECT * FROM alarms WHERE (? IS NULL OR plant_code = ?) ORDER BY raised_at",
+    # Counts and response-time means aggregate in SQL; only the
+    # escalated alarms themselves (a bounded worklist) come back.
+    totals = store.query_one_required(
+        "SELECT COUNT(*) AS alarms,"
+        " COALESCE(SUM(status != 'cleared'), 0) AS open,"
+        " COALESCE(SUM(status = 'active'), 0) AS active_unacknowledged,"
+        " COALESCE(SUM(status = 'shelved'), 0) AS shelved,"
+        " AVG((julianday(acknowledged_at) - julianday(raised_at)) * 1440.0)"
+        "   AS mean_ack_minutes,"
+        " AVG((julianday(cleared_at) - julianday(raised_at)) * 1440.0)"
+        "   AS mean_clear_minutes"
+        " FROM alarms WHERE (? IS NULL OR plant_code = ?)",
         (plant, plant),
     )
-    open_rows = [row for row in rows if row["status"] != "cleared"]
-    escalated = []
-    for row in open_rows:
-        if row["status"] != "active":
-            continue
-        raised = specs.parse_datetime(str(row["raised_at"]), "raised_at")
-        age_minutes = (moment - raised).total_seconds() / 60.0
-        limit = ESCALATION_MINUTES[str(row["severity"])]
-        if age_minutes > limit:
-            escalated.append(
-                {
-                    "code": row["code"],
-                    "severity": row["severity"],
-                    "source": row["source"],
-                    "age_minutes": round(age_minutes, 1),
-                    "escalation_minutes": limit,
-                }
-            )
-    ack_minutes = [
-        (
-            specs.parse_datetime(str(row["acknowledged_at"]), "acknowledged_at")
-            - specs.parse_datetime(str(row["raised_at"]), "raised_at")
-        ).total_seconds()
-        / 60.0
-        for row in rows
-        if row["acknowledged_at"]
+    escalated = [
+        {
+            "code": row["code"],
+            "severity": row["severity"],
+            "source": row["source"],
+            "age_minutes": round(float(row["age_minutes"]), 1),
+            "escalation_minutes": ESCALATION_MINUTES[str(row["severity"])],
+        }
+        for row in store.query_all(
+            "SELECT code, severity, source,"
+            " (julianday(?) - julianday(raised_at)) * 1440.0 AS age_minutes"
+            " FROM alarms"
+            " WHERE (? IS NULL OR plant_code = ?) AND status = 'active'"
+            " AND (julianday(?) - julianday(raised_at)) * 1440.0 > CASE severity"
+            "   WHEN 'critical' THEN ? WHEN 'high' THEN ?"
+            "   WHEN 'medium' THEN ? ELSE ? END"
+            " ORDER BY raised_at",
+            (
+                specs.format_datetime(moment),
+                plant,
+                plant,
+                specs.format_datetime(moment),
+                ESCALATION_MINUTES["critical"],
+                ESCALATION_MINUTES["high"],
+                ESCALATION_MINUTES["medium"],
+                ESCALATION_MINUTES["low"],
+            ),
+        )
     ]
-    clear_minutes = [
-        (
-            specs.parse_datetime(str(row["cleared_at"]), "cleared_at")
-            - specs.parse_datetime(str(row["raised_at"]), "raised_at")
-        ).total_seconds()
-        / 60.0
-        for row in rows
-        if row["cleared_at"]
-    ]
-    by_source: dict[str, int] = {}
-    for row in rows:
-        by_source[str(row["source"])] = by_source.get(str(row["source"]), 0) + 1
-    repeat_sources = [
-        {"source": source, "alarms": count}
-        for source, count in sorted(by_source.items(), key=lambda item: -item[1])
-        if count >= 3
-    ]
+    repeat_sources = store.query_all(
+        "SELECT source, COUNT(*) AS alarms FROM alarms"
+        " WHERE (? IS NULL OR plant_code = ?)"
+        " GROUP BY source HAVING COUNT(*) >= 3"
+        " ORDER BY alarms DESC, MIN(raised_at)",
+        (plant, plant),
+    )
     return {
         "plant_code": plant,
         "as_of": specs.format_datetime(moment),
-        "alarms": len(rows),
-        "open": len(open_rows),
-        "active_unacknowledged": sum(1 for row in rows if row["status"] == "active"),
-        "shelved": sum(1 for row in rows if row["status"] == "shelved"),
+        "alarms": int(totals["alarms"]),
+        "open": int(totals["open"]),
+        "active_unacknowledged": int(totals["active_unacknowledged"]),
+        "shelved": int(totals["shelved"]),
         "escalated": escalated,
-        "mean_ack_minutes": round(sum(ack_minutes) / len(ack_minutes), 2) if ack_minutes else None,
-        "mean_clear_minutes": round(sum(clear_minutes) / len(clear_minutes), 2)
-        if clear_minutes
+        "mean_ack_minutes": round(float(totals["mean_ack_minutes"]), 2)
+        if totals["mean_ack_minutes"] is not None
+        else None,
+        "mean_clear_minutes": round(float(totals["mean_clear_minutes"]), 2)
+        if totals["mean_clear_minutes"] is not None
         else None,
         "repeat_sources": repeat_sources,
     }
