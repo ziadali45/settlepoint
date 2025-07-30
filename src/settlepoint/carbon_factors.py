@@ -140,3 +140,90 @@ def _refuse_overlap(
         raise conflict(
             f"factor {clash['code']} already covers {kind} then; supersede it explicitly"
         )
+
+
+def get_factor(store: Store, code: str) -> Row:
+    return store.fetch_code("emission_factors", "emission factor", code)
+
+
+def list_factors(
+    store: Store,
+    source_kind: str | None = None,
+    status: str | None = None,
+    chemical_code: str | None = None,
+) -> list[Row]:
+    return store.list_rows(
+        "emission_factors",
+        "source_kind, chemical_code, effective_from, code",
+        {
+            "source_kind": specs.optional_choice(source_kind, SOURCE_KINDS, "source_kind"),
+            "status": specs.optional_choice(status, FACTOR_STATUSES, "status"),
+            "chemical_code": specs.optional_code(chemical_code, "chemical"),
+        },
+    )
+
+
+def retire_factor(store: Store, actor: str | None, code: str, retire_until: str) -> Row:
+    """Close an active factor at a stated date without a successor."""
+    actor = require_actor(actor)
+    until = specs.parse_date(retire_until, "effective_until")
+    with store.transaction():
+        factor = get_factor(store, code)
+        if factor["status"] != "active":
+            raise conflict(f"factor {factor['code']} is {factor['status']}, not active")
+        if until.isoformat() < str(factor["effective_from"]):
+            raise invalid("effective_until", "must not precede effective_from")
+        store.execute(
+            "UPDATE emission_factors SET status = 'retired', effective_until = ? WHERE code = ?",
+            (until.isoformat(), factor["code"]),
+        )
+        store.audit(actor, "factor_retire", "emission_factor", str(factor["code"]), str(until))
+    return get_factor(store, str(factor["code"]))
+
+
+def resolve(
+    factors: list[Row], source_kind: str, chemical_code: str | None, on: date
+) -> tuple[float | None, str | None, str]:
+    """Factor in force on a date from a preloaded registry snapshot.
+
+    Returns ``(kg_per_unit, factor_code, basis)`` where basis is
+    ``registry``, ``default`` (energy kinds only) or ``missing``.
+    """
+    day = on.isoformat()
+    for row in factors:
+        if row["source_kind"] != source_kind or row["chemical_code"] != chemical_code:
+            continue
+        if str(row["effective_from"]) <= day and (
+            row["effective_until"] is None or day <= str(row["effective_until"])
+        ):
+            return float(row["factor_kg_per_unit"]), str(row["code"]), "registry"
+    if source_kind in carbon.DEFAULT_FACTORS_KG_PER_UNIT:
+        return carbon.DEFAULT_FACTORS_KG_PER_UNIT[source_kind], None, "default"
+    return None, None, "missing"
+
+
+def load_factors(store: Store) -> list[Row]:
+    """Whole registry in one query; period maths resolves in memory."""
+    return store.query_all(
+        "SELECT * FROM emission_factors ORDER BY source_kind, chemical_code, effective_from"
+    )
+
+
+def effective_factor(
+    store: Store, source_kind: str, on_date: str, *, chemical_code: str | None = None
+) -> Row:
+    """The factor a figure dated ``on_date`` would use, basis stated."""
+    kind, chemical = _key(source_kind, chemical_code)
+    day = specs.parse_date(on_date, "on_date")
+    value, code, basis = resolve(load_factors(store), kind, chemical, day)
+    unit = _unit_for(store, kind, chemical)
+    return {
+        "source_kind": kind,
+        "chemical_code": chemical,
+        "on_date": day.isoformat(),
+        "factor_kg_per_unit": value,
+        "factor_code": code,
+        "basis": basis,
+        "unit": unit,
+        "partial": basis != "registry",
+    }
