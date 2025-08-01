@@ -16,7 +16,6 @@ from typing import Any
 
 from settlepoint import entities, specs
 from settlepoint.errors import conflict, duplicate, invalid
-from settlepoint.plants import get_plant
 from settlepoint.store import Store, require_actor
 
 Row = dict[str, Any]
@@ -264,3 +263,84 @@ def set_project_status(
         )
         store.audit(actor, "status", "abatement_project", str(project["code"]), target)
     return get_project(store, str(project["code"]))
+
+
+def parse_month(value: str, field: str = "month") -> str:
+    """A ``YYYY-MM`` month as its first day, refusing anything else."""
+    text = value.strip() if isinstance(value, str) else ""
+    if len(text) != 7 or text[4] != "-":
+        raise invalid(field, "must be a month as YYYY-MM")
+    return specs.parse_date(f"{text}-01", field).isoformat()
+
+
+def record_saving(
+    store: Store,
+    actor: str | None,
+    code: str,
+    project_code: str,
+    saving_month: str,
+    saving_realised_kg: float,
+    *,
+    saving_amount: str = "0",
+    saving_note: str = "",
+) -> Row:
+    """Record one month of realised savings for a running project."""
+    actor = require_actor(actor)
+    code = specs.require_code(code)
+    month = parse_month(saving_month, "period_month")
+    realised = specs.require_non_negative(saving_realised_kg, "realised_kg")
+    cents = specs.parse_money_cents(saving_amount, "saving_amount")
+    with store.transaction():
+        project = store.fetch_code("abatement_projects", "abatement project", project_code)
+        if project["status"] not in ("in_progress", "complete"):
+            raise conflict(
+                f"project {project['code']} is {project['status']}; savings need a running project"
+            )
+        if project["starts_on"] and month < str(project["starts_on"])[:7] + "-01":
+            raise invalid("period_month", "precedes the project start")
+        if store.exists("abatement_savings", code):
+            raise duplicate("abatement saving", code)
+        clash = store.query_one(
+            "SELECT code FROM abatement_savings WHERE project_code = ? AND period_month = ?",
+            (project["code"], month),
+        )
+        if clash is not None:
+            raise conflict(
+                f"{project['code']} already has a saving for {month[:7]} ({clash['code']})"
+            )
+        store.insert_row(
+            "abatement_savings",
+            {
+                "code": code,
+                "project_code": project["code"],
+                "period_month": month,
+                "realised_kg": realised,
+                "saving_cents": cents,
+                "note": specs.optional_text(saving_note, "note"),
+                "created_at": specs.format_datetime(specs.now_utc()),
+            },
+        )
+        store.audit(actor, "saving", "abatement_project", str(project["code"]), month[:7])
+    expected_monthly = float(project["expected_kg_per_year"]) / 12.0
+    return {
+        **store.fetch_code("abatement_savings", "abatement saving", code),
+        "saving_amount": specs.format_money(cents),
+        "expected_monthly_kg": round(expected_monthly, 3),
+        "realised_vs_expected_pct": round(100.0 * realised / expected_monthly, 1),
+    }
+
+
+def list_savings(store: Store, project_code: str) -> list[Row]:
+    project = store.fetch_code("abatement_projects", "abatement project", project_code)
+    rows = store.query_all(
+        "SELECT * FROM abatement_savings WHERE project_code = ? ORDER BY period_month, code",
+        (project["code"],),
+    )
+    expected_monthly = float(project["expected_kg_per_year"]) / 12.0
+    for row in rows:
+        row["saving_amount"] = specs.format_money(int(row["saving_cents"]))
+        row["expected_monthly_kg"] = round(expected_monthly, 3)
+        row["realised_vs_expected_pct"] = round(
+            100.0 * float(row["realised_kg"]) / expected_monthly, 1
+        )
+    return rows
