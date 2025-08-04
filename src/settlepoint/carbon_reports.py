@@ -201,3 +201,76 @@ def ledger_trend(store: Store, plant_code: str) -> Row:
         else None,
         "partial": not measured or any(m["partial"] for m in months),
     }
+
+
+def factor_coverage(store: Store, plant_code: str, since: str, until: str) -> Row:
+    """Which meters reported, and which figures rest on which basis."""
+    report = carbon_ledger.scope_report(store, plant_code, since, until)
+    meters = store.query_all(
+        "SELECT m.code, m.kind, COUNT(r.reading_date) AS readings,"
+        " MAX(r.reading_date) AS last_reading_on FROM energy_meters m"
+        " LEFT JOIN energy_readings r ON r.meter_code = m.code"
+        "   AND r.reading_date BETWEEN ? AND ?"
+        " WHERE m.plant_code = ? GROUP BY m.code ORDER BY m.code",
+        (report["since"], report["until"], report["plant_code"]),
+    )
+    silent = [str(m["code"]) for m in meters if int(m["readings"]) == 0]
+    registry_lines = sum(1 for line in report["lines"] if line["basis"] == "registry")
+    return {
+        "plant_code": report["plant_code"],
+        "since": report["since"],
+        "until": report["until"],
+        "meters": meters,
+        "silent_meters": silent,
+        "lines": len(report["lines"]),
+        "registry_lines": registry_lines,
+        "default_factor_kinds": report["default_factor_kinds"],
+        "missing_chemical_factors": report["missing_chemical_factors"],
+        "partial": report["partial"] or bool(silent),
+    }
+
+
+def watchlist(store: Store, *, as_of: str | None = None) -> Row:
+    """Plants over trajectory, stale factors and silent meters."""
+    day = specs.as_of_day(as_of)
+    budgets = store.query_all(
+        "SELECT plant_code FROM carbon_budgets WHERE budget_year = ? AND status = 'active'"
+        " ORDER BY plant_code",
+        (day.year,),
+    )
+    over = []
+    for budget in budgets:
+        row = _variance_row(store, str(budget["plant_code"]), day.year, day)
+        if row["on_track"] is False:
+            over.append(
+                {
+                    "plant_code": row["plant_code"],
+                    "budget_kg": row["budget_kg"],
+                    "projected_year_kg": row["projected_year_kg"],
+                    "variance_vs_pro_rata_pct": row["variance_vs_pro_rata_pct"],
+                }
+            )
+    stale_before = (day - timedelta(days=carbon_factors.STALE_AFTER_DAYS)).isoformat()
+    stale = store.query_all(
+        "SELECT code, source_kind, chemical_code, effective_from FROM emission_factors"
+        " WHERE status = 'active' AND effective_from < ?"
+        " AND (effective_until IS NULL OR effective_until >= ?) ORDER BY effective_from, code",
+        (stale_before, day.isoformat()),
+    )
+    window_start = (day - timedelta(days=30)).isoformat()
+    silent = store.query_all(
+        "SELECT m.plant_code, m.code AS meter_code, m.kind,"
+        " MAX(r.reading_date) AS last_reading_on FROM energy_meters m"
+        " LEFT JOIN energy_readings r ON r.meter_code = m.code AND r.reading_date <= ?"
+        " GROUP BY m.code HAVING last_reading_on IS NULL OR last_reading_on < ?"
+        " ORDER BY m.plant_code, m.code",
+        (day.isoformat(), window_start),
+    )
+    return {
+        "as_of": day.isoformat(),
+        "over_trajectory": over,
+        "stale_factors": stale,
+        "silent_meters": silent,
+        "problems": len(over) + len(stale) + len(silent),
+        "partial": bool(over or stale or silent),
+    }
