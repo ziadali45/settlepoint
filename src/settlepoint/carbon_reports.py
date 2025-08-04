@@ -112,3 +112,92 @@ def compare_budgets(store: Store, budget_year: int, *, as_of: str | None = None)
         "plants": ranked,
         "partial": any(row["partial"] for row in ranked) or not ranked,
     }
+
+
+def accounting_summary(store: Store, plant_code: str, since: str, until: str) -> Row:
+    """Scope totals plus ledger, budget and abatement state for a period."""
+    report = carbon_ledger.scope_report(store, plant_code, since, until)
+    plant = str(report["plant_code"])
+    ledger = store.query_one_required(
+        "SELECT COUNT(*) AS frozen_months, COALESCE(SUM(total_kg), 0) AS frozen_kg,"
+        " COALESCE(SUM(partial), 0) AS partial_months FROM carbon_ledger_months"
+        " WHERE plant_code = ? AND status = 'frozen' AND month_start BETWEEN ? AND ?",
+        (plant, report["since"][:7] + "-01", report["until"][:7] + "-01"),
+    )
+    projects = store.query_one_required(
+        "SELECT COUNT(*) AS projects,"
+        " COALESCE(SUM(CASE WHEN status = 'complete' THEN 1 ELSE 0 END), 0) AS complete,"
+        " COALESCE(SUM(capex_cents), 0) AS capex_cents,"
+        " COALESCE(SUM(expected_kg_per_year), 0) AS expected_kg_per_year"
+        " FROM abatement_projects WHERE plant_code = ? AND status <> 'cancelled'",
+        (plant,),
+    )
+    savings = store.query_one_required(
+        "SELECT COALESCE(SUM(s.realised_kg), 0) AS realised_kg,"
+        " COALESCE(SUM(s.saving_cents), 0) AS realised_saving_cents"
+        " FROM abatement_savings s JOIN abatement_projects p ON p.code = s.project_code"
+        " WHERE p.plant_code = ? AND s.period_month BETWEEN ? AND ?",
+        (plant, report["since"][:7] + "-01", report["until"][:7] + "-01"),
+    )
+    budgets = store.query_all(
+        "SELECT code, budget_year, budget_kg, status FROM carbon_budgets"
+        " WHERE plant_code = ? ORDER BY budget_year",
+        (plant,),
+    )
+    return {
+        **report,
+        "frozen_months": int(ledger["frozen_months"]),
+        "frozen_kg": round(float(ledger["frozen_kg"]), 3),
+        "partial_frozen_months": int(ledger["partial_months"]),
+        "projects": int(projects["projects"]),
+        "complete_projects": int(projects["complete"]),
+        "project_capex_cents": int(projects["capex_cents"]),
+        "expected_kg_per_year": round(float(projects["expected_kg_per_year"]), 3),
+        "realised_kg": round(float(savings["realised_kg"]), 3),
+        "realised_saving_cents": int(savings["realised_saving_cents"]),
+        "budgets": budgets,
+    }
+
+
+def ledger_trend(store: Store, plant_code: str) -> Row:
+    """Frozen monthly totals and intensity, change versus prior month."""
+    plant = get_plant(store, plant_code)
+    rows = store.query_all(
+        "SELECT month_start, total_kg, flow_m3, partial FROM carbon_ledger_months"
+        " WHERE plant_code = ? AND status = 'frozen' ORDER BY month_start",
+        (plant["code"],),
+    )
+    months: list[Row] = []
+    previous: float | None = None
+    for row in rows:
+        flow = float(row["flow_m3"])
+        intensity = float(row["total_kg"]) / flow if flow else None
+        change = (
+            round(100.0 * (intensity - previous) / previous, 2)
+            if intensity is not None and previous
+            else None
+        )
+        months.append(
+            {
+                "month": str(row["month_start"])[:7],
+                "total_kg": round(float(row["total_kg"]), 3),
+                "flow_m3": round(flow, 3),
+                "kg_co2e_per_m3": round(intensity, 6) if intensity is not None else None,
+                "intensity_change_pct": change,
+                "partial": bool(row["partial"]),
+            }
+        )
+        if intensity is not None:
+            previous = intensity
+    measured = [m for m in months if m["kg_co2e_per_m3"] is not None]
+    return {
+        "plant_code": plant["code"],
+        "months": months,
+        "best_month": min(measured, key=lambda m: m["kg_co2e_per_m3"])["month"]
+        if measured
+        else None,
+        "worst_month": max(measured, key=lambda m: m["kg_co2e_per_m3"])["month"]
+        if measured
+        else None,
+        "partial": not measured or any(m["partial"] for m in months),
+    }
