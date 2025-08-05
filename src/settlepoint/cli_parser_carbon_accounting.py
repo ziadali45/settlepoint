@@ -83,3 +83,40 @@ def _project_leaves(leaf: Leaf, g: Any) -> None:
     cmd.add_argument("--note", default="")
     cmd = leaf(g, "saving-list", "carbon_acct_saving_list", "list realised savings")
     cmd.add_argument("--project", required=True)
+
+
+def _ledger_leaves(leaf: Leaf, g: Any) -> None:
+    cmd = code_leaf(leaf, g, "ledger-close", "carbon_acct_ledger_close", "freeze a ledger month")
+    plant_arg(cmd, required=True)
+    cmd.add_argument("--month", required=True, help="YYYY-MM")
+    cmd = leaf(g, "ledger-list", "carbon_acct_ledger_list", "list ledger months")
+    plant_arg(cmd)
+    status_filter(cmd, carbon_ledger.LEDGER_STATUSES)
+    code_leaf(leaf, g, "ledger-show", "carbon_acct_ledger_show", "show a frozen ledger month")
+    cmd = code_leaf(leaf, g, "ledger-restate", "carbon_acct_ledger_restate", "restate a month")
+    cmd.add_argument("--restates", required=True)
+    cmd.add_argument("--reason", required=True)
+
+
+def _report_leaves(leaf: Leaf, g: Any) -> None:
+    _plant_period(leaf, g, "scope-report", "carbon_acct_scope_report", "scope-split emissions")
+    _plant_period(leaf, g, "summary", "carbon_acct_summary", "accounting summary")
+    cmd = leaf(g, "trend", "carbon_acct_trend", "frozen monthly trend")
+    plant_arg(cmd, required=True)
+    cmd = leaf(g, "compare", "carbon_acct_compare", "rank plants against budgets")
+    cmd.add_argument("--year", type=int, required=True)
+    cmd.add_argument("--as-of")
+    cmd = leaf(
+        g, "watchlist", "carbon_acct_watchlist", "over-trajectory and stale-factor watchlist"
+    )
+    cmd.add_argument("--as-of")
+    _plant_period(leaf, g, "coverage", "carbon_acct_coverage", "meter and factor coverage")
+
+
+def register_carbon_accounting(sub: Any, leaf: Leaf, group: Group) -> None:
+    g = group("carbon-ledger", "carbon accounting: factors, budgets, abatement, ledger")
+    _factor_leaves(leaf, g)
+    _budget_leaves(leaf, g)
+    _project_leaves(leaf, g)
+    _ledger_leaves(leaf, g)
+    _report_leaves(leaf, g)
