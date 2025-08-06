@@ -100,3 +100,43 @@ CARBON_ACCOUNTING_HANDLERS: dict[str, Handler] = {
     ),
     "carbon_acct_saving_list": call(carbon_planning.list_savings, "project"),
 }
+
+
+CARBON_ACCOUNTING_HANDLERS.update(
+    {
+        "carbon_acct_ledger_close": call_negative(
+            carbon_ledger.close_ledger_month,
+            "partial",
+            "actor",
+            "code",
+            "plant",
+            ledger_month="month",
+        ),
+        "carbon_acct_ledger_list": call(carbon_ledger.list_ledger_months, "plant", "status"),
+        "carbon_acct_ledger_show": call_negative(carbon_ledger.get_ledger_month, "partial", "code"),
+        "carbon_acct_ledger_restate": call_negative(
+            carbon_ledger.restate_ledger_month,
+            "partial",
+            "actor",
+            "code",
+            restates_code="restates",
+            restatement_reason="reason",
+        ),
+        "carbon_acct_scope_report": call_negative(
+            carbon_ledger.scope_report, "partial", "plant", "since", "until"
+        ),
+        "carbon_acct_summary": call_negative(
+            carbon_reports.accounting_summary, "partial", "plant", "since", "until"
+        ),
+        "carbon_acct_trend": call_negative(carbon_reports.ledger_trend, "partial", "plant"),
+        "carbon_acct_compare": call_negative(
+            carbon_reports.compare_budgets, "partial", budget_year="year", as_of="as_of"
+        ),
+        "carbon_acct_watchlist": call_negative(
+            carbon_reports.watchlist, lambda r: int(r["problems"]) > 0, as_of="as_of"
+        ),
+        "carbon_acct_coverage": call_negative(
+            carbon_reports.factor_coverage, "partial", "plant", "since", "until"
+        ),
+    }
+)
