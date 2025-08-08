@@ -44,7 +44,8 @@ dispersion_runs, trade_risk_assessments, resilience_assessments,
 cctv_defects, lab_capacity_days, lab_validation_studies,
 lab_qc_results, charge_strength_samples, charge_adjustments,
 charge_reconciliations, storm_return_snapshots, storm_monitor_days,
-storm_investigations; optional
+storm_investigations, carbon_ledger, carbon_ledger_lines,
+abatement_savings; optional
 `--plant`/`--since`/`--until` filters),
 `import`, `backup`,
 `restore`, `audit`. Roles: `role set`, `role list`, `role remove`
@@ -898,6 +899,33 @@ removed, factors stated in the output; `--electricity-factor`
 overrides the grid factor; exit 1 when flow or BOD data is missing),
 `carbon trend` (monthly intensity with change versus the prior
 month), `carbon compare` (intensity league table across plants).
+
+Carbon accounting: `carbon-ledger factor-add` (versioned emission
+factor per energy kind or chemical, `--supersedes` closes the
+predecessor), `carbon-ledger factor-list`, `carbon-ledger factor-show`,
+`carbon-ledger factor-retire` (supervisor), `carbon-ledger factor-effective`
+(factor in force on a date with its basis; exit 1 unless registry),
+`carbon-ledger budget-add` (annual plant ceiling, optional baseline),
+`carbon-ledger budget-list`, `carbon-ledger budget-show`,
+`carbon-ledger budget-status` (supervisor; exit 1 when closed),
+`carbon-ledger budget-variance` (year-to-date actuals, pro-rata and
+projected landing; exit 1 off track or partial),
+`carbon-ledger project-add` (abatement project with capex and expected
+savings), `carbon-ledger project-list`, `carbon-ledger project-show`
+(payback and realised totals), `carbon-ledger project-status`
+(supervisor; completion needs `--completed-on`),
+`carbon-ledger saving-record` (realised monthly saving; exit 1 below
+expectation), `carbon-ledger saving-list`,
+`carbon-ledger ledger-close` (freeze a plant-month with its factor
+lines; exit 1 when partial), `carbon-ledger ledger-list`,
+`carbon-ledger ledger-show`, `carbon-ledger ledger-restate`
+(supervisor; supersedes a frozen month with a stated reason),
+`carbon-ledger scope-report` (purchased electricity, direct fuels and
+chemical embodied split, factors stated), `carbon-ledger summary`,
+`carbon-ledger trend` (frozen months), `carbon-ledger compare` (plants
+ranked by projected budget share), `carbon-ledger watchlist`
+(over-trajectory plants, stale factors, silent meters; exit 1 with
+problems), `carbon-ledger coverage` (meter reporting and factor basis).
 
 Septage: `septage receive`, `septage list`, `septage summary`
 (received BOD load with the default strength stated, revenue per
