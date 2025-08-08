@@ -14,6 +14,7 @@ from settlepoint.cli_parser_admin import register_admin
 from settlepoint.cli_parser_air import register_air
 from settlepoint.cli_parser_alerts import register_alarm, register_odour
 from settlepoint.cli_parser_analytics import register_analytics
+from settlepoint.cli_parser_carbon_accounting import register_carbon_accounting
 from settlepoint.cli_parser_chemicals import register_chemical, register_stock
 from settlepoint.cli_parser_compliance import (
     register_compliance_checks,
@@ -104,6 +105,7 @@ def build_parser() -> argparse.ArgumentParser:
     register_lab_method(sub, leaf, group)
     register_trade_charging(sub, leaf, group)
     register_storm_compliance(sub, leaf, group)
+    register_carbon_accounting(sub, leaf, group)
     return parser
 
 
