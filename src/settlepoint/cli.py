@@ -25,6 +25,7 @@ from settlepoint.cli_handlers_admin import ADMIN_HANDLERS
 from settlepoint.cli_handlers_air import AIR_HANDLERS
 from settlepoint.cli_handlers_analytics import ANALYTICS_HANDLERS
 from settlepoint.cli_handlers_billing import BILLING_HANDLERS
+from settlepoint.cli_handlers_carbon_accounting import CARBON_ACCOUNTING_HANDLERS
 from settlepoint.cli_handlers_chemicals import CHEMICAL_HANDLERS
 from settlepoint.cli_handlers_compliance import COMPLIANCE_HANDLERS
 from settlepoint.cli_handlers_dose import DOSE_HANDLERS
@@ -87,6 +88,7 @@ HANDLERS: dict[str, Handler] = {
     **LAB_HANDLERS,
     **TRADE_CHARGING_HANDLERS,
     **STORM_COMPLIANCE_HANDLERS,
+    **CARBON_ACCOUNTING_HANDLERS,
 }
 DEFAULT_DB = "settlepoint.db"
 

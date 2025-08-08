@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from settlepoint import specs
+from settlepoint.csv_datasets_carbon_accounting import CARBON_ACCOUNTING_DATASETS
 from settlepoint.csv_datasets_operations import OPERATIONS_DATASETS
 from settlepoint.csv_datasets_resilience import RESILIENCE_DATASETS
 from settlepoint.csv_datasets_storm_compliance import STORM_COMPLIANCE_DATASETS
@@ -63,6 +64,7 @@ _DATASETS: dict[str, tuple[tuple[str, ...], str]] = {
     **RESILIENCE_DATASETS,
     **TRADE_CHARGING_DATASETS,
     **STORM_COMPLIANCE_DATASETS,
+    **CARBON_ACCOUNTING_DATASETS,
     "nutrients": _plant_day(
         "nutrient_readings",
         (

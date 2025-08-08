@@ -391,6 +391,23 @@ _READ_FIELD_AND_ADMIN = (
     "trade_charging_tariff_what_if",
     "trade_charging_trend",
     "trade_charging_watchlist",
+    "carbon_acct_budget_list",
+    "carbon_acct_budget_show",
+    "carbon_acct_budget_variance",
+    "carbon_acct_compare",
+    "carbon_acct_coverage",
+    "carbon_acct_factor_effective",
+    "carbon_acct_factor_list",
+    "carbon_acct_factor_show",
+    "carbon_acct_ledger_list",
+    "carbon_acct_ledger_show",
+    "carbon_acct_project_list",
+    "carbon_acct_project_show",
+    "carbon_acct_saving_list",
+    "carbon_acct_scope_report",
+    "carbon_acct_summary",
+    "carbon_acct_trend",
+    "carbon_acct_watchlist",
 )
 
 READ_HANDLERS = frozenset(
@@ -445,6 +462,10 @@ SUPERVISOR_HANDLERS = frozenset(
         "storm_period_submit",
         "storm_period_supersede",
         "storm_target_add",
+        "carbon_acct_budget_status",
+        "carbon_acct_factor_retire",
+        "carbon_acct_ledger_restate",
+        "carbon_acct_project_status",
     }
 )
 
