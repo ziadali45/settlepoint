@@ -223,7 +223,12 @@ and `requirements-build.lock`.
      (`storm_compliance`, preparation checklist, sign-off and
      submission in `storm_compliance_workflow`, dry-spill cases
      in `storm_investigations`, reporting in
-     `storm_compliance_reports`).
+     `storm_compliance_reports`), and carbon accounting depth:
+     versioned emission factors (`carbon_factors`), annual
+     budgets and abatement projects (`carbon_planning`),
+     scope-split measurement and the frozen monthly ledger
+     (`carbon_ledger`), variance, comparison and watchlist
+     reporting (`carbon_reports`).
      Shared summary, monthly-trend and
      plant-ranking shapes for the daily-reading modules live in
      `ranking`, so league-table rules (unmeasured plants last,
@@ -242,8 +247,9 @@ and `requirements-build.lock`.
    - Cross-entity reports and the operations digest (`reports`),
      JSON export/import and backup/restore (`transfer`), CSV dataset
      exports (`csv_export`, datasets in `csv_datasets_operations`,
-     `csv_datasets_resilience`, `csv_datasets_trade_charging` and
-     `csv_datasets_storm_compliance`),
+     `csv_datasets_resilience`, `csv_datasets_trade_charging`,
+     `csv_datasets_storm_compliance` and
+     `csv_datasets_carbon_accounting`),
      database health (`health`),
      Prometheus-format operational metrics (`metrics`),
      data-quality audit worklist (`data_quality`).
@@ -263,7 +269,7 @@ and `requirements-build.lock`.
    `cli_parser_reuse`, `cli_parser_pump_chem`,
    `cli_parser_odour_trade`, `cli_parser_resilience`,
    `cli_parser_lab`, `cli_parser_trade_charging`,
-   `cli_parser_storm_compliance`),
+   `cli_parser_storm_compliance`, `cli_parser_carbon_accounting`),
    thin handlers (`cli_handlers_ops`, `cli_handlers_network`,
    `cli_handlers_resources`, `cli_handlers_admin`,
    `cli_handlers_analytics`, `cli_handlers_process`,
@@ -278,8 +284,7 @@ and `requirements-build.lock`.
    `cli_handlers_pump_chem`, `cli_handlers_odour_trade`,
    `cli_handlers_resilience`, `cli_handlers_lab`,
    `cli_handlers_trade_charging`, `cli_handlers_storm_compliance`,
-   shared
-   types in
+   `cli_handlers_carbon_accounting`, shared types in
    `cli_support`) that unpack arguments, call one domain function and
    decide the exit code, text rendering (`cli_render`), and the entry
    point (`cli`) that resolves
