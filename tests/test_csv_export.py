@@ -94,6 +94,9 @@ def test_lab_results_csv_and_bad_dataset(
         "storm_return_snapshots",
         "storm_monitor_days",
         "storm_investigations",
+        "carbon_ledger",
+        "carbon_ledger_lines",
+        "abatement_savings",
     }
 
 
