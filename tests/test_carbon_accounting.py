@@ -182,3 +182,72 @@ def test_chemical_embodied_missing_then_pinned(store: Store, plant: dict[str, ob
     pinned = carbon_ledger.scope_report(store, "NORTH", today, today)
     assert pinned["chemical_embodied_kg"] == 120.0
     assert pinned["missing_chemical_factors"] == []
+
+
+def test_ledger_close_freeze_and_restate(store: Store, seeded: None) -> None:
+    frozen = carbon_ledger.close_ledger_month(store, ACTOR, "LED26-03", "NORTH", "2026-03")
+    assert frozen["total_kg"] == 8668.0
+    assert frozen["partial"] is True
+    assert len(frozen["lines"]) == 3
+    with pytest.raises(DomainError) as again:
+        carbon_ledger.close_ledger_month(store, ACTOR, "LED26-03B", "NORTH", "2026-03")
+    assert again.value.code == "conflict"
+    carbon_factors.create_factor(store, ACTOR, "GRID26", "electricity", 0.5, "2026-01-01")
+    restated = carbon_ledger.restate_ledger_month(
+        store, ACTOR, "LED26-03R", "LED26-03", "grid factor pinned for 2026"
+    )
+    assert restated["total_kg"] == 10268.0
+    assert restated["restates_code"] == "LED26-03"
+    assert carbon_ledger.get_ledger_month(store, "LED26-03")["status"] == "superseded"
+    assert [m["code"] for m in carbon_ledger.list_ledger_months(store, "NORTH", "frozen")] == [
+        "LED26-03R"
+    ]
+    with pytest.raises(DomainError):
+        carbon_ledger.close_ledger_month(store, ACTOR, "BAD", "NORTH", "2026-13")
+    trend = carbon_reports.ledger_trend(store, "NORTH")
+    assert [m["month"] for m in trend["months"]] == ["2026-03"]
+    assert trend["partial"] is True
+    summary = carbon_reports.accounting_summary(store, "NORTH", "2026-03-01", "2026-03-31")
+    assert summary["frozen_months"] == 1
+    assert summary["frozen_kg"] == 10268.0
+
+
+def test_budget_variance_compare_and_watchlist(store: Store, seeded: None) -> None:
+    carbon_planning.create_budget(store, ACTOR, "BUD26", "NORTH", 2026, 20000.0)
+    carbon_planning.set_budget_status(store, ACTOR, "BUD26", "active")
+    variance = carbon_reports.budget_variance(store, "NORTH", 2026, as_of="2026-03-02")
+    assert variance["actual_kg"] == 8668.0
+    assert variance["elapsed_days"] == 61
+    assert variance["pro_rata_kg"] == round(20000.0 * 61 / 365, 3)
+    assert variance["projected_year_kg"] == round(8668.0 * 365 / 61, 3)
+    assert variance["on_track"] is False
+    plants.create_plant(store, ACTOR, "SOUTH", "South Works", 10000.0)
+    comparison = carbon_reports.compare_budgets(store, 2026, as_of="2026-03-02")
+    assert comparison["plants"][0]["plant_code"] == "NORTH"
+    assert comparison["plants"][0]["rank"] == 1
+    assert comparison["plants"][1]["budget_kg"] is None
+    assert comparison["partial"] is True
+    with pytest.raises(DomainError) as no_budget:
+        carbon_reports.budget_variance(store, "SOUTH", 2026, as_of="2026-03-02")
+    assert no_budget.value.code == "not_found"
+    carbon_factors.create_factor(store, ACTOR, "DSL20", "diesel", 2.7, "2020-01-01")
+    watch = carbon_reports.watchlist(store, as_of="2026-06-01")
+    assert [row["plant_code"] for row in watch["over_trajectory"]] == ["NORTH"]
+    assert [row["code"] for row in watch["stale_factors"]] == ["DSL20"]
+    assert {row["meter_code"] for row in watch["silent_meters"]} == {"ELEC1", "DSL1", "SOL1"}
+    assert watch["problems"] == 5
+
+
+def test_factor_coverage_and_csv_datasets(store: Store, seeded: None, tmp_path: Path) -> None:
+    energy.create_meter(store, ACTOR, "GAS1", "NORTH", "Boiler gas", "natural_gas")
+    coverage = carbon_reports.factor_coverage(store, "NORTH", "2026-03-01", "2026-03-31")
+    assert coverage["silent_meters"] == ["GAS1"]
+    assert coverage["registry_lines"] == 0
+    assert coverage["partial"] is True
+    carbon_ledger.close_ledger_month(store, ACTOR, "LED26-03", "NORTH", "2026-03")
+    target = tmp_path / "ledger.csv"
+    result = csv_export.export_csv(store, "carbon_ledger", target, plant_code="NORTH")
+    assert result["rows"] == 1
+    assert "LED26-03,2026-03-01,frozen,8668.0" in target.read_text(encoding="utf-8")
+    lines = csv_export.export_csv(store, "carbon_ledger_lines", tmp_path / "lines.csv")
+    assert lines["rows"] == 3
