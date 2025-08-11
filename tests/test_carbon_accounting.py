@@ -251,3 +251,145 @@ def test_factor_coverage_and_csv_datasets(store: Store, seeded: None, tmp_path: 
     assert "LED26-03,2026-03-01,frozen,8668.0" in target.read_text(encoding="utf-8")
     lines = csv_export.export_csv(store, "carbon_ledger_lines", tmp_path / "lines.csv")
     assert lines["rows"] == 3
+
+
+def test_carbon_ledger_cli(
+    cli: Callable[..., tuple[int, object]], cli_ok: Callable[..., object]
+) -> None:
+    cli_ok(
+        "carbon-ledger",
+        "factor-add",
+        "GRID26",
+        "--source-kind",
+        "electricity",
+        "--factor",
+        "0.5",
+        "--effective-from",
+        "2026-01-01",
+    )
+    code, payload = cli(
+        "carbon-ledger",
+        "factor-add",
+        "GRID26B",
+        "--source-kind",
+        "electricity",
+        "--factor",
+        "0.45",
+        "--effective-from",
+        "2026-06-01",
+    )
+    assert code == 2
+    assert payload["error"] == "conflict"  # type: ignore[index]
+    effective = cli_ok(
+        "carbon-ledger",
+        "factor-effective",
+        "--source-kind",
+        "electricity",
+        "--on-date",
+        "2026-03-01",
+    )
+    assert effective["basis"] == "registry"  # type: ignore[index]
+    code, payload = cli(
+        "carbon-ledger", "factor-effective", "--source-kind", "diesel", "--on-date", "2026-03-01"
+    )
+    assert code == 1
+    assert payload["basis"] == "default"  # type: ignore[index]
+    cli_ok("energy", "meter-add", "ELEC1", "--plant", "NORTH", "Incomer", "--kind", "electricity")
+    cli_ok("energy", "record", "--meter", "ELEC1", "2026-03-01", "10000")
+    cli_ok("flow", "record", "--plant", "NORTH", "2026-03-01", "40000")
+    cli_ok(
+        *"carbon-ledger budget-add BUD26 --plant NORTH --year 2026".split(),
+        "--budget-kg",
+        "20000",
+        "--baseline-kg",
+        "25000",
+    )
+    cli_ok("carbon-ledger", "budget-status", "BUD26", "active")
+    code, variance = cli(
+        *"carbon-ledger budget-variance --plant NORTH".split(),
+        "--year",
+        "2026",
+        "--as-of",
+        "2026-03-01",
+    )
+    assert code == 1
+    assert variance["actual_kg"] == 5000.0  # type: ignore[index]
+    code, frozen = cli(
+        "carbon-ledger", "ledger-close", "LED26-03", "--plant", "NORTH", "--month", "2026-03"
+    )
+    assert code == 1  # partial: one flow day in the month
+    assert frozen["total_kg"] == 5000.0  # type: ignore[index]
+    assert cli_ok("carbon-ledger", "ledger-list", "--plant", "NORTH")
+    code, _shown = cli("carbon-ledger", "ledger-show", "LED26-03")
+    assert code == 1
+    code, scope = cli(
+        *"carbon-ledger scope-report --plant NORTH".split(),
+        "--since",
+        "2026-03-01",
+        "--until",
+        "2026-03-31",
+    )
+    assert code == 1
+    assert scope["purchased_electricity_kg"] == 5000.0  # type: ignore[index]
+    for args in (
+        ("summary", "--plant", "NORTH", "--since", "2026-03-01", "--until", "2026-03-31"),
+        ("trend", "--plant", "NORTH"),
+        ("compare", "--year", "2026", "--as-of", "2026-03-01"),
+        ("coverage", "--plant", "NORTH", "--since", "2026-03-01", "--until", "2026-03-31"),
+        ("watchlist", "--as-of", "2026-03-15"),
+    ):
+        code, _payload = cli("carbon-ledger", *args)
+        assert code == 1, args
+    assert cli_ok("carbon-ledger", "factor-list")
+    assert cli_ok("carbon-ledger", "factor-show", "GRID26")["code"] == "GRID26"  # type: ignore[index]
+    assert cli_ok("carbon-ledger", "budget-list", "--plant", "NORTH")
+    assert cli_ok("carbon-ledger", "budget-show", "BUD26")["code"] == "BUD26"  # type: ignore[index]
+
+
+def test_carbon_ledger_project_cli(
+    cli: Callable[..., tuple[int, object]], cli_ok: Callable[..., object]
+) -> None:
+    cli_ok(
+        *"carbon-ledger project-add AB1 --plant NORTH --name".split(),
+        "Blower VSD",
+        *"--category energy_efficiency --expected-kg-per-year 12000".split(),
+        *"--capex 12000.00 --expected-saving-per-year 4000.00".split(),
+        "--starts-on",
+        "2026-01-01",
+    )
+    cli_ok("carbon-ledger", "project-status", "AB1", "approved")
+    cli_ok("carbon-ledger", "project-status", "AB1", "in_progress")
+    code, saving = cli(
+        "carbon-ledger",
+        "saving-record",
+        "SAV1",
+        "--project",
+        "AB1",
+        "--month",
+        "2026-03",
+        "--realised-kg",
+        "900",
+        "--saving-amount",
+        "250.00",
+    )
+    assert code == 1
+    assert saving["realised_vs_expected_pct"] == 90.0  # type: ignore[index]
+    assert cli_ok("carbon-ledger", "saving-list", "--project", "AB1")
+    assert cli_ok("carbon-ledger", "project-list", "--plant", "NORTH")
+    shown = cli_ok("carbon-ledger", "project-show", "AB1")
+    assert shown["payback_years"] == 3.0  # type: ignore[index]
+    cli_ok(
+        "carbon-ledger",
+        "factor-add",
+        "GAS26",
+        "--source-kind",
+        "natural_gas",
+        "--factor",
+        "1.9",
+        "--effective-from",
+        "2026-01-01",
+    )
+    retired = cli_ok("carbon-ledger", "factor-retire", "GAS26", "--effective-until", "2026-12-31")
+    assert retired["status"] == "retired"  # type: ignore[index]
+    code, _payload = cli("carbon-ledger", "budget-status", "NOPE", "active")
+    assert code == 2
