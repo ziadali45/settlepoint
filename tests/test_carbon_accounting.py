@@ -106,3 +106,79 @@ def test_budget_lifecycle_and_uniqueness(store: Store, plant: dict[str, object])
     with pytest.raises(DomainError):
         carbon_planning.set_budget_status(store, ACTOR, "BUD26", "draft")
     assert [b["code"] for b in carbon_planning.list_budgets(store, "NORTH", "active")] == ["BUD26"]
+
+
+def test_project_payback_and_realised_savings(store: Store, plant: dict[str, object]) -> None:
+    project = carbon_planning.create_project(
+        store,
+        ACTOR,
+        "AB1",
+        "NORTH",
+        "Blower VSD",
+        "energy_efficiency",
+        12000.0,
+        project_capex="12000.00",
+        project_expected_saving_per_year="4000.00",
+        project_starts_on="2026-01-01",
+    )
+    assert project["payback_years"] == 3.0
+    assert project["cost_per_kg_year_cents"] == 100.0
+    with pytest.raises(DomainError) as early:
+        carbon_planning.record_saving(store, ACTOR, "SAV1", "AB1", "2026-03", 900.0)
+    assert early.value.code == "conflict"
+    carbon_planning.set_project_status(store, ACTOR, "AB1", "approved")
+    carbon_planning.set_project_status(store, ACTOR, "AB1", "in_progress")
+    saving = carbon_planning.record_saving(
+        store, ACTOR, "SAV1", "AB1", "2026-03", 900.0, saving_amount="250.00"
+    )
+    assert saving["expected_monthly_kg"] == 1000.0
+    assert saving["realised_vs_expected_pct"] == 90.0
+    with pytest.raises(DomainError):
+        carbon_planning.record_saving(store, ACTOR, "SAV2", "AB1", "2026-03", 100.0)
+    shown = carbon_planning.get_project(store, "AB1")
+    assert (shown["realised_kg"], shown["realised_saving_cents"]) == (900.0, 25000)
+    assert shown["capex_recovered_pct"] == 2.1
+    assert len(carbon_planning.list_savings(store, "AB1")) == 1
+    assert [p["code"] for p in carbon_planning.list_projects(store, "NORTH")] == ["AB1"]
+    with pytest.raises(DomainError):
+        carbon_planning.set_project_status(store, ACTOR, "AB1", "complete")
+    done = carbon_planning.set_project_status(
+        store, ACTOR, "AB1", "complete", project_completed_on="2026-06-30"
+    )
+    assert done["completed_on"] == "2026-06-30"
+
+
+def test_scope_report_split_and_factor_basis(store: Store, seeded: None) -> None:
+    report = carbon_ledger.scope_report(store, "NORTH", "2026-03-01", "2026-03-31")
+    assert report["purchased_electricity_kg"] == 8400.0
+    assert report["direct_fuels_kg"] == 268.0
+    assert report["chemical_embodied_kg"] == 0.0
+    assert report["total_kg"] == 8668.0
+    assert report["avoided_kg"] == 840.0
+    assert report["kg_co2e_per_m3"] == round(8668.0 / 80000.0, 6)
+    assert report["default_factor_kinds"] == ["diesel", "electricity", "solar"]
+    assert report["partial"] is True  # flow recorded on 2 of 31 days
+    carbon_factors.create_factor(store, ACTOR, "GRID26", "electricity", 0.5, "2026-01-01")
+    pinned = carbon_ledger.scope_report(store, "NORTH", "2026-03-01", "2026-03-31")
+    assert pinned["purchased_electricity_kg"] == 10000.0
+    assert pinned["avoided_kg"] == 1000.0
+    assert pinned["default_factor_kinds"] == ["diesel", "solar"]
+    grid_line = next(line for line in pinned["lines"] if line["source_kind"] == "electricity")
+    assert (grid_line["factor_code"], grid_line["basis"]) == ("GRID26", "registry")
+
+
+def test_chemical_embodied_missing_then_pinned(store: Store, plant: dict[str, object]) -> None:
+    chemicals.create_chemical(store, ACTOR, "FERRIC", "Ferric chloride", "kg")
+    chemicals.receive_stock(store, ACTOR, "NORTH", "FERRIC", 500.0)
+    chemicals.dose_chemical(store, ACTOR, "NORTH", "FERRIC", 100.0)
+    today = date.today().isoformat()
+    missing = carbon_ledger.scope_report(store, "NORTH", today, today)
+    assert missing["missing_chemical_factors"] == ["FERRIC"]
+    assert missing["chemical_embodied_kg"] == 0.0
+    assert missing["partial"] is True
+    carbon_factors.create_factor(
+        store, ACTOR, "FERRIC26", "chemical", 1.2, "2020-01-01", factor_chemical="FERRIC"
+    )
+    pinned = carbon_ledger.scope_report(store, "NORTH", today, today)
+    assert pinned["chemical_embodied_kg"] == 120.0
+    assert pinned["missing_chemical_factors"] == []
