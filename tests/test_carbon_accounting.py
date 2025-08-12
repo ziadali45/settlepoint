@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from datetime import date, timedelta
+from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
@@ -171,7 +171,7 @@ def test_chemical_embodied_missing_then_pinned(store: Store, plant: dict[str, ob
     chemicals.create_chemical(store, ACTOR, "FERRIC", "Ferric chloride", "kg")
     chemicals.receive_stock(store, ACTOR, "NORTH", "FERRIC", 500.0)
     chemicals.dose_chemical(store, ACTOR, "NORTH", "FERRIC", 100.0)
-    today = date.today().isoformat()
+    today = datetime.now(timezone.utc).date().isoformat()
     missing = carbon_ledger.scope_report(store, "NORTH", today, today)
     assert missing["missing_chemical_factors"] == ["FERRIC"]
     assert missing["chemical_embodied_kg"] == 0.0
@@ -298,7 +298,7 @@ def test_carbon_ledger_cli(
     cli_ok("energy", "record", "--meter", "ELEC1", "2026-03-01", "10000")
     cli_ok("flow", "record", "--plant", "NORTH", "2026-03-01", "40000")
     cli_ok(
-        *"carbon-ledger budget-add BUD26 --plant NORTH --year 2026".split(),
+        *("carbon-ledger", "budget-add", "BUD26", "--plant", "NORTH", "--year", "2026"),
         "--budget-kg",
         "20000",
         "--baseline-kg",
@@ -306,7 +306,7 @@ def test_carbon_ledger_cli(
     )
     cli_ok("carbon-ledger", "budget-status", "BUD26", "active")
     code, variance = cli(
-        *"carbon-ledger budget-variance --plant NORTH".split(),
+        *("carbon-ledger", "budget-variance", "--plant", "NORTH"),
         "--year",
         "2026",
         "--as-of",
@@ -323,7 +323,7 @@ def test_carbon_ledger_cli(
     code, _shown = cli("carbon-ledger", "ledger-show", "LED26-03")
     assert code == 1
     code, scope = cli(
-        *"carbon-ledger scope-report --plant NORTH".split(),
+        *("carbon-ledger", "scope-report", "--plant", "NORTH"),
         "--since",
         "2026-03-01",
         "--until",
@@ -350,10 +350,10 @@ def test_carbon_ledger_project_cli(
     cli: Callable[..., tuple[int, object]], cli_ok: Callable[..., object]
 ) -> None:
     cli_ok(
-        *"carbon-ledger project-add AB1 --plant NORTH --name".split(),
+        *("carbon-ledger", "project-add", "AB1", "--plant", "NORTH", "--name"),
         "Blower VSD",
-        *"--category energy_efficiency --expected-kg-per-year 12000".split(),
-        *"--capex 12000.00 --expected-saving-per-year 4000.00".split(),
+        *("--category", "energy_efficiency", "--expected-kg-per-year", "12000"),
+        *("--capex", "12000.00", "--expected-saving-per-year", "4000.00"),
         "--starts-on",
         "2026-01-01",
     )
@@ -393,3 +393,83 @@ def test_carbon_ledger_project_cli(
     assert retired["status"] == "retired"  # type: ignore[index]
     code, _payload = cli("carbon-ledger", "budget-status", "NOPE", "active")
     assert code == 2
+
+
+def test_factor_and_ledger_edge_cases(store: Store, seeded: None) -> None:
+    carbon_factors.create_factor(
+        store,
+        ACTOR,
+        "GRID26",
+        "electricity",
+        0.5,
+        "2026-01-01",
+        factor_effective_until="2026-12-31",
+    )
+    with pytest.raises(DomainError):
+        carbon_factors.create_factor(
+            store, ACTOR, "BADWIN", "diesel", 2.0, "2026-06-01", factor_effective_until="2026-01-01"
+        )
+    with pytest.raises(DomainError):
+        carbon_factors.create_factor(
+            store, ACTOR, "WRONGSRC", "diesel", 2.0, "2027-01-01", factor_supersedes="GRID26"
+        )
+    with pytest.raises(DomainError):
+        carbon_factors.create_factor(
+            store, ACTOR, "EARLY", "electricity", 0.4, "2025-06-01", factor_supersedes="GRID26"
+        )
+    carbon_factors.retire_factor(store, ACTOR, "GRID26", "2026-12-31")
+    with pytest.raises(DomainError):
+        carbon_factors.create_factor(
+            store, ACTOR, "LATE", "electricity", 0.4, "2027-01-01", factor_supersedes="GRID26"
+        )
+    with pytest.raises(DomainError):
+        carbon_factors.retire_factor(store, ACTOR, "GRID26", "2020-01-01")
+    with pytest.raises(DomainError):
+        carbon_ledger.scope_report(store, "NORTH", "2026-03-31", "2026-03-01")
+    carbon_ledger.close_ledger_month(store, ACTOR, "LED26-03", "NORTH", "2026-03")
+    with pytest.raises(DomainError) as duplicate_code:
+        carbon_ledger.close_ledger_month(store, ACTOR, "LED26-03", "NORTH", "2026-04")
+    assert duplicate_code.value.code == "duplicate"
+    carbon_ledger.restate_ledger_month(store, ACTOR, "LED26-03R", "LED26-03", "correction")
+    with pytest.raises(DomainError) as stale_restate:
+        carbon_ledger.restate_ledger_month(store, ACTOR, "LED26-03R2", "LED26-03", "again")
+    assert stale_restate.value.code == "conflict"
+
+
+def test_planning_and_report_edge_cases(store: Store, seeded: None) -> None:
+    carbon_planning.create_project(
+        store,
+        ACTOR,
+        "AB1",
+        "NORTH",
+        "Blower VSD",
+        "energy_efficiency",
+        12000.0,
+        project_starts_on="2026-02-01",
+    )
+    with pytest.raises(DomainError):
+        carbon_planning.set_project_status(
+            store, ACTOR, "AB1", "approved", project_completed_on="2026-03-01"
+        )
+    carbon_planning.set_project_status(store, ACTOR, "AB1", "approved")
+    carbon_planning.set_project_status(store, ACTOR, "AB1", "in_progress")
+    with pytest.raises(DomainError):
+        carbon_planning.set_project_status(
+            store, ACTOR, "AB1", "complete", project_completed_on="2026-01-01"
+        )
+    with pytest.raises(DomainError):
+        carbon_planning.record_saving(store, ACTOR, "SAV0", "AB1", "2026/03", 10.0)
+    with pytest.raises(DomainError):
+        carbon_planning.record_saving(store, ACTOR, "SAV0", "AB1", "2026-01", 10.0)
+    carbon_planning.record_saving(store, ACTOR, "SAV1", "AB1", "2026-03", 900.0)
+    with pytest.raises(DomainError) as duplicate_saving:
+        carbon_planning.record_saving(store, ACTOR, "SAV1", "AB1", "2026-04", 900.0)
+    assert duplicate_saving.value.code == "duplicate"
+    with pytest.raises(DomainError):
+        carbon_reports.budget_variance(store, "NORTH", 2026, as_of="2025-12-31")
+    with pytest.raises(DomainError):
+        carbon_reports.compare_budgets(store, 2026, as_of="2025-12-31")
+    empty_trend = carbon_reports.ledger_trend(store, "NORTH")
+    assert empty_trend["months"] == []
+    assert empty_trend["best_month"] is None
+    assert empty_trend["partial"] is True
