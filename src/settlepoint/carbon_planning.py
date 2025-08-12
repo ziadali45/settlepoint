@@ -18,8 +18,8 @@ from settlepoint import entities, specs
 from settlepoint.errors import conflict, duplicate, invalid
 from settlepoint.store import Store, require_actor
 
-Row = dict[str, Any]
 BUDGET_STATUSES = ("draft", "active", "closed")
+Row = dict[str, Any]
 BUDGET_TRANSITIONS = {"draft": ("active", "closed"), "active": ("closed",), "closed": ()}
 PROJECT_CATEGORIES = (
     "energy_efficiency",
@@ -128,7 +128,7 @@ def create_project(
     actor: str | None,
     code: str,
     plant_code: str,
-    project_name: str,
+    name: str,
     project_category: str,
     project_expected_kg_per_year: float,
     *,
@@ -145,7 +145,7 @@ def create_project(
         specs.require_code(code),
         plant_code,
         {
-            "name": specs.require_text(project_name, "name"),
+            "name": specs.require_text(name, "name"),
             "category": specs.require_choice(project_category, PROJECT_CATEGORIES, "category"),
             "status": "proposed",
             "capex_cents": specs.parse_money_cents(project_capex, "capex"),

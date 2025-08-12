@@ -36,6 +36,39 @@ def _period(since: str, until: str) -> tuple[date, date]:
     return start, end
 
 
+def _accumulate(
+    lines: dict[tuple[str, str | None, str], Row],
+    key: tuple[str, str | None, str],
+    source_key: str,
+    kind: str,
+    chemical: str | None,
+    unit: object,
+    resolved: tuple[float | None, str | None, str],
+    amount: float,
+) -> Row:
+    """Add one dated quantity to its factor-version line."""
+    value, code, basis = resolved
+    line = lines.setdefault(
+        key,
+        {
+            "source_key": source_key,
+            "source_kind": kind,
+            "chemical_code": chemical,
+            "consumption": 0.0,
+            "unit": unit,
+            "factor_kg_per_unit": value,
+            "factor_code": code,
+            "basis": basis,
+            "emissions_kg": 0.0,
+            "readings": 0,
+        },
+    )
+    line["consumption"] += amount
+    if value is not None:
+        line["emissions_kg"] += amount * value
+    return line
+
+
 def _energy_lines(
     store: Store, plant: str, start: date, end: date, factors: list[Row]
 ) -> list[Row]:
@@ -50,33 +83,24 @@ def _energy_lines(
     lines: dict[tuple[str, str | None, str], Row] = {}
     for row in rows:
         day = specs.parse_date(str(row["reading_date"]), "reading_date")
-        value, code, basis = carbon_factors.resolve(factors, str(row["kind"]), None, day)
-        key = (str(row["kind"]), code, basis)
-        line = lines.setdefault(
-            key,
-            {
-                "source_key": str(row["kind"]) if code is None else f"{row['kind']}:{code}",
-                "source_kind": row["kind"],
-                "chemical_code": None,
-                "consumption": 0.0,
-                "unit": row["unit"],
-                "factor_kg_per_unit": value,
-                "factor_code": code,
-                "basis": basis,
-                "emissions_kg": 0.0,
-                "readings": 0,
-            },
+        resolved = carbon_factors.resolve(factors, str(row["kind"]), None, day)
+        source_key = str(row["kind"]) + (f":{resolved[1]}" if resolved[1] else "")
+        line = _accumulate(
+            lines,
+            (str(row["kind"]), resolved[1], resolved[2]),
+            source_key,
+            str(row["kind"]),
+            None,
+            row["unit"],
+            resolved,
+            float(row["consumption"]),
         )
-        consumption = float(row["consumption"])
-        line["consumption"] += consumption
         line["readings"] += int(row["readings"])
-        if value is not None:
-            line["emissions_kg"] += consumption * value
     return list(lines.values())
 
 
 def _chemical_lines(
-    store: Store, plant: str, start: date, end: date, factors: list[Row]
+    store: Store, plant: str, since: date, until: date, factors: list[Row]
 ) -> list[Row]:
     rows = store.query_all(
         "SELECT mv.chemical_code, c.unit, substr(mv.created_at, 1, 10) AS dosed_on,"
@@ -85,33 +109,24 @@ def _chemical_lines(
         " WHERE mv.plant_code = ? AND mv.reason = 'dosing'"
         " AND substr(mv.created_at, 1, 10) BETWEEN ? AND ?"
         " GROUP BY mv.chemical_code, c.unit, dosed_on ORDER BY mv.chemical_code, dosed_on",
-        (plant, start.isoformat(), end.isoformat()),
+        (plant, since.isoformat(), until.isoformat()),
     )
     lines: dict[tuple[str, str | None, str], Row] = {}
     for row in rows:
         day = specs.parse_date(str(row["dosed_on"]), "dosed_on")
         chemical = str(row["chemical_code"])
-        value, code, basis = carbon_factors.resolve(factors, "chemical", chemical, day)
-        key = (chemical, code, basis)
-        line = lines.setdefault(
-            key,
-            {
-                "source_key": f"chemical:{chemical}" + (f":{code}" if code else ""),
-                "source_kind": "chemical",
-                "chemical_code": chemical,
-                "consumption": 0.0,
-                "unit": row["unit"],
-                "factor_kg_per_unit": value,
-                "factor_code": code,
-                "basis": basis,
-                "emissions_kg": 0.0,
-                "readings": 0,
-            },
+        resolved = carbon_factors.resolve(factors, "chemical", chemical, day)
+        source_key = f"chemical:{chemical}" + (f":{resolved[1]}" if resolved[1] else "")
+        _accumulate(
+            lines,
+            (chemical, resolved[1], resolved[2]),
+            source_key,
+            "chemical",
+            chemical,
+            row["unit"],
+            resolved,
+            float(row["quantity"]),
         )
-        quantity = float(row["quantity"])
-        line["consumption"] += quantity
-        if value is not None:
-            line["emissions_kg"] += quantity * value
     return list(lines.values())
 
 

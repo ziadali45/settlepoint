@@ -19,6 +19,7 @@ from settlepoint import (
     energy,
     plants,
 )
+from settlepoint.cli import main
 from settlepoint.errors import DomainError
 from settlepoint.store import Store
 from tests.conftest import ACTOR
@@ -473,3 +474,41 @@ def test_planning_and_report_edge_cases(store: Store, seeded: None) -> None:
     assert empty_trend["months"] == []
     assert empty_trend["best_month"] is None
     assert empty_trend["partial"] is True
+
+
+def test_carbon_ledger_text_mode(db: str, capsys: pytest.CaptureFixture[str]) -> None:
+    code = main(
+        [
+            "--db",
+            db,
+            "--actor",
+            ACTOR,
+            "carbon-ledger",
+            "factor-add",
+            "GRID26",
+            "--source-kind",
+            "electricity",
+            "--factor",
+            "0.5",
+            "--effective-from",
+            "2026-01-01",
+        ]
+    )
+    assert code == 0
+    assert "GRID26" in capsys.readouterr().out
+    code = main(
+        [
+            "--db",
+            db,
+            "--actor",
+            ACTOR,
+            "carbon-ledger",
+            "factor-effective",
+            "--source-kind",
+            "diesel",
+            "--on-date",
+            "2026-03-01",
+        ]
+    )
+    assert code == 1
+    assert "default" in capsys.readouterr().out
