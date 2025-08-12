@@ -70,7 +70,7 @@ CARBON_ACCOUNTING_HANDLERS: dict[str, Handler] = {
         "actor",
         "code",
         "plant",
-        project_name="name",
+        "name",
         project_category="category",
         project_expected_kg_per_year="expected_kg_per_year",
         project_capex="capex",
