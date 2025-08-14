@@ -13,9 +13,12 @@ reporting lives in ``sludge_logistics_reports``.
 
 from __future__ import annotations
 
+import math
+from datetime import timedelta
 from typing import Any
 
-from settlepoint import entities, ranking, specs
+from settlepoint import entities, plants, ranking, specs
+from settlepoint.errors import conflict, duplicate, invalid
 from settlepoint.store import Store, require_actor
 
 Row = dict[str, Any]
@@ -123,4 +126,134 @@ def _dress_with_level(unit: Row, level: Row | None) -> Row:
         "level_source": level["source"] if level else None,
         "fill_pct": ranking.pct(held, capacity) if held is not None else None,
         "headroom_wet_tonnes": round(capacity - held, 3) if held is not None else None,
+    }
+
+
+def set_storage_status(store: Store, actor: str | None, code: str, status: str) -> Row:
+    """Move a storage unit through its lifecycle; retiring needs empty."""
+    actor = require_actor(actor)
+    target = specs.require_choice(status, STORAGE_STATUSES, "status")
+    with store.transaction():
+        unit = store.fetch_code("sludge_storage_units", "sludge storage unit", code)
+        specs.require_transition(
+            "sludge storage unit", STORAGE_TRANSITIONS, str(unit["status"]), target
+        )
+        if target == "retired":
+            level = latest_level(store, str(unit["code"]))
+            if level is not None and float(level["level_wet_tonnes"]) > 0:
+                raise conflict("storage unit still holds sludge; empty it before retiring")
+        store.execute(
+            "UPDATE sludge_storage_units SET status = ? WHERE code = ?", (target, unit["code"])
+        )
+        store.audit(actor, "status", "sludge_storage_unit", str(unit["code"]), target)
+    return get_storage(store, str(unit["code"]))
+
+
+def record_level(
+    store: Store,
+    actor: str | None,
+    code: str,
+    storage_code: str,
+    read_on: str,
+    level_wet_tonnes: float,
+    source: str = "measured",
+) -> Row:
+    """Record one dated level; a unit has at most one reading a day."""
+    actor = require_actor(actor)
+    code = specs.require_code(code)
+    day = specs.parse_date(read_on, "read_on").isoformat()
+    level = specs.require_non_negative(level_wet_tonnes, "level_wet_tonnes")
+    checked_source = specs.require_choice(source, LEVEL_SOURCES, "source")
+    with store.transaction():
+        unit = store.fetch_code("sludge_storage_units", "sludge storage unit", storage_code)
+        if unit["status"] == "retired":
+            raise conflict("a retired storage unit takes no level readings")
+        if level > float(unit["capacity_wet_tonnes"]):
+            raise invalid("level_wet_tonnes", "exceeds the unit capacity")
+        if store.exists("sludge_storage_levels", code):
+            raise duplicate("sludge storage level", code)
+        clash = store.query_one(
+            "SELECT code FROM sludge_storage_levels WHERE storage_code = ? AND read_on = ?",
+            (unit["code"], day),
+        )
+        if clash is not None:
+            raise conflict(f"level for {day} is already recorded as {clash['code']}")
+        store.insert_row(
+            "sludge_storage_levels",
+            {
+                "code": code,
+                "storage_code": unit["code"],
+                "read_on": day,
+                "level_wet_tonnes": level,
+                "source": checked_source,
+                "created_at": specs.format_datetime(specs.now_utc()),
+            },
+        )
+        store.audit(actor, "level", "sludge_storage_unit", str(unit["code"]), f"{day} {level}")
+    return store.fetch_code("sludge_storage_levels", "sludge storage level", code)
+
+
+def storage_forecast(
+    store: Store, plant_code: str, as_of: str | None = None, lookback_days: int = 28
+) -> Row:
+    """Days of storage left at recent production, per plant.
+
+    Production is wet tonnes of batches produced in the lookback
+    window ending at ``as_of``; level is the latest reading of each
+    non-retired unit at or before that day. Days left is headroom
+    divided by mean daily production, stated with both inputs so the
+    figure can be reproduced; no production or no readings is a
+    partial answer, never a silent zero.
+    """
+    plant = plants.get_plant(store, plant_code)
+    day = specs.as_of_day(as_of)
+    window = specs.require_whole(lookback_days, "lookback_days", 1, 365)
+    since = day - timedelta(days=window - 1)
+    produced = store.query_one_required(
+        "SELECT COUNT(*) AS batches, COALESCE(SUM(wet_tonnes), 0) AS wet"
+        " FROM sludge_batches WHERE plant_code = ? AND produced_on >= ?"
+        " AND produced_on <= ? AND status <> 'rejected'",
+        (plant["code"], since.isoformat(), day.isoformat()),
+    )
+    units = [
+        unit for unit in list_storage(store, str(plant["code"])) if unit["status"] != "retired"
+    ]
+    levels = latest_levels(store, day.isoformat())
+    entries = []
+    for unit in units:
+        dressed = _dress_with_level(unit, levels.get(str(unit["code"])))
+        entries.append(
+            {
+                "storage_code": unit["code"],
+                "kind": unit["kind"],
+                "status": unit["status"],
+                "capacity_wet_tonnes": unit["capacity_wet_tonnes"],
+                "level_wet_tonnes": dressed["level_wet_tonnes"],
+                "fill_pct": dressed["fill_pct"],
+                "headroom_wet_tonnes": dressed["headroom_wet_tonnes"],
+            }
+        )
+    capacity = round(sum(float(unit["capacity_wet_tonnes"]) for unit in units), 3)
+    measured = [entry for entry in entries if entry["level_wet_tonnes"] is not None]
+    held = round(sum(float(entry["level_wet_tonnes"]) for entry in measured), 3)
+    headroom = round(capacity - held, 3) if measured else None
+    daily = float(produced["wet"]) / window
+    days_left = round(headroom / daily, 1) if headroom is not None and daily > 0 else None
+    return {
+        "plant_code": plant["code"],
+        "as_of": day.isoformat(),
+        "lookback_days": window,
+        "units": entries,
+        "capacity_wet_tonnes": capacity,
+        "level_wet_tonnes": held if measured else None,
+        "fill_pct": ranking.pct(held, capacity) if measured else None,
+        "headroom_wet_tonnes": headroom,
+        "produced_wet_tonnes": round(float(produced["wet"]), 3),
+        "produced_batches": int(produced["batches"]),
+        "daily_production_wet_tonnes": round(daily, 3),
+        "days_of_storage": days_left,
+        "full_on": (day + timedelta(days=math.ceil(days_left))).isoformat()
+        if days_left is not None
+        else None,
+        "partial": not units or len(measured) != len(units) or daily <= 0,
     }
