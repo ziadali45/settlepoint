@@ -350,3 +350,88 @@ def vehicle_ds_reasons(vehicle: Row, dry_solids_pct: float) -> list[str]:
     if dry_solids_pct > float(vehicle["max_dry_solids_pct"]):
         return ["cake_too_dry_for_vehicle"]
     return []
+
+
+def set_availability(
+    store: Store,
+    actor: str | None,
+    code: str,
+    vehicle_code: str,
+    available_on: str,
+    loads_available: int,
+) -> Row:
+    """State how many loads a vehicle may run on one day.
+
+    Days with no stated availability default to the vehicle's
+    ``max_loads_per_day`` while it is available; stating zero is how
+    a day off, inspection or driver absence is recorded.
+    """
+    actor = require_actor(actor)
+    code = specs.require_code(code)
+    day = specs.parse_date(available_on, "available_on").isoformat()
+    loads = specs.require_whole(loads_available, "loads_available", 0, 20)
+    with store.transaction():
+        vehicle = store.fetch_code("sludge_haul_vehicles", "sludge haul vehicle", vehicle_code)
+        if vehicle["status"] == "retired":
+            raise conflict("a retired vehicle takes no availability")
+        if loads > int(vehicle["max_loads_per_day"]):
+            raise invalid("loads_available", "exceeds the vehicle daily load maximum")
+        if store.exists("sludge_vehicle_availability", code):
+            raise duplicate("vehicle availability", code)
+        clash = store.query_one(
+            "SELECT code FROM sludge_vehicle_availability"
+            " WHERE vehicle_code = ? AND available_on = ?",
+            (vehicle["code"], day),
+        )
+        if clash is not None:
+            raise conflict(f"availability for {day} is already stated as {clash['code']}")
+        now = specs.format_datetime(specs.now_utc())
+        store.insert_row(
+            "sludge_vehicle_availability",
+            {
+                "code": code,
+                "vehicle_code": vehicle["code"],
+                "available_on": day,
+                "loads_available": loads,
+                "created_at": now,
+                "updated_at": now,
+            },
+        )
+        store.audit(actor, "availability", "sludge_haul_vehicle", str(vehicle["code"]), day)
+    return store.fetch_code("sludge_vehicle_availability", "vehicle availability", code)
+
+
+def list_availability(
+    store: Store, vehicle_code: str, since: str | None = None, until: str | None = None
+) -> list[Row]:
+    vehicle = store.fetch_code("sludge_haul_vehicles", "sludge haul vehicle", vehicle_code)
+    return store.query_all(
+        "SELECT * FROM sludge_vehicle_availability WHERE vehicle_code = ?"
+        " AND (? IS NULL OR available_on >= ?) AND (? IS NULL OR available_on <= ?)"
+        " ORDER BY available_on, code",
+        (vehicle["code"], *specs.optional_date_range(since, until)),
+    )
+
+
+def availability_by_day(
+    store: Store, vehicles: list[Row], days: list[str]
+) -> dict[tuple[str, str], int]:
+    """Load slots per vehicle-day; unstated days use the daily maximum."""
+    stated: dict[tuple[str, str], int] = {}
+    if vehicles and days:
+        rows = store.query_all(
+            "SELECT vehicle_code, available_on, loads_available"
+            " FROM sludge_vehicle_availability"
+            " WHERE available_on >= ? AND available_on <= ?",
+            (min(days), max(days)),
+        )
+        stated = {
+            (str(row["vehicle_code"]), str(row["available_on"])): int(row["loads_available"])
+            for row in rows
+        }
+    slots: dict[tuple[str, str], int] = {}
+    for vehicle in vehicles:
+        for day in days:
+            default = int(vehicle["max_loads_per_day"]) if vehicle["status"] == "available" else 0
+            slots[(str(vehicle["code"]), day)] = stated.get((str(vehicle["code"]), day), default)
+    return slots
