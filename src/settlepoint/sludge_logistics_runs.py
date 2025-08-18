@@ -23,10 +23,11 @@ remainder to the largest row, so row costs sum to the load cost.
 
 from __future__ import annotations
 
+from datetime import timedelta
 from typing import Any
 
-from settlepoint import plants, ranking, sludge_logistics, sludge_routes, specs
-from settlepoint.errors import duplicate, invalid
+from settlepoint import plants, ranking, sludge, sludge_logistics, sludge_routes, specs
+from settlepoint.errors import conflict, duplicate, invalid
 from settlepoint.store import Store, require_actor
 
 Row = dict[str, Any]
@@ -334,3 +335,143 @@ def _apply_option(
     existing["gate_cents"] = priced["gate_cents"]
     existing["haul_cents"] = priced["haul_cents"]
     return take
+
+
+def _share_load_costs(loads: list[Row]) -> None:
+    """Share each load's vehicle cost and CO2 across its rows exactly."""
+    for load in loads:
+        vehicle, outlet = load["vehicle"], load["outlet"]
+        distance = float(outlet["distance_km"])
+        total_cents = sludge_logistics.vehicle_load_cost_cents(vehicle, distance)
+        total_co2 = sludge_logistics.vehicle_load_co2_kg(vehicle, distance)
+        rows = load["rows"]
+        wet_total = sum(float(row["wet_tonnes"]) for row in rows)
+        shared = 0
+        for row in rows:
+            share = int(total_cents * float(row["wet_tonnes"]) / wet_total)
+            row["vehicle_cents"] = share
+            shared += share
+            row["co2_kg"] = round(total_co2 * float(row["wet_tonnes"]) / wet_total, 2)
+        largest = max(rows, key=lambda row: (float(row["wet_tonnes"]), str(row["batch_code"])))
+        largest["vehicle_cents"] = int(largest["vehicle_cents"]) + (total_cents - shared)
+        co2_gap = round(total_co2 - sum(float(row["co2_kg"]) for row in rows), 2)
+        largest["co2_kg"] = round(float(largest["co2_kg"]) + co2_gap, 2)
+        for row in rows:
+            row["cost_cents"] = (
+                int(row["gate_cents"]) + int(row["haul_cents"]) + int(row["vehicle_cents"])
+            )
+
+
+def build_run(store: Store, actor: str | None, code: str) -> Row:
+    """Run the greedy optimiser once over a draft run's candidates."""
+    actor = require_actor(actor)
+    with store.transaction():
+        run = store.fetch_code("sludge_logistics_runs", "sludge logistics run", code)
+        if run["status"] != "draft":
+            raise conflict(f"run is {run['status']}; only a draft can be built")
+        if assignments_of(store, str(run["code"])):
+            raise conflict("run already built; cancel it and start a new run")
+        monday = specs.parse_date(str(run["week_start"]), "week_start")
+        days = [(monday + timedelta(days=offset)).isoformat() for offset in range(5)]
+        sunday = (monday + timedelta(days=6)).isoformat()
+        scope = str(run["plant_code"]) if run["plant_code"] else None
+        outlets = sludge_routes.list_outlets(store, scope, status="active")
+        committed = _committed_outlet_wet(store, str(run["week_start"]), str(run["code"]))
+        remaining = {
+            str(outlet["code"]): max(
+                0.0,
+                float(outlet["weekly_capacity_wet_tonnes"])
+                - committed.get(str(outlet["code"]), 0.0),
+            )
+            for outlet in outlets
+        }
+        vehicles = sludge_logistics.list_vehicles(store, status="available")
+        slots = sludge_logistics.availability_by_day(store, vehicles, days)
+        urgent = _urgent_plants(store)
+        frozen = _frozen_batch_codes(store, str(run["code"]))
+        batches = [
+            batch
+            for batch in sludge.list_sludge_batches(store, scope)
+            if batch["status"] in sludge_routes.ELIGIBLE_BATCH_STATUSES
+            and str(batch["produced_on"]) <= sunday
+        ]
+        excluded = [str(b["code"]) for b in batches if str(b["code"]) in frozen]
+        candidates = [b for b in batches if str(b["code"]) not in frozen]
+        ranked = []
+        for batch in candidates:
+            feasible = [o for o in outlets if not sludge_routes.feasibility(batch, o)]
+            ranked.append(
+                (len(feasible), str(batch["produced_on"]), str(batch["code"]), batch, feasible)
+            )
+        ranked.sort(key=lambda item: item[:3])
+        loads: list[Row] = []
+        drafts: list[Row] = []
+        for _count, _produced, _code, batch, feasible in ranked:
+            left = float(batch["wet_tonnes"])
+            allowed = days[:2] if str(batch["plant_code"]) in urgent else days
+            while left > 0:
+                option = _best_option(
+                    run, batch, left, feasible, remaining, vehicles, loads, slots, allowed
+                )
+                if option is None:
+                    break
+                take = _apply_option(run, batch, option, loads, drafts, slots)
+                outlet_code = str(option["outlet"]["code"])
+                remaining[outlet_code] = round(remaining[outlet_code] - take, 6)
+                left = round(left - take, 6)
+            if left > 0:
+                reasons = _unassigned_reasons(
+                    batch,
+                    feasible,
+                    outlets,
+                    remaining,
+                    vehicles,
+                    str(batch["plant_code"]) in urgent,
+                )
+                drafts.append(
+                    {
+                        "batch_code": batch["code"],
+                        "outlet_code": None,
+                        "vehicle_code": None,
+                        "load_code": None,
+                        "scheduled_on": None,
+                        "wet_tonnes": round(left, 3),
+                        "dry_tonnes": round(left * float(batch["dry_solids_pct"]) / 100.0, 3),
+                        "gate_cents": 0,
+                        "haul_cents": 0,
+                        "vehicle_cents": 0,
+                        "cost_cents": 0,
+                        "co2_kg": 0.0,
+                        "status": "unassigned",
+                        "reasons": ",".join(reasons),
+                    }
+                )
+        _share_load_costs(loads)
+        now = specs.format_datetime(specs.now_utc())
+        for sequence, draft in enumerate(drafts, start=1):
+            draft.pop("_outlet", None)
+            draft.pop("_ds", None)
+            store.insert_row(
+                "sludge_logistics_assignments",
+                {
+                    "code": f"{run['code']}-A{sequence:02d}",
+                    "run_code": run["code"],
+                    **draft,
+                    "actual_wet_tonnes": None,
+                    "actual_cost_cents": None,
+                    "delivered_on": None,
+                    "created_at": now,
+                },
+            )
+        store.execute(
+            "UPDATE sludge_logistics_runs SET built_at = ? WHERE code = ?", (now, run["code"])
+        )
+        store.audit(
+            actor,
+            "build",
+            "sludge_logistics_run",
+            str(run["code"]),
+            f"loads={len(loads)} rows={len(drafts)}",
+        )
+    built = get_run(store, str(run["code"]))
+    return {**built, "excluded_batches": excluded}
