@@ -9,9 +9,10 @@ detour, and the saving is the rest.
 
 from __future__ import annotations
 
+from datetime import timedelta
 from typing import Any
 
-from settlepoint import ranking, sludge_logistics_runs
+from settlepoint import ranking, sludge_logistics, sludge_logistics_runs, specs
 from settlepoint.errors import invalid
 from settlepoint.store import Store
 
@@ -105,4 +106,115 @@ def compare_runs(store: Store, code: str, other_code: str) -> Row:
         ),
         "cheaper_per_dry_tonne": cheaper,
         "partial": bool(first["partial"] or second["partial"]),
+    }
+
+
+def fleet_schedule(store: Store, week_start: str, vehicle_code: str | None = None) -> Row:
+    """Loads per vehicle-day that week against stated availability."""
+    monday = specs.parse_date(week_start, "week_start")
+    if monday.weekday() != 0:
+        raise invalid("week_start", "must be a Monday")
+    days = [(monday + timedelta(days=offset)).isoformat() for offset in range(7)]
+    vehicles = sludge_logistics.list_vehicles(store)
+    if vehicle_code:
+        wanted = sludge_logistics.get_vehicle(store, vehicle_code)
+        vehicles = [v for v in vehicles if v["code"] == wanted["code"]]
+    slots = sludge_logistics.availability_by_day(store, vehicles, days)
+    rows = store.query_all(
+        "SELECT a.vehicle_code, a.scheduled_on, a.load_code, a.wet_tonnes,"
+        " a.cost_cents, b.plant_code AS batch_plant_code"
+        " FROM sludge_logistics_assignments a"
+        " JOIN sludge_logistics_runs r ON r.code = a.run_code"
+        " JOIN sludge_batches b ON b.code = a.batch_code"
+        " WHERE r.week_start = ? AND r.status IN ('draft', 'frozen')"
+        " AND a.status = 'assigned' ORDER BY a.scheduled_on, a.vehicle_code, a.load_code",
+        (monday.isoformat(),),
+    )
+    entries = []
+    for vehicle in vehicles:
+        mine = [row for row in rows if row["vehicle_code"] == vehicle["code"]]
+        day_rows = []
+        for day in days:
+            loads = {row["load_code"] for row in mine if row["scheduled_on"] == day}
+            if loads or slots.get((str(vehicle["code"]), day), 0):
+                day_rows.append(
+                    {
+                        "date": day,
+                        "loads": len(loads),
+                        "slots": slots.get((str(vehicle["code"]), day), 0),
+                        "wet_tonnes": ranking.total(
+                            [r for r in mine if r["scheduled_on"] == day], "wet_tonnes", 3
+                        ),
+                        "plants": sorted(
+                            {str(r["batch_plant_code"]) for r in mine if r["scheduled_on"] == day}
+                        ),
+                    }
+                )
+        entries.append(
+            {
+                "vehicle_code": vehicle["code"],
+                "plant_code": vehicle["plant_code"],
+                "status": vehicle["status"],
+                "capacity_wet_tonnes": vehicle["capacity_wet_tonnes"],
+                "loads": len({row["load_code"] for row in mine}),
+                "wet_tonnes": ranking.total(mine, "wet_tonnes", 3),
+                "cost_cents": sum(int(row["cost_cents"]) for row in mine),
+                "days": day_rows,
+                "overbooked_days": [
+                    day["date"] for day in day_rows if int(day["loads"]) > int(day["slots"])
+                ],
+            }
+        )
+    return {
+        "week_start": monday.isoformat(),
+        "vehicles": entries,
+        "loads": sum(int(entry["loads"]) for entry in entries),
+        "partial": not vehicles or any(entry["overbooked_days"] for entry in entries),
+    }
+
+
+def consolidation(store: Store, run_code: str) -> Row:
+    """How full each vehicle load in a run is, and what shares a load."""
+    run = sludge_logistics_runs.get_run(store, run_code)
+    rows = [row for row in run["assignment_rows"] if row["status"] == "assigned"]
+    vehicles = {str(v["code"]): v for v in sludge_logistics.list_vehicles(store)}
+    grouped: dict[str, list[Row]] = {}
+    for row in rows:
+        grouped.setdefault(str(row["load_code"]), []).append(row)
+    loads = []
+    for load_code, members in sorted(grouped.items()):
+        vehicle = vehicles[str(members[0]["vehicle_code"])]
+        wet = ranking.total(members, "wet_tonnes", 3)
+        capacity = float(vehicle["capacity_wet_tonnes"])
+        loads.append(
+            {
+                "load_code": load_code,
+                "vehicle_code": vehicle["code"],
+                "outlet_code": members[0]["outlet_code"],
+                "scheduled_on": members[0]["scheduled_on"],
+                "batches": sorted(str(row["batch_code"]) for row in members),
+                "plants": sorted({str(row["batch_plant_code"]) for row in members}),
+                "wet_tonnes": wet,
+                "capacity_wet_tonnes": capacity,
+                "fill_pct": ranking.pct(wet, capacity),
+                "cost_cents": sum(int(row["cost_cents"]) for row in members),
+            }
+        )
+    total_wet = ranking.total(loads, "wet_tonnes", 3)
+    total_capacity = ranking.total(loads, "capacity_wet_tonnes", 3)
+    vehicle_days: dict[tuple[str, str], set[str]] = {}
+    for load in loads:
+        key = (str(load["vehicle_code"]), str(load["scheduled_on"]))
+        vehicle_days.setdefault(key, set()).update(str(p) for p in load["plants"])
+    return {
+        "run_code": run["code"],
+        "loads": loads,
+        "load_count": len(loads),
+        "multi_batch_loads": sum(1 for load in loads if len(load["batches"]) > 1),
+        "low_fill_loads": sum(1 for load in loads if (load["fill_pct"] or 0) < 40),
+        "cross_plant_vehicle_days": sum(1 for served in vehicle_days.values() if len(served) > 1),
+        "wet_tonnes": total_wet,
+        "capacity_wet_tonnes": total_capacity,
+        "fill_pct": ranking.pct(total_wet, total_capacity),
+        "partial": not loads or bool(run["unassigned_rows"]),
     }
