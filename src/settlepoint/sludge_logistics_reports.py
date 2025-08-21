@@ -12,7 +12,14 @@ from __future__ import annotations
 from datetime import timedelta
 from typing import Any
 
-from settlepoint import ranking, sludge_logistics, sludge_logistics_runs, specs
+from settlepoint import (
+    ranking,
+    sludge,
+    sludge_logistics,
+    sludge_logistics_runs,
+    sludge_routes,
+    specs,
+)
 from settlepoint.errors import invalid
 from settlepoint.store import Store
 
@@ -217,4 +224,82 @@ def consolidation(store: Store, run_code: str) -> Row:
         "capacity_wet_tonnes": total_capacity,
         "fill_pct": ranking.pct(total_wet, total_capacity),
         "partial": not loads or bool(run["unassigned_rows"]),
+    }
+
+
+def backhaul_scan(store: Store, run_code: str) -> Row:
+    """Return-leg pickups: eligible cake at other plants a load passes.
+
+    For each load in the run, candidate batches are eligible cake at
+    a different plant that this run did not assign, which the load's
+    vehicle may carry and which has a feasible outlet at its own
+    plant. The saving is the separate load's vehicle cost less the
+    stated detour share; gate and haul fees are still paid either
+    way, so they are not claimed as saving.
+    """
+    run = sludge_logistics_runs.get_run(store, run_code)
+    rows = [row for row in run["assignment_rows"] if row["status"] == "assigned"]
+    assigned_batches = {str(row["batch_code"]) for row in rows}
+    vehicles = {str(v["code"]): v for v in sludge_logistics.list_vehicles(store)}
+    outlets = sludge_routes.list_outlets(store, status="active")
+    candidates = [
+        batch
+        for batch in sludge.list_sludge_batches(store)
+        if batch["status"] in sludge_routes.ELIGIBLE_BATCH_STATUSES
+        and str(batch["code"]) not in assigned_batches
+    ]
+    loads: dict[str, Row] = {}
+    for row in rows:
+        loads.setdefault(
+            str(row["load_code"]),
+            {
+                "vehicle_code": row["vehicle_code"],
+                "outlet_code": row["outlet_code"],
+                "scheduled_on": row["scheduled_on"],
+                "plants": set(),
+            },
+        )["plants"].add(str(row["batch_plant_code"]))
+    opportunities = []
+    for load_code, load in sorted(loads.items()):
+        vehicle = vehicles[str(load["vehicle_code"])]
+        for batch in candidates:
+            if str(batch["plant_code"]) in load["plants"]:
+                continue
+            if sludge_logistics.vehicle_ds_reasons(vehicle, float(batch["dry_solids_pct"])):
+                continue
+            feasible = [o for o in outlets if not sludge_routes.feasibility(batch, o)]
+            if not feasible:
+                continue
+            outlet = min(feasible, key=lambda o: (sludge_routes.unit_cost_cents(o), str(o["code"])))
+            separate = sludge_logistics.vehicle_load_cost_cents(
+                vehicle, float(outlet["distance_km"])
+            )
+            detour = int(separate * BACKHAUL_DETOUR_PCT / 100 + 0.5)
+            opportunities.append(
+                {
+                    "load_code": load_code,
+                    "vehicle_code": vehicle["code"],
+                    "scheduled_on": load["scheduled_on"],
+                    "from_outlet_code": load["outlet_code"],
+                    "batch_code": batch["code"],
+                    "plant_code": batch["plant_code"],
+                    "outlet_code": outlet["code"],
+                    "wet_tonnes": round(
+                        min(float(batch["wet_tonnes"]), float(vehicle["capacity_wet_tonnes"])), 3
+                    ),
+                    "separate_vehicle_cents": separate,
+                    "detour_cents": detour,
+                    "saving_cents": separate - detour,
+                }
+            )
+    opportunities.sort(
+        key=lambda row: (-int(row["saving_cents"]), str(row["load_code"]), str(row["batch_code"]))
+    )
+    return {
+        "run_code": run["code"],
+        "detour_pct": BACKHAUL_DETOUR_PCT,
+        "opportunities": opportunities[:20],
+        "opportunity_count": len(opportunities),
+        "best_saving_cents": opportunities[0]["saving_cents"] if opportunities else None,
+        "partial": not opportunities,
     }
