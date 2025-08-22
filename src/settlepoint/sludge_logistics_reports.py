@@ -403,3 +403,86 @@ def compare_logistics(store: Store, since: str, until: str) -> Row:
         "cheapest_plant",
         higher_is_better=False,
     )
+
+
+def watchlist(store: Store, as_of: str | None = None) -> Row:
+    """Storage near full, ageing unassigned cake, outlet shortfalls.
+
+    Ageing is eligible cake produced more than fourteen days before
+    ``as_of`` with no undelivered frozen assignment. An outlet
+    shortfall is a plant whose eligible wet tonnage exceeds the
+    summed weekly capacity of its active outlets, before dry-solids
+    bands are even considered.
+    """
+    day = specs.as_of_day(as_of)
+    entries: list[Row] = []
+    for unit in sludge_logistics.list_storage(store, status="active"):
+        fill = unit["fill_pct"]
+        if fill is not None and float(fill) >= WATCH_FILL_PCT:
+            entries.append(
+                {
+                    "kind": "storage_near_full",
+                    "code": unit["code"],
+                    "plant_code": unit["plant_code"],
+                    "fill_pct": fill,
+                    "headroom_wet_tonnes": unit["headroom_wet_tonnes"],
+                    "severity": "high" if float(fill) >= 95 else "watch",
+                }
+            )
+    frozen = store.query_all(
+        "SELECT DISTINCT a.batch_code FROM sludge_logistics_assignments a"
+        " JOIN sludge_logistics_runs r ON r.code = a.run_code"
+        " WHERE r.status = 'frozen' AND a.status = 'assigned'"
+        " AND a.actual_wet_tonnes IS NULL"
+    )
+    frozen_codes = {str(row["batch_code"]) for row in frozen}
+    eligible_by_plant: dict[str, float] = {}
+    for batch in sludge.list_sludge_batches(store):
+        if batch["status"] not in sludge_routes.ELIGIBLE_BATCH_STATUSES:
+            continue
+        plant_code = str(batch["plant_code"])
+        eligible_by_plant[plant_code] = eligible_by_plant.get(plant_code, 0.0) + float(
+            batch["wet_tonnes"]
+        )
+        produced = specs.parse_date(str(batch["produced_on"]), "produced_on")
+        age = (day - produced).days
+        if age > AGEING_DAYS and str(batch["code"]) not in frozen_codes:
+            entries.append(
+                {
+                    "kind": "ageing_unassigned_batch",
+                    "code": batch["code"],
+                    "plant_code": plant_code,
+                    "wet_tonnes": batch["wet_tonnes"],
+                    "age_days": age,
+                    "severity": "high" if age > 28 else "watch",
+                }
+            )
+    capacity_by_plant: dict[str, float] = {}
+    for outlet in sludge_routes.list_outlets(store, status="active"):
+        plant_code = str(outlet["plant_code"])
+        capacity_by_plant[plant_code] = capacity_by_plant.get(plant_code, 0.0) + float(
+            outlet["weekly_capacity_wet_tonnes"]
+        )
+    for plant_code, eligible in sorted(eligible_by_plant.items()):
+        capacity = capacity_by_plant.get(plant_code, 0.0)
+        if eligible > capacity:
+            entries.append(
+                {
+                    "kind": "outlet_capacity_shortfall",
+                    "code": plant_code,
+                    "plant_code": plant_code,
+                    "eligible_wet_tonnes": round(eligible, 3),
+                    "weekly_capacity_wet_tonnes": round(capacity, 3),
+                    "shortfall_wet_tonnes": round(eligible - capacity, 3),
+                    "severity": "high" if capacity == 0 else "watch",
+                }
+            )
+    entries.sort(key=lambda row: (row["severity"] != "high", row["kind"], str(row["code"])))
+    return {
+        "as_of": day.isoformat(),
+        "entries": entries,
+        "storage_near_full": sum(1 for e in entries if e["kind"] == "storage_near_full"),
+        "ageing_batches": sum(1 for e in entries if e["kind"] == "ageing_unassigned_batch"),
+        "outlet_shortfalls": sum(1 for e in entries if e["kind"] == "outlet_capacity_shortfall"),
+        "partial": bool(entries),
+    }
