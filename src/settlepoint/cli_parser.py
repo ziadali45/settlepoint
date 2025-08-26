@@ -36,6 +36,7 @@ from settlepoint.cli_parser_pump_chem import register_chem_supply, register_pump
 from settlepoint.cli_parser_resilience import register_cctv, register_resilience
 from settlepoint.cli_parser_resources import register_resources
 from settlepoint.cli_parser_reuse import register_reuse, register_valorisation
+from settlepoint.cli_parser_sludge_logistics import register_sludge_logistics
 from settlepoint.cli_parser_sludge_routes import register_sludge_routes, register_wet_weather
 from settlepoint.cli_parser_storm_compliance import register_storm_compliance
 from settlepoint.cli_parser_trade_charging import register_trade_charging
@@ -106,6 +107,7 @@ def build_parser() -> argparse.ArgumentParser:
     register_trade_charging(sub, leaf, group)
     register_storm_compliance(sub, leaf, group)
     register_carbon_accounting(sub, leaf, group)
+    register_sludge_logistics(sub, leaf, group)
     return parser
 
 

@@ -408,6 +408,23 @@ _READ_FIELD_AND_ADMIN = (
     "carbon_acct_summary",
     "carbon_acct_trend",
     "carbon_acct_watchlist",
+    "sludge_logistics_availability_list",
+    "sludge_logistics_backhaul",
+    "sludge_logistics_compare",
+    "sludge_logistics_consolidation",
+    "sludge_logistics_fleet_schedule",
+    "sludge_logistics_run_compare",
+    "sludge_logistics_run_list",
+    "sludge_logistics_run_show",
+    "sludge_logistics_run_variance",
+    "sludge_logistics_storage_forecast",
+    "sludge_logistics_storage_list",
+    "sludge_logistics_storage_show",
+    "sludge_logistics_summary",
+    "sludge_logistics_trend",
+    "sludge_logistics_vehicle_list",
+    "sludge_logistics_vehicle_show",
+    "sludge_logistics_watchlist",
 )
 
 READ_HANDLERS = frozenset(
@@ -466,6 +483,10 @@ SUPERVISOR_HANDLERS = frozenset(
         "carbon_acct_factor_retire",
         "carbon_acct_ledger_restate",
         "carbon_acct_project_status",
+        "sludge_logistics_run_cancel",
+        "sludge_logistics_run_freeze",
+        "sludge_logistics_storage_status",
+        "sludge_logistics_vehicle_status",
     }
 )
 
