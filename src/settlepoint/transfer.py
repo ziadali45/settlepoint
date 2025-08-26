@@ -241,6 +241,12 @@ _TABLE_ORDER: tuple[str, ...] = (
     "abatement_savings",
     "carbon_ledger_months",
     "carbon_ledger_lines",
+    "sludge_storage_units",
+    "sludge_storage_levels",
+    "sludge_haul_vehicles",
+    "sludge_vehicle_availability",
+    "sludge_logistics_runs",
+    "sludge_logistics_assignments",
     "audit_log",
 )
 
