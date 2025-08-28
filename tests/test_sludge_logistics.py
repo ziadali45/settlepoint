@@ -185,3 +185,89 @@ def test_run_build_consolidates_and_prices_exactly(store: Store, plant: dict[str
         sludge_logistics_runs.build_run(store, ACTOR, "RUN1")
     assert again.value.code == "conflict"
     assert [row["code"] for row in sludge_logistics_runs.list_runs(store, "NORTH")] == ["RUN1"]
+
+
+def test_run_infeasibility_is_explicit(store: Store, plant: dict[str, object]) -> None:
+    add_outlet(store, "LAND", capacity=15.0)
+    add_vehicle(store)
+    add_batch(store, "B1", 40.0)
+    sludge_logistics_runs.create_run(store, ACTOR, "RUN1", WEEK, plant_code="NORTH")
+    built = sludge_logistics_runs.build_run(store, ACTOR, "RUN1")
+    assert built["assigned_wet_tonnes"] == 15.0
+    assert built["unassigned_wet_tonnes"] == 25.0
+    assert built["partial"] is True
+    rows = built["assignment_rows"]
+    assert isinstance(rows, list)
+    unassigned = [row for row in rows if row["status"] == "unassigned"]
+    assert unassigned[0]["reasons"] == "outlet_capacity_exhausted"
+    assert unassigned[0]["outlet_code"] is None
+
+
+def test_run_ds_bands_and_no_outlet_reasons(store: Store, plant: dict[str, object]) -> None:
+    add_outlet(store, "DRYONLY", low=30.0, high=60.0)
+    add_vehicle(store, high=20.0)
+    add_batch(store, "B1", 10.0)
+    sludge_logistics_runs.create_run(store, ACTOR, "RUN1", WEEK, plant_code="NORTH")
+    built = sludge_logistics_runs.build_run(store, ACTOR, "RUN1")
+    rows = built["assignment_rows"]
+    assert isinstance(rows, list)
+    assert rows[0]["reasons"] == "cake_too_wet"
+    add_outlet(store, "LAND")
+    sludge_logistics_runs.create_run(store, ACTOR, "RUN2", WEEK, plant_code="NORTH")
+    built2 = sludge_logistics_runs.build_run(store, ACTOR, "RUN2")
+    rows2 = built2["assignment_rows"]
+    assert isinstance(rows2, list)
+    assert rows2[0]["reasons"] == "vehicle_ds_band"
+
+
+def test_objectives_choose_different_vehicles(store: Store, plant: dict[str, object]) -> None:
+    add_outlet(store, "LAND")
+    add_vehicle(store, "DIRTY", fixed="0", per_km="0", co2=2.0, loads=1)
+    add_vehicle(store, "CLEAN", fixed="50.00", per_km="2.00", co2=0.1, loads=1)
+    add_batch(store, "B1", 10.0)
+    sludge_logistics_runs.create_run(store, ACTOR, "COST", WEEK, plant_code="NORTH")
+    cost_run = sludge_logistics_runs.build_run(store, ACTOR, "COST")
+    sludge_logistics_runs.create_run(
+        store, ACTOR, "EMIT", WEEK, objective="emissions", plant_code="NORTH"
+    )
+    emit_run = sludge_logistics_runs.build_run(store, ACTOR, "EMIT")
+    cost_rows = cost_run["assignment_rows"]
+    emit_rows = emit_run["assignment_rows"]
+    assert isinstance(cost_rows, list) and isinstance(emit_rows, list)
+    assert cost_rows[0]["vehicle_code"] == "DIRTY"
+    assert emit_rows[0]["vehicle_code"] == "CLEAN"
+    assert emit_run["co2_kg"] == 2.0
+    with pytest.raises(DomainError) as balanced:
+        sludge_logistics_runs.create_run(
+            store, ACTOR, "BAL", WEEK, objective="balanced", plant_code="NORTH"
+        )
+    assert balanced.value.code == "invalid_input"
+    sludge_logistics_runs.create_run(
+        store,
+        ACTOR,
+        "BAL",
+        WEEK,
+        objective="balanced",
+        plant_code="NORTH",
+        carbon_cents_per_kg=100000,
+    )
+    bal_run = sludge_logistics_runs.build_run(store, ACTOR, "BAL")
+    bal_rows = bal_run["assignment_rows"]
+    assert isinstance(bal_rows, list)
+    assert bal_rows[0]["vehicle_code"] == "CLEAN"
+
+
+def test_urgent_storage_window(store: Store, plant: dict[str, object]) -> None:
+    sludge_logistics.create_storage(store, ACTOR, "SILO1", "NORTH", "Silo", "silo", 100.0)
+    sludge_logistics.record_level(store, ACTOR, "L1", "SILO1", "2026-03-01", 95.0)
+    add_outlet(store, "LAND")
+    add_vehicle(store)
+    sludge_logistics.set_availability(store, ACTOR, "A1", "V1", WEEK, 0)
+    sludge_logistics.set_availability(store, ACTOR, "A2", "V1", "2026-03-03", 0)
+    add_batch(store, "B1", 10.0)
+    sludge_logistics_runs.create_run(store, ACTOR, "RUN1", WEEK, plant_code="NORTH")
+    built = sludge_logistics_runs.build_run(store, ACTOR, "RUN1")
+    assert built["assigned_wet_tonnes"] == 0.0
+    rows = built["assignment_rows"]
+    assert isinstance(rows, list)
+    assert rows[0]["reasons"] == "storage_urgent_window"
