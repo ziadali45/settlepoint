@@ -129,3 +129,59 @@ def test_storage_levels_status_and_forecast(store: Store, plant: dict[str, objec
     with pytest.raises(DomainError) as actor:
         sludge_logistics.create_storage(store, None, "S2", "NORTH", "x", "tank", 10.0)
     assert actor.value.code == "actor_required"
+
+
+def test_vehicle_pricing_availability_and_status(store: Store, plant: dict[str, object]) -> None:
+    add_vehicle(store)
+    vehicle = sludge_logistics.get_vehicle(store, "V1")
+    assert vehicle["fixed_cents_per_load"] == 1000
+    assert vehicle["cost_per_km"] == "1.50"
+    assert sludge_logistics.vehicle_load_cost_cents(vehicle, 10.0) == 4000
+    assert sludge_logistics.vehicle_load_co2_kg(vehicle, 10.0) == 16.0
+    assert sludge_logistics.vehicle_ds_reasons(vehicle, 5.0) == ["cake_too_wet_for_vehicle"]
+    assert sludge_logistics.vehicle_ds_reasons(vehicle, 25.0) == []
+    with pytest.raises(DomainError):
+        add_vehicle(store, "VBAD", low=41.0, high=40.0)
+    stated = sludge_logistics.set_availability(store, ACTOR, "A1", "V1", WEEK, 1)
+    assert stated["loads_available"] == 1
+    with pytest.raises(DomainError) as over:
+        sludge_logistics.set_availability(store, ACTOR, "A2", "V1", "2026-03-03", 3)
+    assert over.value.code == "invalid_input"
+    with pytest.raises(DomainError) as dup:
+        sludge_logistics.set_availability(store, ACTOR, "A3", "V1", WEEK, 0)
+    assert dup.value.code == "conflict"
+    rows = sludge_logistics.list_availability(store, "V1", WEEK, "2026-03-08")
+    assert [row["code"] for row in rows] == ["A1"]
+    slots = sludge_logistics.availability_by_day(store, [vehicle], [WEEK, "2026-03-03"])
+    assert slots[("V1", WEEK)] == 1
+    assert slots[("V1", "2026-03-03")] == 2
+    down = sludge_logistics.set_vehicle_status(store, ACTOR, "V1", "maintenance")
+    assert down["status"] == "maintenance"
+    assert sludge_logistics.vehicle_ds_reasons(down, 25.0) == ["vehicle_maintenance"]
+    assert [row["code"] for row in sludge_logistics.list_vehicles(store, "NORTH")] == ["V1"]
+
+
+def test_run_build_consolidates_and_prices_exactly(store: Store, plant: dict[str, object]) -> None:
+    built = seed_run(store)
+    assert built["partial"] is False
+    assert built["loads"] == 2
+    assert built["assigned_wet_tonnes"] == 40.0
+    assert built["assigned_dry_tonnes"] == 10.0
+    assert built["gate_cents"] == 160000
+    assert built["haul_cents"] == 20000
+    assert built["vehicle_cents"] == 8000
+    assert built["total_cost_cents"] == 188000
+    assert built["co2_kg"] == 32.0
+    assert built["cost_per_dry_tonne_cents"] == 18800
+    rows = built["assignment_rows"]
+    assert isinstance(rows, list)
+    by_batch = {(row["batch_code"], row["load_code"]): row for row in rows}
+    assert by_batch[("B1", "RUN1-L01")]["cost_cents"] == 94000
+    assert by_batch[("B1", "RUN1-L02")]["vehicle_cents"] == 2000
+    assert by_batch[("B2", "RUN1-L02")]["cost_cents"] == 47000
+    assert {row["outlet_code"] for row in rows} == {"LAND"}
+    assert {row["scheduled_on"] for row in rows} == {WEEK}
+    with pytest.raises(DomainError) as again:
+        sludge_logistics_runs.build_run(store, ACTOR, "RUN1")
+    assert again.value.code == "conflict"
+    assert [row["code"] for row in sludge_logistics_runs.list_runs(store, "NORTH")] == ["RUN1"]
