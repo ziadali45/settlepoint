@@ -4,7 +4,15 @@ from __future__ import annotations
 
 import pytest
 
-from settlepoint import sludge, sludge_logistics, sludge_logistics_runs, sludge_routes
+from settlepoint import (
+    plants,
+    sludge,
+    sludge_logistics,
+    sludge_logistics_reports,
+    sludge_logistics_runs,
+    sludge_logistics_summary,
+    sludge_routes,
+)
 from settlepoint.errors import DomainError
 from settlepoint.store import Store
 from tests.conftest import ACTOR
@@ -271,3 +279,99 @@ def test_urgent_storage_window(store: Store, plant: dict[str, object]) -> None:
     rows = built["assignment_rows"]
     assert isinstance(rows, list)
     assert rows[0]["reasons"] == "storage_urgent_window"
+
+
+def test_freeze_delivery_variance_and_reports(store: Store, plant: dict[str, object]) -> None:
+    built = seed_run(store)
+    rows = built["assignment_rows"]
+    assert isinstance(rows, list)
+    first = str(rows[0]["code"])
+    with pytest.raises(DomainError) as draft:
+        sludge_logistics_runs.record_delivery(store, ACTOR, first, 19.0, 90000, WEEK)
+    assert draft.value.code == "conflict"
+    frozen = sludge_logistics_runs.transition_run(store, ACTOR, "RUN1", "frozen")
+    assert frozen["status"] == "frozen"
+    assert frozen["frozen_at"] is not None
+    delivered = sludge_logistics_runs.record_delivery(store, ACTOR, first, 19.0, 90000, WEEK)
+    assert delivered["actual_wet_tonnes"] == 19.0
+    with pytest.raises(DomainError):
+        sludge_logistics_runs.record_delivery(store, ACTOR, first, 19.0, 90000, WEEK)
+    with pytest.raises(DomainError) as cancel:
+        sludge_logistics_runs.transition_run(store, ACTOR, "RUN1", "cancelled")
+    assert cancel.value.code == "conflict"
+    variance = sludge_logistics_reports.run_variance(store, "RUN1")
+    assert variance["delivered"] == 1
+    assert variance["outstanding"] == 2
+    assert variance["cost_variance_cents"] == -4000
+    assert variance["partial"] is True
+    consolidation = sludge_logistics_reports.consolidation(store, "RUN1")
+    assert consolidation["load_count"] == 2
+    assert consolidation["multi_batch_loads"] == 1
+    assert consolidation["fill_pct"] == 100.0
+    schedule = sludge_logistics_reports.fleet_schedule(store, WEEK)
+    vehicles = schedule["vehicles"]
+    assert isinstance(vehicles, list)
+    assert vehicles[0]["loads"] == 2
+    assert schedule["partial"] is False
+    summary = sludge_logistics_summary.logistics_summary(store, "NORTH", WEEK, "2026-03-08")
+    assert summary["runs"] == 1
+    assert summary["total_cost_cents"] == 188000
+    assert summary["delivery_variance_cents"] == -4000
+    assert summary["partial"] is False
+    trend = sludge_logistics_summary.logistics_trend(store, "NORTH")
+    months = trend["months"]
+    assert isinstance(months, list)
+    assert months[0]["month"] == "2026-03"
+    assert trend["total_cost_cents"] == 188000
+    plants.create_plant(store, ACTOR, "SOUTH", "South Works", 10000.0)
+    compare = sludge_logistics_summary.compare_logistics(store, WEEK, "2026-03-08")
+    assert compare["cheapest_plant"] == "NORTH"
+    assert compare["partial"] is True
+
+
+def test_backhaul_and_watchlist(store: Store, plant: dict[str, object]) -> None:
+    plants.create_plant(store, ACTOR, "SOUTH", "South Works", 10000.0)
+    seed_run(store)
+    add_outlet(store, "SLAND", plant="SOUTH")
+    add_batch(store, "SB1", 10.0, plant="SOUTH", produced="2026-01-20")
+    scan = sludge_logistics_reports.backhaul_scan(store, "RUN1")
+    assert scan["opportunity_count"] == 2
+    opportunities = scan["opportunities"]
+    assert isinstance(opportunities, list)
+    assert opportunities[0]["batch_code"] == "SB1"
+    assert opportunities[0]["separate_vehicle_cents"] == 4000
+    assert opportunities[0]["detour_cents"] == 1000
+    assert opportunities[0]["saving_cents"] == 3000
+    sludge_logistics.create_storage(store, ACTOR, "SILO1", "NORTH", "Silo", "silo", 100.0)
+    sludge_logistics.record_level(store, ACTOR, "L1", "SILO1", "2026-03-01", 90.0)
+    watch = sludge_logistics_summary.watchlist(store, WEEK)
+    assert watch["storage_near_full"] == 1
+    assert watch["ageing_batches"] == 1
+    assert watch["partial"] is True
+    kinds = {entry["kind"] for entry in watch["entries"]}  # type: ignore[union-attr]
+    assert "ageing_unassigned_batch" in kinds
+
+
+def test_run_validation_and_compare(store: Store, plant: dict[str, object]) -> None:
+    with pytest.raises(DomainError) as monday:
+        sludge_logistics_runs.create_run(store, ACTOR, "RUN1", "2026-03-03")
+    assert monday.value.code == "invalid_input"
+    seed_run(store)
+    with pytest.raises(DomainError) as dup:
+        sludge_logistics_runs.create_run(store, ACTOR, "RUN1", WEEK)
+    assert dup.value.code == "duplicate"
+    sludge_logistics_runs.create_run(store, ACTOR, "RUN2", WEEK, plant_code="NORTH")
+    with pytest.raises(DomainError) as unbuilt:
+        sludge_logistics_runs.transition_run(store, ACTOR, "RUN2", "frozen")
+    assert unbuilt.value.code == "conflict"
+    cancelled = sludge_logistics_runs.transition_run(store, ACTOR, "RUN2", "cancelled")
+    assert cancelled["status"] == "cancelled"
+    sludge_logistics_runs.create_run(
+        store, ACTOR, "RUN3", WEEK, objective="emissions", plant_code="NORTH"
+    )
+    sludge_logistics_runs.build_run(store, ACTOR, "RUN3")
+    compared = sludge_logistics_reports.compare_runs(store, "RUN1", "RUN3")
+    assert compared["cost_difference_cents"] == 0
+    assert compared["cheaper_per_dry_tonne"] is None
+    with pytest.raises(DomainError):
+        sludge_logistics_reports.compare_runs(store, "RUN1", "RUN1")
