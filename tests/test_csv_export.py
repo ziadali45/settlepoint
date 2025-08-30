@@ -97,6 +97,8 @@ def test_lab_results_csv_and_bad_dataset(
         "carbon_ledger",
         "carbon_ledger_lines",
         "abatement_savings",
+        "sludge_storage_levels",
+        "sludge_logistics_assignments",
     }
 
 

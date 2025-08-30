@@ -133,7 +133,12 @@ and `requirements-build.lock`.
      outlet pricing and feasibility (`sludge_routes`), weekly
      cheapest-feasible route plans (`sludge_route_plans`), plan
      delivery, variance, schedule and outlet utilisation
-     (`sludge_route_delivery`); energy
+     (`sludge_route_delivery`), sludge storage units, levels and the
+     haul fleet (`sludge_logistics`), logistics optimisation runs
+     (`sludge_logistics_runs`, placement engine in
+     `sludge_logistics_optimise`, variance/fleet/backhaul reporting in
+     `sludge_logistics_reports`, summary/trend/compare/watchlist in
+     `sludge_logistics_summary`); energy
      meters, daily readings and kWh/m3 intensity (`energy`);
      tanker scheduling against daily capacity and time windows
      (`tankers`), sludge landbank nutrient loading (`landbank`),
@@ -251,8 +256,8 @@ and `requirements-build.lock`.
      JSON export/import and backup/restore (`transfer`), CSV dataset
      exports (`csv_export`, datasets in `csv_datasets_operations`,
      `csv_datasets_resilience`, `csv_datasets_trade_charging`,
-     `csv_datasets_storm_compliance` and
-     `csv_datasets_carbon_accounting`),
+     `csv_datasets_storm_compliance`, `csv_datasets_carbon_accounting`
+     and `csv_datasets_sludge_logistics`),
      database health (`health`),
      Prometheus-format operational metrics (`metrics`),
      data-quality audit worklist (`data_quality`).
@@ -272,7 +277,8 @@ and `requirements-build.lock`.
    `cli_parser_reuse`, `cli_parser_pump_chem`,
    `cli_parser_odour_trade`, `cli_parser_resilience`,
    `cli_parser_lab`, `cli_parser_trade_charging`,
-   `cli_parser_storm_compliance`, `cli_parser_carbon_accounting`),
+   `cli_parser_storm_compliance`, `cli_parser_carbon_accounting`,
+   `cli_parser_sludge_logistics`),
    thin handlers (`cli_handlers_ops`, `cli_handlers_network`,
    `cli_handlers_resources`, `cli_handlers_admin`,
    `cli_handlers_analytics`, `cli_handlers_process`,
@@ -287,7 +293,8 @@ and `requirements-build.lock`.
    `cli_handlers_pump_chem`, `cli_handlers_odour_trade`,
    `cli_handlers_resilience`, `cli_handlers_lab`,
    `cli_handlers_trade_charging`, `cli_handlers_storm_compliance`,
-   `cli_handlers_carbon_accounting`, shared types in
+   `cli_handlers_carbon_accounting`, `cli_handlers_sludge_logistics`,
+   shared types in
    `cli_support`) that unpack arguments, call one domain function and
    decide the exit code, text rendering (`cli_render`), and the entry
    point (`cli`) that resolves

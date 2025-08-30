@@ -45,7 +45,8 @@ cctv_defects, lab_capacity_days, lab_validation_studies,
 lab_qc_results, charge_strength_samples, charge_adjustments,
 charge_reconciliations, storm_return_snapshots, storm_monitor_days,
 storm_investigations, carbon_ledger, carbon_ledger_lines,
-abatement_savings; optional
+abatement_savings, sludge_storage_levels, sludge_logistics_assignments;
+optional
 `--plant`/`--since`/`--until` filters),
 `import`, `backup`,
 `restore`, `audit`. Roles: `role set`, `role list`, `role remove`
@@ -645,6 +646,44 @@ items), `storm-compliance summary`, `storm-compliance trend`,
 `storm-compliance compare` (rank plants by rainfall-adjusted
 spills), `storm-compliance catchment-compare`,
 `storm-compliance year-on-year`.
+
+Sludge logistics: `sludge-logistics storage-add` (silo/tank/bay/
+lagoon wet capacity), `sludge-logistics storage-list`,
+`sludge-logistics storage-show` (exit 1 at 85% full or not active),
+`sludge-logistics storage-status` (supervisor; retiring needs an
+empty unit), `sludge-logistics level-record` (one dated level per
+unit-day), `sludge-logistics storage-forecast` (days of storage at
+recent production; exit 1 when partial or under seven days),
+`sludge-logistics vehicle-add` (wet capacity, dry-solids band,
+fixed plus round-trip per-kilometre load pricing, fleet CO2 factor),
+`sludge-logistics vehicle-list`, `sludge-logistics vehicle-show`,
+`sludge-logistics vehicle-status` (supervisor; exit 1 unless
+available), `sludge-logistics availability-set` (loads a vehicle may
+run one day; unstated days default to its daily maximum),
+`sludge-logistics availability-list`, `sludge-logistics run-create`
+(weekly run, cost/emissions/balanced objective with a stated carbon
+price), `sludge-logistics run-list`, `sludge-logistics run-show`
+(exit 1 with unassigned tonnage), `sludge-logistics run-build`
+(stated greedy assignment of batches to outlet and vehicle load
+under capacity, dry-solids, slot and urgent-storage constraints;
+unplaceable tonnage is an explicit unassigned row, exit 1),
+`sludge-logistics run-freeze` (supervisor; freezes inputs and
+assignments, exit 1 when partial), `sludge-logistics run-cancel`
+(supervisor), `sludge-logistics delivery-record` (actual wet tonnes
+and cost against a frozen assignment),
+`sludge-logistics fleet-schedule` (loads per vehicle-day against
+availability),
+`sludge-logistics consolidation` (load fill, multi-batch and
+cross-plant vehicle-days; exit 1 on low-fill loads),
+`sludge-logistics backhaul` (return-leg pickup opportunities with a
+stated detour saving; exit 1 when none),
+`sludge-logistics run-compare` (two runs as alternatives),
+`sludge-logistics run-variance` (planned versus delivered),
+`sludge-logistics summary`,
+`sludge-logistics trend`, `sludge-logistics compare` (rank plants by
+cost per dry tonne), `sludge-logistics watchlist` (storage near
+full, ageing unassigned batches, outlet capacity shortfalls; exit 1
+with entries).
 
 Permit forecasting: `permit-forecast forecast` (recent effluent
 lab trend bucketed by the limit averaging period, projected
