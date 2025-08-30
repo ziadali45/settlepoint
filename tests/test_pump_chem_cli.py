@@ -270,7 +270,7 @@ def test_transfer_round_trip_and_csv(
         store, ACTOR, "RUN1", "PS1", "2026-03-01", 360.0, 10.0, 2.0, 1.5, hour=23
     )
     bundle = transfer.export_bundle(store)
-    assert bundle["schema_version"] == 92
+    assert bundle["schema_version"] == 94
     assert len(bundle["data"]["pump_stations"]) == 1
     assert len(bundle["data"]["pump_curve_points"]) == 4
     assert len(bundle["data"]["pump_run_selections"]) == 1
