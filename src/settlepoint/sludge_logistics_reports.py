@@ -138,7 +138,7 @@ def fleet_schedule(store: Store, week_start: str, vehicle_code: str | None = Non
     entries = []
     for vehicle in vehicles:
         mine = [row for row in rows if row["vehicle_code"] == vehicle["code"]]
-        day_rows = []
+        day_rows: list[Row] = []
         for day in days:
             loads = {row["load_code"] for row in mine if row["scheduled_on"] == day}
             if loads or slots.get((str(vehicle["code"]), day), 0):
