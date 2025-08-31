@@ -263,6 +263,9 @@ def test_objectives_choose_different_vehicles(store: Store, plant: dict[str, obj
     bal_rows = bal_run["assignment_rows"]
     assert isinstance(bal_rows, list)
     assert bal_rows[0]["vehicle_code"] == "CLEAN"
+    compared = sludge_logistics_reports.compare_runs(store, "COST", "EMIT")
+    assert compared["cheaper_per_dry_tonne"] == "COST"
+    assert compared["cost_difference_cents"] > 0
 
 
 def test_urgent_storage_window(store: Store, plant: dict[str, object]) -> None:
@@ -375,3 +378,87 @@ def test_run_validation_and_compare(store: Store, plant: dict[str, object]) -> N
     assert compared["cheaper_per_dry_tonne"] is None
     with pytest.raises(DomainError):
         sludge_logistics_reports.compare_runs(store, "RUN1", "RUN1")
+
+
+def test_logistics_edge_cases(store: Store, plant: dict[str, object]) -> None:
+    sludge_logistics.create_storage(store, ACTOR, "SILO1", "NORTH", "Silo", "silo", 100.0)
+    sludge_logistics.record_level(store, ACTOR, "L1", "SILO1", "2026-03-01", 10.0)
+    with pytest.raises(DomainError) as dup_level:
+        sludge_logistics.record_level(store, ACTOR, "L1", "SILO1", "2026-03-02", 10.0)
+    assert dup_level.value.code == "duplicate"
+    add_vehicle(store)
+    sludge_logistics.set_vehicle_status(store, ACTOR, "V1", "retired")
+    with pytest.raises(DomainError) as retired:
+        sludge_logistics.set_availability(store, ACTOR, "A1", "V1", WEEK, 1)
+    assert retired.value.code == "conflict"
+    assert sludge_logistics.availability_by_day(store, [], []) == {}
+    with pytest.raises(DomainError) as long_code:
+        sludge_logistics_runs.create_run(store, ACTOR, "R" * 57, WEEK)
+    assert long_code.value.code == "invalid_input"
+    with pytest.raises(DomainError) as monday:
+        sludge_logistics_reports.fleet_schedule(store, "2026-03-03")
+    assert monday.value.code == "invalid_input"
+    schedule = sludge_logistics_reports.fleet_schedule(store, WEEK, "V1")
+    assert schedule["loads"] == 0
+
+
+def test_no_vehicle_and_no_slot_reasons(store: Store, plant: dict[str, object]) -> None:
+    add_outlet(store, "LAND")
+    add_batch(store, "B1", 10.0)
+    sludge_logistics_runs.create_run(store, ACTOR, "RUN1", WEEK, plant_code="NORTH")
+    built = sludge_logistics_runs.build_run(store, ACTOR, "RUN1")
+    rows = built["assignment_rows"]
+    assert isinstance(rows, list)
+    assert rows[0]["reasons"] == "no_available_vehicles"
+    add_vehicle(store)
+    for offset, day in enumerate(
+        ["2026-03-02", "2026-03-03", "2026-03-04", "2026-03-05", "2026-03-06"]
+    ):
+        sludge_logistics.set_availability(store, ACTOR, f"A{offset}", "V1", day, 0)
+    sludge_logistics_runs.create_run(store, ACTOR, "RUN2", WEEK, plant_code="NORTH")
+    built2 = sludge_logistics_runs.build_run(store, ACTOR, "RUN2")
+    rows2 = built2["assignment_rows"]
+    assert isinstance(rows2, list)
+    assert rows2[0]["reasons"] == "no_vehicle_capacity"
+    sludge_logistics_runs.transition_run(store, ACTOR, "RUN2", "frozen")
+    with pytest.raises(DomainError) as rebuild:
+        sludge_logistics_runs.build_run(store, ACTOR, "RUN2")
+    assert rebuild.value.code == "conflict"
+    with pytest.raises(DomainError) as unassigned:
+        sludge_logistics_runs.record_delivery(store, ACTOR, str(rows2[0]["code"]), 10.0, 100, WEEK)
+    assert unassigned.value.code == "conflict"
+
+
+def test_delivery_window_and_cheaper_compare(store: Store, plant: dict[str, object]) -> None:
+    seed_run(store)
+    sludge_logistics_runs.transition_run(store, ACTOR, "RUN1", "frozen")
+    run = sludge_logistics_runs.get_run(store, "RUN1")
+    rows = run["assignment_rows"]
+    assert isinstance(rows, list)
+    with pytest.raises(DomainError) as window:
+        sludge_logistics_runs.record_delivery(
+            store, ACTOR, str(rows[0]["code"]), 10.0, 100, "2026-04-01"
+        )
+    assert window.value.code == "invalid_input"
+    sludge_logistics_runs.create_run(store, ACTOR, "RUN2", "2026-03-09", plant_code="NORTH")
+    rebuilt = sludge_logistics_runs.build_run(store, ACTOR, "RUN2")
+    assert sorted(rebuilt["excluded_batches"]) == ["B1", "B2"]  # type: ignore[arg-type]
+    assert rebuilt["assigned_wet_tonnes"] == 0.0
+
+
+def test_backhaul_skips_and_shortfall_severity(store: Store, plant: dict[str, object]) -> None:
+    plants.create_plant(store, ACTOR, "SOUTH", "South Works", 10000.0)
+    seed_run(store)
+    add_batch(store, "SB1", 10.0, plant="SOUTH", ds=45.0)
+    add_batch(store, "SB2", 10.0, plant="SOUTH", ds=25.0)
+    scan = sludge_logistics_reports.backhaul_scan(store, "RUN1")
+    assert scan["opportunity_count"] == 0
+    assert scan["partial"] is True
+    watch = sludge_logistics_summary.watchlist(store, WEEK)
+    shortfalls = [
+        entry
+        for entry in watch["entries"]  # type: ignore[union-attr]
+        if entry["kind"] == "outlet_capacity_shortfall"
+    ]
+    assert shortfalls[0]["plant_code"] == "SOUTH"
+    assert shortfalls[0]["severity"] == "high"

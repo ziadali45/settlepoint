@@ -89,6 +89,9 @@ def test_sludge_logistics_cli(cli_ok: CliRunner, cli: CliRunner, db: str) -> Non
     )
     assert code == 1
     assert summary["unassigned_wet_tonnes"] == 25.0
+    _ok(cli_ok, "sludge-logistics run-create RUN3 --week-start 2026-03-09 --plant NORTH")
+    cancelled = _ok(cli_ok, "sludge-logistics run-cancel RUN3")
+    assert cancelled["status"] == "cancelled"
     code, error = _run(cli, "sludge-logistics run-create RUN2 --week-start 2026-03-03")
     assert code == 2
     assert error["error"] == "invalid_input"
