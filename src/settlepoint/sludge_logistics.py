@@ -49,8 +49,8 @@ def create_storage(
     actor: str | None,
     code: str,
     plant_code: str,
-    name: str,
-    kind: str,
+    storage_name: str,
+    storage_kind: str,
     capacity_wet_tonnes: float,
 ) -> Row:
     """Register a storage unit at a plant with its wet capacity."""
@@ -61,8 +61,8 @@ def create_storage(
         specs.require_code(code),
         plant_code,
         {
-            "name": specs.require_text(name, "name"),
-            "kind": specs.require_choice(kind, STORAGE_KINDS, "kind"),
+            "name": specs.require_text(storage_name, "name"),
+            "kind": specs.require_choice(storage_kind, STORAGE_KINDS, "kind"),
             "capacity_wet_tonnes": specs.require_positive(
                 capacity_wet_tonnes, "capacity_wet_tonnes"
             ),

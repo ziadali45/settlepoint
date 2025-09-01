@@ -175,13 +175,14 @@ def _committed_outlet_wet(store: Store, week_start: str, exclude_run: str) -> di
     return committed
 
 
-def _frozen_batch_codes(store: Store, exclude_run: str) -> set[str]:
+def frozen_batch_codes(store: Store, exclude_run: str | None = None) -> set[str]:
+    """Batches held by undelivered frozen assignments."""
     rows = store.query_all(
         "SELECT DISTINCT a.batch_code FROM sludge_logistics_assignments a"
         " JOIN sludge_logistics_runs r ON r.code = a.run_code"
-        " WHERE r.code != ? AND r.status = 'frozen' AND a.status = 'assigned'"
-        " AND a.actual_wet_tonnes IS NULL",
-        (exclude_run,),
+        " WHERE (? IS NULL OR r.code != ?) AND r.status = 'frozen'"
+        " AND a.status = 'assigned' AND a.actual_wet_tonnes IS NULL",
+        (exclude_run, exclude_run),
     )
     return {str(row["batch_code"]) for row in rows}
 
@@ -257,7 +258,7 @@ def build_run(store: Store, actor: str | None, code: str) -> Row:
         vehicles = sludge_logistics.list_vehicles(store, status="available")
         slots = sludge_logistics.availability_by_day(store, vehicles, days)
         urgent = _urgent_plants(store)
-        frozen = _frozen_batch_codes(store, str(run["code"]))
+        frozen = frozen_batch_codes(store, str(run["code"]))
         batches = [
             batch
             for batch in sludge.list_sludge_batches(store, scope)

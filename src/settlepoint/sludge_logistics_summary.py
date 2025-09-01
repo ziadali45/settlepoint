@@ -4,7 +4,16 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import plants, queries, ranking, sludge, sludge_logistics, sludge_routes, specs
+from settlepoint import (
+    plants,
+    queries,
+    ranking,
+    sludge,
+    sludge_logistics,
+    sludge_logistics_runs,
+    sludge_routes,
+    specs,
+)
 from settlepoint.store import Store
 
 Row = dict[str, Any]
@@ -127,13 +136,7 @@ def watchlist(store: Store, as_of: str | None = None) -> Row:
                     "severity": "high" if float(fill) >= 95 else "watch",
                 }
             )
-    frozen = store.query_all(
-        "SELECT DISTINCT a.batch_code FROM sludge_logistics_assignments a"
-        " JOIN sludge_logistics_runs r ON r.code = a.run_code"
-        " WHERE r.status = 'frozen' AND a.status = 'assigned'"
-        " AND a.actual_wet_tonnes IS NULL"
-    )
-    frozen_codes = {str(row["batch_code"]) for row in frozen}
+    frozen_codes = sludge_logistics_runs.frozen_batch_codes(store)
     eligible_by_plant: dict[str, float] = {}
     for batch in sludge.list_sludge_batches(store):
         if batch["status"] not in sludge_routes.ELIGIBLE_BATCH_STATUSES:
