@@ -112,20 +112,13 @@ def plan_variance(store: Store, code: str) -> dict[str, Any]:
                 ),
             }
         )
-    planned_cost = sum(int(row["cost_cents"]) for row in delivered)
-    actual_cost = sum(int(row["actual_cost_cents"]) for row in delivered)
     return {
         "plan_code": plan["code"],
         "status": plan["status"],
         "allocations": entries,
         "delivered": len(delivered),
         "outstanding": len(rows) - len(delivered),
-        "planned_wet_tonnes": ranking.total(delivered, "wet_tonnes", 3),
-        "actual_wet_tonnes": ranking.total(delivered, "actual_wet_tonnes", 3),
-        "planned_cost_cents": planned_cost,
-        "actual_cost_cents": actual_cost,
-        "cost_variance_cents": actual_cost - planned_cost,
-        "cost_variance_pct": ranking.pct(actual_cost - planned_cost, planned_cost),
+        **ranking.delivery_variance_fields(delivered),
         "partial": len(delivered) != len(rows),
     }
 

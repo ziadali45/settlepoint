@@ -54,8 +54,6 @@ def run_variance(store: Store, code: str) -> Row:
                 else None,
             }
         )
-    planned_cost = sum(int(row["cost_cents"]) for row in delivered)
-    actual_cost = sum(int(row["actual_cost_cents"]) for row in delivered)
     return {
         "run_code": run["code"],
         "status": run["status"],
@@ -63,12 +61,7 @@ def run_variance(store: Store, code: str) -> Row:
         "delivered": len(delivered),
         "outstanding": len(rows) - len(delivered),
         "unassigned_rows": run["unassigned_rows"],
-        "planned_wet_tonnes": ranking.total(delivered, "wet_tonnes", 3),
-        "actual_wet_tonnes": ranking.total(delivered, "actual_wet_tonnes", 3),
-        "planned_cost_cents": planned_cost,
-        "actual_cost_cents": actual_cost,
-        "cost_variance_cents": actual_cost - planned_cost,
-        "cost_variance_pct": ranking.pct(actual_cost - planned_cost, planned_cost),
+        **ranking.delivery_variance_fields(delivered),
         "partial": len(delivered) != len(rows) or bool(run["unassigned_rows"]),
     }
 

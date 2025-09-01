@@ -47,6 +47,20 @@ def total(rows: Iterable[Row], key: str, digits: int = 2) -> float:
     return round(sum(float(row[key]) for row in rows), digits)
 
 
+def delivery_variance_fields(delivered: list[Row]) -> Row:
+    """Planned versus delivered tonnage and cost over delivered rows."""
+    planned_cost = sum(int(row["cost_cents"]) for row in delivered)
+    actual_cost = sum(int(row["actual_cost_cents"]) for row in delivered)
+    return {
+        "planned_wet_tonnes": total(delivered, "wet_tonnes", 3),
+        "actual_wet_tonnes": total(delivered, "actual_wet_tonnes", 3),
+        "planned_cost_cents": planned_cost,
+        "actual_cost_cents": actual_cost,
+        "cost_variance_cents": actual_cost - planned_cost,
+        "cost_variance_pct": pct(actual_cost - planned_cost, planned_cost),
+    }
+
+
 def field_values(rows: Iterable[Row], key: str) -> list[float]:
     """One numeric field from each row, as floats."""
     return [float(row[key]) for row in rows]
