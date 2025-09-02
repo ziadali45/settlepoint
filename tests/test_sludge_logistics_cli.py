@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any
 
 from settlepoint import (
     csv_export,
@@ -16,15 +15,8 @@ from settlepoint import (
 from settlepoint.cli import main
 from settlepoint.store import Store
 from tests.conftest import ACTOR, CliRunner
+from tests.test_lab_cli import _ok, _run
 from tests.test_sludge_logistics import seed_run
-
-
-def _ok(cli_ok: CliRunner, command: str) -> Any:
-    return cli_ok(*command.split())
-
-
-def _run(cli: CliRunner, command: str) -> tuple[int, Any]:
-    return cli(*command.split())
 
 
 def test_sludge_logistics_cli(cli_ok: CliRunner, cli: CliRunner, db: str) -> None:

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
 from settlepoint import (
@@ -12,10 +14,11 @@ from settlepoint import (
     sludge_logistics_runs,
     sludge_logistics_summary,
     sludge_routes,
+    transfer,
 )
 from settlepoint.errors import DomainError
 from settlepoint.store import Store
-from tests.conftest import ACTOR
+from tests.conftest import ACTOR, CliRunner
 
 WEEK = "2026-03-02"  # a Monday
 
@@ -462,3 +465,18 @@ def test_backhaul_skips_and_shortfall_severity(store: Store, plant: dict[str, ob
     ]
     assert shortfalls[0]["plant_code"] == "SOUTH"
     assert shortfalls[0]["severity"] == "high"
+
+
+def test_logistics_export_file(store: Store, plant: dict[str, object], tmp_path: Path) -> None:
+    seed_run(store)
+    target = tmp_path / "export.json"
+    result = transfer.write_export(store, target)
+    assert target.is_file()
+    assert result["counts"]["sludge_logistics_runs"] == 1  # type: ignore[index]
+    assert result["counts"]["sludge_logistics_assignments"] == 3  # type: ignore[index]
+
+
+def test_logistics_watchlist_cli_empty(cli_ok: CliRunner) -> None:
+    watch = cli_ok("sludge-logistics", "watchlist", "--as-of", WEEK)
+    assert watch["entries"] == []  # type: ignore[index]
+    assert watch["partial"] is False  # type: ignore[index]
