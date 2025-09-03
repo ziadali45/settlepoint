@@ -13,6 +13,8 @@ from settlepoint import (
     sludge_logistics_reports,
     sludge_logistics_runs,
     sludge_logistics_summary,
+    sludge_route_delivery,
+    sludge_route_plans,
     sludge_routes,
     transfer,
 )
@@ -480,3 +482,35 @@ def test_logistics_watchlist_cli_empty(cli_ok: CliRunner) -> None:
     watch = cli_ok("sludge-logistics", "watchlist", "--as-of", WEEK)
     assert watch["entries"] == []  # type: ignore[index]
     assert watch["partial"] is False  # type: ignore[index]
+
+
+def test_committed_route_plan_holds_outlet_capacity(store: Store, plant: dict[str, object]) -> None:
+    add_outlet(store, "LAND", capacity=30.0)
+    add_vehicle(store)
+    add_batch(store, "B1", 30.0)
+    sludge_route_plans.create_plan(store, ACTOR, "WK10", "NORTH", WEEK)
+    sludge_route_plans.build_plan(store, ACTOR, "WK10", ["B1"])
+    sludge_route_delivery.transition_plan(store, ACTOR, "WK10", "confirmed")
+    add_batch(store, "B2", 10.0)
+    sludge_logistics_runs.create_run(store, ACTOR, "RUN1", WEEK, plant_code="NORTH")
+    built = sludge_logistics_runs.build_run(store, ACTOR, "RUN1")
+    assert built["assigned_wet_tonnes"] == 0.0
+    assert built["unassigned_wet_tonnes"] == 40.0
+
+
+def test_remaining_logistics_edges(store: Store, plant: dict[str, object]) -> None:
+    sludge_logistics.create_storage(store, ACTOR, "SILO1", "NORTH", "Silo", "silo", 10.0)
+    retired = sludge_logistics.set_storage_status(store, ACTOR, "SILO1", "retired")
+    assert retired["status"] == "retired"
+    add_vehicle(store, "V9")
+    sludge_logistics.set_availability(store, ACTOR, "A1", "V9", WEEK, 1)
+    with pytest.raises(DomainError) as dup:
+        sludge_logistics.set_availability(store, ACTOR, "A1", "V9", "2026-03-03", 1)
+    assert dup.value.code == "duplicate"
+    seed_run(store)
+    add_batch(store, "LATE", 5.0, produced="2026-03-20")
+    add_batch(store, "OPEN", 5.0, produced="2026-03-20", status="stored")
+    scan = sludge_logistics_reports.backhaul_scan(store, "RUN1")
+    assert scan["opportunity_count"] == 0
+    watch = sludge_logistics_summary.watchlist(store, WEEK)
+    assert watch["ageing_batches"] == 0
