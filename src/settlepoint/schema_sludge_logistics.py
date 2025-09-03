@@ -11,7 +11,7 @@ from __future__ import annotations
 
 MIGRATIONS: tuple[tuple[int, str], ...] = (
     (
-        87,
+        93,
         """
         CREATE TABLE sludge_storage_units (
             code TEXT PRIMARY KEY,
@@ -70,7 +70,7 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
         """,
     ),
     (
-        88,
+        94,
         """
         CREATE TABLE sludge_logistics_runs (
             code TEXT PRIMARY KEY,
