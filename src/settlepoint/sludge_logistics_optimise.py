@@ -22,7 +22,8 @@ def score(run: Row, outlet: Row, vehicle: Row, load_wet: float, marginal: bool) 
     distance = float(outlet["distance_km"])
     load_cost = sludge_logistics.vehicle_load_cost_cents(vehicle, distance) if marginal else 0
     load_co2 = sludge_logistics.vehicle_load_co2_kg(vehicle, distance) if marginal else 0.0
-    cost_score = sludge_routes.unit_cost_cents(outlet) + load_cost / load_wet
+    # The score only ranks options; billed cents stay exact in price().
+    cost_score = float(sludge_routes.unit_cost_cents(outlet)) + load_cost / load_wet
     co2_score = load_co2 / load_wet
     if run["objective"] == "emissions":
         return co2_score
