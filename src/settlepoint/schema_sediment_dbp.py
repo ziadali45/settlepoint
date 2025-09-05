@@ -67,4 +67,59 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
             ON cleansing_package_items(package_code, sequence_no);
         """,
     ),
+    (
+        96,
+        """
+        CREATE TABLE dbp_locations (
+            code TEXT PRIMARY KEY,
+            plant_code TEXT NOT NULL REFERENCES plants(code),
+            name TEXT NOT NULL,
+            kind TEXT NOT NULL,
+            interval_days INTEGER NOT NULL CHECK (interval_days > 0),
+            status TEXT NOT NULL DEFAULT 'active',
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX idx_dbp_locations_plant
+            ON dbp_locations(plant_code, status, kind);
+        CREATE TABLE dbp_results (
+            code TEXT PRIMARY KEY,
+            location_code TEXT NOT NULL REFERENCES dbp_locations(code),
+            sampled_on TEXT NOT NULL,
+            chloroform_ug_l REAL NOT NULL CHECK (chloroform_ug_l >= 0),
+            bromodichloromethane_ug_l REAL NOT NULL
+                CHECK (bromodichloromethane_ug_l >= 0),
+            dibromochloromethane_ug_l REAL NOT NULL
+                CHECK (dibromochloromethane_ug_l >= 0),
+            bromoform_ug_l REAL NOT NULL CHECK (bromoform_ug_l >= 0),
+            monochloroacetic_ug_l REAL NOT NULL CHECK (monochloroacetic_ug_l >= 0),
+            dichloroacetic_ug_l REAL NOT NULL CHECK (dichloroacetic_ug_l >= 0),
+            trichloroacetic_ug_l REAL NOT NULL CHECK (trichloroacetic_ug_l >= 0),
+            monobromoacetic_ug_l REAL NOT NULL CHECK (monobromoacetic_ug_l >= 0),
+            dibromoacetic_ug_l REAL NOT NULL CHECK (dibromoacetic_ug_l >= 0),
+            dose_mg_l REAL NOT NULL CHECK (dose_mg_l >= 0),
+            residual_mg_l REAL NOT NULL CHECK (residual_mg_l >= 0),
+            toc_mg_l REAL NOT NULL CHECK (toc_mg_l >= 0),
+            temperature_c REAL NOT NULL CHECK (temperature_c >= 0 AND temperature_c <= 40),
+            ph REAL NOT NULL CHECK (ph >= 0 AND ph <= 14),
+            created_at TEXT NOT NULL
+        );
+        CREATE UNIQUE INDEX idx_dbp_results_location_day
+            ON dbp_results(location_code, sampled_on);
+        CREATE INDEX idx_dbp_results_day ON dbp_results(sampled_on, location_code);
+        CREATE TABLE dbp_investigations (
+            code TEXT PRIMARY KEY,
+            location_code TEXT NOT NULL REFERENCES dbp_locations(code),
+            opened_on TEXT NOT NULL,
+            trigger_kind TEXT NOT NULL,
+            owner TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'open',
+            resolution TEXT NOT NULL DEFAULT '',
+            closed_on TEXT,
+            created_at TEXT NOT NULL,
+            CHECK ((status = 'closed') = (closed_on IS NOT NULL))
+        );
+        CREATE INDEX idx_dbp_investigations_location
+            ON dbp_investigations(location_code, status, opened_on);
+        """,
+    ),
 )
