@@ -13,9 +13,18 @@ evidence, not memory.
 
 from __future__ import annotations
 
+from datetime import timedelta
 from typing import Any
 
-from settlepoint import entities, flushing, network, network_assets, ranking, specs
+from settlepoint import (
+    entities,
+    flushing,
+    flushing_programme,
+    network,
+    network_assets,
+    ranking,
+    specs,
+)
 from settlepoint.errors import conflict, duplicate, invalid, not_found
 from settlepoint.store import Store, require_actor
 
@@ -295,4 +304,101 @@ def accumulation(store: Store, catchment_code: str, as_of: str | None = None) ->
         "rated_pipes": len(rated),
         "mean_rate_mm_per_year": ranking.mean(ranking.field_values(rated, "rate_mm_per_year"), 3),
         "partial": not entries or len(rated) < len(entries),
+    }
+
+
+# Cleansing priority weights, summing to 100; stated in payloads.
+PRIORITY_WEIGHTS = {"bore_loss": 45.0, "gradient": 20.0, "diameter": 15.0, "blockages": 20.0}
+BLOCKAGE_WINDOW_DAYS = 1095
+WATCH_SCORE = 60.0
+
+
+def prioritise(store: Store, catchment_code: str, as_of: str | None = None) -> Row:
+    """Rank surveyed pipes for cleansing by the stated weights.
+
+    Bore loss earns 45 at half the bore lost, gradient 20 on a
+    flat or adverse fall falling to 0 at 2%, diameter 15 at
+    225 mm or below falling to 0 at 900 mm, and blockage history
+    20 at four blockage overflows at either end manhole in the
+    1095 days before ``as_of``. Unsurveyed in-service pipes are
+    named and make the answer partial; they are never scored as
+    clean by default.
+    """
+    reference = specs.as_of_day(as_of)
+    catchment = network.get_catchment(store, catchment_code)
+    pipes = store.query_all(
+        "SELECT p.*, up.invert_level_m AS upstream_invert_m,"
+        " down.invert_level_m AS downstream_invert_m FROM pipe_segments p"
+        " JOIN manholes up ON up.code = p.upstream_manhole_code"
+        " JOIN manholes down ON down.code = p.downstream_manhole_code"
+        " WHERE p.catchment_code = ? AND p.status = 'in_service' ORDER BY p.code",
+        (catchment["code"],),
+    )
+    since = (reference - timedelta(days=BLOCKAGE_WINDOW_DAYS)).isoformat()
+    blockage_rows = store.query_all(
+        "SELECT manhole_code, COUNT(*) AS n FROM overflow_events"
+        " WHERE catchment_code = ? AND cause = 'blockage' AND manhole_code IS NOT NULL"
+        " AND date(started_at) BETWEEN ? AND ? GROUP BY manhole_code",
+        (catchment["code"], since, reference.isoformat()),
+    )
+    blockages = {str(r["manhole_code"]): int(r["n"]) for r in blockage_rows}
+    by_pipe = _surveys_by_pipe(store, str(catchment["code"]), reference.isoformat())
+    entries = []
+    unsurveyed = []
+    for pipe in pipes:
+        own = by_pipe.get(str(pipe["code"]))
+        if not own:
+            unsurveyed.append(pipe["code"])
+            continue
+        latest = own[-1]
+        depth_pct = float(latest["depth_pct_of_diameter"])
+        gradient = round(
+            100.0
+            * (float(pipe["upstream_invert_m"]) - float(pipe["downstream_invert_m"]))
+            / float(pipe["length_m"]),
+            3,
+        )
+        diameter = int(pipe["diameter_mm"])
+        count = blockages.get(str(pipe["upstream_manhole_code"]), 0) + blockages.get(
+            str(pipe["downstream_manhole_code"]), 0
+        )
+        components = {
+            "bore_loss": round(min(depth_pct, 50.0) / 50.0 * PRIORITY_WEIGHTS["bore_loss"], 2),
+            "gradient": round(max(0.0, 1.0 - gradient / 2.0) * PRIORITY_WEIGHTS["gradient"], 2)
+            if gradient > 0
+            else PRIORITY_WEIGHTS["gradient"],
+            "diameter": round(
+                min(1.0, max(0.0, (900 - diameter) / 675.0)) * PRIORITY_WEIGHTS["diameter"], 2
+            ),
+            "blockages": round(min(count, 4) / 4.0 * PRIORITY_WEIGHTS["blockages"], 2),
+        }
+        score = round(sum(components.values()), 2)
+        entries.append(
+            {
+                "pipe_code": pipe["code"],
+                "diameter_mm": diameter,
+                "length_m": pipe["length_m"],
+                "gradient_pct": gradient,
+                "flat": gradient < network_assets.MIN_GRADIENT_PCT,
+                "latest_on": latest["surveyed_on"],
+                "depth_pct_of_diameter": depth_pct,
+                "band": latest["band"],
+                "blockages_1095d": count,
+                "components": components,
+                "priority_score": score,
+                "priority_band": flushing_programme.risk_band(score),
+            }
+        )
+    entries.sort(key=lambda e: (-float(e["priority_score"]), str(e["pipe_code"])))
+    return {
+        "catchment_code": catchment["code"],
+        "as_of": reference.isoformat(),
+        "weights": PRIORITY_WEIGHTS,
+        "blockage_window_days": BLOCKAGE_WINDOW_DAYS,
+        "pipes": entries,
+        "unsurveyed_pipes": unsurveyed,
+        "watch_pipes": [
+            e["pipe_code"] for e in entries if float(e["priority_score"]) >= WATCH_SCORE
+        ],
+        "partial": not entries or bool(unsurveyed),
     }
