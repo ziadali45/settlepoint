@@ -224,3 +224,75 @@ def record_survey(
         )
         store.audit(actor, "survey", "sediment_campaign", str(campaign["code"]), str(pipe["code"]))
     return next(s for s in list_surveys(store, str(campaign["code"])) if s["code"] == code)
+
+
+# Bore share at which cleansing is due; accumulation projects the
+# months until a pipe reaches it at its measured rate.
+ACTION_BORE_PCT = 30.0
+
+
+def _surveys_by_pipe(store: Store, catchment_code: str, as_of: str) -> dict[str, list[Row]]:
+    by_pipe: dict[str, list[Row]] = {}
+    for survey in list_surveys(store, None, catchment_code):
+        if str(survey["surveyed_on"]) <= as_of:
+            by_pipe.setdefault(str(survey["pipe_code"]), []).append(survey)
+    return by_pipe
+
+
+def accumulation(store: Store, catchment_code: str, as_of: str | None = None) -> Row:
+    """Per-pipe accumulation rate between the two latest surveys.
+
+    Rate is the depth change over the elapsed years (365.25-day
+    year); a falling depth is reported as measured, never floored
+    at zero, so a cleansed pipe shows a negative rate. Pipes with
+    fewer than two surveys are partial, not zero-rate.
+    """
+    reference = specs.as_of_day(as_of)
+    catchment = network.get_catchment(store, catchment_code)
+    by_pipe = _surveys_by_pipe(store, str(catchment["code"]), reference.isoformat())
+    entries = []
+    for pipe_code in sorted(by_pipe):
+        own = by_pipe[pipe_code]
+        latest = own[-1]
+        entry: Row = {
+            "pipe_code": pipe_code,
+            "diameter_mm": latest["diameter_mm"],
+            "surveys": len(own),
+            "latest_on": latest["surveyed_on"],
+            "latest_depth_mm": latest["depth_mm"],
+            "band": latest["band"],
+            "depth_pct_of_diameter": latest["depth_pct_of_diameter"],
+            "rate_mm_per_year": None,
+            "rate_pct_per_year": None,
+            "months_to_action": None,
+            "partial": len(own) < 2,
+        }
+        if len(own) >= 2:
+            prior = own[-2]
+            days = (
+                specs.parse_date(str(latest["surveyed_on"]), "surveyed_on")
+                - specs.parse_date(str(prior["surveyed_on"]), "surveyed_on")
+            ).days
+            if days > 0:
+                rate = (float(latest["depth_mm"]) - float(prior["depth_mm"])) * 365.25 / days
+                entry["rate_mm_per_year"] = round(rate, 3)
+                entry["rate_pct_per_year"] = round(100.0 * rate / float(latest["diameter_mm"]), 3)
+                entry["partial"] = False
+                if rate > 0 and float(latest["depth_pct_of_diameter"]) < ACTION_BORE_PCT:
+                    gap_mm = ACTION_BORE_PCT / 100.0 * float(latest["diameter_mm"]) - float(
+                        latest["depth_mm"]
+                    )
+                    entry["months_to_action"] = round(12.0 * gap_mm / rate, 1)
+                elif float(latest["depth_pct_of_diameter"]) >= ACTION_BORE_PCT:
+                    entry["months_to_action"] = 0.0
+        entries.append(entry)
+    rated = [e for e in entries if e["rate_mm_per_year"] is not None]
+    return {
+        "catchment_code": catchment["code"],
+        "as_of": reference.isoformat(),
+        "action_bore_pct": ACTION_BORE_PCT,
+        "pipes": entries,
+        "rated_pipes": len(rated),
+        "mean_rate_mm_per_year": ranking.mean(ranking.field_values(rated, "rate_mm_per_year"), 3),
+        "partial": not entries or len(rated) < len(entries),
+    }
