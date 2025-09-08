@@ -12,8 +12,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import entities, network, ranking, specs
-from settlepoint.errors import conflict
+from settlepoint import entities, network, network_assets, ranking, sediment_mgmt, specs
+from settlepoint.errors import conflict, invalid, not_found
 from settlepoint.store import Store, require_actor
 
 Row = dict[str, Any]
@@ -144,3 +144,119 @@ def list_packages(
         (catchment, catchment, wanted, wanted),
     )
     return [get_package(store, str(row["code"])) for row in rows]
+
+
+def add_package_item(
+    store: Store, actor: str | None, package_code: str, pipe_code: str, sequence_no: int
+) -> Row:
+    """Add a pipe, snapshotting its latest surveyed depth as before."""
+    actor = require_actor(actor)
+    sequence = specs.require_positive_int(sequence_no, "sequence_no")
+    with store.transaction():
+        package = get_package(store, package_code)
+        if package["status"] in ("complete", "cancelled"):
+            raise conflict(f"package {package['code']} is {package['status']}")
+        pipe = network_assets.get_pipe(store, pipe_code)
+        if pipe["catchment_code"] != package["catchment_code"]:
+            raise conflict("pipe belongs to a different catchment than the package")
+        surveys = [
+            s
+            for s in sediment_mgmt.list_surveys(store, None, str(package["catchment_code"]))
+            if s["pipe_code"] == pipe["code"]
+        ]
+        if not surveys:
+            raise conflict(f"pipe {pipe['code']} has no sediment survey to verify against")
+        clash = store.query_one(
+            "SELECT pipe_code FROM cleansing_package_items"
+            " WHERE package_code = ? AND (pipe_code = ? OR sequence_no = ?)",
+            (package["code"], pipe["code"], sequence),
+        )
+        if clash is not None:
+            raise conflict("package already has that pipe or sequence")
+        now = specs.format_datetime(specs.now_utc())
+        store.insert_row(
+            "cleansing_package_items",
+            {
+                "package_code": package["code"],
+                "pipe_code": pipe["code"],
+                "sequence_no": sequence,
+                "before_depth_mm": surveys[-1]["depth_mm"],
+                "before_survey_code": surveys[-1]["code"],
+                "after_depth_mm": None,
+                "removed_kg": None,
+                "verified_on": None,
+                "created_at": now,
+                "updated_at": now,
+            },
+        )
+        store.audit(actor, "add_item", "cleansing_package", str(package["code"]), str(pipe["code"]))
+    return get_package(store, str(package["code"]))
+
+
+def verify_package_item(
+    store: Store,
+    actor: str | None,
+    package_code: str,
+    pipe_code: str,
+    verified_on: str,
+    after_depth_mm: float,
+    removed_kg: float,
+) -> Row:
+    """Record the after depth for one item and judge it."""
+    actor = require_actor(actor)
+    day = specs.parse_date(verified_on, "verified_on")
+    after = specs.require_non_negative(after_depth_mm, "after_depth_mm")
+    removed = specs.require_non_negative(removed_kg, "removed_kg")
+    with store.transaction():
+        package = get_package(store, package_code)
+        if package["status"] in ("complete", "cancelled"):
+            raise conflict(f"package {package['code']} is {package['status']}")
+        pipe = network_assets.get_pipe(store, pipe_code)
+        if after > float(pipe["diameter_mm"]):
+            raise invalid("after_depth_mm", "cannot exceed the pipe diameter")
+        item = store.query_one(
+            "SELECT * FROM cleansing_package_items WHERE package_code = ? AND pipe_code = ?",
+            (package["code"], pipe["code"]),
+        )
+        if item is None:
+            raise not_found("cleansing package item", f"{package['code']}/{pipe['code']}")
+        if item["after_depth_mm"] is not None:
+            raise conflict("item is already verified; re-verification needs a new package")
+        if day.isoformat() < str(package["planned_on"]):
+            raise invalid("verified_on", "must not precede the planned date")
+        store.execute(
+            "UPDATE cleansing_package_items SET after_depth_mm = ?, removed_kg = ?,"
+            " verified_on = ?, updated_at = ? WHERE package_code = ? AND pipe_code = ?",
+            (
+                after,
+                removed,
+                day.isoformat(),
+                specs.format_datetime(specs.now_utc()),
+                package["code"],
+                pipe["code"],
+            ),
+        )
+        store.audit(actor, "verify", "cleansing_package", str(package["code"]), str(pipe["code"]))
+    return get_package(store, str(package["code"]))
+
+
+def set_package_status(store: Store, actor: str | None, code: str, status: str) -> Row:
+    actor = require_actor(actor)
+    target = specs.require_choice(status, PACKAGE_STATUSES, "status")
+    with store.transaction():
+        package = get_package(store, code)
+        if target == "complete" and (
+            int(package["item_count"]) == 0
+            or int(package["verified_items"]) < int(package["item_count"])
+        ):
+            raise conflict("a package cannot complete with unverified items")
+        return entities.set_status(
+            store,
+            actor,
+            PACKAGE_REGISTRY,
+            PACKAGE_TRANSITIONS,
+            PACKAGE_STATUSES,
+            get_package,
+            code,
+            target,
+        )
