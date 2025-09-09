@@ -16,6 +16,7 @@ from __future__ import annotations
 from typing import Any
 
 from settlepoint import entities, ranking, specs
+from settlepoint.errors import conflict, duplicate, invalid
 from settlepoint.store import Store, require_actor
 
 Row = dict[str, Any]
@@ -121,3 +122,100 @@ def list_locations(
 set_location_status = entities.status_setter(
     LOCATION_REGISTRY, LOCATION_TRANSITIONS, LOCATION_STATUSES, get_location
 )
+
+
+_RESULT_SELECT = (
+    "SELECT r.*, l.plant_code, l.kind AS location_kind FROM dbp_results r"
+    " JOIN dbp_locations l ON l.code = r.location_code"
+)
+
+
+def list_results(
+    store: Store,
+    location_code: str | None = None,
+    plant_code: str | None = None,
+    since: str | None = None,
+    until: str | None = None,
+) -> list[Row]:
+    location = specs.optional_code(location_code, "location")
+    plant = specs.optional_code(plant_code, "plant")
+    rows = store.query_all(
+        _RESULT_SELECT
+        + " WHERE (? IS NULL OR r.location_code = ?) AND (? IS NULL OR l.plant_code = ?)"
+        " AND (? IS NULL OR r.sampled_on >= ?) AND (? IS NULL OR r.sampled_on <= ?)"
+        " ORDER BY r.sampled_on, r.location_code, r.code",
+        (location, location, plant, plant, *specs.optional_date_range(since, until)),
+    )
+    return [{**row, **result_verdict(row)} for row in rows]
+
+
+def record_result(
+    store: Store,
+    actor: str | None,
+    code: str,
+    location_code: str,
+    sampled_on: str,
+    result_dose_mg_l: float,
+    result_residual_mg_l: float,
+    result_toc_mg_l: float,
+    *,
+    result_temperature_c: float = 20.0,
+    result_ph: float = 7.5,
+    **species: float,
+) -> Row:
+    """Record one THM/HAA species result with its formation drivers."""
+    actor = require_actor(actor)
+    code = specs.require_code(code)
+    day = specs.parse_date(sampled_on, "sampled_on").isoformat()
+    expected = set(THM_SPECIES) | set(HAA_SPECIES)
+    if set(species) != expected:
+        missing = sorted(expected - set(species))
+        unknown = sorted(set(species) - expected)
+        raise invalid("species", f"missing {missing}, unknown {unknown}")
+    values: dict[str, Any] = {
+        field: specs.require_non_negative(species[field], field)
+        for field in (*THM_SPECIES, *HAA_SPECIES)
+    }
+    dose = specs.require_non_negative(result_dose_mg_l, "dose_mg_l")
+    residual = specs.require_non_negative(result_residual_mg_l, "residual_mg_l")
+    if residual > dose:
+        raise invalid("residual_mg_l", "free residual cannot exceed the applied dose")
+    temperature = specs.require_non_negative(result_temperature_c, "temperature_c")
+    if temperature > 40.0:
+        raise invalid("temperature_c", "must be between 0 and 40")
+    ph = specs.require_non_negative(result_ph, "ph")
+    if ph > 14.0:
+        raise invalid("ph", "must be between 0 and 14")
+    values.update(
+        {
+            "dose_mg_l": dose,
+            "residual_mg_l": residual,
+            "toc_mg_l": specs.require_non_negative(result_toc_mg_l, "toc_mg_l"),
+            "temperature_c": temperature,
+            "ph": ph,
+        }
+    )
+    with store.transaction():
+        location = get_location(store, location_code)
+        if location["status"] == "retired":
+            raise conflict(f"DBP location {location['code']} is retired")
+        if store.exists("dbp_results", code):
+            raise duplicate("DBP result", code)
+        clash = store.query_one(
+            "SELECT code FROM dbp_results WHERE location_code = ? AND sampled_on = ?",
+            (location["code"], day),
+        )
+        if clash is not None:
+            raise conflict(f"location already has a result on {day} ({clash['code']})")
+        store.insert_row(
+            "dbp_results",
+            {
+                "code": code,
+                "location_code": location["code"],
+                "sampled_on": day,
+                **values,
+                "created_at": specs.format_datetime(specs.now_utc()),
+            },
+        )
+        store.audit(actor, "record", "dbp_location", str(location["code"]), day)
+    return next(r for r in list_results(store, str(location["code"])) if r["code"] == code)
