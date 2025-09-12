@@ -8,9 +8,10 @@ of presenting a thin sample as a clean bill of health.
 
 from __future__ import annotations
 
+from datetime import timedelta
 from typing import Any
 
-from settlepoint import cleansing_packages, network, ranking, sediment_mgmt, specs
+from settlepoint import cleansing_packages, dbp, network, plants, ranking, sediment_mgmt, specs
 from settlepoint.store import Store
 
 Row = dict[str, Any]
@@ -140,5 +141,151 @@ def sediment_watchlist(
         "action_bore_pct": sediment_mgmt.ACTION_BORE_PCT,
         "weights": sediment_mgmt.PRIORITY_WEIGHTS,
         "pipes": entries,
+        "partial": partial,
+    }
+
+
+def dbp_summary(store: Store, plant_code: str, since: str, until: str) -> Row:
+    """DBP levels, exceedances and open investigations for a plant."""
+    start, end = specs.require_date_range(since, until)
+    plant = plants.get_plant(store, plant_code)
+    results = dbp.list_results(store, None, str(plant["code"]), start, end)
+    investigations = dbp.list_investigations(store, str(plant["code"]))
+    return {
+        "plant_code": plant["code"],
+        "since": start,
+        "until": end,
+        "locations": len(dbp.list_locations(store, str(plant["code"]))),
+        "results": len(results),
+        "mean_tthm_ug_l": ranking.mean(ranking.field_values(results, "tthm_ug_l"), 3),
+        "max_tthm_ug_l": max((float(r["tthm_ug_l"]) for r in results), default=None),
+        "mean_haa5_ug_l": ranking.mean(ranking.field_values(results, "haa5_ug_l"), 3),
+        "max_haa5_ug_l": max((float(r["haa5_ug_l"]) for r in results), default=None),
+        "tthm_limit_ug_l": dbp.TTHM_LIMIT_UG_L,
+        "haa5_limit_ug_l": dbp.HAA5_LIMIT_UG_L,
+        "exceedance_results": sum(1 for r in results if not r["compliant"]),
+        "open_investigations": sum(1 for i in investigations if i["status"] != "closed"),
+        "partial": not results,
+    }
+
+
+def dbp_trend(store: Store, plant_code: str) -> Row:
+    """Monthly mean and maximum THM/HAA for one plant."""
+    plant = plants.get_plant(store, plant_code)
+    results = dbp.list_results(store, None, str(plant["code"]))
+    months = []
+    for month, rows in ranking.monthly_groups(results, "sampled_on"):
+        months.append(
+            {
+                "month": month,
+                "results": len(rows),
+                "mean_tthm_ug_l": ranking.mean(ranking.field_values(rows, "tthm_ug_l"), 3),
+                "max_tthm_ug_l": max(float(r["tthm_ug_l"]) for r in rows),
+                "mean_haa5_ug_l": ranking.mean(ranking.field_values(rows, "haa5_ug_l"), 3),
+                "max_haa5_ug_l": max(float(r["haa5_ug_l"]) for r in rows),
+                "exceedance_results": sum(1 for r in rows if not r["compliant"]),
+            }
+        )
+    return {
+        "plant_code": plant["code"],
+        "tthm_limit_ug_l": dbp.TTHM_LIMIT_UG_L,
+        "haa5_limit_ug_l": dbp.HAA5_LIMIT_UG_L,
+        "months": months,
+        "partial": not months,
+    }
+
+
+def dbp_compare(store: Store, since: str, until: str) -> Row:
+    """Rank plants by mean total THM, lowest first."""
+    start, end = specs.require_date_range(since, until)
+    entries = []
+    for plant in plants.list_plants(store):
+        summary = dbp_summary(store, str(plant["code"]), start, end)
+        entries.append(
+            {
+                "plant_code": plant["code"],
+                "results": summary["results"],
+                "mean_tthm_ug_l": summary["mean_tthm_ug_l"],
+                "mean_haa5_ug_l": summary["mean_haa5_ug_l"],
+                "exceedance_results": summary["exceedance_results"],
+                "partial": summary["partial"],
+            }
+        )
+    entries.sort(
+        key=lambda e: (
+            e["mean_tthm_ug_l"] is None,
+            float(e["mean_tthm_ug_l"] or 0.0),
+            str(e["plant_code"]),
+        )
+    )
+    best = entries[0]["plant_code"] if entries and not entries[0]["partial"] else None
+    return {
+        "since": start,
+        "until": end,
+        "plants": entries,
+        "best_plant": best,
+        "tthm_limit_ug_l": dbp.TTHM_LIMIT_UG_L,
+        "haa5_limit_ug_l": dbp.HAA5_LIMIT_UG_L,
+        "partial": not entries or any(e["partial"] for e in entries),
+    }
+
+
+def dbp_watchlist(store: Store, as_of: str | None = None) -> Row:
+    """Locations near a limit, overdue a result, or under investigation.
+
+    A location watches when either LRAA reaches the stated 80% of
+    its limit, its latest result is older than its sampling
+    interval (or missing), or an investigation is still open.
+    """
+    reference = specs.as_of_day(as_of)
+    locations = dbp.list_locations(store, None, "active")
+    entries = []
+    partial = not locations
+    for location in locations:
+        average = dbp.lraa(store, str(location["code"]), reference.isoformat())
+        partial = partial or bool(average["partial"])
+        reasons = []
+        for key, label in (
+            ("tthm_fraction_of_limit", "tthm_lraa_near_limit"),
+            ("haa5_fraction_of_limit", "haa5_lraa_near_limit"),
+        ):
+            if average[key] is not None and float(average[key]) >= dbp.WATCH_FRACTION:
+                reasons.append(label)
+        latest = location["latest_sampled_on"]
+        if latest is None:
+            reasons.append("no_results")
+        elif (
+            specs.parse_date(str(latest), "sampled_on")
+            + timedelta(days=int(location["interval_days"]))
+            < reference
+        ):
+            reasons.append("result_overdue")
+        open_cases = [
+            i
+            for i in dbp.list_investigations(store, str(location["plant_code"]))
+            if i["location_code"] == location["code"] and i["status"] != "closed"
+        ]
+        if open_cases:
+            reasons.append("open_investigation")
+        if reasons:
+            entries.append(
+                {
+                    "location_code": location["code"],
+                    "plant_code": location["plant_code"],
+                    "kind": location["kind"],
+                    "latest_sampled_on": latest,
+                    "interval_days": location["interval_days"],
+                    "tthm_lraa_ug_l": average["tthm_lraa_ug_l"],
+                    "haa5_lraa_ug_l": average["haa5_lraa_ug_l"],
+                    "reasons": reasons,
+                    "open_investigations": [i["code"] for i in open_cases],
+                }
+            )
+    return {
+        "as_of": reference.isoformat(),
+        "watch_fraction_of_limit": dbp.WATCH_FRACTION,
+        "tthm_limit_ug_l": dbp.TTHM_LIMIT_UG_L,
+        "haa5_limit_ug_l": dbp.HAA5_LIMIT_UG_L,
+        "locations": entries,
         "partial": partial,
     }
