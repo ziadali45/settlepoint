@@ -66,7 +66,6 @@ SEDIMENT_DBP_HANDLERS: dict[str, Handler] = {
         cleansing_packages.add_package_item, "actor", "package", "pipe", "sequence"
     ),
     "sediment_package_show": call_negative(cleansing_packages.get_package, "partial", "code"),
-    "sediment_package_list": call(cleansing_packages.list_packages, "catchment", "status"),
     "sediment_package_status": call_negative(
         cleansing_packages.set_package_status,
         lambda r: r["status"] == "cancelled",

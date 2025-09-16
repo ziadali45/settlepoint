@@ -425,6 +425,24 @@ _READ_FIELD_AND_ADMIN = (
     "sludge_logistics_vehicle_list",
     "sludge_logistics_vehicle_show",
     "sludge_logistics_watchlist",
+    "sediment_accumulation",
+    "sediment_campaign_list",
+    "sediment_campaign_show",
+    "sediment_compare",
+    "sediment_package_show",
+    "sediment_prioritise",
+    "sediment_summary",
+    "sediment_trend",
+    "sediment_watchlist",
+    "dbp_compare",
+    "dbp_formation",
+    "dbp_investigation_list",
+    "dbp_location_list",
+    "dbp_lraa",
+    "dbp_result_list",
+    "dbp_summary",
+    "dbp_trend",
+    "dbp_watchlist",
 )
 
 READ_HANDLERS = frozenset(
@@ -487,6 +505,10 @@ SUPERVISOR_HANDLERS = frozenset(
         "sludge_logistics_run_freeze",
         "sludge_logistics_storage_status",
         "sludge_logistics_vehicle_status",
+        "sediment_campaign_status",
+        "sediment_package_status",
+        "dbp_investigation_status",
+        "dbp_location_status",
     }
 )
 

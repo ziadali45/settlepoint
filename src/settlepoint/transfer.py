@@ -247,6 +247,13 @@ _TABLE_ORDER: tuple[str, ...] = (
     "sludge_vehicle_availability",
     "sludge_logistics_runs",
     "sludge_logistics_assignments",
+    "sediment_campaigns",
+    "sediment_surveys",
+    "cleansing_packages",
+    "cleansing_package_items",
+    "dbp_locations",
+    "dbp_results",
+    "dbp_investigations",
     "audit_log",
 )
 
