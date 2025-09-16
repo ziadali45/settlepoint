@@ -45,8 +45,9 @@ cctv_defects, lab_capacity_days, lab_validation_studies,
 lab_qc_results, charge_strength_samples, charge_adjustments,
 charge_reconciliations, storm_return_snapshots, storm_monitor_days,
 storm_investigations, carbon_ledger, carbon_ledger_lines,
-abatement_savings, sludge_storage_levels, sludge_logistics_assignments;
-optional
+abatement_savings, sludge_storage_levels, sludge_logistics_assignments,
+sediment_surveys, cleansing_package_items, dbp_results,
+dbp_investigations; optional
 `--plant`/`--since`/`--until` filters),
 `import`, `backup`,
 `restore`, `audit`. Roles: `role set`, `role list`, `role remove`
@@ -684,6 +685,45 @@ stated detour saving; exit 1 when none),
 cost per dry tonne), `sludge-logistics watchlist` (storage near
 full, ageing unassigned batches, outlet capacity shortfalls; exit 1
 with entries).
+
+Sediment management: `sediment campaign-add` (survey campaign over
+one catchment window with a target pipe count),
+`sediment campaign-list`, `sediment campaign-show` (coverage and
+mean bore loss), `sediment campaign-status` (supervisor; a campaign
+with no surveys cannot complete), `sediment survey-add` (depth,
+grade and surveyed length for one pipe inside the window; exit 1
+on heavy sediment), `sediment accumulation` (rate in mm/year
+between the two latest surveys per pipe and months to the stated
+30% action bore share; exit 1 when partial or already at action),
+`sediment prioritise` (cleansing score with stated weights: bore
+loss 45, gradient 20, diameter 15, blockage history 20 over 1095
+days; unsurveyed pipes named, exit 1 when partial or at watch
+score 60), `sediment package-add` (cleansing work package with
+method, estimated cost and crew hours), `sediment package-item-add`
+(snapshots the latest surveyed depth as before evidence),
+`sediment package-show` (exit 1 while unverified),
+`sediment package-status` (supervisor; cannot complete with
+unverified items), `sediment verify` (after depth and removed kg;
+passes only at residual at most 10% of bore and at least 50%
+reduction), `sediment summary`, `sediment trend`,
+`sediment compare` (rank catchments by mean bore loss),
+`sediment watchlist` (score at least 60 or bore loss at least 30%).
+
+Disinfection byproducts: `dbp location-add` (sampling location
+with kind and interval), `dbp location-list`,
+`dbp location-status` (supervisor; exit 1 unless active),
+`dbp result-add` (four THM and five HAA species in ug/L with dose,
+residual, TOC, temperature and pH; exit 1 above the stated total
+THM 80 ug/L or HAA5 60 ug/L limits), `dbp result-list`,
+`dbp lraa` (locational running annual average as the mean of four
+quarterly means against the stated limits; exit 1 when partial or
+above a limit), `dbp formation` (Pearson correlation of THM/HAA5
+with dose, residual, TOC, temperature and pH; exit 1 under three
+results), `dbp investigation-add`, `dbp investigation-list`,
+`dbp investigation-status` (supervisor; closing requires a
+resolution), `dbp summary`, `dbp trend`, `dbp compare` (rank plants
+by mean total THM), `dbp watchlist` (LRAA at least 80% of a limit,
+overdue result, or open investigation).
 
 Permit forecasting: `permit-forecast forecast` (recent effluent
 lab trend bucketed by the limit averaging period, projected
