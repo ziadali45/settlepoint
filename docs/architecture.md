@@ -14,7 +14,7 @@ and `requirements-build.lock`.
    `specs` re-exports the validation helpers for existing callers.
    Typed errors carry stable codes. Nothing here touches the database.
 2. **Store** (`store.py`, `schema.py`) — append-only migrations in
-   `schema` (currently version 94), applied by `store`. The migration
+   `schema` (currently version 96), applied by `store`. The migration
    SQL lives in era modules that `schema` aggregates in version
    order: `schema_foundation` (versions 1-2), `schema_operations`
    (versions 3-10), `schema_control` (versions 11-19),
@@ -47,10 +47,13 @@ and `requirements-build.lock`.
    monitor days, return checks and dry-spill investigations),
    `schema_carbon_accounting` (versions 91-92: emission-factor
    registry, carbon budgets, abatement projects and savings,
-   frozen monthly carbon ledger), and `schema_sludge_logistics`
+   frozen monthly carbon ledger), `schema_sludge_logistics`
    (versions 93-94: sludge storage units and levels, haul
    vehicles and availability; logistics optimisation runs and
-   assignments).
+   assignments), and `schema_sediment_dbp` (versions 95-96:
+   sediment survey campaigns, pipe surveys and cleansing
+   packages with verification items; DBP sampling locations,
+   THM/HAA species results and exceedance investigations).
    Transactions (`BEGIN IMMEDIATE`; nested calls
    join the outer transaction), savepoints, the audit trail, and
    closed allowlists for code-keyed tables and readable pragmas.
@@ -231,12 +234,19 @@ and `requirements-build.lock`.
      (`storm_compliance`, preparation checklist, sign-off and
      submission in `storm_compliance_workflow`, dry-spill cases
      in `storm_investigations`, reporting in
-     `storm_compliance_reports`), and carbon accounting depth:
+     `storm_compliance_reports`), carbon accounting depth:
      versioned emission factors (`carbon_factors`), annual
      budgets and abatement projects (`carbon_planning`),
      scope-split measurement and the frozen monthly ledger
      (`carbon_ledger`), variance, comparison and watchlist
-     reporting (`carbon_reports`).
+     reporting (`carbon_reports`), sewer sediment survey
+     campaigns, accumulation rates and weighted cleansing
+     prioritisation (`sediment_mgmt`, cleansing packages with
+     before/after verification in `cleansing_packages`), and
+     disinfection byproduct species results, locational running
+     annual averages, formation correlation and exceedance
+     investigations (`dbp`), with summary/trend/compare/watchlist
+     reporting for both in `sediment_dbp_reports`.
      Shared summary, monthly-trend and
      plant-ranking shapes for the daily-reading modules live in
      `ranking`, so league-table rules (unmeasured plants last,
@@ -256,8 +266,8 @@ and `requirements-build.lock`.
      JSON export/import and backup/restore (`transfer`), CSV dataset
      exports (`csv_export`, datasets in `csv_datasets_operations`,
      `csv_datasets_resilience`, `csv_datasets_trade_charging`,
-     `csv_datasets_storm_compliance`, `csv_datasets_carbon_accounting`
-     and `csv_datasets_sludge_logistics`),
+     `csv_datasets_storm_compliance`, `csv_datasets_carbon_accounting`,
+     `csv_datasets_sludge_logistics` and `csv_datasets_sediment_dbp`),
      database health (`health`),
      Prometheus-format operational metrics (`metrics`),
      data-quality audit worklist (`data_quality`).
@@ -278,7 +288,7 @@ and `requirements-build.lock`.
    `cli_parser_odour_trade`, `cli_parser_resilience`,
    `cli_parser_lab`, `cli_parser_trade_charging`,
    `cli_parser_storm_compliance`, `cli_parser_carbon_accounting`,
-   `cli_parser_sludge_logistics`),
+   `cli_parser_sludge_logistics`, `cli_parser_sediment_dbp`),
    thin handlers (`cli_handlers_ops`, `cli_handlers_network`,
    `cli_handlers_resources`, `cli_handlers_admin`,
    `cli_handlers_analytics`, `cli_handlers_process`,
@@ -294,7 +304,7 @@ and `requirements-build.lock`.
    `cli_handlers_resilience`, `cli_handlers_lab`,
    `cli_handlers_trade_charging`, `cli_handlers_storm_compliance`,
    `cli_handlers_carbon_accounting`, `cli_handlers_sludge_logistics`,
-   shared types in
+   `cli_handlers_sediment_dbp`, shared types in
    `cli_support`) that unpack arguments, call one domain function and
    decide the exit code, text rendering (`cli_render`), and the entry
    point (`cli`) that resolves
