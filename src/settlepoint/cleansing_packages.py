@@ -174,20 +174,19 @@ def add_package_item(
         if clash is not None:
             raise conflict("package already has that pipe or sequence")
         now = specs.format_datetime(specs.now_utc())
-        store.insert_row(
-            "cleansing_package_items",
-            {
-                "package_code": package["code"],
-                "pipe_code": pipe["code"],
-                "sequence_no": sequence,
-                "before_depth_mm": surveys[-1]["depth_mm"],
-                "before_survey_code": surveys[-1]["code"],
-                "after_depth_mm": None,
-                "removed_kg": None,
-                "verified_on": None,
-                "created_at": now,
-                "updated_at": now,
-            },
+        store.execute(
+            "INSERT INTO cleansing_package_items (package_code, pipe_code, sequence_no,"
+            " before_depth_mm, before_survey_code, after_depth_mm, removed_kg,"
+            " verified_on, created_at, updated_at) VALUES (?, ?, ?, ?, ?, NULL, NULL, NULL, ?, ?)",
+            (
+                package["code"],
+                pipe["code"],
+                sequence,
+                surveys[-1]["depth_mm"],
+                surveys[-1]["code"],
+                now,
+                now,
+            ),
         )
         store.audit(actor, "add_item", "cleansing_package", str(package["code"]), str(pipe["code"]))
     return get_package(store, str(package["code"]))
