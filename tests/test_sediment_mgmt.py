@@ -5,6 +5,7 @@ from __future__ import annotations
 import pytest
 
 from settlepoint import (
+    cleansing_packages,
     network,
     network_assets,
     network_overflows,
@@ -136,3 +137,124 @@ def test_prioritise_scores_and_watchlist(surveyed: Store) -> None:
     watch = sediment_dbp_reports.sediment_watchlist(surveyed, "NE", "2026-02-01")
     assert [p["pipe_code"] for p in watch["pipes"]] == ["P2"]
     assert watch["partial"] is False
+
+
+def test_package_verification(surveyed: Store) -> None:
+    package = cleansing_packages.create_package(
+        surveyed,
+        ACTOR,
+        "PK1",
+        "NE",
+        "February cleanse",
+        "2026-02-10",
+        "jetting",
+        package_estimated_cost="1200.00",
+        package_crew_hours=8.0,
+    )
+    assert package["estimated_cost"] == "1200.00"
+    assert package["partial"] is True
+    cleansing_packages.add_package_item(surveyed, ACTOR, "PK1", "P2", 1)
+    package = cleansing_packages.add_package_item(surveyed, ACTOR, "PK1", "P1", 2)
+    assert [i["before_depth_mm"] for i in package["items"]] == [50.0, 45.0]
+    assert package["items"][0]["before_survey_code"] == "S4"
+    expect(
+        "conflict",
+        lambda: cleansing_packages.set_package_status(surveyed, ACTOR, "PK1", "complete"),
+    )
+    cleansing_packages.set_package_status(surveyed, ACTOR, "PK1", "scheduled")
+    cleansing_packages.set_package_status(surveyed, ACTOR, "PK1", "in_progress")
+    package = cleansing_packages.verify_package_item(
+        surveyed, ACTOR, "PK1", "P2", "2026-02-11", 10.0, 400.0
+    )
+    item = package["items"][0]
+    assert item["after_pct_of_diameter"] == 5.0
+    assert item["reduction_pct"] == 80.0
+    assert item["verified_ok"] is True
+    package = cleansing_packages.verify_package_item(
+        surveyed, ACTOR, "PK1", "P1", "2026-02-11", 40.0, 10.0
+    )
+    assert package["items"][1]["problems"] == ["residual_above_target", "reduction_below_minimum"]
+    assert package["verified_items"] == 2
+    assert package["passed_items"] == 1
+    assert package["removed_kg"] == 410.0
+    assert package["partial"] is False
+    done = cleansing_packages.set_package_status(surveyed, ACTOR, "PK1", "complete")
+    assert done["status"] == "complete"
+    assert [p["code"] for p in cleansing_packages.list_packages(surveyed, "NE")] == ["PK1"]
+
+
+def test_sediment_reports(surveyed: Store) -> None:
+    summary = sediment_dbp_reports.sediment_summary(surveyed, "NE", "2026-01-01", "2026-01-31")
+    assert summary["surveys"] == 2
+    assert summary["mean_depth_pct"] == 20.0
+    assert summary["heavy_surveys"] == 0
+    assert summary["partial"] is False
+    trend = sediment_dbp_reports.sediment_trend(surveyed, "NE")
+    assert [(m["month"], m["heavy_surveys"]) for m in trend["months"]] == [
+        ("2025-01", 1),
+        ("2026-01", 0),
+    ]
+    compare = sediment_dbp_reports.sediment_compare(surveyed, "2026-01-01", "2026-01-31")
+    assert compare["best_catchment"] == "NE"
+    assert compare["partial"] is True
+    assert sediment_dbp_reports.sediment_trend(surveyed, "SW")["partial"] is True
+
+
+def test_sediment_refusals(surveyed: Store) -> None:
+    create = sediment_mgmt.create_campaign
+    expect(
+        "invalid_input",
+        lambda: create(surveyed, ACTOR, "C9", "NE", "X", "2026-02-01", "2026-01-01", "sonar", 1),
+    )
+    expect(
+        "duplicate",
+        lambda: create(surveyed, ACTOR, "C1", "NE", "X", "2026-02-01", "2026-02-28", "sonar", 1),
+    )
+    network.create_catchment(surveyed, ACTOR, "OLD", "NORTH", "Old", 10.0)
+    network.set_catchment_status(surveyed, ACTOR, "OLD", "decommissioned")
+    expect(
+        "conflict",
+        lambda: create(surveyed, ACTOR, "C9", "OLD", "X", "2026-02-01", "2026-02-28", "sonar", 1),
+    )
+    survey = sediment_mgmt.record_survey
+    expect(
+        "invalid_input", lambda: survey(surveyed, ACTOR, "S9", "C2", "P1", "2026-03-01", 10, 2, 10)
+    )
+    expect("conflict", lambda: survey(surveyed, ACTOR, "S9", "C2", "P3", "2026-01-20", 10, 2, 10))
+    expect(
+        "invalid_input", lambda: survey(surveyed, ACTOR, "S9", "C2", "P1", "2026-01-20", 400, 2, 10)
+    )
+    expect(
+        "invalid_input", lambda: survey(surveyed, ACTOR, "S9", "C2", "P1", "2026-01-20", 10, 2, 400)
+    )
+    expect("conflict", lambda: survey(surveyed, ACTOR, "S9", "C2", "P1", "2026-01-20", 10, 2, 10))
+    create(surveyed, ACTOR, "C3", "NE", "Empty", "2026-03-01", "2026-03-31", "manual", 1)
+    sediment_mgmt.set_campaign_status(surveyed, ACTOR, "C3", "active")
+    expect("conflict", lambda: sediment_mgmt.set_campaign_status(surveyed, ACTOR, "C3", "complete"))
+    cleansing_packages.create_package(
+        surveyed, ACTOR, "PK9", "SW", "SW cleanse", "2026-02-10", "vacuum"
+    )
+    expect("conflict", lambda: cleansing_packages.add_package_item(surveyed, ACTOR, "PK9", "P3", 1))
+    cleansing_packages.create_package(
+        surveyed, ACTOR, "PK8", "NE", "NE cleanse", "2026-02-10", "vacuum"
+    )
+    cleansing_packages.add_package_item(surveyed, ACTOR, "PK8", "P1", 1)
+    expect(
+        "invalid_input",
+        lambda: cleansing_packages.verify_package_item(
+            surveyed, ACTOR, "PK8", "P1", "2026-02-01", 10.0, 5.0
+        ),
+    )
+    expect(
+        "not_found",
+        lambda: cleansing_packages.verify_package_item(
+            surveyed, ACTOR, "PK8", "P2", "2026-02-11", 10.0, 5.0
+        ),
+    )
+    cleansing_packages.verify_package_item(surveyed, ACTOR, "PK8", "P1", "2026-02-11", 10.0, 5.0)
+    expect(
+        "conflict",
+        lambda: cleansing_packages.verify_package_item(
+            surveyed, ACTOR, "PK8", "P1", "2026-02-12", 5.0, 5.0
+        ),
+    )
