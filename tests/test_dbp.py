@@ -119,3 +119,114 @@ def test_dbp_reports_and_watchlist(monitored: Store) -> None:
         "result_overdue",
     ]
     assert watch["partial"] is False
+
+
+def test_investigation_lifecycle(monitored: Store) -> None:
+    case = dbp.create_investigation(
+        monitored, ACTOR, "INV1", "LOC1", "2025-09-01", "result_exceedance", "sam"
+    )
+    assert case["status"] == "open"
+    assert case["plant_code"] == "NORTH"
+    assert (
+        dbp.set_investigation_status(monitored, ACTOR, "INV1", "investigating")["status"]
+        == "investigating"
+    )
+    expect(
+        "invalid_input", lambda: dbp.set_investigation_status(monitored, ACTOR, "INV1", "closed")
+    )
+    dbp.set_investigation_status(monitored, ACTOR, "INV1", "action_planned")
+    closed = dbp.set_investigation_status(
+        monitored,
+        ACTOR,
+        "INV1",
+        "closed",
+        investigation_resolution="dose trimmed and TOC removal improved",
+        investigation_closed_on="2025-10-01",
+    )
+    assert closed["closed_on"] == "2025-10-01"
+    assert [i["code"] for i in dbp.list_investigations(monitored, "NORTH", "closed")] == ["INV1"]
+    expect(
+        "invalid_transition",
+        lambda: dbp.set_investigation_status(monitored, ACTOR, "INV1", "investigating"),
+    )
+    summary = sediment_dbp_reports.dbp_summary(monitored, "NORTH", "2025-01-01", "2025-12-31")
+    assert summary["open_investigations"] == 0
+
+
+def test_dbp_refusals(monitored: Store) -> None:
+    good = species(40.0, 20.0)
+    missing = dict(good)
+    del missing["bromoform_ug_l"]
+    expect(
+        "invalid_input",
+        lambda: dbp.record_result(
+            monitored, ACTOR, "R9", "LOC1", "2026-01-01", 2.0, 1.0, 4.0, **missing
+        ),
+    )
+    expect(
+        "invalid_input",
+        lambda: dbp.record_result(
+            monitored, ACTOR, "R9", "LOC1", "2026-01-01", 2.0, 1.0, 4.0, **good, bromate_ug_l=1.0
+        ),
+    )
+    expect(
+        "invalid_input",
+        lambda: dbp.record_result(
+            monitored, ACTOR, "R9", "LOC1", "2026-01-01", 1.0, 2.0, 4.0, **good
+        ),
+    )
+    expect(
+        "conflict",
+        lambda: dbp.record_result(
+            monitored, ACTOR, "R9", "LOC1", "2025-02-01", 2.0, 1.0, 4.0, **good
+        ),
+    )
+    expect(
+        "duplicate",
+        lambda: dbp.record_result(
+            monitored, ACTOR, "R1", "LOC1", "2026-01-01", 2.0, 1.0, 4.0, **good
+        ),
+    )
+    expect(
+        "invalid_input",
+        lambda: dbp.record_result(
+            monitored,
+            ACTOR,
+            "R9",
+            "LOC1",
+            "2026-01-01",
+            2.0,
+            1.0,
+            4.0,
+            result_temperature_c=50.0,
+            **good,
+        ),
+    )
+    expect(
+        "invalid_input",
+        lambda: dbp.record_result(
+            monitored, ACTOR, "R9", "LOC1", "2026-01-01", 2.0, 1.0, 4.0, result_ph=15.0, **good
+        ),
+    )
+    dbp.create_location(monitored, ACTOR, "LOC2", "NORTH", "Old tap", "distribution", 90)
+    dbp.set_location_status(monitored, ACTOR, "LOC2", "retired")
+    expect(
+        "conflict",
+        lambda: dbp.record_result(
+            monitored, ACTOR, "R9", "LOC2", "2026-01-01", 2.0, 1.0, 4.0, **good
+        ),
+    )
+    watch = sediment_dbp_reports.dbp_watchlist(monitored, "2026-03-01")
+    assert "LOC2" not in [loc["location_code"] for loc in watch["locations"]]
+    dbp.create_investigation(monitored, ACTOR, "INV9", "LOC1", "2026-01-10", "watchlist", "sam")
+    expect(
+        "invalid_input",
+        lambda: dbp.set_investigation_status(
+            monitored,
+            ACTOR,
+            "INV9",
+            "closed",
+            investigation_resolution="done",
+            investigation_closed_on="2026-01-01",
+        ),
+    )
