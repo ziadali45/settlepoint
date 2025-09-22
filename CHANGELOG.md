@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Sewer sediment management: survey campaigns per catchment,
+  accumulation-rate estimation between surveys, cleansing
+  prioritisation with stated weights, and cleansing work
+  packages with before/after verification. Disinfection
+  byproduct monitoring: THM/HAA species results per location,
+  locational running annual averages against stated limits,
+  formation correlation with dose/residual/TOC, and exceedance
+  investigations.
+
 ## 0.9.0
 
 - Pump-station energy optimisation: stations with flow, wet-well
