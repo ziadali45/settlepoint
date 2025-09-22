@@ -310,13 +310,13 @@ def formation(store: Store, plant_code: str, since: str, until: str) -> Row:
         }
         for driver in drivers
     }
-    strongest = None
+    strongest: str | None = None
+    strongest_r = 0.0
     for driver in drivers:
         value = correlations[driver]["tthm_r"]
-        if value is not None and (
-            strongest is None or abs(value) > abs(float(correlations[strongest]["tthm_r"]))
-        ):
+        if value is not None and (strongest is None or abs(value) > abs(strongest_r)):
             strongest = driver
+            strongest_r = value
     return {
         "plant_code": plant["code"],
         "since": start,
