@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import entities, network, network_assets, ranking, sediment_mgmt, specs
+from settlepoint import entities, network, network_assets, queries, ranking, sediment_mgmt, specs
 from settlepoint.errors import conflict, invalid, not_found
 from settlepoint.store import Store, require_actor
 
@@ -113,10 +113,6 @@ def create_package(
         "status": "planned",
     }
 
-    def check(catchment: Row) -> None:
-        if catchment["status"] == "decommissioned":
-            raise conflict(f"catchment {catchment['code']} is decommissioned")
-
     return entities.create_child_entity(
         store,
         require_actor(actor),
@@ -128,20 +124,21 @@ def create_package(
         values,
         get_package,
         audit_prefix="catchment",
-        check=check,
+        check=sediment_mgmt.refuse_decommissioned,
     )
 
 
 def list_packages(
     store: Store, catchment_code: str | None = None, status: str | None = None
 ) -> list[Row]:
-    catchment = specs.optional_code(catchment_code, "catchment")
-    wanted = specs.optional_choice(status, PACKAGE_STATUSES, "status")
-    rows = store.query_all(
+    rows = queries.plant_status_rows(
+        store,
         "SELECT code FROM cleansing_packages"
         " WHERE (? IS NULL OR catchment_code = ?) AND (? IS NULL OR status = ?)"
         " ORDER BY catchment_code, planned_on, code",
-        (catchment, catchment, wanted, wanted),
+        catchment_code,
+        status,
+        PACKAGE_STATUSES,
     )
     return [get_package(store, str(row["code"])) for row in rows]
 
