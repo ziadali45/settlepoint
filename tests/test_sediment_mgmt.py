@@ -7,36 +7,13 @@ import pytest
 from settlepoint import (
     cleansing_packages,
     network,
-    network_assets,
     network_overflows,
     sediment_dbp_reports,
     sediment_mgmt,
 )
-from settlepoint.errors import DomainError
 from settlepoint.store import Store
 from tests.conftest import ACTOR
-
-
-def expect(code: str, fn: object) -> None:
-    with pytest.raises(DomainError) as exc:
-        fn()  # type: ignore[operator]
-    assert exc.value.code == code
-
-
-def seed_network(store: Store) -> None:
-    network.create_catchment(store, ACTOR, "NE", "NORTH", "North East", 100.0, 10000)
-    network.create_catchment(store, ACTOR, "SW", "NORTH", "South West", 50.0, 4000)
-    for code, catchment, depth, cover, invert in (
-        ("MH1", "NE", 3.2, 52.4, 49.2),
-        ("MH2", "NE", 3.4, 51.8, 48.4),
-        ("MH3", "NE", 3.45, 51.8, 48.35),
-        ("MH4", "SW", 3.0, 50.0, 47.0),
-        ("MH5", "SW", 3.0, 49.5, 46.5),
-    ):
-        network_assets.create_manhole(store, ACTOR, code, catchment, depth, cover, invert)
-    network_assets.create_pipe(store, ACTOR, "P1", "MH1", "MH2", 300, 100.0, "clay")
-    network_assets.create_pipe(store, ACTOR, "P2", "MH2", "MH3", 200, 50.0, "pvc")
-    network_assets.create_pipe(store, ACTOR, "P3", "MH4", "MH5", 300, 80.0, "clay")
+from tests.test_flushing import expect, seed_network
 
 
 def seed_campaigns(store: Store) -> None:

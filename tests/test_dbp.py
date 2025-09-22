@@ -5,15 +5,9 @@ from __future__ import annotations
 import pytest
 
 from settlepoint import dbp, plants, sediment_dbp_reports
-from settlepoint.errors import DomainError
 from settlepoint.store import Store
 from tests.conftest import ACTOR
-
-
-def expect(code: str, fn: object) -> None:
-    with pytest.raises(DomainError) as exc:
-        fn()  # type: ignore[operator]
-    assert exc.value.code == code
+from tests.test_flushing import expect
 
 
 def species(tthm: float, haa5: float) -> dict[str, float]:

@@ -22,10 +22,11 @@ from settlepoint import (
     flushing_programme,
     network,
     network_assets,
+    queries,
     ranking,
     specs,
 )
-from settlepoint.errors import conflict, duplicate, invalid, not_found
+from settlepoint.errors import conflict, duplicate, invalid
 from settlepoint.store import Store, require_actor
 
 Row = dict[str, Any]
@@ -104,24 +105,23 @@ def create_campaign(
 
 
 def get_campaign(store: Store, code: str) -> Row:
-    row = store.query_one(
-        _CAMPAIGN_SELECT + " WHERE c.code = ? GROUP BY c.code", (specs.require_code(code),)
+    row = queries.code_row(
+        store, _CAMPAIGN_SELECT + " WHERE c.code = ? GROUP BY c.code", "sediment campaign", code
     )
-    if row is None:
-        raise not_found("sediment campaign", specs.require_code(code))
     return _dress_campaign(row)
 
 
 def list_campaigns(
     store: Store, catchment_code: str | None = None, status: str | None = None
 ) -> list[Row]:
-    catchment = specs.optional_code(catchment_code, "catchment")
-    wanted = specs.optional_choice(status, CAMPAIGN_STATUSES, "status")
-    rows = store.query_all(
+    rows = queries.plant_status_rows(
+        store,
         _CAMPAIGN_SELECT
         + " WHERE (? IS NULL OR c.catchment_code = ?) AND (? IS NULL OR c.status = ?)"
         " GROUP BY c.code ORDER BY c.catchment_code, c.starts_on, c.code",
-        (catchment, catchment, wanted, wanted),
+        catchment_code,
+        status,
+        CAMPAIGN_STATUSES,
     )
     return [_dress_campaign(row) for row in rows]
 
@@ -154,7 +154,7 @@ _SURVEY_SELECT = (
 
 
 def _dress_survey(row: Row) -> Row:
-    return {**row, **flushing.sediment_verdict(row)}
+    return flushing.sediment_verdict(row)
 
 
 def list_surveys(
@@ -166,14 +166,17 @@ def list_surveys(
 ) -> list[Row]:
     campaign = specs.optional_code(campaign_code, "campaign")
     catchment = specs.optional_code(catchment_code, "catchment")
-    rows = store.query_all(
+    return queries.dated_rows(
+        store,
         _SURVEY_SELECT + " WHERE (? IS NULL OR s.campaign_code = ?)"
         " AND (? IS NULL OR p.catchment_code = ?)"
         " AND (? IS NULL OR s.surveyed_on >= ?) AND (? IS NULL OR s.surveyed_on <= ?)"
         " ORDER BY s.surveyed_on, s.pipe_code, s.code",
-        (campaign, campaign, catchment, catchment, *specs.optional_date_range(since, until)),
+        [campaign, catchment],
+        since,
+        until,
+        _dress_survey,
     )
-    return [_dress_survey(row) for row in rows]
 
 
 def record_survey(
