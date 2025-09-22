@@ -17,6 +17,29 @@ from settlepoint.store import Store
 Row = dict[str, Any]
 
 
+def _ranked(
+    entries: list[Row],
+    metric: str,
+    code_key: str,
+    list_key: str,
+    best_key: str,
+    start: str,
+    end: str,
+    extra: Row | None = None,
+) -> Row:
+    """League table lowest-first; unmeasured entries last, partial flagged."""
+    entries.sort(key=lambda e: (e[metric] is None, float(e[metric] or 0.0), str(e[code_key])))
+    best = entries[0][code_key] if entries and not entries[0]["partial"] else None
+    return {
+        "since": start,
+        "until": end,
+        list_key: entries,
+        best_key: best,
+        **(extra or {}),
+        "partial": not entries or any(e["partial"] for e in entries),
+    }
+
+
 def sediment_summary(store: Store, catchment_code: str, since: str, until: str) -> Row:
     """Survey depth, cleansing verification and removal in a window."""
     start, end = specs.require_date_range(since, until)
@@ -97,21 +120,9 @@ def sediment_compare(store: Store, since: str, until: str) -> Row:
                 "partial": summary["partial"],
             }
         )
-    entries.sort(
-        key=lambda e: (
-            e["mean_depth_pct"] is None,
-            float(e["mean_depth_pct"] or 0.0),
-            str(e["catchment_code"]),
-        )
+    return _ranked(
+        entries, "mean_depth_pct", "catchment_code", "catchments", "best_catchment", start, end
     )
-    best = entries[0]["catchment_code"] if entries and not entries[0]["partial"] else None
-    return {
-        "since": start,
-        "until": end,
-        "catchments": entries,
-        "best_catchment": best,
-        "partial": not entries or any(e["partial"] for e in entries),
-    }
 
 
 def sediment_watchlist(
@@ -211,23 +222,16 @@ def dbp_compare(store: Store, since: str, until: str) -> Row:
                 "partial": summary["partial"],
             }
         )
-    entries.sort(
-        key=lambda e: (
-            e["mean_tthm_ug_l"] is None,
-            float(e["mean_tthm_ug_l"] or 0.0),
-            str(e["plant_code"]),
-        )
+    return _ranked(
+        entries,
+        "mean_tthm_ug_l",
+        "plant_code",
+        "plants",
+        "best_plant",
+        start,
+        end,
+        {"tthm_limit_ug_l": dbp.TTHM_LIMIT_UG_L, "haa5_limit_ug_l": dbp.HAA5_LIMIT_UG_L},
     )
-    best = entries[0]["plant_code"] if entries and not entries[0]["partial"] else None
-    return {
-        "since": start,
-        "until": end,
-        "plants": entries,
-        "best_plant": best,
-        "tthm_limit_ug_l": dbp.TTHM_LIMIT_UG_L,
-        "haa5_limit_ug_l": dbp.HAA5_LIMIT_UG_L,
-        "partial": not entries or any(e["partial"] for e in entries),
-    }
 
 
 def dbp_watchlist(store: Store, as_of: str | None = None) -> Row:

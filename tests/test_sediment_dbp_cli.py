@@ -12,7 +12,8 @@ from settlepoint.cli import main
 from settlepoint.store import SCHEMA_VERSION, Store
 from tests.conftest import ACTOR, CliRunner
 from tests.test_dbp import seed_results
-from tests.test_sediment_mgmt import seed_campaigns, seed_network
+from tests.test_flushing import seed_network
+from tests.test_sediment_mgmt import seed_campaigns
 
 
 def _ok(cli_ok: CliRunner, command: str) -> Any:

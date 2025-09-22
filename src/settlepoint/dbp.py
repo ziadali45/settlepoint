@@ -15,8 +15,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import entities, plants, ranking, specs
-from settlepoint.errors import conflict, duplicate, invalid, not_found
+from settlepoint import entities, plants, queries, ranking, specs
+from settlepoint.errors import conflict, duplicate, invalid
 from settlepoint.store import Store, require_actor
 
 Row = dict[str, Any]
@@ -139,14 +139,17 @@ def list_results(
 ) -> list[Row]:
     location = specs.optional_code(location_code, "location")
     plant = specs.optional_code(plant_code, "plant")
-    rows = store.query_all(
+    return queries.dated_rows(
+        store,
         _RESULT_SELECT
         + " WHERE (? IS NULL OR r.location_code = ?) AND (? IS NULL OR l.plant_code = ?)"
         " AND (? IS NULL OR r.sampled_on >= ?) AND (? IS NULL OR r.sampled_on <= ?)"
         " ORDER BY r.sampled_on, r.location_code, r.code",
-        (location, location, plant, plant, *specs.optional_date_range(since, until)),
+        [location, plant],
+        since,
+        until,
+        result_verdict,
     )
-    return [{**row, **result_verdict(row)} for row in rows]
 
 
 def record_result(
@@ -347,14 +350,13 @@ INVESTIGATION_REGISTRY = entities.Registry(
 
 
 def get_investigation(store: Store, code: str) -> Row:
-    row = store.query_one(
+    return queries.code_row(
+        store,
         "SELECT i.*, l.plant_code FROM dbp_investigations i"
         " JOIN dbp_locations l ON l.code = i.location_code WHERE i.code = ?",
-        (specs.require_code(code),),
+        "DBP investigation",
+        code,
     )
-    if row is None:
-        raise not_found("DBP investigation", specs.require_code(code))
-    return row
 
 
 def create_investigation(
