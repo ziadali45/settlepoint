@@ -60,6 +60,12 @@ def _dress_campaign(row: Row) -> Row:
     return row
 
 
+def refuse_decommissioned(catchment: Row) -> None:
+    """Campaigns and packages alike refuse a decommissioned catchment."""
+    if catchment["status"] == "decommissioned":
+        raise conflict(f"catchment {catchment['code']} is decommissioned")
+
+
 def create_campaign(
     store: Store,
     actor: str | None,
@@ -85,10 +91,6 @@ def create_campaign(
         "status": "planned",
     }
 
-    def check(catchment: Row) -> None:
-        if catchment["status"] == "decommissioned":
-            raise conflict(f"catchment {catchment['code']} is decommissioned")
-
     return entities.create_child_entity(
         store,
         require_actor(actor),
@@ -100,7 +102,7 @@ def create_campaign(
         values,
         get_campaign,
         audit_prefix="catchment",
-        check=check,
+        check=refuse_decommissioned,
     )
 
 

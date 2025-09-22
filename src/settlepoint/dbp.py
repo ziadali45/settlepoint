@@ -396,14 +396,15 @@ def create_investigation(
 def list_investigations(
     store: Store, plant_code: str | None = None, status: str | None = None
 ) -> list[Row]:
-    plant = specs.optional_code(plant_code, "plant")
-    wanted = specs.optional_choice(status, INVESTIGATION_STATUSES, "status")
-    return store.query_all(
+    return queries.plant_status_rows(
+        store,
         "SELECT i.*, l.plant_code FROM dbp_investigations i"
         " JOIN dbp_locations l ON l.code = i.location_code"
         " WHERE (? IS NULL OR l.plant_code = ?) AND (? IS NULL OR i.status = ?)"
         " ORDER BY i.opened_on, i.code",
-        (plant, plant, wanted, wanted),
+        plant_code,
+        status,
+        INVESTIGATION_STATUSES,
     )
 
 
