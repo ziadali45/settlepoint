@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import entities, plants, queries, ranking, specs
+from settlepoint import entities, entity_shapes, plants, queries, ranking, specs
 from settlepoint.errors import conflict, duplicate, invalid
 from settlepoint.store import Store, require_actor
 
@@ -92,31 +92,43 @@ def create_location(
     )
 
 
+_LATEST = (
+    entity_shapes.LatestSpec("result", "dbp_results", "location_code", ("sampled_on", "code")),
+)
+
+
+def _dress_location(location: Row, latest: entity_shapes.Latest) -> Row:
+    result = latest["result"]
+    return {
+        **location,
+        "latest_sampled_on": result["sampled_on"] if result else None,
+        "latest_tthm_ug_l": result_verdict(result)["tthm_ug_l"] if result else None,
+        "latest_haa5_ug_l": result_verdict(result)["haa5_ug_l"] if result else None,
+    }
+
+
 def get_location(store: Store, code: str) -> Row:
     location = store.fetch_code("dbp_locations", "DBP location", code)
-    latest = store.query_one(
-        "SELECT * FROM dbp_results WHERE location_code = ?"
-        " ORDER BY sampled_on DESC, code DESC LIMIT 1",
-        (location["code"],),
-    )
     counts = store.query_one_required(
         "SELECT COUNT(*) AS results FROM dbp_results WHERE location_code = ?", (location["code"],)
     )
-    return {
-        **location,
-        "results": int(counts["results"]),
-        "latest_sampled_on": latest["sampled_on"] if latest else None,
-        "latest_tthm_ug_l": result_verdict(latest)["tthm_ug_l"] if latest else None,
-        "latest_haa5_ug_l": result_verdict(latest)["haa5_ug_l"] if latest else None,
-    }
+    dressed = entity_shapes.dress_entity(store, location, _LATEST, _dress_location)
+    return {**dressed, "results": int(counts["results"])}
 
 
 def list_locations(
     store: Store, plant_code: str | None = None, status: str | None = None
 ) -> list[Row]:
-    return ranking.list_plant_entities(
-        store, "dbp_locations", LOCATION_STATUSES, get_location, plant_code, status
+    locations = entity_shapes.list_plant_entities(
+        store, "dbp_locations", LOCATION_STATUSES, _dress_location, _LATEST, plant_code, status
     )
+    counts = {
+        str(row["location_code"]): int(row["results"])
+        for row in store.query_all(
+            "SELECT location_code, COUNT(*) AS results FROM dbp_results GROUP BY location_code"
+        )
+    }
+    return [{**location, "results": counts.get(str(location["code"]), 0)} for location in locations]
 
 
 set_location_status = entities.status_setter(
