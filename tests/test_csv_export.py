@@ -99,6 +99,10 @@ def test_lab_results_csv_and_bad_dataset(
         "abatement_savings",
         "sludge_storage_levels",
         "sludge_logistics_assignments",
+        "sediment_surveys",
+        "cleansing_package_items",
+        "dbp_results",
+        "dbp_investigations",
     }
 
 
