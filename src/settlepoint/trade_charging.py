@@ -22,13 +22,8 @@ from settlepoint.trade import get_consent
 
 Row = dict[str, Any]
 SAMPLE_KINDS = ("grab", "composite", "flow_proportional")
-CAMPAIGN_STATUSES = ("planned", "active", "complete", "cancelled")
-CAMPAIGN_TRANSITIONS: dict[str, tuple[str, ...]] = {
-    "planned": ("active", "cancelled"),
-    "active": ("complete", "cancelled"),
-    "complete": (),
-    "cancelled": (),
-}
+CAMPAIGN_STATUSES = specs.CAMPAIGN_STATUSES
+CAMPAIGN_TRANSITIONS = specs.CAMPAIGN_TRANSITIONS
 SAMPLE_STATUSES = ("taken", "rejected")
 
 

@@ -13,6 +13,7 @@ from __future__ import annotations
 from settlepoint.errors import invalid
 from settlepoint.validation import as_of_day as as_of_day
 from settlepoint.validation import code_status_filters as code_status_filters
+from settlepoint.validation import days_before as days_before
 from settlepoint.validation import expiring_params as expiring_params
 from settlepoint.validation import format_datetime as format_datetime
 from settlepoint.validation import format_money as format_money
@@ -47,6 +48,15 @@ from settlepoint.validation import require_within_days as require_within_days
 from settlepoint.validation import value_cents as value_cents
 
 PLANT_STATUSES = ("active", "offline", "decommissioned")
+# Planned-work campaigns (strength sampling, sediment surveys) share
+# one lifecycle: planned, then active, then complete or cancelled.
+CAMPAIGN_STATUSES = ("planned", "active", "complete", "cancelled")
+CAMPAIGN_TRANSITIONS: dict[str, tuple[str, ...]] = {
+    "planned": ("active", "cancelled"),
+    "active": ("complete", "cancelled"),
+    "complete": (),
+    "cancelled": (),
+}
 UNIT_KINDS = (
     "screening",
     "grit_removal",
