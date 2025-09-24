@@ -13,7 +13,6 @@ evidence, not memory.
 
 from __future__ import annotations
 
-from datetime import timedelta
 from typing import Any
 
 from settlepoint import (
@@ -31,13 +30,8 @@ from settlepoint.store import Store, require_actor
 
 Row = dict[str, Any]
 CAMPAIGN_METHODS = ("sonar", "cctv", "manual", "profiling")
-CAMPAIGN_STATUSES = ("planned", "active", "complete", "cancelled")
-CAMPAIGN_TRANSITIONS: dict[str, tuple[str, ...]] = {
-    "planned": ("active", "cancelled"),
-    "active": ("complete", "cancelled"),
-    "complete": (),
-    "cancelled": (),
-}
+CAMPAIGN_STATUSES = specs.CAMPAIGN_STATUSES
+CAMPAIGN_TRANSITIONS = specs.CAMPAIGN_TRANSITIONS
 CAMPAIGN_REGISTRY = entities.Registry(
     "sediment_campaigns", "sediment campaign", "sediment_campaign"
 )
@@ -339,7 +333,7 @@ def prioritise(store: Store, catchment_code: str, as_of: str | None = None) -> R
         " WHERE p.catchment_code = ? AND p.status = 'in_service' ORDER BY p.code",
         (catchment["code"],),
     )
-    since = (reference - timedelta(days=BLOCKAGE_WINDOW_DAYS)).isoformat()
+    since = specs.days_before(reference, BLOCKAGE_WINDOW_DAYS)
     blockage_rows = store.query_all(
         "SELECT manhole_code, COUNT(*) AS n FROM overflow_events"
         " WHERE catchment_code = ? AND cause = 'blockage' AND manhole_code IS NOT NULL"

@@ -10,7 +10,7 @@ and exact money amounts. Nothing here touches the database.
 from __future__ import annotations
 
 import re
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
 from settlepoint.errors import invalid, invalid_transition
@@ -234,6 +234,11 @@ def require_within_days(within_days: int) -> int:
     if within_days < 0 or within_days > 3650:
         raise invalid("within_days", "must be between 0 and 3650")
     return within_days
+
+
+def days_before(day: date, days: int) -> str:
+    """ISO date ``days`` before ``day``: the start of a lookback window."""
+    return (day - timedelta(days=days)).isoformat()
 
 
 def expiring_params(within_days: int, as_of: str | None) -> tuple[str, str, int]:
