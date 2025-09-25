@@ -31,7 +31,7 @@ source = ["settlepoint"]
 branch = true
 
 [tool.coverage.report]
-fail_under = 97.38
+fail_under = 97.66
 show_missing = true
 exclude_lines = ["pragma: no cover", "if __name__ == .__main__.:"]
 
