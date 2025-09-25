@@ -2,6 +2,24 @@
 
 ## Unreleased
 
+- Trade-effluent charging depth: strength sampling campaigns with
+  aliquot-weighted progress, credit/debit adjustment notes with
+  segregated approval, estimated-versus-actual reconciliation,
+  charge forecasts, tariff what-if and comparison, arrears ageing
+  and customer statements. Storm compliance reporting:
+  effective-dated catchment targets, monthly/annual return
+  periods with frozen snapshots, preparation checklists,
+  segregated sign-off, rainfall-adjusted performance and
+  dry-spill investigations.
+- Energy and carbon accounting: versioned emission-factor
+  registry with stated basis, annual carbon budgets with
+  variance tracking, abatement projects with payback and realised
+  savings, scope-split reporting and a frozen monthly ledger
+  with restatement. Sludge logistics optimisation: storage units
+  with days-of-storage forecasts, haul fleet availability, and
+  greedy assignment runs under capacity, dry-solids, slot and
+  urgent-storage constraints with explicit unassigned tonnage,
+  consolidation, backhaul and variance reporting.
 - Sewer sediment management: survey campaigns per catchment,
   accumulation-rate estimation between surveys, cleansing
   prioritisation with stated weights, and cleansing work
@@ -10,6 +28,10 @@
   locational running annual averages against stated limits,
   formation correlation with dose/residual/TOC, and exceedance
   investigations.
+- Asset listing is set-based: latest readings are batched per
+  source instead of fetched per asset, and network/resources
+  command registration is declarative. Sludge route pricing uses
+  exact decimal cents; the alarm summary aggregates in SQL.
 
 ## 0.9.0
 

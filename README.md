@@ -17,6 +17,28 @@ management, CSO spill-risk forecasting with verification against
 overflow events, actor roles with permission enforcement, and
 CSV dataset exports.
 
+Depth areas include pump-station energy optimisation and chemical
+supply resilience, odour dispersion screening, trade-effluent risk
+scoring and strength-based charging with sampling campaigns,
+adjustment notes and estimated-versus-actual reconciliation, asset
+resilience and climate adaptation planning, sewer CCTV defect
+coding, laboratory capacity planning and analytical method
+validation, storm overflow compliance returns with frozen
+snapshots and dry-spill investigations, energy and carbon
+accounting with a versioned emission-factor registry, annual
+budgets, abatement projects and a frozen monthly ledger, sludge
+logistics optimisation across storage, haul fleet and disposal
+outlets, and sewer sediment survey campaigns with cleansing
+prioritisation alongside disinfection byproduct (THM/HAA)
+monitoring against stated limits.
+
+Every report states the basis of its figures — the factors,
+weights, limits and windows it used — and partial answers are
+flagged as partial with exit code 1 rather than presented as
+complete. Money is integer USD cents throughout; measured
+quantities price through exact decimal arithmetic, rounded
+half-up once per priced quantity.
+
 ## Quick start
 
 ```bash
@@ -38,6 +60,22 @@ See `.env.example` for environment configuration.
 
 Run the test suite with `python -m pytest` (see CONTRIBUTING.md for
 the full check list: ruff, mypy strict, duplication gate, pip-audit).
+
+## Data and safety
+
+State lives in one SQLite file created with `0600` permissions.
+Schema migrations are append-only and applied in order, so an
+older database upgrades in place; `export`/`import` move the full
+dataset as JSON (one transaction, a savepoint per row, partial
+imports reported explicitly), `export-csv` writes named datasets
+for spreadsheets and regulators, and `backup`/`restore` copy the
+database file itself. Every mutation is audited in the same
+transaction as the change. Assigning the first admin role turns
+permission enforcement on: viewers read, operators write,
+supervisors approve and sign off, admins restore and manage
+roles. The actor name is attribution, not authentication — see
+[Security](docs/security.md) for the trust model before exposing
+the database to anyone you do not trust with shell access.
 
 ## Docker
 
