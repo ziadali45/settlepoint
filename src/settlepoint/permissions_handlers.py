@@ -5,8 +5,12 @@ viewer, supervisor and admin handlers need those roles, and every
 other handler needs an operator. A test pins the partition against
 the real handler registry so a new command cannot silently default
 to writable. The tables are grouped by command family as they were
-added; ``permissions`` owns the role logic that reads them.
+added; ``permissions`` owns the role logic that reads them. The
+programme families' read tables live in
+``permissions_handlers_programmes``.
 """
+
+from settlepoint.permissions_handlers_programmes import PROGRAMME_READ_HANDLERS
 
 _READ_CORE_OPERATIONS = (
     "asset_depreciation",
@@ -232,77 +236,6 @@ _READ_NETWORK_BILLING_LAB = (
     "reuse_trend",
 )
 
-_READ_PROGRAMMES = (
-    "pump_opt_compare",
-    "pump_opt_curve_list",
-    "pump_opt_duty_list",
-    "pump_opt_runs",
-    "pump_opt_station_list",
-    "pump_opt_summary",
-    "pump_opt_tariff_list",
-    "pump_opt_trend",
-    "chem_supply_compare",
-    "chem_supply_contract_list",
-    "chem_supply_cover",
-    "chem_supply_delivery_list",
-    "chem_supply_dual_check",
-    "chem_supply_reliability",
-    "chem_supply_reorder",
-    "chem_supply_risk",
-    "chem_supply_summary",
-    "chem_supply_supplier_list",
-    "chem_supply_trend",
-    "resilience_action_list",
-    "resilience_assess_list",
-    "resilience_compare",
-    "resilience_exposures",
-    "resilience_option_list",
-    "resilience_plan_list",
-    "resilience_plan_show",
-    "resilience_summary",
-    "resilience_trend",
-    "cctv_codes",
-    "cctv_compare",
-    "cctv_coverage",
-    "cctv_defects",
-    "cctv_grade",
-    "cctv_summary",
-    "cctv_survey_list",
-    "cctv_survey_show",
-    "cctv_trend",
-    "valorisation_batch_list",
-    "valorisation_batch_show",
-    "valorisation_compare",
-    "valorisation_dispatches",
-    "valorisation_outlet_list",
-    "valorisation_outlet_show",
-    "valorisation_route_check",
-    "valorisation_summary",
-    "valorisation_trend",
-    "dispersion_compare",
-    "dispersion_mitigation_compare",
-    "dispersion_mitigations",
-    "dispersion_receptor_list",
-    "dispersion_receptor_show",
-    "dispersion_run_show",
-    "dispersion_runs",
-    "dispersion_scenario_list",
-    "dispersion_scenario_show",
-    "dispersion_source_list",
-    "dispersion_source_show",
-    "dispersion_summary",
-    "dispersion_trend",
-    "trade_risk_compare",
-    "trade_risk_due",
-    "trade_risk_history",
-    "trade_risk_inspections",
-    "trade_risk_list",
-    "trade_risk_show",
-    "trade_risk_summary",
-    "trade_risk_trend",
-    "trade_risk_watchlist",
-)
-
 _READ_FIELD_AND_ADMIN = (
     "role_list",
     "sample_custody_chain",
@@ -446,7 +379,10 @@ _READ_FIELD_AND_ADMIN = (
 )
 
 READ_HANDLERS = frozenset(
-    _READ_CORE_OPERATIONS + _READ_NETWORK_BILLING_LAB + _READ_PROGRAMMES + _READ_FIELD_AND_ADMIN
+    _READ_CORE_OPERATIONS
+    + _READ_NETWORK_BILLING_LAB
+    + PROGRAMME_READ_HANDLERS
+    + _READ_FIELD_AND_ADMIN
 )
 
 SUPERVISOR_HANDLERS = frozenset(
