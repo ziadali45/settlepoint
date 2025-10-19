@@ -6,6 +6,89 @@ from typing import Any
 
 from settlepoint import carbon_factors, carbon_ledger, carbon_planning
 from settlepoint.cli_parser_ops import Group, Leaf, code_leaf, plant_arg, status_filter
+from settlepoint.cli_parser_spec import (
+    AS_OF,
+    CODE,
+    PLANT,
+    PLANT_REQUIRED,
+    Arg,
+    Command,
+    register_leaf,
+)
+
+_FACTOR_AND_BUDGET = (
+    Command(
+        "factor-add",
+        "carbon_acct_factor_add",
+        "register an emission factor",
+        CODE,
+        Arg("--source-kind", carbon_factors.SOURCE_KINDS, True),
+        Arg("--factor", float, True, help_text="kg CO2e per unit"),
+        Arg("--effective-from", True),
+        "--chemical",
+        "--effective-until",
+        "--supersedes",
+        Arg("--source-note", ""),
+    ),
+    Command(
+        "factor-list",
+        "carbon_acct_factor_list",
+        "list emission factors",
+        Arg("--source-kind", carbon_factors.SOURCE_KINDS),
+        Arg("--status", carbon_factors.FACTOR_STATUSES),
+        "--chemical",
+    ),
+    Command("factor-show", "carbon_acct_factor_show", "show an emission factor", CODE),
+    Command(
+        "factor-retire",
+        "carbon_acct_factor_retire",
+        "retire a factor",
+        CODE,
+        Arg("--effective-until", True),
+    ),
+    Command(
+        "factor-effective",
+        "carbon_acct_factor_effective",
+        "factor in force on a date",
+        Arg("--source-kind", carbon_factors.SOURCE_KINDS, True),
+        Arg("--on-date", True),
+        "--chemical",
+    ),
+    Command(
+        "budget-add",
+        "carbon_acct_budget_add",
+        "open an annual carbon budget",
+        CODE,
+        PLANT_REQUIRED,
+        Arg("--year", int, True),
+        Arg("--budget-kg", float, True),
+        Arg("--baseline-kg", float),
+    ),
+    Command(
+        "budget-list",
+        "carbon_acct_budget_list",
+        "list carbon budgets",
+        PLANT,
+        Arg("--status", carbon_planning.BUDGET_STATUSES),
+        Arg("--year", int),
+    ),
+    Command("budget-show", "carbon_acct_budget_show", "show a carbon budget", CODE),
+    Command(
+        "budget-status",
+        "carbon_acct_budget_status",
+        "change budget status",
+        CODE,
+        Arg("status", carbon_planning.BUDGET_STATUSES),
+    ),
+    Command(
+        "budget-variance",
+        "carbon_acct_budget_variance",
+        "actuals versus budget",
+        PLANT_REQUIRED,
+        Arg("--year", int, True),
+        AS_OF,
+    ),
+)
 
 
 def _plant_period(leaf: Leaf, g: Any, name: str, handler: str, help_text: str) -> None:
@@ -13,47 +96,6 @@ def _plant_period(leaf: Leaf, g: Any, name: str, handler: str, help_text: str) -
     plant_arg(cmd, required=True)
     cmd.add_argument("--since", required=True)
     cmd.add_argument("--until", required=True)
-
-
-def _factor_leaves(leaf: Leaf, g: Any) -> None:
-    cmd = code_leaf(leaf, g, "factor-add", "carbon_acct_factor_add", "register an emission factor")
-    cmd.add_argument("--source-kind", required=True, choices=carbon_factors.SOURCE_KINDS)
-    cmd.add_argument("--factor", type=float, required=True, help="kg CO2e per unit")
-    cmd.add_argument("--effective-from", required=True)
-    cmd.add_argument("--chemical")
-    cmd.add_argument("--effective-until")
-    cmd.add_argument("--supersedes")
-    cmd.add_argument("--source-note", default="")
-    cmd = leaf(g, "factor-list", "carbon_acct_factor_list", "list emission factors")
-    cmd.add_argument("--source-kind", choices=carbon_factors.SOURCE_KINDS)
-    status_filter(cmd, carbon_factors.FACTOR_STATUSES)
-    cmd.add_argument("--chemical")
-    code_leaf(leaf, g, "factor-show", "carbon_acct_factor_show", "show an emission factor")
-    cmd = code_leaf(leaf, g, "factor-retire", "carbon_acct_factor_retire", "retire a factor")
-    cmd.add_argument("--effective-until", required=True)
-    cmd = leaf(g, "factor-effective", "carbon_acct_factor_effective", "factor in force on a date")
-    cmd.add_argument("--source-kind", required=True, choices=carbon_factors.SOURCE_KINDS)
-    cmd.add_argument("--on-date", required=True)
-    cmd.add_argument("--chemical")
-
-
-def _budget_leaves(leaf: Leaf, g: Any) -> None:
-    cmd = code_leaf(leaf, g, "budget-add", "carbon_acct_budget_add", "open an annual carbon budget")
-    plant_arg(cmd, required=True)
-    cmd.add_argument("--year", type=int, required=True)
-    cmd.add_argument("--budget-kg", type=float, required=True)
-    cmd.add_argument("--baseline-kg", type=float)
-    cmd = leaf(g, "budget-list", "carbon_acct_budget_list", "list carbon budgets")
-    plant_arg(cmd)
-    status_filter(cmd, carbon_planning.BUDGET_STATUSES)
-    cmd.add_argument("--year", type=int)
-    code_leaf(leaf, g, "budget-show", "carbon_acct_budget_show", "show a carbon budget")
-    cmd = code_leaf(leaf, g, "budget-status", "carbon_acct_budget_status", "change budget status")
-    cmd.add_argument("status", choices=carbon_planning.BUDGET_STATUSES)
-    cmd = leaf(g, "budget-variance", "carbon_acct_budget_variance", "actuals versus budget")
-    plant_arg(cmd, required=True)
-    cmd.add_argument("--year", type=int, required=True)
-    cmd.add_argument("--as-of")
 
 
 def _project_leaves(leaf: Leaf, g: Any) -> None:
@@ -115,8 +157,8 @@ def _report_leaves(leaf: Leaf, g: Any) -> None:
 
 def register_carbon_accounting(sub: Any, leaf: Leaf, group: Group) -> None:
     g = group("carbon-ledger", "carbon accounting: factors, budgets, abatement, ledger")
-    _factor_leaves(leaf, g)
-    _budget_leaves(leaf, g)
+    for command in _FACTOR_AND_BUDGET:
+        register_leaf(leaf, g, command)
     _project_leaves(leaf, g)
     _ledger_leaves(leaf, g)
     _report_leaves(leaf, g)
