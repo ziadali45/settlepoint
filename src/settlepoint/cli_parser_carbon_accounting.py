@@ -90,41 +90,59 @@ _FACTOR_AND_BUDGET = (
     ),
 )
 
+_PROJECT_AND_SAVING = (
+    Command(
+        "project-add",
+        "carbon_acct_project_add",
+        "register abatement project",
+        CODE,
+        PLANT_REQUIRED,
+        Arg("--name", True),
+        Arg("--category", carbon_planning.PROJECT_CATEGORIES, True),
+        Arg("--expected-kg-per-year", float, True),
+        Arg("--capex", "0"),
+        Arg("--expected-saving-per-year", "0"),
+        "--starts-on",
+    ),
+    Command(
+        "project-list",
+        "carbon_acct_project_list",
+        "list abatement projects",
+        PLANT,
+        Arg("--status", carbon_planning.PROJECT_STATUSES),
+        Arg("--category", carbon_planning.PROJECT_CATEGORIES),
+    ),
+    Command("project-show", "carbon_acct_project_show", "show an abatement project", CODE),
+    Command(
+        "project-status",
+        "carbon_acct_project_status",
+        "change project status",
+        CODE,
+        Arg("status", carbon_planning.PROJECT_STATUSES),
+        "--completed-on",
+    ),
+    Command(
+        "saving-record",
+        "carbon_acct_saving_record",
+        "record realised saving",
+        CODE,
+        Arg("--project", True),
+        Arg("--month", True, help_text="YYYY-MM"),
+        Arg("--realised-kg", float, True),
+        Arg("--saving-amount", "0"),
+        Arg("--note", ""),
+    ),
+    Command(
+        "saving-list", "carbon_acct_saving_list", "list realised savings", Arg("--project", True)
+    ),
+)
+
 
 def _plant_period(leaf: Leaf, g: Any, name: str, handler: str, help_text: str) -> None:
     cmd = leaf(g, name, handler, help_text)
     plant_arg(cmd, required=True)
     cmd.add_argument("--since", required=True)
     cmd.add_argument("--until", required=True)
-
-
-def _project_leaves(leaf: Leaf, g: Any) -> None:
-    cmd = code_leaf(leaf, g, "project-add", "carbon_acct_project_add", "register abatement project")
-    plant_arg(cmd, required=True)
-    cmd.add_argument("--name", required=True)
-    cmd.add_argument("--category", required=True, choices=carbon_planning.PROJECT_CATEGORIES)
-    cmd.add_argument("--expected-kg-per-year", type=float, required=True)
-    cmd.add_argument("--capex", default="0")
-    cmd.add_argument("--expected-saving-per-year", default="0")
-    cmd.add_argument("--starts-on")
-    cmd = leaf(g, "project-list", "carbon_acct_project_list", "list abatement projects")
-    plant_arg(cmd)
-    status_filter(cmd, carbon_planning.PROJECT_STATUSES)
-    cmd.add_argument("--category", choices=carbon_planning.PROJECT_CATEGORIES)
-    code_leaf(leaf, g, "project-show", "carbon_acct_project_show", "show an abatement project")
-    cmd = code_leaf(
-        leaf, g, "project-status", "carbon_acct_project_status", "change project status"
-    )
-    cmd.add_argument("status", choices=carbon_planning.PROJECT_STATUSES)
-    cmd.add_argument("--completed-on")
-    cmd = code_leaf(leaf, g, "saving-record", "carbon_acct_saving_record", "record realised saving")
-    cmd.add_argument("--project", required=True)
-    cmd.add_argument("--month", required=True, help="YYYY-MM")
-    cmd.add_argument("--realised-kg", type=float, required=True)
-    cmd.add_argument("--saving-amount", default="0")
-    cmd.add_argument("--note", default="")
-    cmd = leaf(g, "saving-list", "carbon_acct_saving_list", "list realised savings")
-    cmd.add_argument("--project", required=True)
 
 
 def _ledger_leaves(leaf: Leaf, g: Any) -> None:
@@ -157,8 +175,7 @@ def _report_leaves(leaf: Leaf, g: Any) -> None:
 
 def register_carbon_accounting(sub: Any, leaf: Leaf, group: Group) -> None:
     g = group("carbon-ledger", "carbon accounting: factors, budgets, abatement, ledger")
-    for command in _FACTOR_AND_BUDGET:
+    for command in _FACTOR_AND_BUDGET + _PROJECT_AND_SAVING:
         register_leaf(leaf, g, command)
-    _project_leaves(leaf, g)
     _ledger_leaves(leaf, g)
     _report_leaves(leaf, g)
