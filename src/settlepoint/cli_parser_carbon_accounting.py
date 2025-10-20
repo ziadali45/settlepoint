@@ -5,15 +5,18 @@ from __future__ import annotations
 from typing import Any
 
 from settlepoint import carbon_factors, carbon_ledger, carbon_planning
-from settlepoint.cli_parser_ops import Group, Leaf, code_leaf, plant_arg, status_filter
+from settlepoint.cli_parser_ops import Group, Leaf
 from settlepoint.cli_parser_spec import (
     AS_OF,
     CODE,
     PLANT,
     PLANT_REQUIRED,
+    SINCE_REQUIRED,
+    UNTIL_REQUIRED,
     Arg,
     Command,
-    register_leaf,
+    CommandGroup,
+    register_group,
 )
 
 _FACTOR_AND_BUDGET = (
@@ -137,45 +140,76 @@ _PROJECT_AND_SAVING = (
     ),
 )
 
+_LEDGER_AND_REPORTS = (
+    Command(
+        "ledger-close",
+        "carbon_acct_ledger_close",
+        "freeze a ledger month",
+        CODE,
+        PLANT_REQUIRED,
+        Arg("--month", True, help_text="YYYY-MM"),
+    ),
+    Command(
+        "ledger-list",
+        "carbon_acct_ledger_list",
+        "list ledger months",
+        PLANT,
+        Arg("--status", carbon_ledger.LEDGER_STATUSES),
+    ),
+    Command("ledger-show", "carbon_acct_ledger_show", "show a frozen ledger month", CODE),
+    Command(
+        "ledger-restate",
+        "carbon_acct_ledger_restate",
+        "restate a month",
+        CODE,
+        Arg("--restates", True),
+        Arg("--reason", True),
+    ),
+    Command(
+        "scope-report",
+        "carbon_acct_scope_report",
+        "scope-split emissions",
+        PLANT_REQUIRED,
+        SINCE_REQUIRED,
+        UNTIL_REQUIRED,
+    ),
+    Command(
+        "summary",
+        "carbon_acct_summary",
+        "accounting summary",
+        PLANT_REQUIRED,
+        SINCE_REQUIRED,
+        UNTIL_REQUIRED,
+    ),
+    Command("trend", "carbon_acct_trend", "frozen monthly trend", PLANT_REQUIRED),
+    Command(
+        "compare",
+        "carbon_acct_compare",
+        "rank plants against budgets",
+        Arg("--year", int, True),
+        AS_OF,
+    ),
+    Command(
+        "watchlist", "carbon_acct_watchlist", "over-trajectory and stale-factor watchlist", AS_OF
+    ),
+    Command(
+        "coverage",
+        "carbon_acct_coverage",
+        "meter and factor coverage",
+        PLANT_REQUIRED,
+        SINCE_REQUIRED,
+        UNTIL_REQUIRED,
+    ),
+)
 
-def _plant_period(leaf: Leaf, g: Any, name: str, handler: str, help_text: str) -> None:
-    cmd = leaf(g, name, handler, help_text)
-    plant_arg(cmd, required=True)
-    cmd.add_argument("--since", required=True)
-    cmd.add_argument("--until", required=True)
-
-
-def _ledger_leaves(leaf: Leaf, g: Any) -> None:
-    cmd = code_leaf(leaf, g, "ledger-close", "carbon_acct_ledger_close", "freeze a ledger month")
-    plant_arg(cmd, required=True)
-    cmd.add_argument("--month", required=True, help="YYYY-MM")
-    cmd = leaf(g, "ledger-list", "carbon_acct_ledger_list", "list ledger months")
-    plant_arg(cmd)
-    status_filter(cmd, carbon_ledger.LEDGER_STATUSES)
-    code_leaf(leaf, g, "ledger-show", "carbon_acct_ledger_show", "show a frozen ledger month")
-    cmd = code_leaf(leaf, g, "ledger-restate", "carbon_acct_ledger_restate", "restate a month")
-    cmd.add_argument("--restates", required=True)
-    cmd.add_argument("--reason", required=True)
-
-
-def _report_leaves(leaf: Leaf, g: Any) -> None:
-    _plant_period(leaf, g, "scope-report", "carbon_acct_scope_report", "scope-split emissions")
-    _plant_period(leaf, g, "summary", "carbon_acct_summary", "accounting summary")
-    cmd = leaf(g, "trend", "carbon_acct_trend", "frozen monthly trend")
-    plant_arg(cmd, required=True)
-    cmd = leaf(g, "compare", "carbon_acct_compare", "rank plants against budgets")
-    cmd.add_argument("--year", type=int, required=True)
-    cmd.add_argument("--as-of")
-    cmd = leaf(
-        g, "watchlist", "carbon_acct_watchlist", "over-trajectory and stale-factor watchlist"
-    )
-    cmd.add_argument("--as-of")
-    _plant_period(leaf, g, "coverage", "carbon_acct_coverage", "meter and factor coverage")
+_CARBON_LEDGER = CommandGroup(
+    "carbon-ledger",
+    "carbon accounting: factors, budgets, abatement, ledger",
+    *_FACTOR_AND_BUDGET,
+    *_PROJECT_AND_SAVING,
+    *_LEDGER_AND_REPORTS,
+)
 
 
 def register_carbon_accounting(sub: Any, leaf: Leaf, group: Group) -> None:
-    g = group("carbon-ledger", "carbon accounting: factors, budgets, abatement, ledger")
-    for command in _FACTOR_AND_BUDGET + _PROJECT_AND_SAVING:
-        register_leaf(leaf, g, command)
-    _ledger_leaves(leaf, g)
-    _report_leaves(leaf, g)
+    register_group(leaf, group, _CARBON_LEDGER)
