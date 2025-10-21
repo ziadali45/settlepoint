@@ -5,20 +5,21 @@ from __future__ import annotations
 from typing import Any
 
 from settlepoint import sludge_logistics, sludge_logistics_runs
-from settlepoint.cli_parser_ops import Group, Leaf, code_leaf, plant_arg, status_filter
+from settlepoint.cli_parser_ops import Group, Leaf
 from settlepoint.cli_parser_spec import (
     AS_OF,
     CODE,
     PLANT,
     PLANT_REQUIRED,
     SINCE,
+    SINCE_REQUIRED,
     UNTIL,
+    UNTIL_REQUIRED,
     Arg,
     Command,
-    register_leaf,
+    CommandGroup,
+    register_group,
 )
-
-P = "sludge_logistics"
 
 _STORAGE_AND_FLEET = (
     Command(
@@ -114,53 +115,98 @@ _STORAGE_AND_FLEET = (
     ),
 )
 
+_RUNS_AND_REPORTS = (
+    Command(
+        "run-create",
+        "sludge_logistics_run_create",
+        "open a logistics run",
+        CODE,
+        Arg("--week-start", True),
+        Arg("--objective", sludge_logistics_runs.OBJECTIVES, "cost"),
+        PLANT,
+        Arg("--carbon-cents-per-kg", 0),
+    ),
+    Command(
+        "run-list",
+        "sludge_logistics_run_list",
+        "list logistics runs",
+        PLANT,
+        Arg("--status", sludge_logistics_runs.RUN_STATUSES),
+        "--week-start",
+    ),
+    Command("run-show", "sludge_logistics_run_show", "show a logistics run", CODE),
+    Command("run-build", "sludge_logistics_run_build", "optimise a draft run", CODE),
+    Command("run-freeze", "sludge_logistics_run_freeze", "freeze a built run", CODE),
+    Command("run-cancel", "sludge_logistics_run_cancel", "cancel a logistics run", CODE),
+    Command(
+        "delivery-record",
+        "sludge_logistics_delivery_record",
+        "record a delivered load",
+        Arg("--assignment", True),
+        Arg("--actual-wet-tonnes", float, True),
+        Arg("--actual-cost", True),
+        Arg("--delivered-on", True),
+    ),
+    Command(
+        "fleet-schedule",
+        "sludge_logistics_fleet_schedule",
+        "vehicle loads against availability",
+        Arg("--week-start", True),
+        "--vehicle",
+    ),
+    Command(
+        "consolidation",
+        "sludge_logistics_consolidation",
+        "load fill and consolidation",
+        Arg("--run", True),
+    ),
+    Command(
+        "backhaul",
+        "sludge_logistics_backhaul",
+        "backhaul opportunities for a run",
+        Arg("--run", True),
+    ),
+    Command(
+        "run-compare",
+        "sludge_logistics_run_compare",
+        "compare two runs as alternatives",
+        Arg("--run", True),
+        Arg("--other", True),
+    ),
+    Command(
+        "run-variance",
+        "sludge_logistics_run_variance",
+        "planned versus delivered",
+        Arg("--run", True),
+    ),
+    Command(
+        "summary",
+        "sludge_logistics_summary",
+        "weekly logistics summary",
+        PLANT_REQUIRED,
+        SINCE_REQUIRED,
+        UNTIL_REQUIRED,
+    ),
+    Command("trend", "sludge_logistics_trend", "monthly logistics trend", PLANT_REQUIRED),
+    Command(
+        "compare",
+        "sludge_logistics_compare",
+        "rank plants by cost per dry tonne",
+        SINCE_REQUIRED,
+        UNTIL_REQUIRED,
+    ),
+    Command(
+        "watchlist", "sludge_logistics_watchlist", "storage, ageing and outlet watchlist", AS_OF
+    ),
+)
+
+_SLUDGE_LOGISTICS = CommandGroup(
+    "sludge-logistics",
+    "sludge storage, haul fleet and logistics optimisation",
+    *_STORAGE_AND_FLEET,
+    *_RUNS_AND_REPORTS,
+)
+
 
 def register_sludge_logistics(sub: Any, leaf: Leaf, group: Group) -> None:
-    g = group("sludge-logistics", "sludge storage, haul fleet and logistics optimisation")
-    for command in _STORAGE_AND_FLEET:
-        register_leaf(leaf, g, command)
-    _runs_and_reports(leaf, g)
-
-
-def _runs_and_reports(leaf: Leaf, g: Any) -> None:
-    cmd = code_leaf(leaf, g, "run-create", f"{P}_run_create", "open a logistics run")
-    cmd.add_argument("--week-start", required=True)
-    cmd.add_argument("--objective", choices=sludge_logistics_runs.OBJECTIVES, default="cost")
-    plant_arg(cmd)
-    cmd.add_argument("--carbon-cents-per-kg", type=int, default=0)
-    cmd = leaf(g, "run-list", f"{P}_run_list", "list logistics runs")
-    plant_arg(cmd)
-    status_filter(cmd, sludge_logistics_runs.RUN_STATUSES)
-    cmd.add_argument("--week-start")
-    code_leaf(leaf, g, "run-show", f"{P}_run_show", "show a logistics run")
-    code_leaf(leaf, g, "run-build", f"{P}_run_build", "optimise a draft run")
-    code_leaf(leaf, g, "run-freeze", f"{P}_run_freeze", "freeze a built run")
-    code_leaf(leaf, g, "run-cancel", f"{P}_run_cancel", "cancel a logistics run")
-    cmd = leaf(g, "delivery-record", f"{P}_delivery_record", "record a delivered load")
-    cmd.add_argument("--assignment", required=True)
-    cmd.add_argument("--actual-wet-tonnes", type=float, required=True)
-    cmd.add_argument("--actual-cost", required=True)
-    cmd.add_argument("--delivered-on", required=True)
-    cmd = leaf(g, "fleet-schedule", f"{P}_fleet_schedule", "vehicle loads against availability")
-    cmd.add_argument("--week-start", required=True)
-    cmd.add_argument("--vehicle")
-    cmd = leaf(g, "consolidation", f"{P}_consolidation", "load fill and consolidation")
-    cmd.add_argument("--run", required=True)
-    cmd = leaf(g, "backhaul", f"{P}_backhaul", "backhaul opportunities for a run")
-    cmd.add_argument("--run", required=True)
-    cmd = leaf(g, "run-compare", f"{P}_run_compare", "compare two runs as alternatives")
-    cmd.add_argument("--run", required=True)
-    cmd.add_argument("--other", required=True)
-    cmd = leaf(g, "run-variance", f"{P}_run_variance", "planned versus delivered")
-    cmd.add_argument("--run", required=True)
-    cmd = leaf(g, "summary", f"{P}_summary", "weekly logistics summary")
-    plant_arg(cmd, required=True)
-    cmd.add_argument("--since", required=True)
-    cmd.add_argument("--until", required=True)
-    cmd = leaf(g, "trend", f"{P}_trend", "monthly logistics trend")
-    plant_arg(cmd, required=True)
-    cmd = leaf(g, "compare", f"{P}_compare", "rank plants by cost per dry tonne")
-    cmd.add_argument("--since", required=True)
-    cmd.add_argument("--until", required=True)
-    cmd = leaf(g, "watchlist", f"{P}_watchlist", "storage, ageing and outlet watchlist")
-    cmd.add_argument("--as-of")
+    register_group(leaf, group, _SLUDGE_LOGISTICS)
