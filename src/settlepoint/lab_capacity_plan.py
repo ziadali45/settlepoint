@@ -19,6 +19,17 @@ Row = dict[str, Any]
 MAX_FORECAST_DAYS = 366
 
 
+def bottleneck_name(resource_capacity: int, analyst_capacity: int) -> str:
+    """Which side binds effective capacity (``both``/``none`` on ties)."""
+    if resource_capacity == 0 and analyst_capacity == 0:
+        return "none"
+    if resource_capacity < analyst_capacity:
+        return "resource"
+    if analyst_capacity < resource_capacity:
+        return "analyst"
+    return "both"
+
+
 def group_capacities(store: Store, plant_code: str, on_date: str) -> dict[str, Row]:
     """Per-group daily capacity; analyst side needs an unexpired skill.
 
@@ -64,14 +75,7 @@ def group_capacities(store: Store, plant_code: str, on_date: str) -> dict[str, R
         resource_cap = int(entry["resource_capacity"])
         analyst_cap = int(entry["analyst_capacity"])
         entry["effective_capacity"] = min(resource_cap, analyst_cap)
-        if resource_cap == 0 and analyst_cap == 0:
-            entry["bottleneck"] = "none"
-        elif resource_cap < analyst_cap:
-            entry["bottleneck"] = "resource"
-        elif analyst_cap < resource_cap:
-            entry["bottleneck"] = "analyst"
-        else:
-            entry["bottleneck"] = "both"
+        entry["bottleneck"] = bottleneck_name(resource_cap, analyst_cap)
     return by_group
 
 
@@ -372,14 +376,7 @@ def what_if(
     demand = int(current["demand_samples"])
     excess_after = max(demand - effective_after * days, 0)
     excess_before = int(current["excess_samples"])
-    if resource_after == 0 and analyst_after == 0:
-        bottleneck_after = "none"
-    elif resource_after < analyst_after:
-        bottleneck_after = "resource"
-    elif analyst_after < resource_after:
-        bottleneck_after = "analyst"
-    else:
-        bottleneck_after = "both"
+    bottleneck_after = bottleneck_name(resource_after, analyst_after)
     avoided = max(excess_before - excess_after, 0)
     return {
         "plant_code": forecast["plant_code"],
