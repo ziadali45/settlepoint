@@ -118,14 +118,14 @@ def test_recorded_days(store: Store, plant: dict[str, object]) -> None:
     utilisation = lab_capacity_plan.utilisation(store, "NORTH", "2026-03-01", "2026-03-31")
     assert utilisation["utilisation_pct"] == 200.0
     assert utilisation["over_capacity_groups"] == ["metals"]
-    summary = lab_capacity_plan.capacity_summary(store, "NORTH", "2026-03-01", "2026-03-31")
+    summary = lab_capacity_cost.capacity_summary(store, "NORTH", "2026-03-01", "2026-03-31")
     assert summary["completion_pct"] == 80.0
     assert summary["relief_cents"] == 14500
     assert summary["by_group"][0]["method_group"] == "metals"
-    trend = lab_capacity_plan.capacity_trend(store, "NORTH")
+    trend = lab_capacity_cost.capacity_trend(store, "NORTH")
     assert trend["months"][0]["month"] == "2026-03"
     assert trend["best_month"] == "2026-03"
-    compare = lab_capacity_plan.compare_capacity(store, "2026-03-01", "2026-03-31")
+    compare = lab_capacity_cost.compare_capacity(store, "2026-03-01", "2026-03-31")
     assert compare["best_completion"] == "NORTH"
     assert compare["partial"] is False
 

@@ -5,8 +5,9 @@ Turnaround promises live in ``lab_sla`` and bench quality checks in
 or bench) and a skilled analyst each state a daily sample capacity
 per method group, and the effective capacity of a group is the
 smaller of the two: an instrument nobody is certified to run, or an
-analyst with no instrument, adds nothing. Demand forecasting,
-utilisation and costing live in ``lab_capacity_plan``.
+analyst with no instrument, adds nothing. Demand forecasting and
+utilisation live in ``lab_capacity_plan``, costing in
+``lab_capacity_cost``.
 """
 
 from __future__ import annotations

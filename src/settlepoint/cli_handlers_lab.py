@@ -117,15 +117,15 @@ LAB_HANDLERS: dict[str, Handler] = {
         outsource_per_sample="outsource_per_sample",
     ),
     "lab_capacity_summary": call_negative(
-        lab_capacity_plan.capacity_summary,
+        lab_capacity_cost.capacity_summary,
         lambda r: r["partial"] or int(r["backlog_samples"]) > 0,
         "plant",
         "since",
         "until",
     ),
-    "lab_capacity_trend": call_negative(lab_capacity_plan.capacity_trend, "partial", "plant"),
+    "lab_capacity_trend": call_negative(lab_capacity_cost.capacity_trend, "partial", "plant"),
     "lab_capacity_compare": call_negative(
-        lab_capacity_plan.compare_capacity, "partial", "since", "until"
+        lab_capacity_cost.compare_capacity, "partial", "since", "until"
     ),
 }
 
