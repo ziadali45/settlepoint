@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from settlepoint import lab_capacity, lab_capacity_plan, lab_sla, sampling
+from settlepoint import lab_capacity, lab_capacity_cost, lab_capacity_plan, lab_sla, sampling
 from settlepoint.errors import DomainError
 from settlepoint.store import Store
 from tests.conftest import ACTOR
@@ -62,7 +62,7 @@ def test_forecast_cost_and_what_if_exact(store: Store, plant: dict[str, object])
     group = next(g for g in forecast["groups"] if g["method_group"] == "nutrients")
     assert group["peak_day_demand"] == 3
     assert group["peak_utilisation_pct"] == 300.0
-    cost = lab_capacity_plan.cost_compare(
+    cost = lab_capacity_cost.cost_compare(
         store, "NORTH", "2026-03-01", "2026-03-07", "2.00", "5.00"
     )
     assert cost["overtime_total_cents"] == 2800
@@ -70,7 +70,7 @@ def test_forecast_cost_and_what_if_exact(store: Store, plant: dict[str, object])
     assert cost["saving_cents"] == 4200
     assert cost["overtime_hours"] == 2.8
     assert cost["recommendation"] == "overtime"
-    what_if = lab_capacity_plan.what_if(
+    what_if = lab_capacity_cost.what_if(
         store,
         "NORTH",
         "2026-03-01",
@@ -82,7 +82,7 @@ def test_forecast_cost_and_what_if_exact(store: Store, plant: dict[str, object])
     assert what_if["effective_capacity_after"] == 3
     assert what_if["excess_after"] == 0
     assert what_if["outsource_avoided_cents"] == 7000
-    useless = lab_capacity_plan.what_if(
+    useless = lab_capacity_cost.what_if(
         store, "NORTH", "2026-03-01", "2026-03-07", "nutrients", add_resource_capacity=50
     )
     assert useless["excess_after"] == 14
