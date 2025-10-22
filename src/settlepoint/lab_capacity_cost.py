@@ -1,13 +1,20 @@
-"""Laboratory capacity costing: relief options and what-if capacity.
+"""Laboratory capacity costing: relief options and recorded cost.
 
-Prices the ``lab_capacity_plan`` forecast excess; money is cents.
+Prices the ``lab_capacity_plan`` forecast excess and summarises
+recorded throughput and relief cost; money is integer cents.
 """
 
 from __future__ import annotations
 
-from settlepoint import lab_capacity, ranking, specs
+from settlepoint import lab_capacity, plants, ranking, specs
 from settlepoint.errors import invalid
-from settlepoint.lab_capacity_plan import Row, bottleneck_name, forecast_demand, group_capacities
+from settlepoint.lab_capacity_plan import (
+    Row,
+    bottleneck_name,
+    capacity_window,
+    forecast_demand,
+    group_capacities,
+)
 from settlepoint.store import Store
 
 
@@ -133,3 +140,95 @@ def what_if(
         "outsource_avoided": specs.format_money(avoided * outsource_cents),
         "partial": bool(forecast["partial"]),
     }
+
+
+def capacity_summary(store: Store, plant_code: str, since: str, until: str) -> Row:
+    """Recorded throughput, backlog and relief cost for one plant period."""
+    start, end, _days = capacity_window(since, until)
+    plant = plants.get_plant(store, plant_code)
+    row = store.query_one_required(
+        "SELECT COUNT(*) AS recorded_days, COUNT(DISTINCT day) AS days,"
+        " COALESCE(SUM(demand_samples), 0) AS demand,"
+        " COALESCE(SUM(completed_samples), 0) AS completed,"
+        " COALESCE(SUM(backlog_samples), 0) AS backlog,"
+        " COALESCE(SUM(outsourced_samples), 0) AS outsourced,"
+        " COALESCE(SUM(overtime_cents), 0) AS overtime_cents,"
+        " COALESCE(SUM(outsource_cents), 0) AS outsource_cents,"
+        " COALESCE(MAX(backlog_samples), 0) AS peak_backlog"
+        " FROM lab_capacity_days WHERE plant_code = ? AND day BETWEEN ? AND ?",
+        (plant["code"], start.isoformat(), end.isoformat()),
+    )
+    by_group = store.query_all(
+        "SELECT method_group, SUM(demand_samples) AS demand,"
+        " SUM(completed_samples) AS completed, SUM(backlog_samples) AS backlog"
+        " FROM lab_capacity_days WHERE plant_code = ? AND day BETWEEN ? AND ?"
+        " GROUP BY method_group ORDER BY method_group",
+        (plant["code"], start.isoformat(), end.isoformat()),
+    )
+    demand = int(row["demand"])
+    completed = int(row["completed"])
+    overtime = int(row["overtime_cents"])
+    outsource = int(row["outsource_cents"])
+    return {
+        "plant_code": plant["code"],
+        "since": start.isoformat(),
+        "until": end.isoformat(),
+        "recorded_days": int(row["recorded_days"]),
+        "days": int(row["days"]),
+        "demand_samples": demand,
+        "completed_samples": completed,
+        "completion_pct": ranking.pct(completed, demand),
+        "backlog_samples": int(row["backlog"]),
+        "peak_backlog_samples": int(row["peak_backlog"]),
+        "outsourced_samples": int(row["outsourced"]),
+        "overtime_cents": overtime,
+        "outsource_cents": outsource,
+        "relief_cents": overtime + outsource,
+        "relief_cost": specs.format_money(overtime + outsource),
+        "by_group": [
+            {
+                "method_group": entry["method_group"],
+                "demand_samples": int(entry["demand"]),
+                "completed_samples": int(entry["completed"]),
+                "completion_pct": ranking.pct(int(entry["completed"]), int(entry["demand"])),
+                "backlog_samples": int(entry["backlog"]),
+            }
+            for entry in by_group
+        ],
+        "partial": int(row["recorded_days"]) == 0,
+    }
+
+
+def capacity_trend(store: Store, plant_code: str) -> Row:
+    """Monthly completion and backlog for one plant."""
+    plant = plants.get_plant(store, plant_code)
+    rows = store.query_all(
+        "SELECT substr(day, 1, 7) AS month, SUM(demand_samples) AS demand,"
+        " SUM(completed_samples) AS completed, SUM(backlog_samples) AS backlog,"
+        " SUM(overtime_cents + outsource_cents) AS relief_cents"
+        " FROM lab_capacity_days WHERE plant_code = ? GROUP BY month ORDER BY month",
+        (plant["code"],),
+    )
+    months = [
+        {
+            "month": row["month"],
+            "demand_samples": int(row["demand"]),
+            "completed_samples": int(row["completed"]),
+            "completion_pct": ranking.pct(int(row["completed"]), int(row["demand"])),
+            "backlog_samples": int(row["backlog"]),
+            "relief_cents": int(row["relief_cents"]),
+        }
+        for row in rows
+    ]
+    return {
+        "plant_code": plant["code"],
+        "months": months,
+        **ranking.best_worst_months(months, "completion_pct"),
+    }
+
+
+def compare_capacity(store: Store, since: str, until: str) -> Row:
+    """Rank plants by recorded completion percentage."""
+    return ranking.compare_plants(
+        store, since, until, capacity_summary, "completion_pct", "best_completion"
+    )

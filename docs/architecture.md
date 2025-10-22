@@ -225,7 +225,8 @@ and `requirements-build.lock`.
      (`trade_risk`, reporting in `trade_risk_reports`),
      laboratory capacity
      resources, analysts, skills and shifts (`lab_capacity`,
-     forecast/utilisation/costing in `lab_capacity_plan`),
+     forecast/utilisation in `lab_capacity_plan`, costing in
+     `lab_capacity_cost`),
      analytical methods and validation studies (`lab_methods`,
      uncertainty budgets and QC control charts in
      `lab_uncertainty`, reporting in `lab_method_reports`),
