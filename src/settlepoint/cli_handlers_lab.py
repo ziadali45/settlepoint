@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from settlepoint import (
     lab_capacity,
+    lab_capacity_cost,
     lab_capacity_plan,
     lab_method_reports,
     lab_methods,
@@ -95,7 +96,7 @@ LAB_HANDLERS: dict[str, Handler] = {
         lab_capacity_plan.backlog_ageing, lambda r: int(r["overdue"]) > 0, "plant", "as_of"
     ),
     "lab_capacity_cost_compare": call_negative(
-        lab_capacity_plan.cost_compare,
+        lab_capacity_cost.cost_compare,
         lambda r: int(r["excess_samples"]) > 0,
         "plant",
         "since",
@@ -105,7 +106,7 @@ LAB_HANDLERS: dict[str, Handler] = {
         overtime_samples_per_hour="overtime_samples_per_hour",
     ),
     "lab_capacity_what_if": call_negative(
-        lab_capacity_plan.what_if,
+        lab_capacity_cost.what_if,
         lambda r: int(r["excess_after"]) > 0,
         "plant",
         "since",

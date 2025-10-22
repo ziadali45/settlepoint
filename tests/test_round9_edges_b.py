@@ -8,6 +8,7 @@ from settlepoint import (
     billing,
     cctv,
     lab_capacity,
+    lab_capacity_cost,
     lab_capacity_plan,
     lab_methods,
     lab_uncertainty,
@@ -199,7 +200,7 @@ def test_lab_bottlenecks_forecast_projection_and_what_if(
     assert nutrients["peak_day_demand"] == 1
     assert nutrients["peak_utilisation_pct"] == 20.0
     assert nutrients["headroom_samples"] == 34
-    cost = lab_capacity_plan.cost_compare(
+    cost = lab_capacity_cost.cost_compare(
         store, "NORTH", "2026-03-01", "2026-03-07", "2.00", "5.00"
     )
     assert cost["recommendation"] == "within_capacity"
@@ -209,11 +210,11 @@ def test_lab_bottlenecks_forecast_projection_and_what_if(
     assert cost["saving_cents"] == 0
     assert cost["overtime_hours"] == 0.0
     with pytest.raises(DomainError) as exc:
-        lab_capacity_plan.what_if(store, "NORTH", "2026-03-01", "2026-03-07", "nutrients")
+        lab_capacity_cost.what_if(store, "NORTH", "2026-03-01", "2026-03-07", "nutrients")
     assert exc.value.code == "invalid_input"
     # Organics has neither demand nor capacity, so it is absent from the
     # forecast groups; adding both sides equally makes it jointly bound.
-    organics = lab_capacity_plan.what_if(
+    organics = lab_capacity_cost.what_if(
         store,
         "NORTH",
         "2026-03-01",
@@ -230,7 +231,7 @@ def test_lab_bottlenecks_forecast_projection_and_what_if(
     assert organics["utilisation_pct_before"] is None
     assert organics["utilisation_pct_after"] == 0.0
     assert organics["excess_avoided"] == 0
-    metals = lab_capacity_plan.what_if(
+    metals = lab_capacity_cost.what_if(
         store, "NORTH", "2026-03-01", "2026-03-07", "metals", add_analyst_capacity=5
     )
     assert metals["bottleneck_before"] == "both"
@@ -288,7 +289,7 @@ def test_cost_compare_outsource_and_either(store: Store, plant: dict[str, object
     assert forecast["capacity_samples"] == 7
     assert forecast["excess_samples"] == 14
     assert forecast["bottleneck_group"] == "nutrients"
-    outsource = lab_capacity_plan.cost_compare(
+    outsource = lab_capacity_cost.cost_compare(
         store, "SOUTH", "2026-03-01", "2026-03-07", "5.00", "2.00"
     )
     assert outsource["recommendation"] == "outsource"
@@ -296,7 +297,7 @@ def test_cost_compare_outsource_and_either(store: Store, plant: dict[str, object
     assert outsource["outsource_total_cents"] == 2800
     assert outsource["saving_cents"] == 4200
     assert outsource["overtime_hours"] == 2.8
-    equal = lab_capacity_plan.cost_compare(
+    equal = lab_capacity_cost.cost_compare(
         store, "SOUTH", "2026-03-01", "2026-03-07", "3.00", "3.00"
     )
     assert equal["recommendation"] == "either"
