@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import plants, queries, specs
+from settlepoint import plants, queries, ranking, specs
 from settlepoint.store import Store
 
 Row = dict[str, Any]
@@ -130,33 +130,24 @@ def dispersion_trend(store: Store, plant_code: str) -> Row:
 
 def compare_dispersion(store: Store, since: str, until: str) -> Row:
     """Rank plants by modelled exceedance over a period."""
-    window = specs.require_date_range(since, until)
-    rows = store.query_all(
+    return ranking.plant_window_compare(
+        store,
+        since,
+        until,
         "SELECT p.code AS plant_code, p.name AS plant_name,"
         " COUNT(r.code) AS runs, COALESCE(SUM(r.exceeds_threshold), 0) AS exceeding,"
         " MAX(r.predicted_ou_m3) AS worst_ou_m3, MAX(r.odour_hours_pct) AS worst_hours_pct"
         " FROM plants p LEFT JOIN odour_dispersion_runs r"
         " ON r.plant_code = p.code AND r.run_on BETWEEN ? AND ?"
         " GROUP BY p.code ORDER BY exceeding DESC, worst_ou_m3 DESC, p.code",
-        window,
-    )
-    ranked = [
-        {
+        lambda row: {
             "plant_code": row["plant_code"],
             "plant_name": row["plant_name"],
             "runs": int(row["runs"]),
             "exceeding_runs": int(row["exceeding"]),
-            "exceedance_pct": (
-                round(100.0 * int(row["exceeding"]) / int(row["runs"]), 1) if row["runs"] else None
-            ),
+            "exceedance_pct": ranking.pct(int(row["exceeding"]), int(row["runs"])),
             "worst_predicted_ou_m3": _rounded(row["worst_ou_m3"]),
             "worst_odour_hours_pct": _rounded(row["worst_hours_pct"]),
-        }
-        for row in rows
-    ]
-    return {
-        "since": window[0],
-        "until": window[1],
-        "plants": ranked,
-        "partial": all(row["runs"] == 0 for row in ranked),
-    }
+        },
+        "runs",
+    )

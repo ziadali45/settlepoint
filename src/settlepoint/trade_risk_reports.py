@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import plants, queries, specs
+from settlepoint import plants, queries, ranking, specs
 from settlepoint.store import Store
 from settlepoint.trade_risk import BANDS
 
@@ -103,8 +103,10 @@ def risk_trend(store: Store, plant_code: str) -> Row:
 
 def compare_risk(store: Store, since: str, until: str) -> Row:
     """Rank plants by mean discharger risk over a period."""
-    window = specs.require_date_range(since, until)
-    rows = store.query_all(
+    return ranking.plant_window_compare(
+        store,
+        since,
+        until,
         "SELECT p.code AS plant_code, p.name AS plant_name, COUNT(a.code) AS assessments,"
         " AVG(a.total_score) AS mean_score, MAX(a.total_score) AS worst_score,"
         " COALESCE(SUM(a.band IN ('high', 'critical')), 0) AS high_or_critical"
@@ -112,22 +114,13 @@ def compare_risk(store: Store, since: str, until: str) -> Row:
         " LEFT JOIN trade_risk_assessments a ON a.consent_code = c.code"
         " AND a.assessed_on BETWEEN ? AND ?"
         " GROUP BY p.code ORDER BY mean_score DESC, p.code",
-        window,
-    )
-    ranked = [
-        {
+        lambda row: {
             "plant_code": row["plant_code"],
             "plant_name": row["plant_name"],
             "assessments": int(row["assessments"]),
             "mean_score": _rounded(row["mean_score"]),
             "worst_score": _rounded(row["worst_score"]),
             "high_or_critical": int(row["high_or_critical"]),
-        }
-        for row in rows
-    ]
-    return {
-        "since": window[0],
-        "until": window[1],
-        "plants": ranked,
-        "partial": all(row["assessments"] == 0 for row in ranked),
-    }
+        },
+        "assessments",
+    )
