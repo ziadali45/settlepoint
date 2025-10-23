@@ -139,6 +139,20 @@ def compare_plants(
     }
 
 
+def plant_window_compare(
+    store: Store, since: str, until: str, sql: str, dress: Callable[[Row], Row], count_key: str
+) -> dict[str, Any]:
+    """Rank every plant over a window from one grouped SQL literal.
+
+    ``sql`` selects one row per plant with the window bound; the
+    answer is partial when ``count_key`` is zero for every plant.
+    """
+    window = specs.require_date_range(since, until)
+    ranked = [dress(row) for row in store.query_all(sql, window)]
+    partial = all(row[count_key] == 0 for row in ranked)
+    return {"since": window[0], "until": window[1], "plants": ranked, "partial": partial}
+
+
 def list_daily_verdicts(
     store: Store,
     table: str,
