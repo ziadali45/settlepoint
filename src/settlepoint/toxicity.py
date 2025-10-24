@@ -30,8 +30,9 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import entities, specs
-from settlepoint.errors import invalid
+from settlepoint import entities, entity_shapes, specs
+from settlepoint.errors import conflict, invalid
+from settlepoint.store import Store, require_actor
 
 Row = dict[str, Any]
 TEST_KINDS = ("acute", "chronic")
@@ -104,3 +105,123 @@ def _check_species(species: str, test_kind: str, endpoint: str) -> tuple[str, st
             "endpoint", f"{checked_species} is not run as {checked_kind} {checked_endpoint}"
         )
     return checked_species, checked_kind, checked_endpoint
+
+
+def create_programme(
+    store: Store,
+    actor: str | None,
+    code: str,
+    plant_code: str,
+    programme_name: str,
+    programme_species: str,
+    programme_test_kind: str,
+    programme_endpoint: str,
+    programme_interval_days: int,
+    programme_tu_limit: float,
+    *,
+    programme_control_min_survival_pct: float = 90.0,
+) -> Row:
+    """Register one WET programme at a plant, active immediately."""
+    species, test_kind, endpoint = _check_species(
+        programme_species, programme_test_kind, programme_endpoint
+    )
+    control_min = specs.require_positive_at_most(
+        programme_control_min_survival_pct, "control_min_survival_pct", 100.0
+    )
+    return entities.create_plant_entity(
+        store,
+        require_actor(actor),
+        PROGRAMME_REGISTRY,
+        specs.require_code(code),
+        plant_code,
+        {
+            "name": specs.require_text(programme_name, "name"),
+            "species": species,
+            "test_kind": test_kind,
+            "endpoint": endpoint,
+            "interval_days": specs.require_whole(programme_interval_days, "interval_days", 1, 3650),
+            "tu_limit": specs.require_positive(programme_tu_limit, "tu_limit"),
+            "control_min_survival_pct": control_min,
+            "status": "active",
+        },
+        get_programme,
+    )
+
+
+_LATEST_TEST = (
+    entity_shapes.LatestSpec("test", "toxicity_tests", "programme_code", ("sampled_on", "code")),
+)
+
+
+def _dress_programme(programme: Row, latest: entity_shapes.Latest) -> Row:
+    test = latest["test"]
+    return {
+        **programme,
+        "latest_test_code": test["code"] if test else None,
+        "latest_sampled_on": test["sampled_on"] if test else None,
+        "latest_test_status": test["status"] if test else None,
+    }
+
+
+def _test_counts(store: Store) -> dict[str, int]:
+    return {
+        str(row["programme_code"]): int(row["tests"])
+        for row in store.query_all(
+            "SELECT programme_code, COUNT(*) AS tests FROM toxicity_tests GROUP BY programme_code"
+        )
+    }
+
+
+def get_programme(store: Store, code: str) -> Row:
+    programme = store.fetch_code("toxicity_programmes", "toxicity programme", code)
+    dressed = entity_shapes.dress_entity(store, programme, _LATEST_TEST, _dress_programme)
+    return {**dressed, "tests": _test_counts(store).get(str(programme["code"]), 0)}
+
+
+def list_programmes(
+    store: Store, plant_code: str | None = None, status: str | None = None
+) -> list[Row]:
+    programmes = entity_shapes.list_plant_entities(
+        store,
+        "toxicity_programmes",
+        PROGRAMME_STATUSES,
+        _dress_programme,
+        _LATEST_TEST,
+        plant_code,
+        status,
+    )
+    counts = _test_counts(store)
+    return [{**p, "tests": counts.get(str(p["code"]), 0)} for p in programmes]
+
+
+set_programme_status = entities.status_setter(
+    PROGRAMME_REGISTRY, PROGRAMME_TRANSITIONS, PROGRAMME_STATUSES, get_programme
+)
+
+
+def set_programme_limit(
+    store: Store,
+    actor: str | None,
+    code: str,
+    programme_tu_limit: float,
+    programme_control_min_survival_pct: float,
+) -> Row:
+    """Restate a programme's TU limit and control-survival minimum."""
+    actor = require_actor(actor)
+    tu_limit = specs.require_positive(programme_tu_limit, "tu_limit")
+    control_min = specs.require_positive_at_most(
+        programme_control_min_survival_pct, "control_min_survival_pct", 100.0
+    )
+    with store.transaction():
+        programme = get_programme(store, code)
+        if programme["status"] == "retired":
+            raise conflict(f"toxicity programme {programme['code']} is retired")
+        store.execute(
+            "UPDATE toxicity_programmes SET tu_limit = ?,"
+            " control_min_survival_pct = ? WHERE code = ?",
+            (tu_limit, control_min, programme["code"]),
+        )
+        store.audit(
+            actor, "limit", "toxicity_programme", str(programme["code"]), f"tu_limit={tu_limit:g}"
+        )
+    return get_programme(store, str(programme["code"]))
