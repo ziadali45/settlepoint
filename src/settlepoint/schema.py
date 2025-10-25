@@ -30,6 +30,7 @@ from settlepoint.schema_safety import MIGRATIONS as SAFETY_MIGRATIONS
 from settlepoint.schema_sediment_dbp import MIGRATIONS as SEDIMENT_DBP_MIGRATIONS
 from settlepoint.schema_sludge_logistics import MIGRATIONS as SLUDGE_LOGISTICS_MIGRATIONS
 from settlepoint.schema_storm_compliance import MIGRATIONS as STORM_COMPLIANCE_MIGRATIONS
+from settlepoint.schema_toxicity import MIGRATIONS as TOXICITY_MIGRATIONS
 from settlepoint.schema_trade_charging import MIGRATIONS as TRADE_CHARGING_MIGRATIONS
 from settlepoint.schema_treatment import MIGRATIONS as TREATMENT_MIGRATIONS
 
@@ -57,8 +58,9 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
     *CARBON_ACCOUNTING_MIGRATIONS,
     *SLUDGE_LOGISTICS_MIGRATIONS,
     *SEDIMENT_DBP_MIGRATIONS,
+    *TOXICITY_MIGRATIONS,
 )
 
 # The version a fully migrated database reports; bump with each new
 # migration appended in the era modules.
-SCHEMA_VERSION = 96
+SCHEMA_VERSION = 98
