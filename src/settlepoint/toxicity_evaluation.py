@@ -9,10 +9,12 @@ reported as such; neither is ever dressed up as compliant.
 
 from __future__ import annotations
 
+import json
 import math
 from typing import Any
 
-from settlepoint import toxicity
+from settlepoint import entities, toxicity
+from settlepoint.store import Store
 
 Row = dict[str, Any]
 
@@ -90,3 +92,116 @@ def _noec_loec(entries: list[Row]) -> tuple[float | None, float | None]:
         if float(e["effluent_pct"]) < loec and not e["significant"]
     ]
     return (max(below) if below else None), loec
+
+
+def _toxic_units(
+    test: Row, lc50: float | None, noec: float | None, loec: float | None, max_pct: float | None
+) -> tuple[float | None, str, float | None, float | None]:
+    """(toxic units, basis, proven upper bound, proven lower bound)."""
+    if test["test_kind"] == "acute":
+        if lc50 is not None:
+            return round(100.0 / lc50, 4), "TUa=100/LC50", None, None
+        bound = round(100.0 / max_pct, 4) if max_pct else None
+        return None, "TUa=100/LC50", bound, None
+    if noec is not None:
+        return round(100.0 / noec, 4), "TUc=100/NOEC", None, None
+    bound = round(100.0 / loec, 4) if loec else None
+    return None, "TUc=100/NOEC", None, bound
+
+
+def evaluate_row(test: Row, dilutions: list[Row]) -> Row:
+    """Judge one test row against its dilution rows (pure)."""
+    control = next((d for d in dilutions if float(d["effluent_pct"]) == 0.0), None)
+    effluent_rows = [d for d in dilutions if float(d["effluent_pct"]) > 0.0]
+    problems = _quality_problems(test, control)
+    partial = control is None or len(effluent_rows) < toxicity.MIN_EFFLUENT_DILUTIONS
+    if control is None:
+        problems.append("control_dilution_missing")
+    if len(effluent_rows) < toxicity.MIN_EFFLUENT_DILUTIONS:
+        problems.append("too_few_dilutions")
+    entries: list[Row] = []
+    lc50 = noec = loec = None
+    if control is not None and float(control["mean_response"]) > 0 and effluent_rows:
+        entries = _dilution_entries(control, effluent_rows)
+        lc50 = _interpolate_50(entries)
+        noec, loec = _noec_loec(entries)
+    max_pct = max((float(d["effluent_pct"]) for d in effluent_rows), default=None)
+    units, basis, upper, lower = _toxic_units(test, lc50, noec, loec, max_pct)
+    limit = float(test["tu_limit"])
+    valid = not _quality_problems(test, control)
+    if valid and not partial:
+        if units is not None and units > limit:
+            problems.append("toxic_units_above_limit")
+        elif units is None and upper is not None and upper > limit:
+            problems.append("toxic_units_indeterminate")
+            partial = True
+        elif units is None and lower is not None:
+            if lower >= limit:
+                problems.append("toxic_units_above_limit")
+            else:
+                problems.append("toxic_units_indeterminate")
+                partial = True
+    endpoint_label = "lc50_pct" if test["endpoint"] == "survival" else "ec50_pct"
+    return {
+        "test_code": test["code"],
+        "programme_code": test["programme_code"],
+        "plant_code": test["plant_code"],
+        "species": test["species"],
+        "test_kind": test["test_kind"],
+        "endpoint": test["endpoint"],
+        "sampled_on": test["sampled_on"],
+        "status": test["status"],
+        "valid": valid,
+        "partial": partial,
+        "control_survival_pct": float(test["control_survival_pct"]),
+        "control_min_survival_pct": float(test["control_min_survival_pct"]),
+        "control_cv_max_pct": toxicity.CONTROL_CV_MAX_PCT,
+        "dissolved_oxygen_min_mg_l": toxicity.DISSOLVED_OXYGEN_MIN_MG_L,
+        "temperature_range_c": [toxicity.TEMPERATURE_MIN_C, toxicity.TEMPERATURE_MAX_C],
+        "ph_range": [toxicity.PH_MIN, toxicity.PH_MAX],
+        "significance_inhibition_pct": toxicity.SIGNIFICANCE_INHIBITION_PCT,
+        "significance_se_multiple": toxicity.SIGNIFICANCE_SE_MULTIPLE,
+        "min_effluent_dilutions": toxicity.MIN_EFFLUENT_DILUTIONS,
+        "dilutions": entries,
+        endpoint_label: lc50,
+        "lc50_reached": lc50 is not None,
+        "noec_pct": noec,
+        "loec_pct": loec,
+        "toxic_units": units,
+        "toxic_units_basis": basis,
+        "toxic_units_upper_bound": upper,
+        "toxic_units_lower_bound": lower,
+        "tu_limit": limit,
+        "tu_fraction_of_limit": round(units / limit, 4) if units is not None else None,
+        "model": toxicity.MODEL,
+        **entities.verdict_fields(problems),
+    }
+
+
+def evaluate_test(store: Store, code: str) -> Row:
+    """Evaluate one test with its dilution series."""
+    test = toxicity.get_test(store, code)
+    return evaluate_row(test, toxicity.list_dilutions(store, str(test["code"])))
+
+
+def evaluated_tests(
+    store: Store,
+    programme_code: str | None = None,
+    plant_code: str | None = None,
+    since: str | None = None,
+    until: str | None = None,
+) -> list[Row]:
+    """Recorded tests evaluated in batch: one dilution query total."""
+    tests = toxicity.list_tests(store, programme_code, plant_code, "recorded", since, until)
+    if not tests:
+        return []
+    bound = json.dumps([str(t["code"]) for t in tests])
+    grouped: dict[str, list[Row]] = {str(t["code"]): [] for t in tests}
+    for row in store.query_all(
+        "SELECT * FROM toxicity_dilutions"
+        " WHERE test_code IN (SELECT value FROM json_each(?))"
+        " ORDER BY test_code, effluent_pct",
+        (bound,),
+    ):
+        grouped[str(row["test_code"])].append(row)
+    return [evaluate_row(test, grouped[str(test["code"])]) for test in tests]
