@@ -391,7 +391,7 @@ def add_dilution(
         )
         if clash is not None:
             raise duplicate("toxicity dilution", f"{test['code']}/{effluent:g}")
-        store.insert_row(
+        store.insert_reading(
             "toxicity_dilutions",
             {
                 "test_code": test["code"],
