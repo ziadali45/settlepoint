@@ -1,0 +1,110 @@
+"""Argument definitions for whole-effluent toxicity testing."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from settlepoint import toxicity, toxicity_retests
+from settlepoint.cli_parser_ops import Group, Leaf, code_leaf, plant_arg, status_filter
+
+
+def _period(cmd: Any) -> None:
+    cmd.add_argument("--since", required=True)
+    cmd.add_argument("--until", required=True)
+
+
+def _optional_period(cmd: Any) -> None:
+    cmd.add_argument("--since")
+    cmd.add_argument("--until")
+
+
+def register_toxicity(sub: Any, leaf: Leaf, group: Group) -> None:
+    g = group("toxicity", "whole-effluent toxicity testing")
+    cmd = code_leaf(leaf, g, "programme-add", "toxicity_programme_add", "register a WET programme")
+    plant_arg(cmd, required=True)
+    cmd.add_argument("--name", required=True)
+    cmd.add_argument("--species", required=True, choices=tuple(toxicity.SPECIES))
+    cmd.add_argument("--test-kind", required=True, choices=toxicity.TEST_KINDS)
+    cmd.add_argument("--endpoint", required=True, choices=toxicity.ENDPOINTS)
+    cmd.add_argument("--interval-days", type=int, required=True)
+    cmd.add_argument("--tu-limit", type=float, required=True)
+    cmd.add_argument("--control-min-survival-pct", type=float, default=90.0)
+    cmd = leaf(g, "programme-list", "toxicity_programme_list", "list WET programmes")
+    plant_arg(cmd)
+    status_filter(cmd, toxicity.PROGRAMME_STATUSES)
+    code_leaf(leaf, g, "programme-show", "toxicity_programme_show", "show a WET programme")
+    cmd = code_leaf(
+        leaf, g, "programme-status", "toxicity_programme_status", "change programme status"
+    )
+    cmd.add_argument("status", choices=toxicity.PROGRAMME_STATUSES)
+    cmd = code_leaf(
+        leaf, g, "programme-limit", "toxicity_programme_limit", "restate TU and control limits"
+    )
+    cmd.add_argument("--tu-limit", type=float, required=True)
+    cmd.add_argument("--control-min-survival-pct", type=float, required=True)
+    leaf(g, "species", "toxicity_species", "species, kinds and endpoints register")
+    cmd = code_leaf(leaf, g, "test-add", "toxicity_test_add", "record a WET test")
+    cmd.add_argument("--programme", required=True)
+    cmd.add_argument("--sampled-on", required=True)
+    cmd.add_argument("--started-on", required=True)
+    cmd.add_argument("--laboratory", required=True)
+    cmd.add_argument("--control-survival-pct", type=float, required=True)
+    cmd.add_argument("--temperature-c", type=float, default=23.0)
+    cmd.add_argument("--dissolved-oxygen-mg-l", type=float, default=7.0)
+    cmd.add_argument("--ph", type=float, default=7.5)
+    cmd = leaf(g, "test-list", "toxicity_test_list", "list WET tests")
+    cmd.add_argument("--programme")
+    plant_arg(cmd)
+    status_filter(cmd, toxicity.TEST_STATUSES)
+    _optional_period(cmd)
+    code_leaf(leaf, g, "test-show", "toxicity_test_show", "show a WET test")
+    cmd = code_leaf(leaf, g, "test-void", "toxicity_test_void", "void a WET test with a reason")
+    cmd.add_argument("--reason", required=True)
+    cmd = leaf(g, "dilution-add", "toxicity_dilution_add", "add a dilution-series row")
+    cmd.add_argument("--test", required=True)
+    cmd.add_argument("--effluent-pct", type=float, required=True)
+    cmd.add_argument("--replicates", type=int, required=True)
+    cmd.add_argument("--mean-response", type=float, required=True)
+    cmd.add_argument("--sd-response", type=float, required=True)
+    cmd = leaf(g, "dilution-list", "toxicity_dilution_list", "list dilution-series rows")
+    cmd.add_argument("--test", required=True)
+    code_leaf(leaf, g, "evaluate", "toxicity_evaluate", "evaluate LC50/EC50, NOEC and TU")
+    cmd = code_leaf(leaf, g, "retest-add", "toxicity_retest_add", "open a repeat/retest")
+    cmd.add_argument("--test", required=True)
+    cmd.add_argument("--requested-on", required=True)
+    cmd.add_argument("--reason", required=True, choices=toxicity_retests.RETEST_REASONS)
+    cmd.add_argument("--owner", required=True)
+    cmd.add_argument("--due-on")
+    cmd = leaf(g, "retest-list", "toxicity_retest_list", "list retests")
+    plant_arg(cmd)
+    status_filter(cmd, toxicity_retests.RETEST_STATUSES)
+    code_leaf(leaf, g, "retest-show", "toxicity_retest_show", "show a retest")
+    cmd = code_leaf(leaf, g, "retest-status", "toxicity_retest_status", "move a retest")
+    cmd.add_argument("status", choices=toxicity_retests.RETEST_STATUSES)
+    cmd.add_argument("--due-on")
+    cmd.add_argument("--replacement-test")
+    cmd.add_argument("--completed-on")
+    cmd = leaf(g, "compliance", "toxicity_compliance", "programme TU compliance verdict")
+    cmd.add_argument("--programme", required=True)
+    cmd.add_argument("--as-of")
+    cmd = leaf(g, "history", "toxicity_history", "evaluated test history for a programme")
+    cmd.add_argument("--programme", required=True)
+    cmd = leaf(g, "exceedances", "toxicity_exceedances", "tests above their TU limit")
+    plant_arg(cmd)
+    _optional_period(cmd)
+    cmd = leaf(g, "invalid", "toxicity_invalid", "tests invalidated by quality criteria")
+    plant_arg(cmd)
+    _optional_period(cmd)
+    cmd = leaf(g, "due", "toxicity_due", "programmes due a valid test")
+    plant_arg(cmd)
+    cmd.add_argument("--as-of")
+    cmd.add_argument("--within-days", type=int, default=30)
+    cmd = leaf(g, "summary", "toxicity_summary", "toxicity levels and exceedances")
+    plant_arg(cmd, required=True)
+    _period(cmd)
+    cmd = leaf(g, "trend", "toxicity_trend", "monthly toxicity trend")
+    plant_arg(cmd, required=True)
+    cmd = leaf(g, "compare", "toxicity_compare", "rank plants by maximum toxic units")
+    _period(cmd)
+    cmd = leaf(g, "watchlist", "toxicity_watchlist", "programmes needing toxicity attention")
+    cmd.add_argument("--as-of")
