@@ -40,6 +40,7 @@ from settlepoint.cli_parser_sediment_dbp import register_dbp, register_sediment
 from settlepoint.cli_parser_sludge_logistics import register_sludge_logistics
 from settlepoint.cli_parser_sludge_routes import register_sludge_routes, register_wet_weather
 from settlepoint.cli_parser_storm_compliance import register_storm_compliance
+from settlepoint.cli_parser_toxicity import register_toxicity
 from settlepoint.cli_parser_trade_charging import register_trade_charging
 from settlepoint.logging_setup import LOG_LEVELS
 
@@ -111,6 +112,7 @@ def build_parser() -> argparse.ArgumentParser:
     register_sludge_logistics(sub, leaf, group)
     register_sediment(sub, leaf, group)
     register_dbp(sub, leaf, group)
+    register_toxicity(sub, leaf, group)
     return parser
 
 
