@@ -234,6 +234,24 @@ _READ_NETWORK_BILLING_LAB = (
     "reuse_tier_list",
     "reuse_tier_show",
     "reuse_trend",
+    "toxicity_compare",
+    "toxicity_compliance",
+    "toxicity_dilution_list",
+    "toxicity_due",
+    "toxicity_evaluate",
+    "toxicity_exceedances",
+    "toxicity_history",
+    "toxicity_invalid",
+    "toxicity_programme_list",
+    "toxicity_programme_show",
+    "toxicity_retest_list",
+    "toxicity_retest_show",
+    "toxicity_species",
+    "toxicity_summary",
+    "toxicity_test_list",
+    "toxicity_test_show",
+    "toxicity_trend",
+    "toxicity_watchlist",
 )
 
 READ_HANDLERS = frozenset(
@@ -303,6 +321,10 @@ SUPERVISOR_HANDLERS = frozenset(
         "sediment_package_status",
         "dbp_investigation_status",
         "dbp_location_status",
+        "toxicity_programme_limit",
+        "toxicity_programme_status",
+        "toxicity_retest_status",
+        "toxicity_test_void",
     }
 )
 

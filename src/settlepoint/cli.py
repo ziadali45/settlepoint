@@ -49,6 +49,7 @@ from settlepoint.cli_handlers_sludge_logistics import SLUDGE_LOGISTICS_HANDLERS
 from settlepoint.cli_handlers_sludge_routes import SLUDGE_ROUTE_HANDLERS
 from settlepoint.cli_handlers_solids import SOLIDS_HANDLERS
 from settlepoint.cli_handlers_storm_compliance import STORM_COMPLIANCE_HANDLERS
+from settlepoint.cli_handlers_toxicity import TOXICITY_HANDLERS
 from settlepoint.cli_handlers_trade_charging import TRADE_CHARGING_HANDLERS
 from settlepoint.cli_handlers_treatment import TREATMENT_HANDLERS
 from settlepoint.cli_handlers_waste_streams import WASTE_STREAM_HANDLERS
@@ -93,6 +94,7 @@ HANDLERS: dict[str, Handler] = {
     **CARBON_ACCOUNTING_HANDLERS,
     **SLUDGE_LOGISTICS_HANDLERS,
     **SEDIMENT_DBP_HANDLERS,
+    **TOXICITY_HANDLERS,
 }
 DEFAULT_DB = "settlepoint.db"
 

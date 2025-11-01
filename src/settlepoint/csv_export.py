@@ -20,6 +20,7 @@ from settlepoint.csv_datasets_resilience import RESILIENCE_DATASETS
 from settlepoint.csv_datasets_sediment_dbp import SEDIMENT_DBP_DATASETS
 from settlepoint.csv_datasets_sludge_logistics import LOGISTICS_DATASETS
 from settlepoint.csv_datasets_storm_compliance import STORM_COMPLIANCE_DATASETS
+from settlepoint.csv_datasets_toxicity import TOXICITY_DATASETS
 from settlepoint.csv_datasets_trade_charging import TRADE_CHARGING_DATASETS
 from settlepoint.errors import invalid
 from settlepoint.store import Store
@@ -69,6 +70,7 @@ _DATASETS: dict[str, tuple[tuple[str, ...], str]] = {
     **CARBON_ACCOUNTING_DATASETS,
     **LOGISTICS_DATASETS,
     **SEDIMENT_DBP_DATASETS,
+    **TOXICITY_DATASETS,
     "nutrients": _plant_day(
         "nutrient_readings",
         (
