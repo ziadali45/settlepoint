@@ -103,6 +103,9 @@ def test_lab_results_csv_and_bad_dataset(
         "cleansing_package_items",
         "dbp_results",
         "dbp_investigations",
+        "toxicity_tests",
+        "toxicity_dilutions",
+        "toxicity_retests",
     }
 
 
