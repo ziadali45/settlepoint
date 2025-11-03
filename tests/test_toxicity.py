@@ -6,7 +6,7 @@ from typing import Any
 
 import pytest
 
-from settlepoint import toxicity
+from settlepoint import toxicity, toxicity_evaluation
 from settlepoint.errors import DomainError
 from settlepoint.store import Store
 from tests.conftest import ACTOR
@@ -111,3 +111,113 @@ def test_species_catalogue_and_programme_register(store: Store, plant: dict[str,
     with pytest.raises(DomainError) as exc:
         toxicity.set_programme_status(store, ACTOR, "WET1", "active")
     assert exc.value.code == "invalid_transition"
+
+
+def test_acute_evaluation_exact_values(store: Store, plant: dict[str, object]) -> None:
+    seed_programme(store)
+    seed_test(store)
+    result = toxicity_evaluation.evaluate_test(store, "T1")
+    assert result["valid"] is True
+    assert result["partial"] is False
+    assert result["compliant"] is True
+    assert result["problems"] == []
+    assert result["lc50_pct"] == 62.5
+    assert result["lc50_reached"] is True
+    assert result["toxic_units"] == 1.6
+    assert result["toxic_units_basis"] == "TUa=100/LC50"
+    assert result["tu_limit"] == 2.0
+    assert result["tu_fraction_of_limit"] == 0.8
+    assert result["noec_pct"] == 12.5
+    assert result["loec_pct"] == 25.0
+    assert [d["inhibition_pct"] for d in result["dilutions"]] == [5.0, 10.0, 20.0, 40.0, 80.0]
+    assert [d["significant"] for d in result["dilutions"]] == [False, False, True, True, True]
+    assert result["significance_inhibition_pct"] == 20.0
+    assert result["control_min_survival_pct"] == 90.0
+    programme = toxicity.get_programme(store, "WET1")
+    assert programme["tests"] == 1
+    assert programme["latest_test_code"] == "T1"
+    assert toxicity.list_tests(store, "WET1", "NORTH", "recorded")[0]["code"] == "T1"
+    assert [d["effluent_pct"] for d in toxicity.list_dilutions(store, "T1")] == [
+        0.0,
+        6.25,
+        12.5,
+        25.0,
+        50.0,
+        100.0,
+    ]
+    toxicity.set_programme_limit(store, ACTOR, "WET1", 1.0, 90.0)
+    exceeded = toxicity_evaluation.evaluate_test(store, "T1")
+    assert exceeded["compliant"] is False
+    assert exceeded["problems"] == ["toxic_units_above_limit"]
+    assert exceeded["tu_fraction_of_limit"] == 1.6
+
+
+def test_lc50_not_reached_bounds(store: Store, plant: dict[str, object]) -> None:
+    seed_programme(store, tu_limit=1.0)
+    mild = ((0.0, 100.0), (25.0, 98.0), (50.0, 95.0), (100.0, 90.0))
+    seed_test(store, series=mild)
+    result = toxicity_evaluation.evaluate_test(store, "T1")
+    assert result["lc50_pct"] is None
+    assert result["lc50_reached"] is False
+    assert result["toxic_units"] is None
+    assert result["toxic_units_upper_bound"] == 1.0
+    assert result["compliant"] is True
+    assert result["noec_pct"] == 100.0
+    assert result["loec_pct"] is None
+    toxicity.set_programme_limit(store, ACTOR, "WET1", 0.5, 90.0)
+    indeterminate = toxicity_evaluation.evaluate_test(store, "T1")
+    assert indeterminate["partial"] is True
+    assert indeterminate["compliant"] is False
+    assert indeterminate["problems"] == ["toxic_units_indeterminate"]
+
+
+def test_chronic_noec_toxic_units(store: Store, plant: dict[str, object]) -> None:
+    toxicity.create_programme(
+        store,
+        ACTOR,
+        "CHR1",
+        "NORTH",
+        "Chronic ceriodaphnia",
+        "ceriodaphnia_dubia",
+        "chronic",
+        "reproduction",
+        90,
+        2.0,
+    )
+    series = ((0.0, 20.0), (12.5, 19.0), (25.0, 18.0), (50.0, 14.0), (100.0, 8.0))
+    seed_test(store, "CT1", "CHR1", series=series, sd=1.5, replicates=10)
+    result = toxicity_evaluation.evaluate_test(store, "CT1")
+    assert result["ec50_pct"] == 83.333
+    assert result["noec_pct"] == 25.0
+    assert result["loec_pct"] == 50.0
+    assert result["toxic_units"] == 4.0
+    assert result["toxic_units_basis"] == "TUc=100/NOEC"
+    assert result["compliant"] is False
+    assert result["problems"] == ["toxic_units_above_limit"]
+
+
+def test_chronic_all_significant_lower_bound(store: Store, plant: dict[str, object]) -> None:
+    toxicity.create_programme(
+        store,
+        ACTOR,
+        "CHR1",
+        "NORTH",
+        "Chronic ceriodaphnia",
+        "ceriodaphnia_dubia",
+        "chronic",
+        "reproduction",
+        90,
+        2.0,
+    )
+    series = ((0.0, 20.0), (6.25, 10.0), (12.5, 8.0), (25.0, 5.0))
+    seed_test(store, "CT1", "CHR1", series=series, sd=1.0, replicates=10)
+    result = toxicity_evaluation.evaluate_test(store, "CT1")
+    assert result["noec_pct"] is None
+    assert result["loec_pct"] == 6.25
+    assert result["toxic_units"] is None
+    assert result["toxic_units_lower_bound"] == 16.0
+    assert result["problems"] == ["toxic_units_above_limit"]
+    toxicity.set_programme_limit(store, ACTOR, "CHR1", 20.0, 90.0)
+    indeterminate = toxicity_evaluation.evaluate_test(store, "CT1")
+    assert indeterminate["partial"] is True
+    assert indeterminate["problems"] == ["toxic_units_indeterminate"]
