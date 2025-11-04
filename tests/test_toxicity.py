@@ -221,3 +221,94 @@ def test_chronic_all_significant_lower_bound(store: Store, plant: dict[str, obje
     indeterminate = toxicity_evaluation.evaluate_test(store, "CT1")
     assert indeterminate["partial"] is True
     assert indeterminate["problems"] == ["toxic_units_indeterminate"]
+
+
+def test_invalid_quality_criteria(store: Store, plant: dict[str, object]) -> None:
+    seed_programme(store)
+    seed_test(
+        store,
+        control_survival_pct=80.0,
+        test_temperature_c=30.0,
+        test_dissolved_oxygen_mg_l=3.0,
+        test_ph=5.0,
+    )
+    result = toxicity_evaluation.evaluate_test(store, "T1")
+    assert result["valid"] is False
+    assert result["compliant"] is False
+    assert result["problems"] == [
+        "control_survival_below_minimum",
+        "dissolved_oxygen_below_minimum",
+        "temperature_out_of_range",
+        "ph_out_of_range",
+    ]
+    assert result["lc50_pct"] == 62.5
+    seed_test(store, "T2", sampled_on="2026-04-01", sd=40.0)
+    cv_result = toxicity_evaluation.evaluate_test(store, "T2")
+    assert cv_result["valid"] is False
+    assert cv_result["problems"] == ["control_cv_above_maximum"]
+    zero_series = ((0.0, 0.0), (25.0, 0.0), (50.0, 0.0), (100.0, 0.0))
+    seed_test(store, "T3", sampled_on="2026-05-01", series=zero_series, sd=0.0)
+    zero_result = toxicity_evaluation.evaluate_test(store, "T3")
+    assert zero_result["valid"] is False
+    assert zero_result["problems"] == ["control_response_zero"]
+    assert zero_result["dilutions"] == []
+    assert zero_result["lc50_pct"] is None
+
+
+def test_partial_and_voided_tests(store: Store, plant: dict[str, object]) -> None:
+    seed_programme(store)
+    toxicity.create_test(store, ACTOR, "T1", "WET1", "2026-03-01", "2026-03-01", "Lab", 96.0)
+    empty = toxicity_evaluation.evaluate_test(store, "T1")
+    assert empty["partial"] is True
+    assert empty["compliant"] is False
+    assert empty["problems"] == ["control_dilution_missing", "too_few_dilutions"]
+    toxicity.add_dilution(store, ACTOR, "T1", 0.0, 4, 100.0, 5.0)
+    toxicity.add_dilution(store, ACTOR, "T1", 100.0, 4, 20.0, 5.0)
+    thin = toxicity_evaluation.evaluate_test(store, "T1")
+    assert thin["partial"] is True
+    assert thin["problems"] == ["too_few_dilutions"]
+    assert thin["lc50_pct"] == 62.5
+    voided = toxicity.void_test(store, ACTOR, "T1", "sample spilled")
+    assert voided["status"] == "voided"
+    assert voided["void_reason"] == "sample spilled"
+    result = toxicity_evaluation.evaluate_test(store, "T1")
+    assert result["valid"] is False
+    assert "test_voided" in result["problems"]
+    with pytest.raises(DomainError) as exc:
+        toxicity.void_test(store, ACTOR, "T1", "again")
+    assert exc.value.code == "conflict"
+    with pytest.raises(DomainError) as exc:
+        toxicity.add_dilution(store, ACTOR, "T1", 50.0, 4, 60.0, 5.0)
+    assert exc.value.code == "conflict"
+    assert toxicity_evaluation.evaluated_tests(store, "WET1") == []
+
+
+def test_test_and_dilution_input_refused(store: Store, plant: dict[str, object]) -> None:
+    seed_programme(store)
+    with pytest.raises(DomainError) as exc:
+        toxicity.create_test(store, ACTOR, "T1", "WET1", "2026-03-02", "2026-03-01", "Lab", 96.0)
+    assert exc.value.code == "invalid_input"
+    with pytest.raises(DomainError) as exc:
+        toxicity.create_test(store, ACTOR, "T1", "WET1", "2026-03-01", "2026-03-01", "Lab", 101.0)
+    assert exc.value.code == "invalid_input"
+    with pytest.raises(DomainError) as exc:
+        toxicity.create_test(store, ACTOR, "T1", "NOPE", "2026-03-01", "2026-03-01", "Lab", 96.0)
+    assert exc.value.code == "not_found"
+    seed_test(store, series=())
+    with pytest.raises(DomainError) as exc:
+        toxicity.add_dilution(store, ACTOR, "T1", 101.0, 4, 50.0, 5.0)
+    assert exc.value.code == "invalid_input"
+    with pytest.raises(DomainError) as exc:
+        toxicity.add_dilution(store, ACTOR, "T1", 50.0, 4, 101.0, 5.0)
+    assert exc.value.code == "invalid_input"
+    with pytest.raises(DomainError) as exc:
+        toxicity.add_dilution(store, ACTOR, "T1", 50.0, 0, 50.0, 5.0)
+    assert exc.value.code == "invalid_input"
+    row = toxicity.add_dilution(store, ACTOR, "T1", 0.0, 4, 100.0, 5.0)
+    assert row["is_control"] is True
+    with pytest.raises(DomainError) as exc:
+        toxicity.add_dilution(store, ACTOR, "T1", 0.0, 4, 99.0, 5.0)
+    assert exc.value.code == "duplicate"
+    with pytest.raises(DomainError) as exc:
+        toxicity_evaluation.evaluate_test(store, "NOPE")
+    assert exc.value.code == "not_found"
