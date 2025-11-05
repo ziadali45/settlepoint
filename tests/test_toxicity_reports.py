@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from settlepoint import toxicity, toxicity_retests
+from settlepoint import plants, toxicity, toxicity_reports, toxicity_retests
 from settlepoint.errors import DomainError
 from settlepoint.store import Store
 from tests.conftest import ACTOR
@@ -79,3 +79,106 @@ def test_retest_workflow(store: Store, plant: dict[str, object]) -> None:
             store, ACTOR, "R4", "T2", "2026-03-20", "invalid_test", "sam"
         )
     assert exc.value.code == "conflict"
+
+
+def _seed_two_plants(store: Store) -> None:
+    seed_programme(store)
+    seed_test(store)
+    seed_test(store, "T2", sampled_on="2026-04-01", control_survival_pct=80.0)
+    toxicity_retests.create_retest(store, ACTOR, "R1", "T2", "2026-04-03", "invalid_test", "sam")
+    plants.create_plant(store, ACTOR, "SOUTH", "South Works", 30000.0)
+    seed_programme(store, "WET2", "SOUTH")
+    mild = ((0.0, 100.0), (25.0, 98.0), (50.0, 95.0), (100.0, 90.0))
+    seed_test(store, "T3", "WET2", series=mild)
+
+
+def test_summary_trend_compare(store: Store, plant: dict[str, object]) -> None:
+    _seed_two_plants(store)
+    summary = toxicity_reports.toxicity_summary(store, "NORTH", "2026-03-01", "2026-04-30")
+    assert summary["tests"] == 2
+    assert summary["valid_tests"] == 1
+    assert summary["invalid_tests"] == 1
+    assert summary["exceedance_tests"] == 0
+    assert summary["mean_toxic_units"] == 1.6
+    assert summary["max_toxic_units"] == 1.6
+    assert summary["open_retests"] == 1
+    assert summary["partial"] is False
+    trend = toxicity_reports.toxicity_trend(store, "NORTH")
+    assert [m["month"] for m in trend["months"]] == ["2026-03", "2026-04"]
+    assert trend["months"][0]["max_toxic_units"] == 1.6
+    assert trend["months"][1]["invalid_tests"] == 1
+    assert trend["months"][1]["max_toxic_units"] is None
+    compared = toxicity_reports.toxicity_compare(store, "2026-03-01", "2026-04-30")
+    assert compared["best_plant"] == "NORTH"
+    assert [p["plant_code"] for p in compared["plants"]] == ["NORTH", "SOUTH"]
+    assert compared["plants"][1]["max_toxic_units"] is None
+    assert compared["partial"] is False
+
+
+def test_compliance_history_and_filtered_lists(store: Store, plant: dict[str, object]) -> None:
+    _seed_two_plants(store)
+    compliance = toxicity_reports.programme_compliance(store, "WET1", "2026-04-30")
+    assert compliance["compliant"] is True
+    assert compliance["partial"] is False
+    assert compliance["latest_valid_test"] == "T1"
+    assert compliance["latest_toxic_units"] == 1.6
+    assert compliance["latest_tu_fraction_of_limit"] == 0.8
+    assert compliance["exceedance_rate_pct"] == 0.0
+    assert compliance["invalid_tests"] == 1
+    history = toxicity_reports.programme_history(store, "WET1")
+    assert [t["test_code"] for t in history["tests"]] == ["T1", "T2"]
+    assert history["tests"][1]["valid"] is False
+    assert toxicity_reports.exceedance_tests(store, "NORTH")["count"] == 0
+    invalid = toxicity_reports.invalid_tests(store, "NORTH")
+    assert invalid["count"] == 1
+    assert invalid["tests"][0]["test_code"] == "T2"
+    toxicity.set_programme_limit(store, ACTOR, "WET1", 1.0, 90.0)
+    exceeded = toxicity_reports.exceedance_tests(store, "NORTH", "2026-03-01", "2026-04-30")
+    assert exceeded["count"] == 1
+    assert exceeded["tests"][0]["toxic_units"] == 1.6
+    compliance = toxicity_reports.programme_compliance(store, "WET1", "2026-04-30")
+    assert compliance["compliant"] is False
+    assert compliance["exceedance_rate_pct"] == 100.0
+
+
+def test_due_and_watchlist(store: Store, plant: dict[str, object]) -> None:
+    _seed_two_plants(store)
+    due = toxicity_reports.due_programmes(store, "NORTH", "2026-06-15", 30)
+    assert due["overdue"] == 1
+    assert due["due"][0]["code"] == "WET1"
+    assert due["due"][0]["due_state"] == "overdue"
+    assert due["due"][0]["next_due_on"] == "2026-05-30"
+    assert due["due"][0]["days_left"] == -16
+    watch = toxicity_reports.toxicity_watchlist(store, "2026-06-15")
+    assert watch["partial"] is False
+    assert [p["programme_code"] for p in watch["programmes"]] == ["WET1", "WET2"]
+    assert watch["programmes"][0]["reasons"] == [
+        "toxic_units_near_or_above_limit",
+        "latest_test_invalid",
+        "programme_test_overdue",
+        "open_retest",
+    ]
+    assert watch["programmes"][1]["reasons"] == ["programme_test_overdue"]
+    assert watch["watch_fraction_of_limit"] == 0.8
+
+
+def test_reports_partial_without_data(store: Store, plant: dict[str, object]) -> None:
+    seed_programme(store)
+    summary = toxicity_reports.toxicity_summary(store, "NORTH", "2026-03-01", "2026-03-31")
+    assert summary["partial"] is True
+    assert summary["max_toxic_units"] is None
+    assert toxicity_reports.toxicity_trend(store, "NORTH")["partial"] is True
+    compared = toxicity_reports.toxicity_compare(store, "2026-03-01", "2026-03-31")
+    assert compared["partial"] is True
+    assert compared["best_plant"] is None
+    compliance = toxicity_reports.programme_compliance(store, "WET1", "2026-03-31")
+    assert compliance["partial"] is True
+    assert compliance["compliant"] is False
+    assert compliance["exceedance_rate_pct"] is None
+    assert toxicity_reports.programme_history(store, "WET1")["partial"] is True
+    due = toxicity_reports.due_programmes(store, "NORTH", "2026-03-31", 30)
+    assert due["due"][0]["due_state"] == "never_validly_tested"
+    assert due["due"][0]["days_left"] is None
+    watch = toxicity_reports.toxicity_watchlist(store, "2026-03-31")
+    assert watch["partial"] is True
+    assert watch["programmes"][0]["reasons"] == ["never_validly_tested"]
