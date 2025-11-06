@@ -14,7 +14,7 @@ and `requirements-build.lock`.
    `specs` re-exports the validation helpers for existing callers.
    Typed errors carry stable codes. Nothing here touches the database.
 2. **Store** (`store.py`, `schema.py`) — append-only migrations in
-   `schema` (currently version 96), applied by `store`. The migration
+   `schema` (currently version 98), applied by `store`. The migration
    SQL lives in era modules that `schema` aggregates in version
    order: `schema_foundation` (versions 1-2), `schema_operations`
    (versions 3-10), `schema_control` (versions 11-19),
@@ -50,10 +50,13 @@ and `requirements-build.lock`.
    frozen monthly carbon ledger), `schema_sludge_logistics`
    (versions 93-94: sludge storage units and levels, haul
    vehicles and availability; logistics optimisation runs and
-   assignments), and `schema_sediment_dbp` (versions 95-96:
+   assignments), `schema_sediment_dbp` (versions 95-96:
    sediment survey campaigns, pipe surveys and cleansing
    packages with verification items; DBP sampling locations,
-   THM/HAA species results and exceedance investigations).
+   THM/HAA species results and exceedance investigations), and
+   `schema_toxicity` (versions 97-98: whole-effluent toxicity
+   programmes and tests; dilution-series rows and the
+   repeat/retest workflow).
    Transactions (`BEGIN IMMEDIATE`; nested calls
    join the outer transaction), savepoints, the audit trail, and
    closed allowlists for code-keyed tables and readable pragmas.
@@ -247,7 +250,13 @@ and `requirements-build.lock`.
      disinfection byproduct species results, locational running
      annual averages, formation correlation and exceedance
      investigations (`dbp`), with summary/trend/compare/watchlist
-     reporting for both in `sediment_dbp_reports`.
+     reporting for both in `sediment_dbp_reports`, and
+     whole-effluent toxicity programmes, tests and dilution
+     series (`toxicity`), LC50/EC50 interpolation, NOEC/LOEC
+     significance, toxic-unit limits and quality invalidation
+     (`toxicity_evaluation`), the repeat/retest workflow
+     (`toxicity_retests`), and compliance/history/due/watchlist
+     reporting (`toxicity_reports`).
      Shared summary, monthly-trend and
      plant-ranking shapes for the daily-reading modules live in
      `ranking`, so league-table rules (unmeasured plants last,
@@ -268,7 +277,8 @@ and `requirements-build.lock`.
      exports (`csv_export`, datasets in `csv_datasets_operations`,
      `csv_datasets_resilience`, `csv_datasets_trade_charging`,
      `csv_datasets_storm_compliance`, `csv_datasets_carbon_accounting`,
-     `csv_datasets_sludge_logistics` and `csv_datasets_sediment_dbp`),
+     `csv_datasets_sludge_logistics`, `csv_datasets_sediment_dbp`
+     and `csv_datasets_toxicity`),
      database health (`health`),
      Prometheus-format operational metrics (`metrics`),
      data-quality audit worklist (`data_quality`).
@@ -289,7 +299,8 @@ and `requirements-build.lock`.
    `cli_parser_odour_trade`, `cli_parser_resilience`,
    `cli_parser_lab`, `cli_parser_trade_charging`,
    `cli_parser_storm_compliance`, `cli_parser_carbon_accounting`,
-   `cli_parser_sludge_logistics`, `cli_parser_sediment_dbp`),
+   `cli_parser_sludge_logistics`, `cli_parser_sediment_dbp`,
+   `cli_parser_toxicity`),
    thin handlers (`cli_handlers_ops`, `cli_handlers_network`,
    `cli_handlers_resources`, `cli_handlers_admin`,
    `cli_handlers_analytics`, `cli_handlers_process`,
@@ -305,7 +316,8 @@ and `requirements-build.lock`.
    `cli_handlers_resilience`, `cli_handlers_lab`,
    `cli_handlers_trade_charging`, `cli_handlers_storm_compliance`,
    `cli_handlers_carbon_accounting`, `cli_handlers_sludge_logistics`,
-   `cli_handlers_sediment_dbp`, shared types in
+   `cli_handlers_sediment_dbp`, `cli_handlers_toxicity`,
+   shared types in
    `cli_support`) that unpack arguments, call one domain function and
    decide the exit code, text rendering (`cli_render`), and the entry
    point (`cli`) that resolves

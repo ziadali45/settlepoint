@@ -47,7 +47,8 @@ charge_reconciliations, storm_return_snapshots, storm_monitor_days,
 storm_investigations, carbon_ledger, carbon_ledger_lines,
 abatement_savings, sludge_storage_levels, sludge_logistics_assignments,
 sediment_surveys, cleansing_package_items, dbp_results,
-dbp_investigations; optional
+dbp_investigations, toxicity_tests, toxicity_dilutions,
+toxicity_retests; optional
 `--plant`/`--since`/`--until` filters),
 `import`, `backup`,
 `restore`, `audit`. Roles: `role set`, `role list`, `role remove`
@@ -724,6 +725,45 @@ results), `dbp investigation-add`, `dbp investigation-list`,
 resolution), `dbp summary`, `dbp trend`, `dbp compare` (rank plants
 by mean total THM), `dbp watchlist` (LRAA at least 80% of a limit,
 overdue result, or open investigation).
+
+Whole-effluent toxicity: `toxicity programme-add` (species, acute
+or chronic kind, endpoint, interval, permit-style toxic-unit
+limit and control-survival minimum; species/kind/endpoint
+combinations are validated against the register),
+`toxicity programme-list`, `toxicity programme-show`,
+`toxicity programme-status` (supervisor; exit 1 unless active),
+`toxicity programme-limit` (supervisor; restate the TU limit and
+control minimum), `toxicity species` (the species register with
+the stated model), `toxicity test-add` (sample and bench
+conditions; impossible values refused, quality failures recorded
+and judged at evaluation), `toxicity test-list`,
+`toxicity test-show`, `toxicity test-void` (supervisor, stated
+reason; exit 1), `toxicity dilution-add` (effluent percentage,
+replicates, mean/SD response; 0% is the control row),
+`toxicity dilution-list`, `toxicity evaluate` (inhibition against
+the control mean; LC50/EC50 by linear interpolation in
+effluent-percent space at 50% inhibition, never extrapolated;
+TUa = 100/LC50 acute, TUc = 100/NOEC chronic; a dilution is
+significant at at least 20% inhibition with the shortfall above
+twice the standard error of the difference, giving NOEC/LOEC;
+invalid when control survival is below the programme minimum,
+control CV exceeds 30%, dissolved oxygen is below 4 mg/L,
+temperature is outside 20-26 C or pH outside 6-9; partial
+without a control row or under three effluent dilutions, and
+when toxic units are only bounded either side of the limit;
+exit 1 when partial, invalid or above the TU limit),
+`toxicity retest-add` (stated reason and owner, optional due
+date), `toxicity retest-list`, `toxicity retest-show`,
+`toxicity retest-status` (supervisor; scheduling requires a due
+date, completing requires a same-programme replacement test),
+`toxicity compliance` (latest valid verdict and exceedance rate
+for a programme; exit 1 when partial or non-compliant),
+`toxicity history`, `toxicity exceedances`, `toxicity invalid`,
+`toxicity due` (interval clock runs from the latest valid test),
+`toxicity summary`, `toxicity trend`, `toxicity compare` (rank
+plants by maximum toxic units), `toxicity watchlist` (latest
+valid TU at least 80% of the limit, latest test invalid, overdue
+programme test, or open retest).
 
 Permit forecasting: `permit-forecast forecast` (recent effluent
 lab trend bucketed by the limit averaging period, projected
