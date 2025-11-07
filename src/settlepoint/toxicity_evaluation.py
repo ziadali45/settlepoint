@@ -72,10 +72,9 @@ def _interpolate_50(entries: list[Row]) -> float | None:
         pct = float(entry["effluent_pct"])
         inhibition = float(entry["inhibition_pct"])
         if inhibition >= 50.0:
-            span = inhibition - previous_inhibition
-            if span <= 0:
-                return round(pct, 3)
-            fraction = (50.0 - previous_inhibition) / span
+            # The previous point is below 50% by construction, so
+            # the bracket always has positive width.
+            fraction = (50.0 - previous_inhibition) / (inhibition - previous_inhibition)
             return round(previous_pct + fraction * (pct - previous_pct), 3)
         previous_pct, previous_inhibition = pct, inhibition
     return None
