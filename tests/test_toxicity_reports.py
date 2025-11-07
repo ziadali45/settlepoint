@@ -182,3 +182,56 @@ def test_reports_partial_without_data(store: Store, plant: dict[str, object]) ->
     watch = toxicity_reports.toxicity_watchlist(store, "2026-03-31")
     assert watch["partial"] is True
     assert watch["programmes"][0]["reasons"] == ["never_validly_tested"]
+
+
+def test_retest_completion_refusals(store: Store, plant: dict[str, object]) -> None:
+    seed_programme(store)
+    seed_programme(store, "WET2")
+    seed_test(store, "T0", sampled_on="2026-02-01")
+    seed_test(store)
+    seed_test(store, "T2", "WET2", sampled_on="2026-03-10")
+    seed_test(store, "T3", sampled_on="2026-03-12")
+    toxicity.void_test(store, ACTOR, "T3", "broken vial")
+    with pytest.raises(DomainError) as exc:
+        toxicity_retests.create_retest(
+            store,
+            ACTOR,
+            "R0",
+            "T1",
+            "2026-03-05",
+            "invalid_test",
+            "sam",
+            retest_due_on="2026-03-04",
+        )
+    assert exc.value.code == "invalid_input"
+    toxicity_retests.create_retest(store, ACTOR, "R1", "T1", "2026-03-05", "invalid_test", "sam")
+    with pytest.raises(DomainError) as exc:
+        toxicity_retests.set_retest_status(
+            store, ACTOR, "R1", "scheduled", retest_due_on="2026-03-04"
+        )
+    assert exc.value.code == "invalid_input"
+    with pytest.raises(DomainError) as exc:
+        toxicity_retests.set_retest_status(store, ACTOR, "R1", "complete")
+    assert exc.value.code == "invalid_input"
+    for replacement, code in (("T2", "invalid_input"), ("T3", "conflict"), ("T0", "invalid_input")):
+        with pytest.raises(DomainError) as exc:
+            toxicity_retests.set_retest_status(
+                store,
+                ACTOR,
+                "R1",
+                "complete",
+                retest_replacement_test_code=replacement,
+                retest_completed_on="2026-03-13",
+            )
+        assert exc.value.code == code
+    seed_test(store, "T4", sampled_on="2026-03-03")
+    with pytest.raises(DomainError) as exc:
+        toxicity_retests.set_retest_status(
+            store,
+            ACTOR,
+            "R1",
+            "complete",
+            retest_replacement_test_code="T4",
+            retest_completed_on="2026-03-04",
+        )
+    assert exc.value.code == "invalid_input"
