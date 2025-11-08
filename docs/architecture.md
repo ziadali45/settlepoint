@@ -271,7 +271,8 @@ and `requirements-build.lock`.
      sequence (plant check, duplicate refusal, stamped insert,
      audit) lives in `entities`.
    - Actor roles and write permissions (`permissions`, handler
-     classification tables in `permissions_handlers`).
+     classification tables in `permissions_handlers` and
+     `permissions_handlers_programmes`).
    - Cross-entity reports and the operations digest (`reports`),
      JSON export/import and backup/restore (`transfer`), CSV dataset
      exports (`csv_export`, datasets in `csv_datasets_operations`,
