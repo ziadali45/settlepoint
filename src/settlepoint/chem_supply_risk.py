@@ -7,7 +7,7 @@ z * sigma_daily * sqrt(lead days), zero-use days included.
 from __future__ import annotations
 
 import math
-from datetime import timedelta
+from datetime import date, timedelta
 from typing import Any
 
 from settlepoint import chem_supply, chemicals, plants, specs
@@ -157,16 +157,10 @@ def reorder_point(
     }
 
 
-def dual_sourcing_check(
-    store: Store, plant_code: str, chemical_code: str, *, as_of: str | None = None
+def _dual_payload(
+    plant_code: str, chemical_code: str, reference: date, contracts: list[Row]
 ) -> Row:
-    """Whether two independent suppliers can cover this chemical."""
-    reference = specs.as_of_day(as_of)
-    plant = plants.get_plant(store, plant_code)
-    chemical = chemicals.get_chemical(store, chemical_code)
-    contracts = active_contracts(
-        store, str(plant["code"]), str(chemical["code"]), reference.isoformat()
-    )
+    """Dual-sourcing verdict from already-fetched active contracts."""
     suppliers = sorted({str(contract["supplier_code"]) for contract in contracts})
     primaries = [c for c in contracts if c["role"] == "primary"]
     alternates = [c for c in contracts if c["role"] == "alternate"]
@@ -186,8 +180,8 @@ def dual_sourcing_check(
     if expiring:
         problems.append("contract_expiring_within_30_days")
     return {
-        "plant_code": plant["code"],
-        "chemical_code": chemical["code"],
+        "plant_code": plant_code,
+        "chemical_code": chemical_code,
         "as_of": reference.isoformat(),
         "active_contracts": len(contracts),
         "suppliers": suppliers,
@@ -201,12 +195,28 @@ def dual_sourcing_check(
     }
 
 
-def shortage_risk(
-    store: Store, plant_code: str, chemical: str, *, as_of: str | None = None, window_days: int = 30
+def dual_sourcing_check(
+    store: Store, plant_code: str, chemical_code: str, *, as_of: str | None = None
 ) -> Row:
-    """Shortage risk score 0-100 from cover, sourcing and reliability."""
-    cover = stock_cover(store, plant_code, chemical, as_of=as_of, window_days=window_days)
-    dual = dual_sourcing_check(store, plant_code, chemical, as_of=cover["as_of"])
+    """Whether two independent suppliers can cover this chemical."""
+    reference = specs.as_of_day(as_of)
+    plant = plants.get_plant(store, plant_code)
+    chemical = chemicals.get_chemical(store, chemical_code)
+    contracts = active_contracts(
+        store, str(plant["code"]), str(chemical["code"]), reference.isoformat()
+    )
+    return _dual_payload(str(plant["code"]), str(chemical["code"]), reference, contracts)
+
+
+def _risk_payload(
+    cover: Row, dual: Row, has_primary: bool, primary_on_time_pct: float | None
+) -> Row:
+    """Score one chemical from fetched cover, sourcing and reliability.
+
+    ``cover`` carries the stock-cover fields the score reads; the
+    single-chemical and batched paths both build it, so their
+    payloads cannot drift apart.
+    """
     factors: list[Row] = []
 
     def add(name: str, points: float, detail: str) -> None:
@@ -227,11 +237,8 @@ def shortage_risk(
         add("not_dual_sourced", 25, ", ".join(dual["problems"]) or "single source")
     if dual["expiring_contracts"]:
         add("contract_expiring", 10, ", ".join(dual["expiring_contracts"]))
-    reliability = None
-    if cover["primary_contract_code"]:
-        contract = chem_supply.get_contract(store, str(cover["primary_contract_code"]))
-        reliability = chem_supply.supplier_reliability(store, str(contract["supplier_code"]))
-        on_time = reliability["on_time_pct"]
+    if has_primary:
+        on_time = primary_on_time_pct
         if on_time is None:
             add("no_delivery_history", 10, "primary supplier has no completed deliveries")
         elif on_time < 80:
@@ -260,9 +267,23 @@ def shortage_risk(
         "stock_quantity": cover["stock_quantity"],
         "unit": cover["unit"],
         "dual_sourced": dual["dual_sourced"],
-        "primary_on_time_pct": reliability["on_time_pct"] if reliability else None,
+        "primary_on_time_pct": primary_on_time_pct if has_primary else None,
         "risk_score": round(score, 2),
         "risk_band": band,
         "factors": factors,
         "partial": bool(cover["partial"]),
     }
+
+
+def shortage_risk(
+    store: Store, plant_code: str, chemical: str, *, as_of: str | None = None, window_days: int = 30
+) -> Row:
+    """Shortage risk score 0-100 from cover, sourcing and reliability."""
+    cover = stock_cover(store, plant_code, chemical, as_of=as_of, window_days=window_days)
+    dual = dual_sourcing_check(store, plant_code, chemical, as_of=cover["as_of"])
+    on_time_pct: float | None = None
+    if cover["primary_contract_code"]:
+        contract = chem_supply.get_contract(store, str(cover["primary_contract_code"]))
+        reliability = chem_supply.supplier_reliability(store, str(contract["supplier_code"]))
+        on_time_pct = reliability["on_time_pct"]
+    return _risk_payload(cover, dual, bool(cover["primary_contract_code"]), on_time_pct)
