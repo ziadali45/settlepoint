@@ -44,7 +44,8 @@ half-up once per priced quantity.
 ```bash
 python -m venv .venv
 . .venv/bin/activate
-python -m pip install .
+python -m pip install .  # runtime has no third-party dependencies;
+# the pinned dev toolchain is requirements-dev.lock (see CONTRIBUTING.md)
 settlepoint --db plant.db --actor alice init
 settlepoint --db plant.db --actor alice plant add NORTH "North Works" --design-flow-m3d 42000
 settlepoint --db plant.db plant list
