@@ -16,6 +16,7 @@ from typing import Any
 from settlepoint import specs
 from settlepoint.csv_datasets_carbon_accounting import CARBON_ACCOUNTING_DATASETS
 from settlepoint.csv_datasets_operations import OPERATIONS_DATASETS
+from settlepoint.csv_datasets_process import PROCESS_DATASETS, asset_day, plant_day
 from settlepoint.csv_datasets_resilience import RESILIENCE_DATASETS
 from settlepoint.csv_datasets_sediment_dbp import SEDIMENT_DBP_DATASETS
 from settlepoint.csv_datasets_sludge_logistics import LOGISTICS_DATASETS
@@ -24,42 +25,6 @@ from settlepoint.csv_datasets_toxicity import TOXICITY_DATASETS
 from settlepoint.csv_datasets_trade_charging import TRADE_CHARGING_DATASETS
 from settlepoint.errors import invalid
 from settlepoint.store import Store
-
-
-def _plant_day(table: str, columns: tuple[str, ...]) -> tuple[tuple[str, ...], str]:
-    """Dataset over one plant-day table, filtered by plant and date.
-
-    Table and column names are registry literals defined in this
-    module, never caller input; filter values stay bound.
-    """
-    selected = ", ".join(columns)
-    return columns, (
-        f"SELECT {selected} FROM {table}"
-        " WHERE (? IS NULL OR plant_code = ?)"
-        " AND (? IS NULL OR read_on >= ?) AND (? IS NULL OR read_on <= ?)"
-        " ORDER BY plant_code, read_on"
-    )
-
-
-def _asset_day(
-    readings: str, assets: str, foreign_key: str, columns: tuple[str, ...]
-) -> tuple[tuple[str, ...], str]:
-    """Dataset over asset daily readings joined to their plant.
-
-    ``columns`` are reading columns; plant_code and the asset
-    code lead the export. Names are registry literals only.
-    """
-    selected = ", ".join(
-        ["a.plant_code", f"r.{foreign_key}"] + [f"r.{column}" for column in columns]
-    )
-    return ("plant_code", foreign_key, *columns), (
-        f"SELECT {selected} FROM {readings} r"
-        f" JOIN {assets} a ON a.code = r.{foreign_key}"
-        " WHERE (? IS NULL OR a.plant_code = ?)"
-        " AND (? IS NULL OR r.read_on >= ?) AND (? IS NULL OR r.read_on <= ?)"
-        f" ORDER BY r.read_on, r.{foreign_key}"
-    )
-
 
 # dataset -> (columns, query with plant/since/until nullable parameters)
 _DATASETS: dict[str, tuple[tuple[str, ...], str]] = {
@@ -71,72 +36,8 @@ _DATASETS: dict[str, tuple[tuple[str, ...], str]] = {
     **LOGISTICS_DATASETS,
     **SEDIMENT_DBP_DATASETS,
     **TOXICITY_DATASETS,
-    "nutrients": _plant_day(
-        "nutrient_readings",
-        (
-            "plant_code",
-            "read_on",
-            "flow_m3d",
-            "influent_tn_mg_l",
-            "effluent_tn_mg_l",
-            "influent_tp_mg_l",
-            "effluent_tp_mg_l",
-            "effluent_ammonia_mg_l",
-        ),
-    ),
-    "sludge_age": _plant_day(
-        "sludge_age_readings",
-        (
-            "plant_code",
-            "read_on",
-            "basin_volume_m3",
-            "mlss_mg_l",
-            "mlvss_mg_l",
-            "waste_flow_m3d",
-            "effluent_flow_m3d",
-            "svi_ml_g",
-        ),
-    ),
-    "clarifiers": _asset_day(
-        "clarifier_readings",
-        "clarifiers",
-        "clarifier_code",
-        (
-            "read_on",
-            "flow_m3d",
-            "ras_flow_m3d",
-            "mlss_mg_l",
-            "blanket_depth_m",
-            "effluent_tss_mg_l",
-        ),
-    ),
-    "filters": _asset_day(
-        "tertiary_filter_readings",
-        "tertiary_filters",
-        "filter_code",
-        (
-            "read_on",
-            "flow_m3d",
-            "influent_tss_mg_l",
-            "effluent_tss_mg_l",
-            "headloss_m",
-            "turbidity_ntu",
-        ),
-    ),
-    "primary": _asset_day(
-        "primary_tank_readings",
-        "primary_tanks",
-        "tank_code",
-        (
-            "read_on",
-            "flow_m3d",
-            "influent_tss_mg_l",
-            "effluent_tss_mg_l",
-            "sludge_withdrawn_m3",
-            "sludge_solids_pct",
-        ),
-    ),
-    "thickeners": _asset_day(
+    **PROCESS_DATASETS,
+    "thickeners": asset_day(
         "thickener_readings",
         "thickeners",
         "thickener_code",
@@ -149,13 +50,13 @@ _DATASETS: dict[str, tuple[tuple[str, ...], str]] = {
             "polymer_kg",
         ),
     ),
-    "grit": _asset_day(
+    "grit": asset_day(
         "grit_readings",
         "grit_units",
         "unit_code",
         ("read_on", "flow_m3d", "grit_captured_kg", "volatile_pct", "washwater_m3", "run_hours"),
     ),
-    "return_liquors": _plant_day(
+    "return_liquors": plant_day(
         "return_liquor_readings",
         (
             "plant_code",
@@ -168,13 +69,13 @@ _DATASETS: dict[str, tuple[tuple[str, ...], str]] = {
             "influent_ammonia_mg_l",
         ),
     ),
-    "membrane": _asset_day(
+    "membrane": asset_day(
         "membrane_readings",
         "membrane_trains",
         "train_code",
         ("read_on", "permeate_m3", "feed_m3", "tmp_kpa", "temperature_c", "turbidity_ntu"),
     ),
-    "chlorination": _plant_day(
+    "chlorination": plant_day(
         "chlorination_readings",
         (
             "plant_code",
@@ -187,7 +88,7 @@ _DATASETS: dict[str, tuple[tuple[str, ...], str]] = {
             "ph",
         ),
     ),
-    "dewatering": _plant_day(
+    "dewatering": plant_day(
         "dewatering_runs",
         (
             "plant_code",
@@ -200,7 +101,7 @@ _DATASETS: dict[str, tuple[tuple[str, ...], str]] = {
             "filtrate_solids_mg_l",
         ),
     ),
-    "chp": _plant_day(
+    "chp": plant_day(
         "chp_runs",
         (
             "plant_code",
@@ -213,7 +114,7 @@ _DATASETS: dict[str, tuple[tuple[str, ...], str]] = {
             "flare_m3",
         ),
     ),
-    "digester": _plant_day(
+    "digester": plant_day(
         "digester_readings",
         (
             "plant_code",
@@ -226,7 +127,7 @@ _DATASETS: dict[str, tuple[tuple[str, ...], str]] = {
             "alkalinity_mg_l",
         ),
     ),
-    "recycled": _plant_day(
+    "recycled": plant_day(
         "recycled_water",
         (
             "plant_code",
@@ -428,7 +329,7 @@ _DATASETS: dict[str, tuple[tuple[str, ...], str]] = {
         " AND (? IS NULL OR date(f.starts_at) <= ?)"
         " ORDER BY f.starts_at, f.code",
     ),
-    "heat": _plant_day(
+    "heat": plant_day(
         "heat_days",
         (
             "plant_code",

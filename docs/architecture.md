@@ -275,7 +275,8 @@ and `requirements-build.lock`.
      `permissions_handlers_programmes`).
    - Cross-entity reports and the operations digest (`reports`),
      JSON export/import and backup/restore (`transfer`), CSV dataset
-     exports (`csv_export`, datasets in `csv_datasets_operations`,
+     exports (`csv_export`, datasets in `csv_datasets_process`,
+     `csv_datasets_operations`,
      `csv_datasets_resilience`, `csv_datasets_trade_charging`,
      `csv_datasets_storm_compliance`, `csv_datasets_carbon_accounting`,
      `csv_datasets_sludge_logistics`, `csv_datasets_sediment_dbp`
