@@ -8,7 +8,15 @@ from typing import Any
 
 import pytest
 
-from settlepoint import clarifier, fog
+from settlepoint import (
+    chem_supply,
+    chem_supply_reports,
+    chem_supply_risk,
+    chemicals,
+    clarifier,
+    fog,
+    specs,
+)
 from settlepoint.store import Store
 from tests.conftest import ACTOR
 
@@ -71,3 +79,50 @@ def test_trap_list_batches_inspection_and_service(
     assert [row["last_serviced_on"] for row in listed] == ["2026-03-03"] * 4
     assert [row["next_service_due_on"] for row in listed] == ["2026-06-01"] * 4
     assert listed[0] == fog.get_trap(store, "GT1")
+
+
+def _seed_chemical(store: Store, index: int) -> str:
+    code = f"CHEM{index}"
+    chemicals.create_chemical(store, ACTOR, code, f"Chemical {index}", "kg")
+    chem_supply.create_contract(
+        store, ACTOR, f"PC{index}", "NORTH", code, "SUP1", "primary", "1.50", "2026-01-01"
+    )
+    if index % 2:
+        chem_supply.create_contract(
+            store, ACTOR, f"AC{index}", "NORTH", code, "SUP2", "alternate", "1.80", "2026-01-01"
+        )
+    chemicals.receive_stock(store, ACTOR, "NORTH", code, 100.0 * index)
+    chemicals.dose_chemical(store, ACTOR, "NORTH", code, 10.0)
+    return code
+
+
+def test_chem_supply_summary_batches_shortage_risk(
+    store: Store, plant: dict[str, object], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    chem_supply.create_supplier(store, ACTOR, "SUP1", "Primary Chemicals", 4.0)
+    chem_supply.create_supplier(store, ACTOR, "SUP2", "Alternate Chemicals", 7.0)
+    codes = [_seed_chemical(store, index) for index in range(1, 4)]
+    chem_supply.record_delivery(
+        store, ACTOR, "DLV1", "PC1", "2026-03-01", "2026-03-05", 100.0, delivered_on="2026-03-04"
+    )
+    chem_supply.record_delivery(
+        store, ACTOR, "DLV2", "PC1", "2026-03-01", "2026-03-05", 100.0, delivered_on="2026-03-07"
+    )
+    today = specs.as_of_day(None).isoformat()
+    first = chem_supply_reports.chem_supply_summary(store, "NORTH", "2026-03-01", today)
+    with counted_queries(store, monkeypatch) as counts:
+        chem_supply_reports.chem_supply_summary(store, "NORTH", "2026-03-01", today)
+    monkeypatch.undo()
+    codes += [_seed_chemical(store, index) for index in range(4, 7)]
+    with counted_queries(store, monkeypatch) as grown_counts:
+        summary = chem_supply_reports.chem_supply_summary(store, "NORTH", "2026-03-01", today)
+    # Plant lookup and the two summary aggregates; chemical rows,
+    # units, consumption, stock, contracts and reliability once
+    # each, however many chemicals are under contract.
+    assert counts == {"query_all": 6, "query_one": 4}
+    assert grown_counts == counts
+    assert first["chemicals"] == 3
+    assert [risk["chemical_code"] for risk in summary["risks"]] == codes
+    assert summary["risks"] == [
+        chem_supply_risk.shortage_risk(store, "NORTH", code, as_of=today) for code in codes
+    ]
