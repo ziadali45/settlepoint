@@ -16,7 +16,7 @@ from typing import Any
 from settlepoint import specs
 from settlepoint.csv_datasets_carbon_accounting import CARBON_ACCOUNTING_DATASETS
 from settlepoint.csv_datasets_operations import OPERATIONS_DATASETS
-from settlepoint.csv_datasets_process import PROCESS_DATASETS, plant_day
+from settlepoint.csv_datasets_process import PROCESS_DATASETS
 from settlepoint.csv_datasets_resilience import RESILIENCE_DATASETS
 from settlepoint.csv_datasets_sediment_dbp import SEDIMENT_DBP_DATASETS
 from settlepoint.csv_datasets_sludge_logistics import LOGISTICS_DATASETS
@@ -37,49 +37,6 @@ _DATASETS: dict[str, tuple[tuple[str, ...], str]] = {
     **SEDIMENT_DBP_DATASETS,
     **TOXICITY_DATASETS,
     **PROCESS_DATASETS,
-    "dose_trials": (
-        (
-            "plant_code",
-            "code",
-            "chemical_code",
-            "parameter",
-            "trialled_on",
-            "dose_mg_l",
-            "flow_m3d",
-            "influent_mg_l",
-            "effluent_mg_l",
-            "temperature_c",
-        ),
-        "SELECT plant_code, code, chemical_code, parameter, trialled_on,"
-        " dose_mg_l, flow_m3d, influent_mg_l, effluent_mg_l, temperature_c"
-        " FROM dose_trials"
-        " WHERE (? IS NULL OR plant_code = ?)"
-        " AND (? IS NULL OR trialled_on >= ?) AND (? IS NULL OR trialled_on <= ?)"
-        " ORDER BY trialled_on, code",
-    ),
-    "permit_forecast_snapshots": (
-        (
-            "plant_code",
-            "code",
-            "permit_code",
-            "parameter",
-            "averaging",
-            "as_of",
-            "limit_value",
-            "projected_value",
-            "headroom_pct",
-            "breach_date",
-            "risk_band",
-            "load_reduction_pct",
-        ),
-        "SELECT p.plant_code, s.code, s.permit_code, s.parameter, s.averaging,"
-        " s.as_of, s.limit_value, s.projected_value, s.headroom_pct,"
-        " s.breach_date, s.risk_band, s.load_reduction_pct"
-        " FROM permit_forecast_snapshots s JOIN permits p ON p.code = s.permit_code"
-        " WHERE (? IS NULL OR p.plant_code = ?)"
-        " AND (? IS NULL OR s.as_of >= ?) AND (? IS NULL OR s.as_of <= ?)"
-        " ORDER BY s.as_of, s.code",
-    ),
     "calibration": (
         (
             "plant_code",
@@ -109,31 +66,6 @@ _DATASETS: dict[str, tuple[tuple[str, ...], str]] = {
         " AND (? IS NULL OR d.read_on >= ?) AND (? IS NULL OR d.read_on <= ?)"
         " ORDER BY d.read_on, d.catchment_code",
     ),
-    "sludge_allocations": (
-        (
-            "plant_code",
-            "plan_code",
-            "code",
-            "batch_code",
-            "outlet_code",
-            "scheduled_on",
-            "wet_tonnes",
-            "dry_tonnes",
-            "cost_cents",
-            "co2_kg",
-            "actual_wet_tonnes",
-            "actual_cost_cents",
-            "delivered_on",
-        ),
-        "SELECT p.plant_code, a.plan_code, a.code, a.batch_code, a.outlet_code,"
-        " a.scheduled_on, a.wet_tonnes, a.dry_tonnes, a.cost_cents, a.co2_kg,"
-        " a.actual_wet_tonnes, a.actual_cost_cents, a.delivered_on"
-        " FROM sludge_route_allocations a"
-        " JOIN sludge_route_plans p ON p.code = a.plan_code"
-        " WHERE (? IS NULL OR p.plant_code = ?)"
-        " AND (? IS NULL OR a.scheduled_on >= ?) AND (? IS NULL OR a.scheduled_on <= ?)"
-        " ORDER BY a.scheduled_on, a.code",
-    ),
     "wet_weather_forecasts": (
         (
             "plant_code",
@@ -158,25 +90,6 @@ _DATASETS: dict[str, tuple[tuple[str, ...], str]] = {
         " WHERE (? IS NULL OR plant_code = ?)"
         " AND (? IS NULL OR date(starts_at) >= ?) AND (? IS NULL OR date(starts_at) <= ?)"
         " ORDER BY starts_at, code",
-    ),
-    "dispatch": (
-        (
-            "plant_code",
-            "plan_on",
-            "plan_code",
-            "unit_code",
-            "hour",
-            "load_kw",
-            "electricity_kwh",
-            "heat_kwh",
-            "gas_m3",
-        ),
-        "SELECT p.plant_code, p.plan_on, s.plan_code, s.unit_code, s.hour,"
-        " s.load_kw, s.electricity_kwh, s.heat_kwh, s.gas_m3"
-        " FROM dispatch_slots s JOIN dispatch_plans p ON p.code = s.plan_code"
-        " WHERE (? IS NULL OR p.plant_code = ?)"
-        " AND (? IS NULL OR p.plan_on >= ?) AND (? IS NULL OR p.plan_on <= ?)"
-        " ORDER BY p.plan_on, s.hour, s.unit_code",
     ),
     "drought_observations": (
         (
@@ -227,20 +140,6 @@ _DATASETS: dict[str, tuple[tuple[str, ...], str]] = {
         " AND (? IS NULL OR date(f.starts_at) >= ?)"
         " AND (? IS NULL OR date(f.starts_at) <= ?)"
         " ORDER BY f.starts_at, f.code",
-    ),
-    "heat": plant_day(
-        "heat_days",
-        (
-            "plant_code",
-            "read_on",
-            "ambient_temp_c",
-            "jacket_kwh",
-            "exhaust_kwh",
-            "effluent_kwh",
-            "sludge_demand_kwh",
-            "building_demand_kwh",
-            "boiler_heat_kwh",
-        ),
     ),
 }
 

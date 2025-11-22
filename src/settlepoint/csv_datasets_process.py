@@ -212,4 +212,38 @@ PROCESS_DATASETS: dict[str, tuple[tuple[str, ...], str]] = {
             "used_other_m3",
         ),
     ),
+    "dose_trials": (
+        (
+            "plant_code",
+            "code",
+            "chemical_code",
+            "parameter",
+            "trialled_on",
+            "dose_mg_l",
+            "flow_m3d",
+            "influent_mg_l",
+            "effluent_mg_l",
+            "temperature_c",
+        ),
+        "SELECT plant_code, code, chemical_code, parameter, trialled_on,"
+        " dose_mg_l, flow_m3d, influent_mg_l, effluent_mg_l, temperature_c"
+        " FROM dose_trials"
+        " WHERE (? IS NULL OR plant_code = ?)"
+        " AND (? IS NULL OR trialled_on >= ?) AND (? IS NULL OR trialled_on <= ?)"
+        " ORDER BY trialled_on, code",
+    ),
+    "heat": plant_day(
+        "heat_days",
+        (
+            "plant_code",
+            "read_on",
+            "ambient_temp_c",
+            "jacket_kwh",
+            "exhaust_kwh",
+            "effluent_kwh",
+            "sludge_demand_kwh",
+            "building_demand_kwh",
+            "boiler_heat_kwh",
+        ),
+    ),
 }

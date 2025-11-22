@@ -63,4 +63,29 @@ LOGISTICS_DATASETS: dict[str, tuple[tuple[str, ...], str]] = {
         " AND (? IS NULL OR r.week_start >= ?) AND (? IS NULL OR r.week_start <= ?)"
         " ORDER BY r.week_start, a.run_code, a.code",
     ),
+    "sludge_allocations": (
+        (
+            "plant_code",
+            "plan_code",
+            "code",
+            "batch_code",
+            "outlet_code",
+            "scheduled_on",
+            "wet_tonnes",
+            "dry_tonnes",
+            "cost_cents",
+            "co2_kg",
+            "actual_wet_tonnes",
+            "actual_cost_cents",
+            "delivered_on",
+        ),
+        "SELECT p.plant_code, a.plan_code, a.code, a.batch_code, a.outlet_code,"
+        " a.scheduled_on, a.wet_tonnes, a.dry_tonnes, a.cost_cents, a.co2_kg,"
+        " a.actual_wet_tonnes, a.actual_cost_cents, a.delivered_on"
+        " FROM sludge_route_allocations a"
+        " JOIN sludge_route_plans p ON p.code = a.plan_code"
+        " WHERE (? IS NULL OR p.plant_code = ?)"
+        " AND (? IS NULL OR a.scheduled_on >= ?) AND (? IS NULL OR a.scheduled_on <= ?)"
+        " ORDER BY a.scheduled_on, a.code",
+    ),
 }
