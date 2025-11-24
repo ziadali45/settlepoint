@@ -172,7 +172,8 @@ and `requirements-build.lock`.
      sewer lining delivery with QA-gated acceptance (`lining`),
      laboratory sample turnaround service levels with dated
      policies, snapshotted due times, backlog ageing and
-     breach-risk forecasting (`lab_sla`), sludge age, MLSS
+     breach-risk forecasting (`lab_sla`, reporting in
+     `lab_sla_reports`), sludge age, MLSS
      inventory and wasting control (`sludge_age`), secondary
      clarifier loading and blanket control (`clarifier`),
      tertiary filtration and backwash control (`filters`),
