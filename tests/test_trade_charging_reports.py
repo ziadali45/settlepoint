@@ -7,6 +7,7 @@ import pytest
 from settlepoint import billing, charging, payments, trade, trade_charging, trade_charging_reports
 from settlepoint.errors import DomainError
 from settlepoint.store import Store
+from settlepoint.trade_charging_forecast import forecast_charge, tariff_what_if
 from tests.conftest import ACTOR
 from tests.test_trade_charging import seed_charge
 
@@ -40,7 +41,7 @@ def seeded(store: Store, plant: dict[str, object]) -> Store:
 
 
 def test_forecast_scales_variable_element(seeded: Store) -> None:
-    forecast = trade_charging_reports.forecast_charge(seeded, "TE1", 4, 31, "2026-03-31")
+    forecast = forecast_charge(seeded, "TE1", 4, 31, "2026-03-31")
     assert forecast["basis_start"] == "2026-03-01"
     assert forecast["basis_discharge_days"] == 2
     assert forecast["basis_volume_m3"] == 1000.0
@@ -51,16 +52,16 @@ def test_forecast_scales_variable_element(seeded: Store) -> None:
     assert forecast["projected_cents"] == 352500
     assert forecast["projected"] == "3525.00"
     assert forecast["partial"] is False
-    empty = trade_charging_reports.forecast_charge(seeded, "TE1", 30, 30, "2026-06-30")
+    empty = forecast_charge(seeded, "TE1", 30, 30, "2026-06-30")
     assert empty["basis_discharge_days"] == 0
     assert empty["projected_cents"] == 10000
     assert empty["partial"] is True
     with pytest.raises(DomainError):
-        trade_charging_reports.forecast_charge(seeded, "TE1", 0, 31, "2026-03-31")
+        forecast_charge(seeded, "TE1", 0, 31, "2026-03-31")
 
 
 def test_tariff_what_if_and_compare(seeded: Store) -> None:
-    what_if = trade_charging_reports.tariff_what_if(
+    what_if = tariff_what_if(
         seeded,
         "TE1",
         "2026-03-01",
@@ -78,7 +79,7 @@ def test_tariff_what_if_and_compare(seeded: Store) -> None:
     assert what_if["delta_pct"] == -52.94
     assert what_if["cheaper_under_alternative"] is True
     with pytest.raises(DomainError):
-        trade_charging_reports.tariff_what_if(seeded, "TE1", "2026-03-01", "2026-03-31")
+        tariff_what_if(seeded, "TE1", "2026-03-01", "2026-03-31")
     compare = trade_charging_reports.tariff_compare(seeded, "2026-03-01", "2026-03-31")
     assert compare["charged_consents"] == 2
     assert compare["active_consents_without_charge"] == 0
@@ -216,11 +217,9 @@ def test_arrears_buckets_and_repeated_surcharges(seeded: Store) -> None:
     assert by_code["TE1"]["surcharge_charges"] == 2
     assert "repeated_surcharges" in by_code["TE1"]["reasons"]
     with pytest.raises(DomainError):
-        trade_charging_reports.tariff_what_if(
-            seeded, "TE1", "2026-03-01", "2026-03-31", alt_fixed_cents=-1
-        )
+        tariff_what_if(seeded, "TE1", "2026-03-01", "2026-03-31", alt_fixed_cents=-1)
     with pytest.raises(DomainError):
-        trade_charging_reports.tariff_what_if(
+        tariff_what_if(
             seeded,
             "TE1",
             "2026-03-01",
