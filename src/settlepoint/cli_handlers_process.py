@@ -7,7 +7,7 @@ stated limits is a negative answer (exit 1), not an error.
 
 from __future__ import annotations
 
-from settlepoint import flow_meters, fog, lab_sla, receiving, storm_tanks, training
+from settlepoint import flow_meters, fog, lab_sla, lab_sla_reports, receiving, storm_tanks, training
 from settlepoint.cli_support import Handler, call, call_negative
 
 PROCESS_HANDLERS: dict[str, Handler] = {
@@ -179,16 +179,20 @@ PROCESS_HANDLERS: dict[str, Handler] = {
     "lab_sla_show": call(lab_sla.get_job, "code", "as_of"),
     "lab_sla_verdict": call_negative(lab_sla.job_verdict, "breach", "code", "as_of"),
     "lab_sla_summary": call_negative(
-        lab_sla.sla_summary, lambda r: r["partial"] or r["breaches"] > 0, "plant", "since", "until"
+        lab_sla_reports.sla_summary,
+        lambda r: r["partial"] or r["breaches"] > 0,
+        "plant",
+        "since",
+        "until",
     ),
-    "lab_sla_trend": call_negative(lab_sla.sla_trend, "partial", "plant"),
+    "lab_sla_trend": call_negative(lab_sla_reports.sla_trend, "partial", "plant"),
     "lab_sla_backlog": call_negative(
         lab_sla.backlog, lambda r: r["partial"] or r["overdue"] > 0, "plant", "as_of"
     ),
     "lab_sla_forecast": call_negative(
         lab_sla.breach_forecast, lambda r: bool(r["at_risk"]), "plant", "as_of", "horizon_hours"
     ),
-    "lab_sla_compare": call_negative(lab_sla.compare_plants, "partial", "since", "until"),
+    "lab_sla_compare": call_negative(lab_sla_reports.compare_plants, "partial", "since", "until"),
     "training_course_add": call(
         training.create_course,
         "actor",

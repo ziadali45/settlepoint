@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from settlepoint import lab_sla, plants
+from settlepoint import lab_sla, lab_sla_reports, plants
 from settlepoint.errors import DomainError
 from settlepoint.store import Store
 from tests.conftest import ACTOR
@@ -128,7 +128,7 @@ def _seed_cohort(lab: Store) -> None:
 
 def test_summary_and_trend_exact(lab: Store) -> None:
     _seed_cohort(lab)
-    summary = lab_sla.sla_summary(lab, "NORTH")
+    summary = lab_sla_reports.sla_summary(lab, "NORTH")
     assert summary["jobs"] == 5
     assert summary["reported"] == 3
     assert summary["open_jobs"] == 2
@@ -140,7 +140,7 @@ def test_summary_and_trend_exact(lab: Store) -> None:
     assert summary["breaches_by_priority"] == {"urgent": 1}
     assert summary["breaches_by_parameter"] == {"ammonia_n": 1}
     assert summary["partial"] is False
-    trend = lab_sla.sla_trend(lab, "NORTH")
+    trend = lab_sla_reports.sla_trend(lab, "NORTH")
     assert trend["months"] == [
         {
             "month": "2026-01",
@@ -198,7 +198,7 @@ def test_compare_plants_ranks_on_time(lab: Store) -> None:
     lab_sla.receive_job(lab, ACTOR, "J2", "SOUTH", "S2", "bod5", "routine", "2026-01-10T08:00:00Z")
     lab_sla.start_job(lab, ACTOR, "J2", "2026-01-10T09:00:00Z", "sam")
     lab_sla.report_job(lab, ACTOR, "J2", "2026-01-11T08:00:00Z")
-    compared = lab_sla.compare_plants(lab, "2026-01-01", "2026-01-31")
+    compared = lab_sla_reports.compare_plants(lab, "2026-01-01", "2026-01-31")
     assert [row["plant_code"] for row in compared["plants"]] == ["SOUTH", "NORTH"]
     assert compared["plants"][0]["on_time_pct"] == 100.0
     assert compared["plants"][1]["on_time_pct"] == 0.0
