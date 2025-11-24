@@ -129,7 +129,8 @@ and `requirements-build.lock`.
      (`trade`), strength-based consent charging (`charging`),
      sampling campaigns and charging summary (`trade_charging`),
      adjustment notes and reconciliations (`trade_adjustments`),
-     forecasts, tariff comparisons, arrears, trend, watchlist and
+     forecasts and tariff what-ifs (`trade_charging_forecast`),
+     tariff comparisons, arrears, trend, watchlist and
      statements (`trade_charging_reports`); permit
      renewal workflow (`renewals`), renewal start-by forecasting
      from measured decision lead times (`renewal_forecast`),
