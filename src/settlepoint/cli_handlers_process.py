@@ -187,10 +187,14 @@ PROCESS_HANDLERS: dict[str, Handler] = {
     ),
     "lab_sla_trend": call_negative(lab_sla_reports.sla_trend, "partial", "plant"),
     "lab_sla_backlog": call_negative(
-        lab_sla.backlog, lambda r: r["partial"] or r["overdue"] > 0, "plant", "as_of"
+        lab_sla_reports.backlog, lambda r: r["partial"] or r["overdue"] > 0, "plant", "as_of"
     ),
     "lab_sla_forecast": call_negative(
-        lab_sla.breach_forecast, lambda r: bool(r["at_risk"]), "plant", "as_of", "horizon_hours"
+        lab_sla_reports.breach_forecast,
+        lambda r: bool(r["at_risk"]),
+        "plant",
+        "as_of",
+        "horizon_hours",
     ),
     "lab_sla_compare": call_negative(lab_sla_reports.compare_plants, "partial", "since", "until"),
     "training_course_add": call(

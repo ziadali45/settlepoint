@@ -161,14 +161,14 @@ def test_summary_and_trend_exact(lab: Store) -> None:
 
 def test_backlog_forecast_and_filters(lab: Store) -> None:
     _seed_cohort(lab)
-    backlog = lab_sla.backlog(lab, "NORTH", "2026-03-04T12:00:00Z")
+    backlog = lab_sla_reports.backlog(lab, "NORTH", "2026-03-04T12:00:00Z")
     assert backlog["open_jobs"] == 2
     assert backlog["overdue"] == 1
     assert backlog["age_buckets"] == {"under_1d": 1, "1_to_3d": 0, "3_to_7d": 1, "over_7d": 0}
     assert backlog["by_priority"] == {"routine": 1, "urgent": 1}
     assert backlog["oldest_job"] == "J4"
     assert backlog["oldest_age_hours"] == 76.0
-    forecast = lab_sla.breach_forecast(lab, "NORTH", "2026-03-04T12:00:00Z", 24.0)
+    forecast = lab_sla_reports.breach_forecast(lab, "NORTH", "2026-03-04T12:00:00Z", 24.0)
     assert [item["code"] for item in forecast["at_risk"]] == ["J4", "J5"]
     assert [item["remaining_hours"] for item in forecast["at_risk"]] == [-52.0, 4.0]
     assert [item["risk"] for item in forecast["at_risk"]] == ["high", "high"]
