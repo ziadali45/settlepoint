@@ -12,7 +12,7 @@ from typing import Any
 from settlepoint import specs
 from settlepoint.cli import HANDLERS
 from settlepoint.cli_parser import build_parser, leaf_commands
-from settlepoint.cli_parser_spec import Arg, Command, CommandGroup, register_group
+from settlepoint.cli_parser_spec import Arg, CommandGroup, command, register_group
 
 # dest, option strings, required, default, type name, choices, action, help
 ArgShape = tuple[str, tuple[str, ...], bool, object, str | None, object, str, str | None]
@@ -124,9 +124,8 @@ def test_register_group_from_table() -> None:
     table = CommandGroup(
         "widget",
         "widgets",
-        Command(
+        command(
             "add",
-            "widget_add",
             "add a widget",
             "code",
             Arg("--plant", True),
@@ -139,7 +138,7 @@ def test_register_group_from_table() -> None:
             Arg("--ratio", float, 0.5),
             Arg("--label", str, "standard"),
         ),
-        Command("list", "widget_list", "list widgets"),
+        command("list", "list widgets"),
     )
     register_group(leaf, group, table)
     args = parser.parse_args(
