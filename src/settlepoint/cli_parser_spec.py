@@ -31,6 +31,15 @@ Rare arguments take ``help_text=`` or ``dest=`` keywords:
 ``Arg("--from", str, True, dest="handed_from")``. Argument order in
 a table is the order arguments are added, so help output and parsing
 behaviour match the imperative form exactly.
+
+Most handler names are mechanical: the group prefix plus the
+command name with dashes as underscores (``toxicity`` +
+``programme-add`` -> ``toxicity_programme_add``). Rows written
+with :func:`command` omit the handler and derive it that way;
+the prefix defaults to the group name and can be stated with
+``handler_prefix=`` when it differs (``storm-compliance`` rows
+dispatch to ``storm_*`` handlers). Rows whose handler does not
+follow the pattern keep the explicit :class:`Command` form.
 """
 
 from __future__ import annotations
@@ -83,26 +92,38 @@ ArgSpec = str | Arg
 
 
 class Command:
-    """One leaf command: name, handler, help and its arguments."""
+    """One leaf command: name, handler, help and its arguments.
+
+    A ``None`` handler derives from the group prefix at
+    registration; see :func:`command`.
+    """
 
     __slots__ = ("arguments", "handler", "help_text", "name")
 
-    def __init__(self, name: str, handler: str, help_text: str, *arguments: ArgSpec) -> None:
+    def __init__(self, name: str, handler: str | None, help_text: str, *arguments: ArgSpec) -> None:
         self.name = name
         self.handler = handler
         self.help_text = help_text
         self.arguments = arguments
 
 
+def command(name: str, help_text: str, *arguments: ArgSpec) -> Command:
+    """A leaf row whose handler derives from the group prefix."""
+    return Command(name, None, help_text, *arguments)
+
+
 class CommandGroup:
     """A named group of leaf commands sharing a command prefix."""
 
-    __slots__ = ("commands", "help_text", "name")
+    __slots__ = ("commands", "handler_prefix", "help_text", "name")
 
-    def __init__(self, name: str, help_text: str, *commands: Command) -> None:
+    def __init__(
+        self, name: str, help_text: str, *commands: Command, handler_prefix: str | None = None
+    ) -> None:
         self.name = name
         self.help_text = help_text
         self.commands = commands
+        self.handler_prefix = handler_prefix or name.replace("-", "_")
 
 
 # The argument shapes nearly every group repeats.
@@ -160,9 +181,16 @@ def _add_argument(cmd: argparse.ArgumentParser, spec: ArgSpec) -> None:
     cmd.add_argument(spec.name, **kwargs)
 
 
-def register_leaf(leaf: Leaf, parent: Any, command: Command) -> None:
+def register_leaf(
+    leaf: Leaf, parent: Any, command: Command, handler_prefix: str | None = None
+) -> None:
     """Register one leaf command described by a table row."""
-    cmd = leaf(parent, command.name, command.handler, command.help_text)
+    handler = command.handler
+    if handler is None:
+        if handler_prefix is None:
+            raise ValueError(f"command {command.name!r} needs a handler or a group prefix")
+        handler = f"{handler_prefix}_{command.name.replace('-', '_')}"
+    cmd = leaf(parent, command.name, handler, command.help_text)
     for argument in command.arguments:
         _add_argument(cmd, argument)
 
@@ -170,5 +198,5 @@ def register_leaf(leaf: Leaf, parent: Any, command: Command) -> None:
 def register_group(leaf: Leaf, group: Group, spec: CommandGroup) -> None:
     """Register a whole command group described by a table."""
     parent = group(spec.name, spec.help_text)
-    for command in spec.commands:
-        register_leaf(leaf, parent, command)
+    for row in spec.commands:
+        register_leaf(leaf, parent, row, spec.handler_prefix)
