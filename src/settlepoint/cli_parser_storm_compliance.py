@@ -5,111 +5,129 @@ from __future__ import annotations
 from typing import Any
 
 from settlepoint import storm_compliance, storm_compliance_workflow, storm_investigations
-from settlepoint.cli_parser_ops import Group, Leaf, code_leaf, plant_arg, status_filter
+from settlepoint.cli_parser_ops import Group, Leaf
+from settlepoint.cli_parser_spec import (
+    AS_OF,
+    CODE,
+    PLANT,
+    PLANT_REQUIRED,
+    SINCE,
+    SINCE_REQUIRED,
+    UNTIL,
+    UNTIL_REQUIRED,
+    Arg,
+    CommandGroup,
+    command,
+    register_group,
+)
 
+_PLANT_PERIOD = (PLANT_REQUIRED, SINCE_REQUIRED, UNTIL_REQUIRED)
 
-def _window(cmd: Any) -> None:
-    for flag in ("--since", "--until"):
-        cmd.add_argument(flag, required=True)
-
-
-def _plant_period(leaf: Leaf, g: Any, name: str, handler: str, help_text: str) -> Any:
-    cmd = leaf(g, name, handler, help_text)
-    plant_arg(cmd, required=True)
-    _window(cmd)
-    return cmd
+_STORM_COMPLIANCE = CommandGroup(
+    "storm-compliance",
+    "storm overflow compliance returns",
+    command(
+        "target-add",
+        "state a catchment target",
+        CODE,
+        Arg("--catchment", True),
+        Arg("--effective-from", True),
+        "--effective-to",
+        Arg("--max-spills", int, True),
+        Arg("--max-duration-hours", float, True),
+        Arg("--max-dry-spills", 0),
+    ),
+    command("target-list", "list catchment targets", "--catchment", PLANT),
+    command("target-show", "show a catchment target", CODE),
+    command(
+        "monitor-record",
+        "record a monitor day",
+        Arg("--catchment", True),
+        Arg("--read-on", True),
+        Arg("--rainfall-mm", float, True),
+        Arg("--uptime-pct", float, True),
+        Arg("--gauge-status", storm_compliance.GAUGE_STATUSES, "ok"),
+    ),
+    command("monitor-list", "list monitor days", "--catchment", PLANT, SINCE, UNTIL),
+    command(
+        "period-add",
+        "open a return period",
+        CODE,
+        PLANT_REQUIRED,
+        Arg("--kind", storm_compliance.PERIOD_KINDS, True),
+        Arg("--period-start", True),
+        Arg("--period-end", True),
+        Arg("--due-on", True),
+        Arg("--note", ""),
+        "--supersedes",
+    ),
+    command(
+        "period-list",
+        "list return periods",
+        PLANT,
+        Arg("--status", storm_compliance.PERIOD_STATUSES),
+        Arg("--kind", storm_compliance.PERIOD_KINDS),
+    ),
+    command("period-show", "show a return period", CODE),
+    command("period-freeze", "freeze return snapshots", CODE),
+    command(
+        "check-set",
+        "record a preparation check",
+        CODE,
+        Arg("--check", storm_compliance_workflow.CHECK_KEYS, True),
+        Arg("--status", storm_compliance_workflow.CHECK_STATUSES, True),
+        "--checked-on",
+        Arg("--note", ""),
+    ),
+    command("period-sign-off", "sign off a return", CODE, "--signed-off-on"),
+    command("period-submit", "submit a return", CODE, "--submitted-on"),
+    command("period-supersede", "supersede a return", CODE, Arg("--note", "")),
+    command(
+        "investigation-open",
+        "open a dry-spill case",
+        CODE,
+        Arg("--overflow", True),
+        Arg("--opened-on", True),
+        Arg("--due-on", True),
+        Arg("--owner", ""),
+    ),
+    command(
+        "investigation-list",
+        "list dry-spill cases",
+        Arg("--status", storm_investigations.STATUSES),
+        "--catchment",
+        AS_OF,
+    ),
+    command("investigation-show", "show a dry-spill case", CODE, AS_OF),
+    command(
+        "investigation-status",
+        "move a dry-spill case",
+        CODE,
+        Arg("status", storm_investigations.STATUSES),
+        Arg("--root-cause", storm_investigations.ROOT_CAUSES),
+        "--finding",
+        "--owner",
+        "--closed-on",
+    ),
+    command(
+        "classification",
+        "classify one catchment",
+        Arg("--catchment", True),
+        SINCE_REQUIRED,
+        UNTIL_REQUIRED,
+    ),
+    command("rainfall-adjusted", "spills per 100mm of rain", *_PLANT_PERIOD),
+    command("completeness", "score return completeness", CODE),
+    command("dry-spills", "dry spills and investigations", *_PLANT_PERIOD),
+    command("watchlist", "compliance watchlist", *_PLANT_PERIOD, AS_OF),
+    command("summary", "plant compliance summary", *_PLANT_PERIOD),
+    command("trend", "monthly compliance trend", PLANT_REQUIRED),
+    command("compare", "rank plants rainfall-adjusted", SINCE_REQUIRED, UNTIL_REQUIRED),
+    command("catchment-compare", "rank catchments of a plant", *_PLANT_PERIOD),
+    command("year-on-year", "year against previous year", PLANT_REQUIRED, Arg("--year", int, True)),
+    handler_prefix="storm",
+)
 
 
 def register_storm_compliance(sub: Any, leaf: Leaf, group: Group) -> None:
-    g = group("storm-compliance", "storm overflow compliance returns")
-    cmd = code_leaf(leaf, g, "target-add", "storm_target_add", "state a catchment target")
-    cmd.add_argument("--catchment", required=True)
-    cmd.add_argument("--effective-from", required=True)
-    cmd.add_argument("--effective-to")
-    cmd.add_argument("--max-spills", type=int, required=True)
-    cmd.add_argument("--max-duration-hours", type=float, required=True)
-    cmd.add_argument("--max-dry-spills", type=int, default=0)
-    cmd = leaf(g, "target-list", "storm_target_list", "list catchment targets")
-    cmd.add_argument("--catchment")
-    plant_arg(cmd)
-    code_leaf(leaf, g, "target-show", "storm_target_show", "show a catchment target")
-    cmd = leaf(g, "monitor-record", "storm_monitor_record", "record a monitor day")
-    cmd.add_argument("--catchment", required=True)
-    cmd.add_argument("--read-on", required=True)
-    cmd.add_argument("--rainfall-mm", type=float, required=True)
-    cmd.add_argument("--uptime-pct", type=float, required=True)
-    cmd.add_argument("--gauge-status", choices=storm_compliance.GAUGE_STATUSES, default="ok")
-    cmd = leaf(g, "monitor-list", "storm_monitor_list", "list monitor days")
-    cmd.add_argument("--catchment")
-    plant_arg(cmd)
-    cmd.add_argument("--since")
-    cmd.add_argument("--until")
-    cmd = code_leaf(leaf, g, "period-add", "storm_period_add", "open a return period")
-    plant_arg(cmd, required=True)
-    cmd.add_argument("--kind", required=True, choices=storm_compliance.PERIOD_KINDS)
-    cmd.add_argument("--period-start", required=True)
-    cmd.add_argument("--period-end", required=True)
-    cmd.add_argument("--due-on", required=True)
-    cmd.add_argument("--note", default="")
-    cmd.add_argument("--supersedes")
-    cmd = leaf(g, "period-list", "storm_period_list", "list return periods")
-    plant_arg(cmd)
-    status_filter(cmd, storm_compliance.PERIOD_STATUSES)
-    cmd.add_argument("--kind", choices=storm_compliance.PERIOD_KINDS)
-    code_leaf(leaf, g, "period-show", "storm_period_show", "show a return period")
-    code_leaf(leaf, g, "period-freeze", "storm_period_freeze", "freeze return snapshots")
-    cmd = code_leaf(leaf, g, "check-set", "storm_check_set", "record a preparation check")
-    cmd.add_argument("--check", required=True, choices=storm_compliance_workflow.CHECK_KEYS)
-    cmd.add_argument("--status", required=True, choices=storm_compliance_workflow.CHECK_STATUSES)
-    cmd.add_argument("--checked-on")
-    cmd.add_argument("--note", default="")
-    cmd = code_leaf(leaf, g, "period-sign-off", "storm_period_sign_off", "sign off a return")
-    cmd.add_argument("--signed-off-on")
-    cmd = code_leaf(leaf, g, "period-submit", "storm_period_submit", "submit a return")
-    cmd.add_argument("--submitted-on")
-    cmd = code_leaf(leaf, g, "period-supersede", "storm_period_supersede", "supersede a return")
-    cmd.add_argument("--note", default="")
-    cmd = code_leaf(
-        leaf, g, "investigation-open", "storm_investigation_open", "open a dry-spill case"
-    )
-    cmd.add_argument("--overflow", required=True)
-    cmd.add_argument("--opened-on", required=True)
-    cmd.add_argument("--due-on", required=True)
-    cmd.add_argument("--owner", default="")
-    cmd = leaf(g, "investigation-list", "storm_investigation_list", "list dry-spill cases")
-    status_filter(cmd, storm_investigations.STATUSES)
-    cmd.add_argument("--catchment")
-    cmd.add_argument("--as-of")
-    cmd = code_leaf(
-        leaf, g, "investigation-show", "storm_investigation_show", "show a dry-spill case"
-    )
-    cmd.add_argument("--as-of")
-    cmd = code_leaf(
-        leaf, g, "investigation-status", "storm_investigation_status", "move a dry-spill case"
-    )
-    cmd.add_argument("status", choices=storm_investigations.STATUSES)
-    cmd.add_argument("--root-cause", choices=storm_investigations.ROOT_CAUSES)
-    cmd.add_argument("--finding")
-    cmd.add_argument("--owner")
-    cmd.add_argument("--closed-on")
-    cmd = leaf(g, "classification", "storm_classification", "classify one catchment")
-    cmd.add_argument("--catchment", required=True)
-    _window(cmd)
-    _plant_period(
-        leaf, g, "rainfall-adjusted", "storm_rainfall_adjusted", "spills per 100mm of rain"
-    )
-    code_leaf(leaf, g, "completeness", "storm_completeness", "score return completeness")
-    _plant_period(leaf, g, "dry-spills", "storm_dry_spills", "dry spills and investigations")
-    cmd = _plant_period(leaf, g, "watchlist", "storm_watchlist", "compliance watchlist")
-    cmd.add_argument("--as-of")
-    _plant_period(leaf, g, "summary", "storm_summary", "plant compliance summary")
-    cmd = leaf(g, "trend", "storm_trend", "monthly compliance trend")
-    plant_arg(cmd, required=True)
-    cmd = leaf(g, "compare", "storm_compare", "rank plants rainfall-adjusted")
-    _window(cmd)
-    _plant_period(
-        leaf, g, "catchment-compare", "storm_catchment_compare", "rank catchments of a plant"
-    )
-    cmd = leaf(g, "year-on-year", "storm_year_on_year", "year against previous year")
-    plant_arg(cmd, required=True)
-    cmd.add_argument("--year", type=int, required=True)
+    register_group(leaf, group, _STORM_COMPLIANCE)
