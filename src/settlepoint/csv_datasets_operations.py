@@ -7,14 +7,12 @@ process datasets into the closed export registry.
 
 from __future__ import annotations
 
+from settlepoint.csv_datasets_process import plant_day
+
 # dataset -> (columns, query with plant/since/until nullable parameters)
 OPERATIONS_DATASETS: dict[str, tuple[tuple[str, ...], str]] = {
-    "flow": (
-        ("plant_code", "reading_date", "flow_m3", "rainfall_mm"),
-        "SELECT plant_code, reading_date, flow_m3, rainfall_mm FROM flow_readings"
-        " WHERE (? IS NULL OR plant_code = ?)"
-        " AND (? IS NULL OR reading_date >= ?) AND (? IS NULL OR reading_date <= ?)"
-        " ORDER BY plant_code, reading_date",
+    "flow": plant_day(
+        "flow_readings", "plant_code reading_date flow_m3 rainfall_mm", date_column="reading_date"
     ),
     "lab_results": (
         ("plant_code", "sample_code", "point", "sampled_at", "parameter", "value", "unit"),
