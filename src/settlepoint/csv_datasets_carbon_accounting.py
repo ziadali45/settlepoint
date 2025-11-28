@@ -8,28 +8,15 @@ basis, so an exported month can be audited outside the tool.
 
 from __future__ import annotations
 
+from settlepoint.csv_datasets_process import plant_day
+
 CARBON_ACCOUNTING_DATASETS: dict[str, tuple[tuple[str, ...], str]] = {
-    "carbon_ledger": (
-        (
-            "plant_code",
-            "code",
-            "month_start",
-            "status",
-            "total_kg",
-            "purchased_electricity_kg",
-            "direct_fuels_kg",
-            "chemical_embodied_kg",
-            "avoided_kg",
-            "flow_m3",
-            "partial",
-            "restates_code",
-        ),
-        "SELECT plant_code, code, month_start, status, total_kg,"
-        " purchased_electricity_kg, direct_fuels_kg, chemical_embodied_kg,"
-        " avoided_kg, flow_m3, partial, restates_code FROM carbon_ledger_months"
-        " WHERE (? IS NULL OR plant_code = ?)"
-        " AND (? IS NULL OR month_start >= ?) AND (? IS NULL OR month_start <= ?)"
-        " ORDER BY plant_code, month_start, code",
+    "carbon_ledger": plant_day(
+        "carbon_ledger_months",
+        "plant_code code month_start status total_kg purchased_electricity_kg"
+        " direct_fuels_kg chemical_embodied_kg avoided_kg flow_m3 partial restates_code",
+        date_column="month_start",
+        order_by="plant_code, month_start, code",
     ),
     "carbon_ledger_lines": (
         (
