@@ -20,33 +20,27 @@ from settlepoint.cli_parser_spec import (
     Arg,
     Command,
     CommandGroup,
+    command,
     register_group,
 )
 
 FLOW = CommandGroup(
     "flow",
     "flow readings",
-    Command(
+    command(
         "record",
-        "flow_record",
         "record a daily flow",
         PLANT_REQUIRED,
         "date",
         Arg("flow_m3", float),
         Arg("--rainfall-mm", 0.0),
     ),
-    Command("list", "flow_list", "list flow readings", PLANT_REQUIRED, SINCE, UNTIL),
-    Command(
-        "summary",
-        "flow_summary",
-        "summarise flow over a period",
-        PLANT_REQUIRED,
-        SINCE_REQUIRED,
-        UNTIL_REQUIRED,
+    command("list", "list flow readings", PLANT_REQUIRED, SINCE, UNTIL),
+    command(
+        "summary", "summarise flow over a period", PLANT_REQUIRED, SINCE_REQUIRED, UNTIL_REQUIRED
     ),
-    Command(
+    command(
         "wet-days",
-        "flow_wet_days",
         "wettest days with overflow counts",
         PLANT_REQUIRED,
         SINCE_REQUIRED,
@@ -59,8 +53,8 @@ FLOW = CommandGroup(
 CUSTOMER = CommandGroup(
     "customer",
     "billing customers",
-    Command("add", "customer_add", "add a customer", CODE, "name"),
-    Command("list", "customer_list", "list customers"),
+    command("add", "add a customer", CODE, "name"),
+    command("list", "list customers"),
 )
 
 
@@ -75,9 +69,8 @@ def register_customer(leaf: Leaf, group: Group) -> None:
 INVOICE = CommandGroup(
     "invoice",
     "invoices",
-    Command(
+    command(
         "create",
-        "invoice_create",
         "create an invoice",
         CODE,
         Arg("--customer", True),
@@ -86,24 +79,11 @@ INVOICE = CommandGroup(
         Arg("--line", list, True, help_text="'description|quantity|unit-price', repeatable"),
         "--due-on",
     ),
-    Command(
-        "list",
-        "invoice_list",
-        "list invoices",
-        "--customer",
-        Arg("--status", specs.INVOICE_STATUSES),
-    ),
-    Command("show", "invoice_show", "show an invoice", CODE),
-    Command(
-        "transition",
-        "invoice_transition",
-        "move an invoice",
-        CODE,
-        Arg("status", specs.INVOICE_STATUSES),
-    ),
-    Command(
+    command("list", "list invoices", "--customer", Arg("--status", specs.INVOICE_STATUSES)),
+    command("show", "show an invoice", CODE),
+    command("transition", "move an invoice", CODE, Arg("status", specs.INVOICE_STATUSES)),
+    command(
         "pay",
-        "invoice_pay",
         "record a payment against an invoice",
         CODE,
         Arg("--invoice", True),
@@ -112,9 +92,9 @@ INVOICE = CommandGroup(
         Arg("--method", specs.PAYMENT_METHODS, "bank_transfer"),
         Arg("--reference", ""),
     ),
-    Command("payments", "invoice_payments", "list invoice payments", "--invoice", "--customer"),
+    command("payments", "list invoice payments", "--invoice", "--customer"),
     Command("statement", "customer_statement", "customer statement", Arg("--customer", True)),
-    Command("aging", "invoice_aging", "outstanding balances by age", AS_OF),
+    command("aging", "outstanding balances by age", AS_OF),
     Command("follow-up", "collection_follow_up", "customers to chase", AS_OF),
 )
 
@@ -129,9 +109,8 @@ _PERIOD = Arg("--period", str, True, help_text="YYYY-MM")
 BUDGET = CommandGroup(
     "budget",
     "operating budgets",
-    Command(
+    command(
         "set",
-        "budget_set",
         "set a monthly category budget",
         CODE,
         PLANT_REQUIRED,
@@ -139,9 +118,8 @@ BUDGET = CommandGroup(
         _PERIOD,
         Arg("--amount", str, True, help_text="USD amount"),
     ),
-    Command(
+    command(
         "actual",
-        "budget_actual",
         "record actual spend",
         CODE,
         PLANT_REQUIRED,
@@ -150,24 +128,10 @@ BUDGET = CommandGroup(
         Arg("--amount", str, True, help_text="USD amount, negative for credits"),
         Arg("--description", ""),
     ),
-    Command("variance", "budget_variance", "budget vs actual by category", PLANT_REQUIRED, _PERIOD),
-    Command(
-        "derived",
-        "budget_derived",
-        "actuals derived from operational ledgers",
-        PLANT_REQUIRED,
-        _PERIOD,
-    ),
-    Command(
-        "reconcile", "budget_reconcile", "derived versus recorded actuals", PLANT_REQUIRED, _PERIOD
-    ),
-    Command(
-        "post-derived",
-        "budget_post_derived",
-        "post derived actuals (idempotent)",
-        PLANT_REQUIRED,
-        _PERIOD,
-    ),
+    command("variance", "budget vs actual by category", PLANT_REQUIRED, _PERIOD),
+    command("derived", "actuals derived from operational ledgers", PLANT_REQUIRED, _PERIOD),
+    command("reconcile", "derived versus recorded actuals", PLANT_REQUIRED, _PERIOD),
+    command("post-derived", "post derived actuals (idempotent)", PLANT_REQUIRED, _PERIOD),
 )
 
 
