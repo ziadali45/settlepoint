@@ -17,17 +17,16 @@ from settlepoint.cli_parser_spec import (
     SINCE,
     UNTIL,
     Arg,
-    Command,
     CommandGroup,
+    command,
     register_group,
 )
 
 ALARM = CommandGroup(
     "alarm",
     "alarm management",
-    Command(
+    command(
         "raise",
-        "alarm_raise",
         "raise an alarm",
         CODE,
         PLANT_REQUIRED,
@@ -37,33 +36,24 @@ ALARM = CommandGroup(
         "--asset",
         "--raised-at",
     ),
-    Command(
+    command(
         "list",
-        "alarm_list",
         "list alarms",
         PLANT,
         Arg("--status", specs.ALARM_STATUSES),
         Arg("--severity", specs.ALARM_SEVERITIES),
     ),
-    Command("acknowledge", "alarm_acknowledge", "acknowledge an alarm", CODE, "--at"),
-    Command(
-        "shelve",
-        "alarm_shelve",
-        "shelve an alarm for a few hours",
-        CODE,
-        Arg("--hours", float, True),
-        "--at",
-    ),
-    Command("clear", "alarm_clear", "clear an alarm", CODE, "--at"),
-    Command("summary", "alarm_summary", "escalations and response times", PLANT, AS_OF),
+    command("acknowledge", "acknowledge an alarm", CODE, "--at"),
+    command("shelve", "shelve an alarm for a few hours", CODE, Arg("--hours", float, True), "--at"),
+    command("clear", "clear an alarm", CODE, "--at"),
+    command("summary", "escalations and response times", PLANT, AS_OF),
 )
 
 ODOUR = CommandGroup(
     "odour",
     "odour complaints",
-    Command(
+    command(
         "add",
-        "odour_add",
         "record an odour complaint",
         CODE,
         PLANT_REQUIRED,
@@ -75,24 +65,22 @@ ODOUR = CommandGroup(
         Arg("--wind-direction", ""),
         Arg("--description", ""),
     ),
-    Command(
+    command(
         "list",
-        "odour_list",
         "list odour complaints",
         PLANT,
         Arg("--status", specs.ODOUR_STATUSES),
         Arg("--source", specs.ODOUR_SOURCES),
     ),
-    Command(
+    command(
         "transition",
-        "odour_transition",
         "move an odour complaint",
         CODE,
         Arg("status", specs.ODOUR_STATUSES),
         "--at",
         Arg("--resolution", ""),
     ),
-    Command("summary", "odour_summary", "hotspots and response times", PLANT, SINCE, UNTIL),
+    command("summary", "hotspots and response times", PLANT, SINCE, UNTIL),
 )
 
 
