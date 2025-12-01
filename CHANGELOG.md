@@ -1,6 +1,11 @@
 # Changelog
 
-## Unreleased
+## 0.10.0
+
+- Whole-effluent toxicity testing: species/method programmes with
+  stated quality criteria, dilution-series LC50/EC50 and toxic
+  units, NOEC/LOEC, compliance against TU limits, retest
+  workflow and watchlists.
 
 - Trade-effluent charging depth: strength sampling campaigns with
   aliquot-weighted progress, credit/debit adjustment notes with
