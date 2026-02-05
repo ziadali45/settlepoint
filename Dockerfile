@@ -1,10 +1,10 @@
 # Settlepoint container image.
 #
-# The runtime has no third-party dependencies, so the final image carries
-# only Python and the application wheel. The wheel is built with the
-# pinned toolchain in requirements-build.lock (no floating versions),
-# and the container runs as a non-root user with the database on a
-# volume at /data.
+# Runtime dependencies are pinned in requirements-runtime.lock and the
+# wheel is built with the pinned toolchain in requirements-build.lock
+# (no floating versions). The final image carries Python, those locked
+# runtime dependencies and the application wheel, and the container runs
+# as a non-root user with the database on a volume at /data.
 
 FROM python:3.12-slim AS builder
 WORKDIR /build
@@ -21,8 +21,10 @@ RUN groupadd --system settlepoint \
     && mkdir -p /data \
     && chown settlepoint:settlepoint /data
 COPY --from=builder /wheels /wheels
-RUN python -m pip install --no-cache-dir --no-deps /wheels/*.whl \
-    && rm -rf /wheels
+COPY requirements-runtime.lock /tmp/requirements-runtime.lock
+RUN python -m pip install --no-cache-dir -r /tmp/requirements-runtime.lock \
+    && python -m pip install --no-cache-dir --no-deps /wheels/*.whl \
+    && rm -rf /wheels /tmp/requirements-runtime.lock
 ENV SETTLEPOINT_DB=/data/settlepoint.db \
     SETTLEPOINT_LOG_LEVEL=WARNING \
     SETTLEPOINT_LOG_FORMAT=json \
