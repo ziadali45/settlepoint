@@ -25,6 +25,21 @@ def test_json_formatter_emits_structured_fields() -> None:
     assert payload["timestamp"].endswith("Z")
 
 
+def test_json_formatter_filters_unlisted_fields_and_exceptions() -> None:
+    stream = io.StringIO()
+    logger = configure_logging(LogConfig(level="INFO", format="json"), stream)
+    logger.info("started", extra={"handler": "plant list", "actor": "alice"})
+    try:
+        raise ValueError("sensitive detail")
+    except ValueError:
+        logger.error("failed", exc_info=True)
+    started, failed = (json.loads(line) for line in stream.getvalue().splitlines())
+    assert started["handler"] == "plant list"
+    assert "actor" not in started
+    assert failed["exception"] == "ValueError"
+    assert "sensitive detail" not in stream.getvalue()
+
+
 def test_text_format_is_human_readable() -> None:
     stream = io.StringIO()
     logger = configure_logging(LogConfig(level="INFO", format="text"), stream)

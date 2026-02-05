@@ -1,0 +1,6 @@
+# Pinned runtime dependencies, including transitive ones. Install with:
+#   pip install -r requirements-runtime.lock
+# pyproject.toml declares the direct dependencies at these exact versions;
+# CI and the container image install this lock so nothing floats.
+structlog==26.1.0
+typing_extensions==4.16.0

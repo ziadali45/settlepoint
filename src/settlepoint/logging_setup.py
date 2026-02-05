@@ -1,9 +1,16 @@
-"""Structured logging configuration.
+"""Structured logging configuration, backed by structlog.
 
 Logs go to stderr, never stdout, so ``--json`` output stays a single
 clean document. The default format is one JSON object per line with a
 stable field set (timestamp, level, logger, message, plus any structured
 fields the caller attached); ``text`` is available for interactive use.
+
+Rendering runs through a structlog processor chain bridged onto the
+standard-library logger via ``structlog.stdlib.ProcessorFormatter``, so
+callers keep the familiar ``logging`` API (including ``extra=`` fields)
+while structlog owns timestamping, level/logger annotation and the JSON
+renderer. Only the whitelisted structured fields below are rendered, so
+an accidental ``extra=`` value cannot leak into log output.
 
 Configuration is injected: the CLI reads the environment once and passes
 values in, the domain layer never reads the environment itself.
@@ -11,13 +18,14 @@ values in, the domain layer never reads the environment itself.
 
 from __future__ import annotations
 
-import json
 import logging
 import sys
-from collections.abc import Mapping
+from collections.abc import Mapping, MutableMapping
 from dataclasses import dataclass
-from datetime import datetime, timezone
-from typing import TextIO
+from typing import Any, TextIO
+
+import structlog
+from structlog.stdlib import ExtraAdder, ProcessorFormatter, add_log_level, add_logger_name
 
 from settlepoint.errors import invalid
 
@@ -29,6 +37,7 @@ ENV_DB = "SETTLEPOINT_DB"
 
 # Attributes a caller may attach via ``extra=`` and have rendered in JSON.
 _STRUCTURED_FIELDS = ("command", "handler", "exit_code", "error_code", "duration_ms")
+_BASE_FIELDS = ("timestamp", "level", "logger", "message", "exception")
 
 
 @dataclass(frozen=True)
@@ -55,29 +64,59 @@ class LogConfig:
         return LogConfig(level=normalised, format=self.format)
 
 
-class JsonFormatter(logging.Formatter):
-    """One JSON object per record; structured fields pass through."""
+def _normalise_event(
+    _logger: object, _method_name: str, event_dict: MutableMapping[str, Any]
+) -> MutableMapping[str, Any]:
+    """Map structlog's event dict onto the stable output field set."""
+    event_dict["message"] = event_dict.pop("event", "")
+    level = event_dict.get("level")
+    if isinstance(level, str):
+        event_dict["level"] = level.upper()
+    exc_info = event_dict.pop("exc_info", None)
+    if isinstance(exc_info, tuple) and len(exc_info) > 1 and exc_info[1] is not None:
+        # Type name only: messages can carry argument values.
+        event_dict["exception"] = type(exc_info[1]).__name__
+    allowed = _BASE_FIELDS + _STRUCTURED_FIELDS
+    return {key: value for key, value in event_dict.items() if key in allowed}
 
-    def format(self, record: logging.LogRecord) -> str:
-        payload: dict[str, object] = {
-            "timestamp": datetime.fromtimestamp(record.created, timezone.utc)
-            .isoformat()
-            .replace("+00:00", "Z"),
-            "level": record.levelname,
-            "logger": record.name,
-            "message": record.getMessage(),
-        }
-        for field in _STRUCTURED_FIELDS:
-            value = getattr(record, field, None)
-            if value is not None:
-                payload[field] = value
-        if record.exc_info and record.exc_info[1] is not None:
-            payload["exception"] = type(record.exc_info[1]).__name__
-        return json.dumps(payload, sort_keys=True)
+
+def _render_text(_logger: object, _method_name: str, event_dict: MutableMapping[str, Any]) -> str:
+    return f"{event_dict['level']} {event_dict['logger']}: {event_dict['message']}"
+
+
+def _formatter(log_format: str) -> ProcessorFormatter:
+    pre_chain: list[structlog.typing.Processor] = [
+        ExtraAdder(),
+        add_logger_name,
+        add_log_level,
+        structlog.processors.TimeStamper(fmt="iso", utc=True, key="timestamp"),
+        structlog.stdlib.PositionalArgumentsFormatter(),
+    ]
+    if log_format == "json":
+        processor: structlog.typing.Processor = structlog.processors.JSONRenderer(sort_keys=True)
+    else:
+        processor = _render_text
+    return ProcessorFormatter(
+        foreign_pre_chain=pre_chain,
+        processors=[ProcessorFormatter.remove_processors_meta, _normalise_event, processor],
+    )
 
 
 def configure_logging(config: LogConfig, stream: TextIO | None = None) -> logging.Logger:
     """Configure the ``settlepoint`` logger; safe to call repeatedly."""
+    structlog.configure(
+        processors=[
+            structlog.stdlib.filter_by_level,
+            structlog.stdlib.add_logger_name,
+            structlog.stdlib.add_log_level,
+            structlog.stdlib.PositionalArgumentsFormatter(),
+            structlog.processors.TimeStamper(fmt="iso", utc=True, key="timestamp"),
+            structlog.stdlib.ProcessorFormatter.wrap_for_formatter,
+        ],
+        logger_factory=structlog.stdlib.LoggerFactory(),
+        wrapper_class=structlog.stdlib.BoundLogger,
+        cache_logger_on_first_use=False,
+    )
     logger = logging.getLogger("settlepoint")
     logger.setLevel(config.level)
     logger.propagate = False
@@ -85,10 +124,7 @@ def configure_logging(config: LogConfig, stream: TextIO | None = None) -> loggin
         logger.removeHandler(handler)
         handler.close()
     handler = logging.StreamHandler(stream if stream is not None else sys.stderr)
-    if config.format == "json":
-        handler.setFormatter(JsonFormatter())
-    else:
-        handler.setFormatter(logging.Formatter("%(levelname)s %(name)s: %(message)s"))
+    handler.setFormatter(_formatter(config.format))
     logger.addHandler(handler)
     return logger
 
