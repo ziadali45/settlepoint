@@ -1,7 +1,9 @@
 # Architecture
 
 Settlepoint is a single-package Python CLI over one SQLite database.
-There are no runtime dependencies beyond the standard library; the
+Runtime dependencies (structlog for structured logging, sentry-sdk for
+optional error tracking) are declared in `pyproject.toml` and pinned
+with their transitive dependencies in `requirements-runtime.lock`; the
 development and build toolchains are pinned in `requirements-dev.lock`
 and `requirements-build.lock`.
 
@@ -327,11 +329,14 @@ and `requirements-build.lock`.
    point (`cli`) that resolves
    environment configuration once and dispatches. Renderers format
    only; derivations live in the domain layer.
-5. **Logging** (`logging_setup`) — structured JSON logs to stderr
-   (never stdout, so `--json` stays one clean document), configured
-   from `--log-level` / `SETTLEPOINT_LOG_LEVEL` and
-   `SETTLEPOINT_LOG_FORMAT`. The domain layer never reads the
-   environment itself.
+5. **Logging and error tracking** (`logging_setup`, `error_tracking`)
+   — structured JSON logs to stderr (never stdout, so `--json` stays
+   one clean document), rendered through structlog processors and
+   configured from `--log-level` / `SETTLEPOINT_LOG_LEVEL` and
+   `SETTLEPOINT_LOG_FORMAT`. Error tracking is off unless
+   `SETTLEPOINT_SENTRY_DSN` is set, in which case unhandled CLI
+   exceptions are reported to Sentry with restricted data collection.
+   The domain layer never reads the environment itself.
 
 ## Data model
 

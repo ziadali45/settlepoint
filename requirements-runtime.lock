@@ -2,5 +2,8 @@
 #   pip install -r requirements-runtime.lock
 # pyproject.toml declares the direct dependencies at these exact versions;
 # CI and the container image install this lock so nothing floats.
+certifi==2026.11.20
+sentry-sdk==3.1.0
 structlog==26.1.0
 typing_extensions==4.16.0
+urllib3==2.8.1
