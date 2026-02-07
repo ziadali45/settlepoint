@@ -56,6 +56,7 @@ from settlepoint.cli_handlers_waste_streams import WASTE_STREAM_HANDLERS
 from settlepoint.cli_parser import build_parser, leaf_commands
 from settlepoint.cli_render import render_text
 from settlepoint.cli_support import Handler, ok
+from settlepoint.error_tracking import capture_exception, init_error_tracking
 from settlepoint.errors import DomainError
 from settlepoint.logging_setup import ENV_DB, LogConfig, configure_logging
 from settlepoint.store import Store
@@ -111,6 +112,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         config = LogConfig.from_env(os.environ).with_level(args.log_level)
+        init_error_tracking(os.environ)
     except DomainError as exc:
         _emit_error(exc, bool(args.json))
         return 2
@@ -155,6 +157,14 @@ def main(argv: Sequence[str] | None = None) -> int:
         else:
             print(f"error [environment]: {exc}", file=sys.stderr)
         return 2
+    except Exception as exc:
+        # Unhandled: report to error tracking when enabled, then let the
+        # traceback propagate exactly as it would without tracking.
+        capture_exception(exc)
+        logger.error(
+            "command crashed", extra={"handler": str(args.handler), "error_code": "unhandled"}
+        )
+        raise
     duration_ms = round((time.monotonic() - started) * 1000, 3)
     logger.info(
         "command finished",
