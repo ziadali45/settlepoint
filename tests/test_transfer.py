@@ -96,6 +96,28 @@ def test_import_rejects_wrong_format_and_unknown_tables(tmp_path: Path) -> None:
             )
 
 
+def test_import_validates_bundle_against_export_schema(tmp_path: Path) -> None:
+    base = {"format": "settlepoint-export", "format_version": 1, "data": {}}
+    with Store(tmp_path / "b.db") as target:
+        assert transfer.import_bundle(target, ACTOR, dict(base))["imported_rows"] == 0
+        invalid_bundles = [
+            {**base, "format_version": "1"},
+            {**base, "app_version": 3},
+            {**base, "surprise": True},
+            {**base, "data": {"plants": {"code": "NORTH"}}},
+            {**base, "data": {"plants": ["NORTH"]}},
+            {**base, "data": {"plants": [{"code": {"nested": True}}]}},
+            {"format": "settlepoint-export", "format_version": 1},
+        ]
+        for bundle in invalid_bundles:
+            with pytest.raises(DomainError) as excinfo:
+                transfer.import_bundle(target, ACTOR, bundle)
+            assert excinfo.value.code == "invalid_input"
+        # The explicit version refusal still fires before schema checks.
+        with pytest.raises(DomainError, match="unsupported"):
+            transfer.import_bundle(target, ACTOR, {**base, "format_version": 2})
+
+
 def test_write_and_read_export_file(tmp_path: Path) -> None:
     path = tmp_path / "bundle.json"
     with Store(tmp_path / "a.db") as source:
