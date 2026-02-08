@@ -58,6 +58,7 @@ def test_dockerfile_is_locked_non_root_with_healthcheck() -> None:
 
 
 def test_env_example_matches_code_configuration() -> None:
+    from settlepoint.error_tracking import ENV_SENTRY_DSN
     from settlepoint.logging_setup import ENV_DB, ENV_LOG_FORMAT, ENV_LOG_LEVEL
 
     example = (ROOT / ".env.example").read_text(encoding="utf-8")
@@ -66,7 +67,7 @@ def test_env_example_matches_code_configuration() -> None:
         for line in example.splitlines()
         if line and not line.startswith("#") and "=" in line
     }
-    assert documented == {ENV_DB, ENV_LOG_LEVEL, ENV_LOG_FORMAT}
+    assert documented == {ENV_DB, ENV_LOG_LEVEL, ENV_LOG_FORMAT, ENV_SENTRY_DSN}
 
 
 def test_build_lock_matches_pyproject() -> None:

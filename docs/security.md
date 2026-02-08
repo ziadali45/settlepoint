@@ -36,24 +36,37 @@ an admin's name. The last admin cannot be removed.
   values, fractional cents, negative quantities, wrong parameter units,
   and unknown import fields are all refused, never clamped or skipped
   silently.
-- Imports validate format, version, tables and fields before writing, and
-  report partial results explicitly.
+- Imports validate format and version explicitly, then check the whole
+  bundle against a declared JSON Schema (envelope, table/row/cell shape,
+  scalar cell values) before writing; unknown tables and fields are
+  refused and partial results are reported explicitly.
 - Restore validates integrity and schema before replacing a database.
 
 ## Secrets
 
-Settlepoint needs no credentials and reads no secrets from the
-environment. The only environment variables are configuration
-(`SETTLEPOINT_DB`, `SETTLEPOINT_LOG_LEVEL`, `SETTLEPOINT_LOG_FORMAT`;
-see `.env.example`). Do not store credentials in free-text fields such
-as notes or descriptions.
+Settlepoint needs no credentials for normal operation. The environment
+variables are configuration (`SETTLEPOINT_DB`, `SETTLEPOINT_LOG_LEVEL`,
+`SETTLEPOINT_LOG_FORMAT`; see `.env.example`) plus one optional
+credential-like value, `SETTLEPOINT_SENTRY_DSN`, which enables error
+tracking as described below. Treat a real DSN as a secret: anyone
+holding it can submit events to that Sentry project. Do not store
+credentials in free-text fields such as notes or descriptions.
 
 ## Logging
 
-Structured logs go to stderr and contain command names, exit codes,
-error codes and durations — never argument values, actor names, or
-database contents. Keep log files under the same access controls as
+Structured logs (rendered through structlog) go to stderr and contain
+command names, exit codes, error codes and durations — never argument
+values, actor names, or database contents; only a whitelisted field
+set is rendered. Keep log files under the same access controls as
 the database anyway: operational patterns are sensitive.
+
+Error tracking is off unless `SETTLEPOINT_SENTRY_DSN` is set. When
+enabled, unhandled CLI exceptions are reported to that Sentry project:
+exception type, message and stack frames (file, function, line) are
+sent, while stack-frame variables, source context, breadcrumbs, user
+info and database query data are withheld, and tracing is disabled.
+Exception messages can still mention operational values, so only
+enable it for a project whose access controls you trust.
 
 ## Container
 
