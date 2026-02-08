@@ -14,8 +14,9 @@ settlepoint --db PATH --actor NAME [--json] <command> ...
 - `--log-level` — `DEBUG`, `INFO`, `WARNING`, `ERROR` or `CRITICAL`
   (default `$SETTLEPOINT_LOG_LEVEL` or `WARNING`). Logs are structured
   JSON on stderr (`SETTLEPOINT_LOG_FORMAT=text` for plain text) and
-  never pollute stdout. See `.env.example` for all environment
-  variables.
+  never pollute stdout. Unhandled exceptions are reported to Sentry
+  only when `SETTLEPOINT_SENTRY_DSN` is set. See `.env.example` for
+  all environment variables.
 
 Exit codes: `0` answered, `1` negative or partial answer (permit
 violations, overdue work, reorder alerts, partial import, missing flow
