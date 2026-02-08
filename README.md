@@ -39,13 +39,31 @@ complete. Money is integer USD cents throughout; measured
 quantities price through exact decimal arithmetic, rounded
 half-up once per priced quantity.
 
-## Quick start
+## Installation
+
+Settlepoint requires Python 3.10 or newer. Install it into a virtual
+environment from a checkout:
 
 ```bash
 python -m venv .venv
 . .venv/bin/activate
-python -m pip install .  # runtime has no third-party dependencies;
-# the pinned dev toolchain is requirements-dev.lock (see CONTRIBUTING.md)
+python -m pip install .
+```
+
+That installs the `settlepoint` command and its three runtime
+dependencies at the exact versions declared in `pyproject.toml`:
+structlog (structured logging), sentry-sdk (optional error tracking)
+and jsonschema (import-bundle validation). Their transitive
+dependencies are pinned alongside them in `requirements-runtime.lock`
+for reproducible installs; the development toolchain is pinned
+separately in `requirements-dev.lock` (see
+[Contributing](CONTRIBUTING.md)). Nothing else is required: state is a
+single SQLite file, there is no server to run and no account to
+create.
+
+## Quick start
+
+```bash
 settlepoint --db plant.db --actor alice init
 settlepoint --db plant.db --actor alice plant add NORTH "North Works" --design-flow-m3d 42000
 settlepoint --db plant.db plant list
@@ -61,6 +79,85 @@ See `.env.example` for environment configuration.
 
 Run the test suite with `python -m pytest` (see CONTRIBUTING.md for
 the full check list: ruff, mypy strict, duplication gate, pip-audit).
+
+## Usage
+
+Commands are grouped by area; `settlepoint --help` and each group's
+`--help` list them, and the [command reference](docs/commands.md)
+documents every command with runnable examples. The shape is
+consistent: mutations take `--actor`, reads do not, and `--json`
+switches any command to one machine-readable document on stdout.
+
+```bash
+# Record operational data
+settlepoint --db plant.db --actor alice sample add S1 --plant NORTH \
+    --point effluent --sampled-at 2026-03-01T08:00:00Z --sampler sam
+settlepoint --db plant.db --actor alice flow record --plant NORTH 2026-03-01 38500
+
+# Ask questions; exit code 1 means a negative or partial answer
+settlepoint --db plant.db compliance --plant NORTH
+settlepoint --db plant.db --json report plant --plant NORTH
+settlepoint --db plant.db health
+
+# Move data in and out
+settlepoint --db plant.db --actor alice export bundle.json
+settlepoint --db other.db --actor alice import bundle.json
+settlepoint --db plant.db --actor alice backup plant-backup.db
+```
+
+Imports are validated before anything is written: the bundle must
+match the declared JSON Schema for the export format (envelope,
+`format_version`, table/row/cell shape), unknown tables and fields
+are refused, and rows that fail individually are reported in a
+partial result rather than silently skipped.
+
+## Configuration
+
+Configuration comes from the environment, documented in
+`.env.example`; command-line options override it where they exist.
+
+| Variable | Default | Meaning |
+| -------- | ------- | ------- |
+| `SETTLEPOINT_DB` | `settlepoint.db` | SQLite database path |
+| `SETTLEPOINT_LOG_LEVEL` | `WARNING` | Log verbosity |
+| `SETTLEPOINT_LOG_FORMAT` | `json` | `json` or `text` logs on stderr |
+| `SETTLEPOINT_SENTRY_DSN` | unset | Enables Sentry error tracking |
+
+Logs are structured JSON (one object per line, rendered through
+structlog) with a stable field set — timestamp, level, logger,
+message, and whitelisted fields such as handler, exit code and
+duration — and never contain argument values or database contents.
+Error tracking is off unless `SETTLEPOINT_SENTRY_DSN` is set; when
+enabled, unhandled CLI exceptions are reported to that Sentry
+project with stack-frame variables, source context and user info
+withheld. See [Security](docs/security.md) before enabling it.
+
+## Architecture
+
+Settlepoint is a single Python package in layered modules: domain
+modules hold the rules and reports for each operational area, a
+store layer owns SQLite access, append-only schema migrations and
+the audit trail, and thin CLI handlers parse arguments, call one
+domain function and decide the exit code. Validation lives with the
+domain declarations so the CLI, imports and tests share it. Every
+multi-row write runs in one transaction, money is integer cents, and
+reports state the basis of their figures. The full layering, data
+model and transaction rules are in
+[Architecture](docs/architecture.md).
+
+## Operations
+
+Day-to-day operation is covered by the
+[operations runbook](docs/runbook.md): initialising a database,
+backups and restore, export/import between sites, health checks,
+log handling and upgrades. In short: keep the database file and its
+backups under filesystem access controls (both are created `0600`),
+run `settlepoint health` after upgrades and restores, and treat a
+partial import or a degraded health result as an incident to
+investigate, not a success to ignore. Schema migrations apply
+automatically and in order when a newer version opens an older
+database, so upgrading is installing the new version and running a
+command; take a `backup` first if the database matters.
 
 ## Data and safety
 
