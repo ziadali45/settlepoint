@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+- Structured logging now renders through structlog processors, with
+  the same JSON field set, text format and stderr destination.
+  Optional Sentry error tracking: unhandled CLI exceptions are
+  reported only when `SETTLEPOINT_SENTRY_DSN` is set, with
+  stack-frame variables, source context and user info withheld.
+  Import bundles are validated against a declared JSON Schema
+  (envelope, format version, table/row/cell shape) before any row is
+  applied. Runtime dependencies (structlog, sentry-sdk, jsonschema)
+  are pinned exactly in `pyproject.toml` and
+  `requirements-runtime.lock`, which CI and the container image now
+  install.
+
 ## 0.10.0
 
 - Whole-effluent toxicity testing: species/method programmes with

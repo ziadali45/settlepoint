@@ -377,10 +377,13 @@ row in the same transaction.
 `settlepoint health` verifies SQLite integrity, foreign-key
 consistency and schema currency, and reports table row counts; it
 exits 1 when degraded. The container image (`Dockerfile`) builds the
-wheel with the pinned build toolchain, runs as a non-root user with
+wheel with the pinned build toolchain, installs the pinned runtime
+dependencies from `requirements-runtime.lock`, runs as a non-root
+user with
 the database on a `/data` volume, and uses `health` as its
 HEALTHCHECK. `docker-compose.yml` wires the same image to a named
-volume; `.env.example` documents the three environment variables.
+volume; `.env.example` documents the environment variables,
+including the optional Sentry DSN.
 
 ## Exit codes
 

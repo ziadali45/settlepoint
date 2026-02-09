@@ -5,6 +5,7 @@
 ```bash
 python -m venv .venv
 .venv/bin/pip install -r requirements-dev.lock
+.venv/bin/pip install -r requirements-runtime.lock
 .venv/bin/pip install -e . --no-deps
 ```
 
@@ -18,6 +19,7 @@ python -m venv .venv
 .venv/bin/python tools/check_duplication.py src tests --max-filtered-pct 32 --max-blocks 7
 .venv/bin/pip-audit -r requirements-dev.lock
 .venv/bin/pip-audit -r requirements-build.lock
+.venv/bin/pip-audit -r requirements-runtime.lock
 docker build -t settlepoint .   # if Docker is available; CI always builds it
 ```
 

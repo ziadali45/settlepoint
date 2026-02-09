@@ -1,4 +1,5 @@
 # Security
 
 See [docs/security.md](docs/security.md) for the trust model, actor
-roles, and how to report a vulnerability.
+roles, optional Sentry error tracking (`SETTLEPOINT_SENTRY_DSN`,
+off by default), and how to report a vulnerability.
