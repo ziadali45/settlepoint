@@ -73,4 +73,54 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
             ON plume_observations(observed_on, outfall_code);
         """,
     ),
+    (
+        100,
+        """
+        CREATE TABLE outfall_campaigns (
+            code TEXT PRIMARY KEY,
+            outfall_code TEXT NOT NULL REFERENCES outfalls(code),
+            name TEXT NOT NULL,
+            kind TEXT NOT NULL,
+            owner TEXT NOT NULL,
+            starts_on TEXT NOT NULL,
+            ends_on TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'planned',
+            created_at TEXT NOT NULL,
+            CHECK (ends_on >= starts_on)
+        );
+        CREATE INDEX idx_outfall_campaigns_outfall
+            ON outfall_campaigns(outfall_code, status, starts_on);
+        CREATE TABLE outfall_campaign_tasks (
+            code TEXT PRIMARY KEY,
+            campaign_code TEXT NOT NULL
+                REFERENCES outfall_campaigns(code),
+            title TEXT NOT NULL,
+            owner TEXT NOT NULL,
+            due_on TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'open',
+            completed_on TEXT,
+            created_at TEXT NOT NULL,
+            CHECK ((status = 'complete') = (completed_on IS NOT NULL))
+        );
+        CREATE INDEX idx_outfall_campaign_tasks_campaign
+            ON outfall_campaign_tasks(campaign_code, status, due_on);
+        CREATE TABLE tide_discharge_windows (
+            code TEXT PRIMARY KEY,
+            outfall_code TEXT NOT NULL REFERENCES outfalls(code),
+            opens_at TEXT NOT NULL,
+            closes_at TEXT NOT NULL,
+            tide_state TEXT NOT NULL,
+            tide_height_m REAL NOT NULL
+                CHECK (tide_height_m >= -15 AND tide_height_m <= 20),
+            planned_volume_m3 REAL NOT NULL CHECK (planned_volume_m3 >= 0),
+            actual_volume_m3 REAL CHECK (actual_volume_m3 >= 0),
+            status TEXT NOT NULL DEFAULT 'planned',
+            created_at TEXT NOT NULL,
+            CHECK (closes_at > opens_at),
+            CHECK (status <> 'complete' OR actual_volume_m3 IS NOT NULL)
+        );
+        CREATE INDEX idx_tide_discharge_windows_outfall
+            ON tide_discharge_windows(outfall_code, status, opens_at);
+        """,
+    ),
 )
