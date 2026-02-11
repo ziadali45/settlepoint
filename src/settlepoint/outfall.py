@@ -20,6 +20,7 @@ from __future__ import annotations
 from typing import Any
 
 from settlepoint import entities, entity_shapes, specs
+from settlepoint.errors import conflict
 from settlepoint.store import Store, require_actor
 
 Row = dict[str, Any]
@@ -136,4 +137,86 @@ def get_outfall(store: Store, code: str) -> Row:
         **dressed,
         "inspections": _counts(store, "diffuser_inspections").get(str(outfall["code"]), 0),
         "plume_observations": _counts(store, "plume_observations").get(str(outfall["code"]), 0),
+    }
+
+
+def list_outfalls(
+    store: Store, plant_code: str | None = None, status: str | None = None
+) -> list[Row]:
+    outfalls = entity_shapes.list_plant_entities(
+        store, "outfalls", OUTFALL_STATUSES, _dress_outfall, _LATEST, plant_code, status
+    )
+    inspections = _counts(store, "diffuser_inspections")
+    plumes = _counts(store, "plume_observations")
+    return [
+        {
+            **row,
+            "inspections": inspections.get(str(row["code"]), 0),
+            "plume_observations": plumes.get(str(row["code"]), 0),
+        }
+        for row in outfalls
+    ]
+
+
+set_outfall_status = entities.status_setter(
+    OUTFALL_REGISTRY, OUTFALL_TRANSITIONS, OUTFALL_STATUSES, get_outfall
+)
+
+
+def set_outfall_consent(
+    store: Store,
+    actor: str | None,
+    code: str,
+    outfall_consent_ref: str,
+    outfall_min_dilution_factor: float,
+    outfall_min_port_availability_pct: float,
+) -> Row:
+    """Restate an outfall's consent reference and its two floors."""
+    actor = require_actor(actor)
+    consent_ref = specs.require_text(outfall_consent_ref, "consent_ref")
+    dilution = specs.require_positive(outfall_min_dilution_factor, "min_dilution_factor")
+    availability = specs.require_positive_at_most(
+        outfall_min_port_availability_pct, "min_port_availability_pct", 100.0
+    )
+    with store.transaction():
+        outfall = get_outfall(store, code)
+        if outfall["status"] == "decommissioned":
+            raise conflict(f"outfall {outfall['code']} is decommissioned")
+        store.execute(
+            "UPDATE outfalls SET consent_ref = ?, min_dilution_factor = ?,"
+            " min_port_availability_pct = ? WHERE code = ?",
+            (consent_ref, dilution, availability, outfall["code"]),
+        )
+        store.audit(
+            actor,
+            "consent",
+            "outfall",
+            str(outfall["code"]),
+            f"{consent_ref} dilution>={dilution:g} availability>={availability:g}%",
+        )
+    return get_outfall(store, str(outfall["code"]))
+
+
+def inspection_verdict(outfall: Row, inspection: Row) -> Row:
+    """Availability, coverage and problems for one inspection."""
+    inspected = int(inspection["ports_inspected"])
+    unavailable = int(inspection["ports_blocked"]) + int(inspection["ports_damaged"])
+    availability = round(100.0 * (inspected - unavailable) / inspected, 2)
+    coverage = round(100.0 * inspected / int(outfall["diffuser_ports"]), 2)
+    floor = float(outfall["min_port_availability_pct"])
+    problems = []
+    if availability < floor:
+        problems.append("port_availability_below_consent")
+    if float(inspection["max_blockage_pct"]) >= MAX_BLOCKAGE_WATCH_PCT:
+        problems.append("severe_single_port_blockage")
+    if int(inspection["ports_damaged"]) > 0:
+        problems.append("damaged_ports")
+    return {
+        "available_ports": inspected - unavailable,
+        "port_availability_pct": availability,
+        "coverage_pct": coverage,
+        "min_port_availability_pct": floor,
+        "availability_margin_points": round(availability - floor, 2),
+        "partial": coverage < 100.0,
+        **entities.verdict_fields(problems),
     }
