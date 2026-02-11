@@ -1,0 +1,139 @@
+"""Outfall register and diffuser port inspections.
+
+Each outfall discharges to a stated receiving water through a
+diffuser of stated ports, diameter and depth. Its consent
+reference carries two floors: a minimum initial dilution
+factor at the mixing-zone edge and a minimum percentage of
+diffuser ports available, plus an inspection interval.
+
+Stated model, repeated in every verdict payload: port
+availability is inspected ports neither blocked nor damaged
+as a percentage of ports inspected; coverage is inspected
+ports as a percentage of all diffuser ports, and an inspection
+that did not reach every port is partial, never scaled up. A
+plume observation (``outfall_plume``) is compliant when its
+measured dilution reaches the consent minimum.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from settlepoint import entities, entity_shapes, specs
+from settlepoint.store import Store, require_actor
+
+Row = dict[str, Any]
+WATER_KINDS = ("sea", "estuary", "river", "lake")
+OUTFALL_STATUSES = ("active", "standby", "decommissioned")
+OUTFALL_TRANSITIONS: dict[str, tuple[str, ...]] = {
+    "active": ("standby", "decommissioned"),
+    "standby": ("active", "decommissioned"),
+    "decommissioned": (),
+}
+INSPECTION_METHODS = ("diver", "rov", "sonar", "cctv", "visual")
+MAX_BLOCKAGE_WATCH_PCT = 50.0
+AVAILABILITY_WATCH_POINTS = 5.0
+MODEL = (
+    "port availability = inspected ports neither blocked nor damaged /"
+    " ports inspected; coverage = ports inspected / diffuser ports;"
+    " partial below full coverage; plume compliant at consent dilution"
+)
+OUTFALL_REGISTRY = entities.Registry("outfalls", "outfall", "outfall")
+INSPECTION_REGISTRY = entities.Registry(
+    "diffuser_inspections", "diffuser inspection", "diffuser_inspection"
+)
+
+
+def create_outfall(
+    store: Store,
+    actor: str | None,
+    code: str,
+    plant_code: str,
+    outfall_name: str,
+    outfall_receiving_water: str,
+    outfall_water_kind: str,
+    outfall_consent_ref: str,
+    outfall_diffuser_ports: int,
+    outfall_port_diameter_mm: float,
+    outfall_depth_m: float,
+    outfall_min_dilution_factor: float,
+    *,
+    outfall_offshore_length_m: float = 0.0,
+    outfall_min_port_availability_pct: float = 80.0,
+    outfall_inspection_interval_days: int = 365,
+) -> Row:
+    """Register one outfall at a plant, active immediately."""
+    return entities.create_plant_entity(
+        store,
+        require_actor(actor),
+        OUTFALL_REGISTRY,
+        specs.require_code(code),
+        plant_code,
+        {
+            "name": specs.require_text(outfall_name, "name"),
+            "receiving_water": specs.require_text(outfall_receiving_water, "receiving_water"),
+            "water_kind": specs.require_choice(outfall_water_kind, WATER_KINDS, "water_kind"),
+            "consent_ref": specs.require_text(outfall_consent_ref, "consent_ref"),
+            "diffuser_ports": specs.require_whole(
+                outfall_diffuser_ports, "diffuser_ports", 1, 1000
+            ),
+            "port_diameter_mm": specs.require_positive(
+                outfall_port_diameter_mm, "port_diameter_mm"
+            ),
+            "depth_m": specs.require_positive(outfall_depth_m, "depth_m"),
+            "offshore_length_m": specs.require_non_negative(
+                outfall_offshore_length_m, "offshore_length_m"
+            ),
+            "min_dilution_factor": specs.require_positive(
+                outfall_min_dilution_factor, "min_dilution_factor"
+            ),
+            "min_port_availability_pct": specs.require_positive_at_most(
+                outfall_min_port_availability_pct, "min_port_availability_pct", 100.0
+            ),
+            "inspection_interval_days": specs.require_whole(
+                outfall_inspection_interval_days, "inspection_interval_days", 1, 3650
+            ),
+            "status": "active",
+        },
+        get_outfall,
+    )
+
+
+_LATEST = (
+    entity_shapes.LatestSpec(
+        "inspection", "diffuser_inspections", "outfall_code", ("inspected_on", "code")
+    ),
+    entity_shapes.LatestSpec(
+        "plume", "plume_observations", "outfall_code", ("observed_on", "code")
+    ),
+)
+
+
+def _dress_outfall(outfall: Row, latest: entity_shapes.Latest) -> Row:
+    inspection = latest["inspection"]
+    plume = latest["plume"]
+    return {
+        **outfall,
+        "latest_inspection_code": inspection["code"] if inspection else None,
+        "latest_inspected_on": inspection["inspected_on"] if inspection else None,
+        "latest_plume_code": plume["code"] if plume else None,
+        "latest_plume_on": plume["observed_on"] if plume else None,
+        "latest_measured_dilution": plume["measured_dilution"] if plume else None,
+    }
+
+
+def _counts(store: Store, table: str) -> dict[str, int]:
+    rows = store.query_all(
+        f"SELECT outfall_code, COUNT(*) AS rows FROM {table} GROUP BY outfall_code"
+    )
+    return {str(row["outfall_code"]): int(row["rows"]) for row in rows}
+
+
+def get_outfall(store: Store, code: str) -> Row:
+    outfall = store.fetch_code("outfalls", "outfall", code)
+    dressed = entity_shapes.dress_entity(store, outfall, _LATEST, _dress_outfall)
+    return {
+        **dressed,
+        "inspections": _counts(store, "diffuser_inspections").get(str(outfall["code"]), 0),
+        "plume_observations": _counts(store, "plume_observations").get(str(outfall["code"]), 0),
+    }
