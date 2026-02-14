@@ -145,3 +145,55 @@ def test_inspection_availability_coverage_and_problems(
     listed = outfall.list_inspections(store, "OF1", None, "2026-03-15", None)
     assert [row["code"] for row in listed] == ["INSP2"]
     assert outfall.get_inspection(store, "INSP1")["port_availability_pct"] == 85.0
+
+
+def test_plume_dilution_verdicts(store: Store, plant: dict[str, object]) -> None:
+    from settlepoint import outfall_plume
+
+    seed_outfall(store)
+    good = outfall_plume.create_observation(
+        store,
+        ACTOR,
+        "PL1",
+        "OF1",
+        "2026-03-02",
+        "ebb",
+        "dye_tracer",
+        150.0,
+        plume_effluent_flow_m3d=20000.0,
+        plume_current_speed_m_s=0.8,
+        plume_mixing_zone_distance_m=100.0,
+    )
+    assert good["compliant"] is True
+    assert good["dilution_ratio_to_consent"] == 1.5
+    assert good["dilution_margin"] == 50.0
+    assert good["watch"] is False
+    assert good["slack_water"] is False
+    watch = outfall_plume.create_observation(
+        store, ACTOR, "PL2", "OF1", "2026-03-03", "slack", "drogue", 110.0
+    )
+    assert watch["compliant"] is True
+    assert watch["watch"] is True
+    assert watch["slack_water"] is True
+    breach = outfall_plume.create_observation(
+        store, ACTOR, "PL3", "OF1", "2026-03-04", "low_water", "adcp", 80.0
+    )
+    assert breach["compliant"] is False
+    assert breach["problems"] == ["dilution_below_consent"]
+    assert breach["dilution_ratio_to_consent"] == 0.8
+    slack = outfall_plume.list_observations(store, "OF1", None, "slack")
+    assert [row["code"] for row in slack] == ["PL2"]
+    assert outfall_plume.get_observation(store, "PL1")["plant_code"] == "NORTH"
+    shown = outfall.get_outfall(store, "OF1")
+    assert shown["plume_observations"] == 3
+    assert shown["latest_measured_dilution"] == 80.0
+    with pytest.raises(DomainError) as exc:
+        outfall_plume.create_observation(
+            store, ACTOR, "PL4", "OF1", "2026-03-05", "ebb", "dye_tracer", 0.0
+        )
+    assert exc.value.code == "invalid_input"
+    with pytest.raises(DomainError) as exc:
+        outfall_plume.create_observation(
+            store, ACTOR, "PL4", "OF1", "2026-03-05", "spring", "dye_tracer", 120.0
+        )
+    assert exc.value.code == "invalid_input"
