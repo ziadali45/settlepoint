@@ -114,3 +114,129 @@ def create_campaign(
         audit_prefix="outfall",
         check=_live,
     )
+
+
+def list_campaigns(
+    store: Store,
+    outfall_code: str | None = None,
+    plant_code: str | None = None,
+    status: str | None = None,
+) -> list[Row]:
+    outfall_filter = specs.optional_code(outfall_code, "outfall")
+    plant = specs.optional_code(plant_code, "plant")
+    wanted = specs.optional_choice(status, CAMPAIGN_STATUSES, "status")
+    rows = store.query_all(
+        _SELECT + " WHERE (? IS NULL OR c.outfall_code = ?) AND (? IS NULL OR o.plant_code = ?)"
+        " AND (? IS NULL OR c.status = ?) ORDER BY c.starts_on, c.code",
+        (outfall_filter, outfall_filter, plant, plant, wanted, wanted),
+    )
+    counts = _task_counts(store)
+    return [_dress_campaign(row, counts.get(str(row["code"]))) for row in rows]
+
+
+def set_campaign_status(store: Store, actor: str | None, code: str, status: str) -> Row:
+    """Move a campaign; completing refuses while tasks are open."""
+    actor = require_actor(actor)
+    target = specs.require_choice(status, CAMPAIGN_STATUSES, "status")
+    with store.transaction():
+        campaign = get_campaign(store, code)
+        specs.require_transition(
+            "outfall campaign", specs.CAMPAIGN_TRANSITIONS, str(campaign["status"]), target
+        )
+        if target == "complete" and int(campaign["open_tasks"]) > 0:
+            raise conflict(
+                f"outfall campaign {campaign['code']} still has {campaign['open_tasks']} open tasks"
+            )
+        store.execute(
+            "UPDATE outfall_campaigns SET status = ? WHERE code = ?", (target, campaign["code"])
+        )
+        store.audit(actor, "status", "outfall_campaign", str(campaign["code"]), target)
+    return get_campaign(store, str(campaign["code"]))
+
+
+def get_task(store: Store, code: str) -> Row:
+    return queries.code_row(
+        store, _TASK_SELECT + " WHERE t.code = ?", "outfall campaign task", code
+    )
+
+
+def create_task(
+    store: Store,
+    actor: str | None,
+    code: str,
+    campaign_code: str,
+    task_title: str,
+    task_owner: str,
+    task_due_on: str,
+) -> Row:
+    """Add one owned, dated task inside a live campaign window."""
+    due = specs.parse_date(task_due_on, "due_on")
+    values = {
+        "title": specs.require_text(task_title, "title"),
+        "owner": specs.require_text(task_owner, "owner"),
+        "due_on": due.isoformat(),
+        "status": "open",
+        "completed_on": None,
+    }
+
+    def _live(campaign: Row) -> None:
+        if campaign["status"] in ("complete", "cancelled"):
+            raise conflict(f"outfall campaign {campaign['code']} is {campaign['status']}")
+        if not str(campaign["starts_on"]) <= due.isoformat() <= str(campaign["ends_on"]):
+            raise invalid("due_on", "must fall inside the campaign window")
+
+    return entities.create_child_entity(
+        store,
+        require_actor(actor),
+        TASK_REGISTRY,
+        specs.require_code(code),
+        get_campaign,
+        campaign_code,
+        "campaign_code",
+        values,
+        get_task,
+        audit_prefix="campaign",
+        check=_live,
+    )
+
+
+def list_tasks(
+    store: Store, campaign_code: str | None = None, status: str | None = None
+) -> list[Row]:
+    campaign = specs.optional_code(campaign_code, "campaign")
+    wanted = specs.optional_choice(status, TASK_STATUSES, "status")
+    return store.query_all(
+        _TASK_SELECT + " WHERE (? IS NULL OR t.campaign_code = ?) AND (? IS NULL OR t.status = ?)"
+        " ORDER BY t.due_on, t.code",
+        (campaign, campaign, wanted, wanted),
+    )
+
+
+def set_task_status(
+    store: Store, actor: str | None, code: str, status: str, *, task_completed_on: str | None = None
+) -> Row:
+    """Move a task; completing stamps its completion date."""
+    actor = require_actor(actor)
+    target = specs.require_choice(status, TASK_STATUSES, "status")
+    with store.transaction():
+        task = get_task(store, code)
+        specs.require_transition(
+            "outfall campaign task", TASK_TRANSITIONS, str(task["status"]), target
+        )
+        if target == "complete":
+            completed = (
+                specs.parse_date(task_completed_on, "completed_on")
+                if task_completed_on
+                else specs.as_of_day(None)
+            )
+            store.execute(
+                "UPDATE outfall_campaign_tasks SET status = ?, completed_on = ? WHERE code = ?",
+                (target, completed.isoformat(), task["code"]),
+            )
+        else:
+            store.execute(
+                "UPDATE outfall_campaign_tasks SET status = ? WHERE code = ?",
+                (target, task["code"]),
+            )
+        store.audit(actor, "status", "outfall_campaign_task", str(task["code"]), target)
+    return get_task(store, str(task["code"]))
