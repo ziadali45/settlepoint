@@ -197,3 +197,71 @@ def test_plume_dilution_verdicts(store: Store, plant: dict[str, object]) -> None
             store, ACTOR, "PL4", "OF1", "2026-03-05", "spring", "dye_tracer", 120.0
         )
     assert exc.value.code == "invalid_input"
+
+
+def test_campaign_tasks_gate_completion(store: Store, plant: dict[str, object]) -> None:
+    from settlepoint import outfall_campaigns
+
+    seed_outfall(store)
+    campaign = outfall_campaigns.create_campaign(
+        store,
+        ACTOR,
+        "CAMP1",
+        "OF1",
+        "Spring diffuser clean",
+        "cleaning",
+        "marine-team",
+        "2026-04-01",
+        "2026-04-30",
+    )
+    assert campaign["status"] == "planned"
+    assert campaign["tasks"] == 0
+    assert campaign["task_completion_pct"] is None
+    outfall_campaigns.create_task(
+        store, ACTOR, "TASK1", "CAMP1", "Jet ports 1-20", "dive-co", "2026-04-10"
+    )
+    outfall_campaigns.create_task(
+        store, ACTOR, "TASK2", "CAMP1", "Jet ports 21-40", "dive-co", "2026-04-20"
+    )
+    with pytest.raises(DomainError) as exc:
+        outfall_campaigns.create_task(
+            store, ACTOR, "TASK3", "CAMP1", "Late work", "dive-co", "2026-05-01"
+        )
+    assert exc.value.code == "invalid_input"
+    outfall_campaigns.set_campaign_status(store, ACTOR, "CAMP1", "active")
+    with pytest.raises(DomainError) as exc:
+        outfall_campaigns.set_campaign_status(store, ACTOR, "CAMP1", "complete")
+    assert exc.value.code == "conflict"
+    done = outfall_campaigns.set_task_status(
+        store, ACTOR, "TASK1", "complete", task_completed_on="2026-04-09"
+    )
+    assert done["completed_on"] == "2026-04-09"
+    assert done["outfall_code"] == "OF1"
+    outfall_campaigns.set_task_status(store, ACTOR, "TASK2", "cancelled")
+    finished = outfall_campaigns.set_campaign_status(store, ACTOR, "CAMP1", "complete")
+    assert finished["status"] == "complete"
+    assert finished["tasks"] == 2
+    assert finished["open_tasks"] == 0
+    assert finished["task_completion_pct"] == 50.0
+    assert [row["code"] for row in outfall_campaigns.list_campaigns(store, "OF1")] == ["CAMP1"]
+    assert [row["code"] for row in outfall_campaigns.list_tasks(store, "CAMP1", "complete")] == [
+        "TASK1"
+    ]
+    with pytest.raises(DomainError) as exc:
+        outfall_campaigns.create_task(
+            store, ACTOR, "TASK4", "CAMP1", "More work", "dive-co", "2026-04-15"
+        )
+    assert exc.value.code == "conflict"
+    with pytest.raises(DomainError) as exc:
+        outfall_campaigns.create_campaign(
+            store,
+            ACTOR,
+            "CAMP2",
+            "OF1",
+            "Backwards",
+            "repair",
+            "marine-team",
+            "2026-05-10",
+            "2026-05-01",
+        )
+    assert exc.value.code == "invalid_input"
