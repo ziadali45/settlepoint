@@ -265,3 +265,73 @@ def test_campaign_tasks_gate_completion(store: Store, plant: dict[str, object]) 
             "2026-05-01",
         )
     assert exc.value.code == "invalid_input"
+
+
+def test_tide_windows_overlap_and_utilisation(store: Store, plant: dict[str, object]) -> None:
+    from settlepoint import outfall_tide
+
+    seed_outfall(store)
+    window = outfall_tide.create_window(
+        store,
+        ACTOR,
+        "TW1",
+        "OF1",
+        "2026-03-05T02:00:00Z",
+        "2026-03-05T08:00:00Z",
+        "ebb",
+        6000.0,
+        window_tide_height_m=4.2,
+    )
+    assert window["status"] == "planned"
+    assert window["duration_hours"] == 6.0
+    assert window["planned_rate_m3_h"] == 1000.0
+    assert window["utilisation_pct"] is None
+    with pytest.raises(DomainError) as exc:
+        outfall_tide.create_window(
+            store,
+            ACTOR,
+            "TW2",
+            "OF1",
+            "2026-03-05T07:00:00Z",
+            "2026-03-05T10:00:00Z",
+            "ebb",
+            1000.0,
+        )
+    assert exc.value.code == "conflict"
+    adjacent = outfall_tide.create_window(
+        store,
+        ACTOR,
+        "TW2",
+        "OF1",
+        "2026-03-05T08:00:00Z",
+        "2026-03-05T11:00:00Z",
+        "low_water",
+        3000.0,
+    )
+    assert adjacent["duration_hours"] == 3.0
+    with pytest.raises(DomainError) as exc:
+        outfall_tide.set_window_status(store, ACTOR, "TW1", "complete")
+    assert exc.value.code == "invalid_input"
+    done = outfall_tide.set_window_status(
+        store, ACTOR, "TW1", "complete", window_actual_volume_m3=5400.0
+    )
+    assert done["utilisation_pct"] == 90.0
+    assert done["volume_variance_m3"] == -600.0
+    assert done["actual_rate_m3_h"] == 900.0
+    missed = outfall_tide.set_window_status(store, ACTOR, "TW2", "missed")
+    assert missed["status"] == "missed"
+    assert [row["code"] for row in outfall_tide.list_windows(store, "OF1", None, "complete")] == [
+        "TW1"
+    ]
+    with pytest.raises(DomainError) as exc:
+        outfall_tide.create_window(
+            store,
+            ACTOR,
+            "TW3",
+            "OF1",
+            "2026-03-06T08:00:00Z",
+            "2026-03-06T02:00:00Z",
+            "ebb",
+            1000.0,
+        )
+    assert exc.value.code == "invalid_input"
