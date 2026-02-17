@@ -125,3 +125,59 @@ def create_window(
         audit_prefix="outfall",
         check=_free,
     )
+
+
+def list_windows(
+    store: Store,
+    outfall_code: str | None = None,
+    plant_code: str | None = None,
+    status: str | None = None,
+) -> list[Row]:
+    outfall_filter = specs.optional_code(outfall_code, "outfall")
+    plant = specs.optional_code(plant_code, "plant")
+    wanted = specs.optional_choice(status, WINDOW_STATUSES, "status")
+    rows = store.query_all(
+        _SELECT + " WHERE (? IS NULL OR w.outfall_code = ?) AND (? IS NULL OR o.plant_code = ?)"
+        " AND (? IS NULL OR w.status = ?) ORDER BY w.opens_at, w.code",
+        (outfall_filter, outfall_filter, plant, plant, wanted, wanted),
+    )
+    return [_dress(row) for row in rows]
+
+
+def set_window_status(
+    store: Store,
+    actor: str | None,
+    code: str,
+    status: str,
+    *,
+    window_actual_volume_m3: float | None = None,
+) -> Row:
+    """Move a window; completing demands the actual volume."""
+    actor = require_actor(actor)
+    target = specs.require_choice(status, WINDOW_STATUSES, "status")
+    with store.transaction():
+        window = get_window(store, code)
+        specs.require_transition(
+            "tide discharge window", WINDOW_TRANSITIONS, str(window["status"]), target
+        )
+        if target == "complete":
+            if window_actual_volume_m3 is None:
+                raise invalid(
+                    "actual_volume_m3", "completing a tide window requires the actual volume"
+                )
+            actual = specs.require_non_negative(window_actual_volume_m3, "actual_volume_m3")
+            store.execute(
+                "UPDATE tide_discharge_windows SET status = ?, actual_volume_m3 = ? WHERE code = ?",
+                (target, actual, window["code"]),
+            )
+        else:
+            if window_actual_volume_m3 is not None:
+                raise invalid(
+                    "actual_volume_m3", "only a completed window records an actual volume"
+                )
+            store.execute(
+                "UPDATE tide_discharge_windows SET status = ? WHERE code = ?",
+                (target, window["code"]),
+            )
+        store.audit(actor, "status", "tide_discharge_window", str(window["code"]), target)
+    return get_window(store, str(window["code"]))
