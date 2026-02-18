@@ -10,9 +10,11 @@ inspection cannot clear the availability floor on its own.
 
 from __future__ import annotations
 
+from datetime import timedelta
 from typing import Any
 
 from settlepoint import (
+    entity_shapes,
     outfall,
     outfall_campaigns,
     outfall_plume,
@@ -135,4 +137,131 @@ def outfall_summary(store: Store, plant_code: str, since: str, until: str) -> Ro
         ),
         **_constants(),
         "partial": not inspections or not plumes,
+    }
+
+
+def outfall_trend(store: Store, plant_code: str) -> Row:
+    """Monthly inspection availability and dilution for a plant."""
+    plant = plants.get_plant(store, plant_code)
+    code = str(plant["code"])
+    inspections = outfall.list_inspections(store, None, code)
+    plumes = outfall_plume.list_observations(store, None, code)
+    months = []
+    keys = sorted(
+        {str(row["inspected_on"])[:7] for row in inspections}
+        | {str(row["observed_on"])[:7] for row in plumes}
+    )
+    for month in keys:
+        month_inspections = [r for r in inspections if str(r["inspected_on"])[:7] == month]
+        month_plumes = [r for r in plumes if str(r["observed_on"])[:7] == month]
+        months.append(
+            {
+                "month": month,
+                "inspections": len(month_inspections),
+                "mean_port_availability_pct": ranking.mean(
+                    ranking.field_values(month_inspections, "port_availability_pct"), 2
+                ),
+                "plume_observations": len(month_plumes),
+                "mean_dilution_ratio": ranking.mean(
+                    ranking.field_values(month_plumes, "dilution_ratio_to_consent"), 4
+                ),
+                "dilution_breaches": sum(1 for r in month_plumes if not r["compliant"]),
+            }
+        )
+    return {"plant_code": code, "months": months, **_constants(), "partial": not months}
+
+
+def outfall_compare(store: Store, since: str, until: str) -> Row:
+    """Rank plants by mean dilution ratio to consent, best first."""
+    result = ranking.compare_plants(
+        store, since, until, outfall_summary, "mean_dilution_ratio", "best_plant"
+    )
+    return {**result, **_constants()}
+
+
+def _next_inspection_due(parent: Row) -> str | None:
+    if parent["latest_inspected_on"] is None:
+        return None
+    inspected = specs.parse_date(str(parent["latest_inspected_on"]), "inspected_on")
+    return (inspected + timedelta(days=int(parent["inspection_interval_days"]))).isoformat()
+
+
+def due_inspections(
+    store: Store, plant_code: str | None = None, as_of: str | None = None, within_days: int = 30
+) -> Row:
+    """Live outfalls overdue or due soon for a diffuser inspection."""
+    plant = specs.optional_code(plant_code, "plant")
+    states = [
+        {**row, "next_inspection_due_on": _next_inspection_due(row)}
+        for row in outfall.list_outfalls(store, plant)
+    ]
+    result = entity_shapes.due_list(
+        states,
+        skip_status="decommissioned",
+        due_key="next_inspection_due_on",
+        never_state="never_inspected",
+        as_of=as_of,
+        within_days=within_days,
+    )
+    return {**result, "plant_code": plant, **_constants()}
+
+
+def outfall_watchlist(store: Store, as_of: str | None = None) -> Row:
+    """Outfalls near a consent floor, overdue or unmeasured.
+
+    An outfall watches when its latest availability is below
+    the consent floor or within the stated watch points of it,
+    its latest dilution is below consent or inside the watch
+    ratio, its inspection is overdue or never happened, or its
+    latest inspection reached only part of the diffuser.
+    """
+    reference = specs.as_of_day(as_of)
+    entries = []
+    live = [row for row in outfall.list_outfalls(store) if row["status"] != "decommissioned"]
+    for parent in live:
+        verdict = outfall_compliance(store, str(parent["code"]), reference.isoformat())
+        reasons = []
+        availability = verdict["latest_port_availability_pct"]
+        if availability is not None:
+            floor = float(parent["min_port_availability_pct"])
+            if float(availability) < floor:
+                reasons.append("port_availability_below_consent")
+            elif float(availability) < floor + outfall.AVAILABILITY_WATCH_POINTS:
+                reasons.append("port_availability_near_consent_floor")
+        ratio = verdict["latest_dilution_ratio_to_consent"]
+        if ratio is not None and float(ratio) < 1.0:
+            reasons.append("dilution_below_consent")
+        elif ratio is not None and float(ratio) < outfall_plume.DILUTION_WATCH_RATIO:
+            reasons.append("dilution_near_consent_floor")
+        if "latest_inspection_partial_coverage" in verdict["problems"]:
+            reasons.append("latest_inspection_partial_coverage")
+        due_on = _next_inspection_due(parent)
+        if due_on is None:
+            reasons.append("never_inspected")
+        elif due_on < reference.isoformat():
+            reasons.append("inspection_overdue")
+        if verdict["latest_plume_code"] is None:
+            reasons.append("no_plume_observation")
+        if reasons:
+            entries.append(
+                {
+                    "outfall_code": parent["code"],
+                    "plant_code": parent["plant_code"],
+                    "receiving_water": parent["receiving_water"],
+                    "consent_ref": parent["consent_ref"],
+                    "latest_port_availability_pct": availability,
+                    "latest_dilution_ratio_to_consent": ratio,
+                    "next_inspection_due_on": due_on,
+                    "compliant": verdict["compliant"],
+                    "reasons": reasons,
+                }
+            )
+    entries.sort(
+        key=lambda e: (float(e["latest_dilution_ratio_to_consent"] or 0.0), str(e["outfall_code"]))
+    )
+    return {
+        "as_of": reference.isoformat(),
+        "outfalls": entries,
+        **_constants(),
+        "partial": not live,
     }
