@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import outfall, outfall_plume
+from settlepoint import outfall, outfall_campaigns, outfall_plume, outfall_tide, specs
 from settlepoint.cli_parser_ops import Group, Leaf
 from settlepoint.cli_parser_spec import (
     AS_OF,
@@ -91,6 +91,79 @@ _OUTFALL = CommandGroup(
         UNTIL,
     ),
     command("plume-show", "show a plume observation", CODE),
+    command(
+        "campaign-add",
+        "plan a maintenance campaign",
+        CODE,
+        Arg("--outfall", True),
+        Arg("--name", True),
+        Arg("--kind", outfall_campaigns.CAMPAIGN_KINDS, True),
+        Arg("--owner", True),
+        Arg("--starts-on", True),
+        Arg("--ends-on", True),
+    ),
+    command(
+        "campaign-list",
+        "list maintenance campaigns",
+        "--outfall",
+        PLANT,
+        Arg("--status", specs.CAMPAIGN_STATUSES),
+    ),
+    command("campaign-show", "show a maintenance campaign", CODE),
+    command(
+        "campaign-status",
+        "move a maintenance campaign",
+        CODE,
+        Arg("status", specs.CAMPAIGN_STATUSES),
+    ),
+    command(
+        "task-add",
+        "add a campaign task",
+        CODE,
+        Arg("--campaign", True),
+        Arg("--title", True),
+        Arg("--owner", True),
+        Arg("--due-on", True),
+    ),
+    command(
+        "task-list",
+        "list campaign tasks",
+        "--campaign",
+        Arg("--status", outfall_campaigns.TASK_STATUSES),
+    ),
+    command(
+        "task-status",
+        "move a campaign task",
+        CODE,
+        Arg("status", outfall_campaigns.TASK_STATUSES),
+        "--completed-on",
+    ),
+    command(
+        "tide-add",
+        "schedule a tide-window discharge",
+        CODE,
+        Arg("--outfall", True),
+        Arg("--opens-at", True),
+        Arg("--closes-at", True),
+        Arg("--tide-state", outfall_plume.TIDE_STATES, True),
+        Arg("--planned-volume-m3", float, True),
+        Arg("--tide-height-m", 0.0),
+    ),
+    command(
+        "tide-list",
+        "list tide windows",
+        "--outfall",
+        PLANT,
+        Arg("--status", outfall_tide.WINDOW_STATUSES),
+    ),
+    command("tide-show", "show a tide window", CODE),
+    command(
+        "tide-status",
+        "move a tide window",
+        CODE,
+        Arg("status", outfall_tide.WINDOW_STATUSES),
+        Arg("--actual-volume-m3", float),
+    ),
     command("compliance", "outfall consent compliance verdict", CODE, AS_OF),
     command(
         "summary",
