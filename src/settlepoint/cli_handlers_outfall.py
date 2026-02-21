@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from settlepoint import outfall, outfall_plume, outfall_reports
+from settlepoint import outfall, outfall_campaigns, outfall_plume, outfall_reports, outfall_tide
 from settlepoint.cli_support import Handler, call, call_negative, report_handlers
 
 OUTFALL_HANDLERS: dict[str, Handler] = {
@@ -76,6 +76,67 @@ OUTFALL_HANDLERS: dict[str, Handler] = {
     ),
     "outfall_plume_show": call_negative(
         outfall_plume.get_observation, lambda r: not r["compliant"], "code"
+    ),
+    "outfall_campaign_add": call(
+        outfall_campaigns.create_campaign,
+        "actor",
+        "code",
+        "outfall",
+        campaign_name="name",
+        campaign_kind="kind",
+        campaign_owner="owner",
+        campaign_starts_on="starts_on",
+        campaign_ends_on="ends_on",
+    ),
+    "outfall_campaign_list": call(outfall_campaigns.list_campaigns, "outfall", "plant", "status"),
+    "outfall_campaign_show": call(outfall_campaigns.get_campaign, "code"),
+    "outfall_campaign_status": call_negative(
+        outfall_campaigns.set_campaign_status,
+        lambda r: r["status"] == "cancelled",
+        "actor",
+        "code",
+        "status",
+    ),
+    "outfall_task_add": call(
+        outfall_campaigns.create_task,
+        "actor",
+        "code",
+        "campaign",
+        task_title="title",
+        task_owner="owner",
+        task_due_on="due_on",
+    ),
+    "outfall_task_list": call(outfall_campaigns.list_tasks, "campaign", "status"),
+    "outfall_task_status": call_negative(
+        outfall_campaigns.set_task_status,
+        lambda r: r["status"] == "cancelled",
+        "actor",
+        "code",
+        "status",
+        task_completed_on="completed_on",
+    ),
+    "outfall_tide_add": call(
+        outfall_tide.create_window,
+        "actor",
+        "code",
+        "outfall",
+        window_opens_at="opens_at",
+        window_closes_at="closes_at",
+        window_tide_state="tide_state",
+        window_planned_volume_m3="planned_volume_m3",
+        window_tide_height_m="tide_height_m",
+    ),
+    "outfall_tide_list": call(outfall_tide.list_windows, "outfall", "plant", "status"),
+    "outfall_tide_show": call_negative(
+        outfall_tide.get_window, lambda r: r["status"] in ("missed", "cancelled"), "code"
+    ),
+    "outfall_tide_status": call_negative(
+        outfall_tide.set_window_status,
+        lambda r: r["status"] in ("missed", "cancelled"),
+        "actor",
+        "code",
+        "status",
+        window_actual_volume_m3="actual_volume_m3",
     ),
     "outfall_compliance": call_negative(
         outfall_reports.outfall_compliance,
