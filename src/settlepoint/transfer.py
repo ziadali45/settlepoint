@@ -260,6 +260,12 @@ _TABLE_ORDER: tuple[str, ...] = (
     "toxicity_tests",
     "toxicity_dilutions",
     "toxicity_retests",
+    "outfalls",
+    "diffuser_inspections",
+    "plume_observations",
+    "outfall_campaigns",
+    "outfall_campaign_tasks",
+    "tide_discharge_windows",
     "audit_log",
 )
 

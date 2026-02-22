@@ -252,6 +252,23 @@ _READ_NETWORK_BILLING_LAB = (
     "toxicity_test_show",
     "toxicity_trend",
     "toxicity_watchlist",
+    "outfall_campaign_list",
+    "outfall_campaign_show",
+    "outfall_compare",
+    "outfall_compliance",
+    "outfall_due",
+    "outfall_inspection_list",
+    "outfall_inspection_show",
+    "outfall_list",
+    "outfall_plume_list",
+    "outfall_plume_show",
+    "outfall_show",
+    "outfall_summary",
+    "outfall_task_list",
+    "outfall_tide_list",
+    "outfall_tide_show",
+    "outfall_trend",
+    "outfall_watchlist",
 )
 
 READ_HANDLERS = frozenset(
@@ -325,6 +342,9 @@ SUPERVISOR_HANDLERS = frozenset(
         "toxicity_programme_status",
         "toxicity_retest_status",
         "toxicity_test_void",
+        "outfall_campaign_status",
+        "outfall_consent",
+        "outfall_status",
     }
 )
 

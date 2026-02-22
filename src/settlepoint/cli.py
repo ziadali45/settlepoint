@@ -38,6 +38,7 @@ from settlepoint.cli_handlers_network import NETWORK_HANDLERS
 from settlepoint.cli_handlers_network_ops import NETWORK_OPS_HANDLERS
 from settlepoint.cli_handlers_odour_trade import ODOUR_TRADE_HANDLERS
 from settlepoint.cli_handlers_ops import OPERATIONS_HANDLERS
+from settlepoint.cli_handlers_outfall import OUTFALL_HANDLERS
 from settlepoint.cli_handlers_process import PROCESS_HANDLERS
 from settlepoint.cli_handlers_pump_chem import PUMP_CHEM_HANDLERS
 from settlepoint.cli_handlers_resilience import RESILIENCE_HANDLERS
@@ -96,6 +97,7 @@ HANDLERS: dict[str, Handler] = {
     **SLUDGE_LOGISTICS_HANDLERS,
     **SEDIMENT_DBP_HANDLERS,
     **TOXICITY_HANDLERS,
+    **OUTFALL_HANDLERS,
 }
 DEFAULT_DB = "settlepoint.db"
 

@@ -31,6 +31,7 @@ from settlepoint.cli_parser_network import register_network
 from settlepoint.cli_parser_network_ops import register_network_ops
 from settlepoint.cli_parser_odour_trade import register_dispersion, register_trade_risk
 from settlepoint.cli_parser_ops import register_operations
+from settlepoint.cli_parser_outfall import register_outfall
 from settlepoint.cli_parser_process import register_process
 from settlepoint.cli_parser_pump_chem import register_chem_supply, register_pump_opt
 from settlepoint.cli_parser_resilience import register_cctv, register_resilience
@@ -113,6 +114,7 @@ def build_parser() -> argparse.ArgumentParser:
     register_sediment(sub, leaf, group)
     register_dbp(sub, leaf, group)
     register_toxicity(sub, leaf, group)
+    register_outfall(sub, leaf, group)
     return parser
 
 
