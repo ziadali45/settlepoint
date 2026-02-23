@@ -106,6 +106,9 @@ def test_lab_results_csv_and_bad_dataset(
         "toxicity_tests",
         "toxicity_dilutions",
         "toxicity_retests",
+        "diffuser_inspections",
+        "plume_observations",
+        "tide_discharge_windows",
     }
 
 
