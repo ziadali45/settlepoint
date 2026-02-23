@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
-from settlepoint import transfer
+from settlepoint import csv_export, transfer
 from settlepoint.permissions import required_role
 from settlepoint.store import Store
 from tests.conftest import CliRunner
@@ -121,7 +122,7 @@ def test_outfall_cli_campaigns_tide_and_reports(cli: CliRunner, cli_ok: CliRunne
     assert standby["status"] == "standby"
 
 
-def test_outfall_roles_and_transfer(cli_ok: CliRunner, db: str) -> None:
+def test_outfall_roles_csv_and_transfer(cli_ok: CliRunner, db: str, tmp_path: Path) -> None:
     _seed(cli_ok)
     assert required_role("outfall_show") == "viewer"
     assert required_role("outfall_compliance") == "viewer"
@@ -130,6 +131,15 @@ def test_outfall_roles_and_transfer(cli_ok: CliRunner, db: str) -> None:
     assert required_role("outfall_consent") == "supervisor"
     assert required_role("outfall_campaign_status") == "supervisor"
     with Store(db) as store:
+        for dataset, rows in (
+            ("diffuser_inspections", 1),
+            ("plume_observations", 1),
+            ("tide_discharge_windows", 0),
+        ):
+            result = csv_export.export_csv(
+                store, dataset, tmp_path / f"{dataset}.csv", plant_code="NORTH"
+            )
+            assert result["rows"] == rows
         bundle = transfer.export_bundle(store)
     assert bundle["schema_version"] == 100
     assert bundle["data"]["outfalls"][0]["code"] == "OF1"
