@@ -13,6 +13,15 @@
   are pinned exactly in `pyproject.toml` and
   `requirements-runtime.lock`, which CI and the container image now
   install.
+- Outfall and diffuser management: outfall register with
+  receiving water, diffuser geometry and consent dilution /
+  port-availability floors; diffuser port inspections with
+  availability and coverage verdicts; plume dilution
+  observations against the consent minimum; maintenance
+  campaigns with tasks gating completion; tide-window
+  discharge scheduling with overlap refusal and measured
+  utilisation; compliance, summary, trend, compare, due and
+  watchlist reporting.
 
 ## 0.10.0
 
