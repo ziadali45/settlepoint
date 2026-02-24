@@ -49,7 +49,8 @@ storm_investigations, carbon_ledger, carbon_ledger_lines,
 abatement_savings, sludge_storage_levels, sludge_logistics_assignments,
 sediment_surveys, cleansing_package_items, dbp_results,
 dbp_investigations, toxicity_tests, toxicity_dilutions,
-toxicity_retests; optional
+toxicity_retests, diffuser_inspections, plume_observations,
+tide_discharge_windows; optional
 `--plant`/`--since`/`--until` filters),
 `import`, `backup`,
 `restore`, `audit`. Roles: `role set`, `role list`, `role remove`
@@ -765,6 +766,39 @@ for a programme; exit 1 when partial or non-compliant),
 plants by maximum toxic units), `toxicity watchlist` (latest
 valid TU at least 80% of the limit, latest test invalid, overdue
 programme test, or open retest).
+
+Outfall and diffuser management: `outfall add` (receiving water,
+water kind, consent reference, diffuser ports/diameter/depth,
+minimum dilution factor and port-availability floor, inspection
+interval), `outfall list`, `outfall show`, `outfall status`
+(supervisor; exit 1 unless active), `outfall consent`
+(supervisor; restate the consent reference and both floors),
+`outfall inspection-add` (ports inspected/blocked/damaged and
+worst single-port blockage; availability is available ports as
+a percentage of ports inspected, coverage is inspected ports
+as a percentage of all diffuser ports, and partial coverage
+exits 1), `outfall inspection-list`, `outfall inspection-show`,
+`outfall plume-add` (measured dilution at the mixing-zone edge
+under a stated tide state and method; exit 1 below the consent
+minimum dilution), `outfall plume-list`, `outfall plume-show`,
+`outfall campaign-add` (planned maintenance with owner and
+window), `outfall campaign-list`, `outfall campaign-show`,
+`outfall campaign-status` (supervisor; completing refuses
+while tasks are open), `outfall task-add` (due inside the
+campaign window), `outfall task-list`, `outfall task-status`,
+`outfall tide-add` (tide-window discharge; overlapping planned
+or active windows on one outfall are refused),
+`outfall tide-list`, `outfall tide-show`, `outfall tide-status`
+(completing requires the actual volume; utilisation is actual
+as a percentage of planned), `outfall compliance` (latest
+inspection and plume verdicts against both consent floors;
+partial coverage or missing data is never compliant),
+`outfall summary`, `outfall trend`, `outfall compare` (rank
+plants by mean dilution ratio to consent), `outfall watchlist`
+(availability or dilution near or below a consent floor,
+partial latest inspection, overdue or never inspected, no
+plume observation), `outfall due` (inspection interval clock
+runs from the latest inspection).
 
 Permit forecasting: `permit-forecast forecast` (recent effluent
 lab trend bucketed by the limit averaging period, projected
