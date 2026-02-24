@@ -122,13 +122,15 @@ def list_campaigns(
     plant_code: str | None = None,
     status: str | None = None,
 ) -> list[Row]:
-    outfall_filter = specs.optional_code(outfall_code, "outfall")
-    plant = specs.optional_code(plant_code, "plant")
-    wanted = specs.optional_choice(status, CAMPAIGN_STATUSES, "status")
-    rows = store.query_all(
+    rows = queries.parent_plant_status_rows(
+        store,
         _SELECT + " WHERE (? IS NULL OR c.outfall_code = ?) AND (? IS NULL OR o.plant_code = ?)"
         " AND (? IS NULL OR c.status = ?) ORDER BY c.starts_on, c.code",
-        (outfall_filter, outfall_filter, plant, plant, wanted, wanted),
+        outfall_code,
+        "outfall",
+        plant_code,
+        status,
+        CAMPAIGN_STATUSES,
     )
     counts = _task_counts(store)
     return [_dress_campaign(row, counts.get(str(row["code"]))) for row in rows]
