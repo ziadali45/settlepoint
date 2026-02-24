@@ -58,3 +58,21 @@ def test_code_row_not_found_names_entity(tanked: Store) -> None:
         queries.code_row(tanked, "SELECT * FROM fuel_tanks WHERE code = ?", "fuel tank", "NOPE")
     assert caught.value.code == "not_found"
     assert caught.value.message == "fuel tank 'NOPE' does not exist"
+
+
+def test_parent_plant_status_rows_filters_parent_first(
+    store: Store, plant: dict[str, object]
+) -> None:
+    from settlepoint import outfall_campaigns
+    from tests.test_outfall import seed_outfall
+
+    seed_outfall(store)
+    outfall_campaigns.create_campaign(
+        store, ACTOR, "CAMP1", "OF1", "Clean", "cleaning", "team", "2026-04-01", "2026-04-30"
+    )
+    rows = outfall_campaigns.list_campaigns(store, "OF1", "NORTH", "planned")
+    assert [row["code"] for row in rows] == ["CAMP1"]
+    assert outfall_campaigns.list_campaigns(store, "OF1", "NORTH", "active") == []
+    with pytest.raises(DomainError) as caught:
+        outfall_campaigns.list_campaigns(store, "not a code!", "also bad!", "bogus")
+    assert caught.value.message.startswith("outfall:")

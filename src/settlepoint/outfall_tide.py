@@ -133,13 +133,15 @@ def list_windows(
     plant_code: str | None = None,
     status: str | None = None,
 ) -> list[Row]:
-    outfall_filter = specs.optional_code(outfall_code, "outfall")
-    plant = specs.optional_code(plant_code, "plant")
-    wanted = specs.optional_choice(status, WINDOW_STATUSES, "status")
-    rows = store.query_all(
+    rows = queries.parent_plant_status_rows(
+        store,
         _SELECT + " WHERE (? IS NULL OR w.outfall_code = ?) AND (? IS NULL OR o.plant_code = ?)"
         " AND (? IS NULL OR w.status = ?) ORDER BY w.opens_at, w.code",
-        (outfall_filter, outfall_filter, plant, plant, wanted, wanted),
+        outfall_code,
+        "outfall",
+        plant_code,
+        status,
+        WINDOW_STATUSES,
     )
     return [_dress(row) for row in rows]
 

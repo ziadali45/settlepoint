@@ -107,6 +107,30 @@ def plant_status_rows(
     return store.query_all(sql, (plant, plant, wanted, wanted))
 
 
+def parent_plant_status_rows(
+    store: Store,
+    sql: str,
+    parent_code: str | None,
+    parent_field: str,
+    plant_code: str | None,
+    status: str | None,
+    statuses: tuple[str, ...],
+) -> list[Row]:
+    """Rows filtered by optional parent, plant and status.
+
+    Child registries reached through a parent asset (campaigns
+    and tide windows through their outfall) share this shape:
+    ``sql`` is a calling-module literal with parent, plant and
+    status placeholder pairs in that order, then its own
+    ``ORDER BY``. Filters validate parent, plant, then status,
+    matching the longhand lists this replaces.
+    """
+    parent = specs.optional_code(parent_code, parent_field)
+    plant = specs.optional_code(plant_code, "plant")
+    wanted = specs.optional_choice(status, statuses, "status")
+    return store.query_all(sql, (parent, parent, plant, plant, wanted, wanted))
+
+
 def code_row(store: Store, sql: str, label: str, code: str) -> Row:
     """One row by code from a dressed-up select, or ``not_found``.
 
