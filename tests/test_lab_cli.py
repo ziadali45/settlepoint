@@ -3,19 +3,12 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any
 
 from settlepoint import csv_export, lab_capacity, lab_methods, lab_uncertainty, transfer
 from settlepoint.store import Store
 from tests.conftest import ACTOR, CliRunner
-
-
-def _ok(cli_ok: CliRunner, command: str) -> Any:
-    return cli_ok(*command.split())
-
-
-def _run(cli: CliRunner, command: str) -> tuple[int, Any]:
-    return cli(*command.split())
+from tests.conftest import cli_command as _run
+from tests.conftest import cli_ok_command as _ok
 
 
 def test_lab_capacity_cli(cli_ok: CliRunner, cli: CliRunner) -> None:
