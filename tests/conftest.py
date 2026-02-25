@@ -6,6 +6,7 @@ import json
 import shlex
 from collections.abc import Callable, Iterator
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -83,6 +84,16 @@ def run_json(db: str, capsys: pytest.CaptureFixture[str], *args: str) -> tuple[i
 
 
 CliRunner = Callable[..., tuple[int, object]]
+
+
+def cli_ok_command(cli_ok: CliRunner, command: str) -> Any:
+    """Run one whitespace-split CLI command string, asserting success."""
+    return cli_ok(*command.split())
+
+
+def cli_command(cli: CliRunner, command: str) -> tuple[int, Any]:
+    """Run one whitespace-split CLI command string; return its exit."""
+    return cli(*command.split())
 
 
 @pytest.fixture()

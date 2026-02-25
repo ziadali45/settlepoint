@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any
 
 from settlepoint import csv_export, transfer
 from settlepoint.permissions import required_role
 from settlepoint.store import Store
 from tests.conftest import CliRunner
+from tests.conftest import cli_command as _run
+from tests.conftest import cli_ok_command as _ok
 
 ADD = (
     "outfall add OF1 --plant NORTH --name NorthSea --receiving-water NorthSea"
@@ -16,14 +17,6 @@ ADD = (
     " --port-diameter-mm 150 --depth-m 18 --min-dilution-factor 100"
     " --min-port-availability-pct 80 --inspection-interval-days 180"
 )
-
-
-def _ok(cli_ok: CliRunner, command: str) -> Any:
-    return cli_ok(*command.split())
-
-
-def _run(cli: CliRunner, command: str) -> tuple[int, Any]:
-    return cli(*command.split())
 
 
 def _seed(cli_ok: CliRunner) -> None:

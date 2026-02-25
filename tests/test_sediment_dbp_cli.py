@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any
 
 import pytest
 
@@ -11,17 +10,11 @@ from settlepoint import csv_export, transfer
 from settlepoint.cli import main
 from settlepoint.store import SCHEMA_VERSION, Store
 from tests.conftest import ACTOR, CliRunner
+from tests.conftest import cli_command as _run
+from tests.conftest import cli_ok_command as _ok
 from tests.test_dbp import seed_results
 from tests.test_flushing import seed_network
 from tests.test_sediment_mgmt import seed_campaigns
-
-
-def _ok(cli_ok: CliRunner, command: str) -> Any:
-    return cli_ok(*command.split())
-
-
-def _run(cli: CliRunner, command: str) -> tuple[int, Any]:
-    return cli(*command.split())
 
 
 def _seed_pipes(cli_ok: CliRunner) -> None:
