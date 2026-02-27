@@ -24,6 +24,7 @@ from settlepoint.schema_optimisation import MIGRATIONS as OPTIMISATION_MIGRATION
 from settlepoint.schema_polishing import MIGRATIONS as POLISHING_MIGRATIONS
 from settlepoint.schema_process import MIGRATIONS as PROCESS_MIGRATIONS
 from settlepoint.schema_pump_chem import MIGRATIONS as PUMP_CHEM_MIGRATIONS
+from settlepoint.schema_rehab import MIGRATIONS as REHAB_MIGRATIONS
 from settlepoint.schema_resilience import MIGRATIONS as RESILIENCE_MIGRATIONS
 from settlepoint.schema_resources import MIGRATIONS as RESOURCES_MIGRATIONS
 from settlepoint.schema_reuse import MIGRATIONS as REUSE_MIGRATIONS
@@ -61,8 +62,9 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
     *SEDIMENT_DBP_MIGRATIONS,
     *TOXICITY_MIGRATIONS,
     *OUTFALL_MIGRATIONS,
+    *REHAB_MIGRATIONS,
 )
 
 # The version a fully migrated database reports; bump with each new
 # migration appended in the era modules.
-SCHEMA_VERSION = 100
+SCHEMA_VERSION = 102
