@@ -16,8 +16,9 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import entities, queries, ranking, specs
-from settlepoint.store import Store
+from settlepoint import entities, queries, ranking, rehab_candidates, specs
+from settlepoint.errors import conflict, duplicate
+from settlepoint.store import Store, require_actor
 
 Row = dict[str, Any]
 SCHEME_STATUSES = (
@@ -110,3 +111,71 @@ def list_schemes(
         (programme, programme, catchment, catchment, wanted, wanted),
     )
     return [_dress_scheme(store, row) for row in rows]
+
+
+def active_scheme_for_pipe(store: Store, pipe_code: str) -> Row | None:
+    """The non-terminal scheme already covering a pipe, if any."""
+    placeholders = ", ".join("?" for _ in TERMINAL_STATUSES)
+    return store.query_one(
+        f"SELECT code, status FROM rehab_schemes WHERE pipe_code = ?"
+        f" AND status NOT IN ({placeholders}) ORDER BY created_at, code LIMIT 1",
+        (pipe_code, *TERMINAL_STATUSES),
+    )
+
+
+def create_scheme(
+    store: Store,
+    actor: str | None,
+    code: str,
+    candidate_code: str,
+    *,
+    programme_code: str | None = None,
+    method: str | None = None,
+    rationale: str = "",
+) -> Row:
+    """Raise a proposed scheme from a scored candidate.
+
+    One live scheme per pipe: a second proposal while work is
+    already proposed, approved, scheduled or delivered would
+    double-count the same length in two programmes.
+    """
+    actor = require_actor(actor)
+    code = specs.require_code(code)
+    chosen = specs.require_choice(method, rehab_candidates.METHODS, "method") if method else None
+    with store.transaction():
+        candidate = rehab_candidates.get_candidate(store, candidate_code)
+        programme = None
+        if programme_code:
+            programme = store.fetch_code("rehab_programmes", "rehab programme", programme_code)
+            if programme["catchment_code"] != candidate["catchment_code"]:
+                raise conflict("candidate belongs to a different catchment than the programme")
+        existing = active_scheme_for_pipe(store, str(candidate["pipe_code"]))
+        if existing is not None:
+            raise conflict(
+                f"pipe {candidate['pipe_code']} already has live scheme {existing['code']}"
+            )
+        if store.exists("rehab_schemes", code):
+            raise duplicate("rehab scheme", code)
+        used_method = chosen or str(candidate["recommended_method"])
+        now = specs.format_datetime(specs.now_utc())
+        store.insert_row(
+            "rehab_schemes",
+            {
+                "code": code,
+                "programme_code": programme["code"] if programme else None,
+                "candidate_code": candidate["code"],
+                "pipe_code": candidate["pipe_code"],
+                "method": used_method,
+                "status": "proposed",
+                "priority_score": candidate["score"],
+                "estimated_cost_cents": rehab_candidates.estimate_cost_cents(
+                    used_method, int(candidate["diameter_mm"]), float(candidate["length_m"])
+                ),
+                "pre_condition_grade": candidate["condition_grade"],
+                "rationale": specs.optional_text(rationale, "rationale"),
+                "created_at": now,
+                "updated_at": now,
+            },
+        )
+        store.audit(actor, "create", "rehab_scheme", code, f"candidate={candidate['code']}")
+    return get_scheme(store, code)
