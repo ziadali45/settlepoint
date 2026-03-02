@@ -17,7 +17,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import cctv, hydraulics, network, network_assets
+from settlepoint import cctv, hydraulics, network, network_assets, queries, specs
+from settlepoint.errors import invalid
 from settlepoint.store import Store
 
 Row = dict[str, Any]
@@ -204,3 +205,104 @@ def hydraulic_deficiency(store: Store, pipe: Row) -> Row:
         "flat": flat,
         "population_equivalent": population,
     }
+
+
+def assess_pipe(
+    store: Store,
+    pipe_code: str,
+    *,
+    criticality: int | None = None,
+    consequence: int | None = None,
+    hydraulic_deficiency_pct: float | None = None,
+    as_of: str | None = None,
+) -> Row:
+    """Score one pipe from live evidence without recording it.
+
+    Criticality and consequence default to the stated derivations
+    and say so; an engineer-supplied grade replaces the derived
+    one. A supplied hydraulic deficiency likewise replaces the
+    capacity-derived figure, for pipes with a modelled shortfall
+    the catchment estimate cannot see.
+    """
+    pipe = network_assets.get_pipe(store, pipe_code)
+    reference = specs.as_of_day(as_of)
+    grade, source, evidence = _condition_evidence(store, str(pipe["code"]))
+    hydraulic = hydraulic_deficiency(store, pipe)
+    derived_criticality = _derived_criticality(pipe, int(hydraulic["population_equivalent"]))
+    derived_consequence, overflows = _derived_consequence(store, pipe)
+    used_criticality = (
+        specs.require_condition_grade(criticality, "criticality")
+        if criticality is not None
+        else derived_criticality
+    )
+    used_consequence = (
+        specs.require_condition_grade(consequence, "consequence")
+        if consequence is not None
+        else derived_consequence
+    )
+    if hydraulic_deficiency_pct is None:
+        deficiency = float(hydraulic["deficiency_pct"])
+    else:
+        deficiency = specs.require_non_negative(
+            hydraulic_deficiency_pct, "hydraulic_deficiency_pct"
+        )
+        if deficiency > 100:
+            raise invalid("hydraulic_deficiency_pct", "must not exceed 100")
+    components = score_components(grade, used_criticality, used_consequence, deficiency)
+    score = total_score(components)
+    method = recommend_method(grade, int(pipe["diameter_mm"]), str(pipe["status"]))
+    return {
+        "pipe_code": pipe["code"],
+        "catchment_code": pipe["catchment_code"],
+        "diameter_mm": pipe["diameter_mm"],
+        "length_m": pipe["length_m"],
+        "material": pipe["material"],
+        "pipe_status": pipe["status"],
+        "as_of": reference.isoformat(),
+        "condition_grade": grade,
+        "condition_source": source,
+        "evidence": evidence,
+        "criticality": used_criticality,
+        "criticality_derived": criticality is None,
+        "consequence": used_consequence,
+        "consequence_derived": consequence is None,
+        "catchment_overflows": overflows,
+        "hydraulic": hydraulic,
+        "hydraulic_deficiency_pct": round(deficiency, 2),
+        "hydraulic_derived": hydraulic_deficiency_pct is None,
+        "weights": WEIGHTS,
+        "components": components,
+        "score": score,
+        "band": score_band(score),
+        "recommended_method": method,
+        "estimated_cost_cents": estimate_cost_cents(
+            method, int(pipe["diameter_mm"]), float(pipe["length_m"])
+        ),
+        "assessed": grade is not None,
+        "partial": grade is None or int(hydraulic["population_equivalent"]) == 0,
+    }
+
+
+_CANDIDATE_SELECT = (
+    "SELECT c.*, p.catchment_code, p.diameter_mm, p.length_m, p.material,"
+    " p.status AS pipe_status FROM rehab_candidates c"
+    " JOIN pipe_segments p ON p.code = c.pipe_code"
+)
+
+
+def _dress_candidate(row: Row) -> Row:
+    row["components"] = score_components(
+        row["condition_grade"],
+        int(row["criticality"]),
+        int(row["consequence"]),
+        float(row["hydraulic_deficiency_pct"]),
+    )
+    row["weights"] = WEIGHTS
+    row["assessed"] = row["condition_grade"] is not None
+    row["estimated_cost"] = specs.format_money(int(row["estimated_cost_cents"]))
+    return row
+
+
+def get_candidate(store: Store, code: str) -> Row:
+    row = queries.code_row(store, _CANDIDATE_SELECT + " WHERE c.code = ?", "rehab candidate", code)
+    return _dress_candidate(row)
