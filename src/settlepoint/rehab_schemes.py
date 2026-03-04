@@ -315,3 +315,106 @@ def select_option(store: Store, actor: str | None, scheme_code: str, method: str
         )
         store.audit(actor, "select", "rehab_scheme", str(scheme["code"]), chosen)
     return get_scheme(store, str(scheme["code"]))
+
+
+def set_scheme_status(
+    store: Store,
+    actor: str | None,
+    code: str,
+    status: str,
+    *,
+    planned_start_on: str | None = None,
+    planned_end_on: str | None = None,
+    delivered_on: str | None = None,
+    actual_cost: str | None = None,
+) -> Row:
+    """Move a scheme through its lifecycle, gating each stage.
+
+    Approval requires a selected method option; scheduling
+    requires planned dates inside any programme window; delivery
+    requires the delivered date (not before the planned start)
+    and the actual cost; verification requires a passing
+    post-rehab verification recorded against the scheme, and
+    stamps ``verified_on`` from that record.
+    """
+    actor = require_actor(actor)
+    target = specs.require_choice(status, SCHEME_STATUSES, "status")
+    start = specs.parse_date(planned_start_on, "planned_start_on") if planned_start_on else None
+    end = specs.parse_date(planned_end_on, "planned_end_on") if planned_end_on else None
+    if start and end and end < start:
+        raise invalid("planned_end_on", "must not precede planned_start_on")
+    delivered = specs.parse_date(delivered_on, "delivered_on") if delivered_on else None
+    actual_cents = (
+        specs.parse_money_cents(actual_cost, "actual_cost") if actual_cost is not None else None
+    )
+    with store.transaction():
+        scheme = get_scheme(store, code)
+        specs.require_transition("rehab scheme", SCHEME_TRANSITIONS, str(scheme["status"]), target)
+        updates: dict[str, Any] = {"status": target}
+        if target == "approved" and scheme["selected_method"] is None:
+            raise conflict("approval needs a selected method option")
+        if target == "scheduled":
+            if start is None or end is None:
+                raise invalid("planned_start_on", "scheduling needs planned start and end dates")
+            if scheme["programme_code"]:
+                programme = store.fetch_code(
+                    "rehab_programmes", "rehab programme", str(scheme["programme_code"])
+                )
+                if start.isoformat() < str(programme["starts_on"]) or end.isoformat() > str(
+                    programme["ends_on"]
+                ):
+                    raise conflict("planned dates fall outside the programme window")
+            updates["planned_start_on"] = start.isoformat()
+            updates["planned_end_on"] = end.isoformat()
+        if target == "delivered":
+            if delivered is None:
+                raise invalid("delivered_on", "delivery needs a delivered date")
+            if actual_cents is None:
+                raise invalid("actual_cost", "delivery needs the actual cost")
+            if scheme["planned_start_on"] and delivered.isoformat() < str(
+                scheme["planned_start_on"]
+            ):
+                raise invalid("delivered_on", "must not precede the planned start")
+            updates["delivered_on"] = delivered.isoformat()
+            updates["actual_cost_cents"] = actual_cents
+        if target == "verified":
+            passing = store.query_one(
+                "SELECT verified_on FROM rehab_verifications"
+                " WHERE scheme_code = ? AND passed = 1"
+                " ORDER BY verified_on DESC, code DESC LIMIT 1",
+                (scheme["code"],),
+            )
+            if passing is None:
+                raise conflict("verification needs a passing post-rehab condition record")
+            updates["verified_on"] = passing["verified_on"]
+        assignments = ", ".join(f"{column} = ?" for column in updates)
+        store.execute(
+            f"UPDATE rehab_schemes SET {assignments}, updated_at = ? WHERE code = ?",
+            (*updates.values(), specs.format_datetime(specs.now_utc()), scheme["code"]),
+        )
+        store.audit(actor, "status", "rehab_scheme", str(scheme["code"]), target)
+    return get_scheme(store, str(scheme["code"]))
+
+
+def scheme_summary(store: Store, catchment_code: str | None = None) -> Row:
+    """Scheme counts, length and spend by lifecycle stage."""
+    schemes = list_schemes(store, catchment_code=catchment_code)
+    by_status: dict[str, int] = {}
+    length_by_status: dict[str, float] = {}
+    for scheme in schemes:
+        stage = str(scheme["status"])
+        by_status[stage] = by_status.get(stage, 0) + 1
+        length_by_status[stage] = length_by_status.get(stage, 0.0) + float(scheme["length_m"])
+    live = [s for s in schemes if s["status"] not in TERMINAL_STATUSES]
+    return {
+        "catchment_code": specs.optional_code(catchment_code, "catchment"),
+        "schemes": len(schemes),
+        "by_status": by_status,
+        "length_m_by_status": {k: round(v, 1) for k, v in sorted(length_by_status.items())},
+        "live_estimated_cost_cents": sum(int(s["estimated_cost_cents"]) for s in live),
+        "delivered_actual_cost_cents": sum(
+            int(s["actual_cost_cents"]) for s in schemes if s["actual_cost_cents"] is not None
+        ),
+        "without_selected_option": [s["code"] for s in live if s["selected_method"] is None],
+        "partial": not schemes or any(s["selected_method"] is None for s in live),
+    }
