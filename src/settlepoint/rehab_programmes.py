@@ -17,7 +17,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import entities, network, queries, ranking, specs
+from settlepoint import entities, network, queries, ranking, rehab_candidates, rehab_schemes, specs
 from settlepoint.errors import conflict, invalid
 from settlepoint.store import Store, require_actor
 
@@ -124,3 +124,122 @@ def create_programme(
         audit_prefix="catchment",
         check=_refuse_decommissioned,
     )
+
+
+def generate_programme(store: Store, actor: str | None, code: str, generated_on: str) -> Row:
+    """Raise proposed schemes for candidates that fit the envelope.
+
+    Candidates are taken in score order; each selected candidate
+    becomes a scheme coded ``<programme>-<pipe>`` with its method
+    options seeded and the recommended method selected, so the
+    programme is approvable as generated. Deferred and excluded
+    candidates are returned with reasons and raise nothing.
+    """
+    actor = require_actor(actor)
+    day = specs.parse_date(generated_on, "generated_on")
+    selected: list[Row] = []
+    deferred: list[Row] = []
+    excluded: list[Row] = []
+    with store.transaction():
+        programme = get_programme(store, code)
+        if programme["status"] != "draft":
+            raise conflict("only a draft programme can be generated")
+        if programme["generated_on"] is not None:
+            raise conflict(f"programme {programme['code']} was already generated")
+        if not str(programme["starts_on"]) <= day.isoformat() <= str(programme["ends_on"]):
+            raise invalid("generated_on", "outside the programme window")
+        remaining = int(programme["budget_cents"])
+        candidates = rehab_candidates.latest_candidates(store, str(programme["catchment_code"]))
+        for candidate in candidates:
+            entry = {
+                "candidate_code": candidate["code"],
+                "pipe_code": candidate["pipe_code"],
+                "score": candidate["score"],
+                "band": candidate["band"],
+                "method": candidate["recommended_method"],
+                "estimated_cost_cents": candidate["estimated_cost_cents"],
+            }
+            if float(candidate["score"]) < float(programme["min_score"]):
+                excluded.append({**entry, "reason": "below_min_score"})
+                continue
+            live = rehab_schemes.active_scheme_for_pipe(store, str(candidate["pipe_code"]))
+            if live is not None:
+                excluded.append({**entry, "reason": f"live_scheme:{live['code']}"})
+                continue
+            if int(candidate["estimated_cost_cents"]) > remaining:
+                deferred.append({**entry, "reason": "over_remaining_envelope"})
+                continue
+            scheme_code = f"{programme['code']}-{candidate['pipe_code']}"[:64]
+            scheme = rehab_schemes.create_scheme(
+                store,
+                actor,
+                scheme_code,
+                str(candidate["code"]),
+                programme_code=str(programme["code"]),
+                rationale=f"generated at score {candidate['score']}",
+            )
+            rehab_schemes.seed_options(store, actor, scheme_code)
+            rehab_schemes.select_option(
+                store, actor, scheme_code, str(candidate["recommended_method"])
+            )
+            remaining -= int(scheme["estimated_cost_cents"])
+            selected.append({**entry, "scheme_code": scheme_code})
+        store.execute(
+            "UPDATE rehab_programmes SET generated_on = ? WHERE code = ?",
+            (day.isoformat(), programme["code"]),
+        )
+        store.audit(
+            actor,
+            "generate",
+            "rehab_programme",
+            str(programme["code"]),
+            f"selected={len(selected)} deferred={len(deferred)}",
+        )
+    refreshed = get_programme(store, str(programme["code"]))
+    return {
+        **refreshed,
+        "selected": selected,
+        "deferred": deferred,
+        "excluded": excluded,
+        "selected_count": len(selected),
+        "deferred_count": len(deferred),
+        "excluded_count": len(excluded),
+        "selected_length_m": round(
+            sum(
+                float(s["length_m"])
+                for s in rehab_schemes.list_schemes(store, programme_code=str(programme["code"]))
+            ),
+            1,
+        ),
+        "partial": not candidates or bool(deferred),
+    }
+
+
+def set_programme_status(store: Store, actor: str | None, code: str, status: str) -> Row:
+    """Move a programme on; completion needs no live schemes."""
+    actor = require_actor(actor)
+    target = specs.require_choice(status, PROGRAMME_STATUSES, "status")
+    with store.transaction():
+        programme = get_programme(store, code)
+        if target == "approved" and programme["generated_on"] is None:
+            raise conflict("an ungenerated programme cannot be approved")
+        if target == "complete":
+            live = [
+                scheme
+                for scheme in rehab_schemes.list_schemes(
+                    store, programme_code=str(programme["code"])
+                )
+                if scheme["status"] not in rehab_schemes.TERMINAL_STATUSES
+            ]
+            if live:
+                raise conflict("programme has schemes not yet verified, rejected or cancelled")
+        return entities.set_status(
+            store,
+            actor,
+            PROGRAMME_REGISTRY,
+            PROGRAMME_TRANSITIONS,
+            PROGRAMME_STATUSES,
+            get_programme,
+            code,
+            target,
+        )
