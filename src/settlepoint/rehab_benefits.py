@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import queries, rehab_schemes, specs
+from settlepoint import queries, ranking, rehab_schemes, specs
 from settlepoint.errors import conflict, duplicate, invalid
 from settlepoint.store import Store, require_actor
 
@@ -116,3 +116,112 @@ def record_verification(
         store, "SELECT * FROM rehab_verifications WHERE code = ?", "rehab verification", code
     )
     return {**_dress_verification(row), **verdict, "scheme_status": scheme["status"]}
+
+
+def collapses_avoided_estimate(
+    pre_grade: int, post_grade: int, length_m: float, horizon_years: float
+) -> Row:
+    """Expected collapses avoided over the horizon, basis stated.
+
+    Expected value only: hazard difference per kilometre-year
+    times length in kilometres times years. A post grade no
+    better than the pre grade avoids nothing, however long the
+    horizon, and the estimate is floored at zero rather than
+    reported negative.
+    """
+    pre_hazard = COLLAPSE_HAZARD_PER_KM_YEAR[pre_grade]
+    post_hazard = COLLAPSE_HAZARD_PER_KM_YEAR[post_grade]
+    avoided = max(0.0, (pre_hazard - post_hazard) * (length_m / 1000.0) * horizon_years)
+    return {
+        "collapses_avoided": round(avoided, 4),
+        "pre_hazard_per_km_year": pre_hazard,
+        "post_hazard_per_km_year": post_hazard,
+        "basis": (
+            f"hazard grade {pre_grade} {pre_hazard}/km-year less grade {post_grade} "
+            f"{post_hazard}/km-year, over {length_m:g} m and {horizon_years:g} years"
+        ),
+    }
+
+
+def _dress_benefit(row: Row) -> Row:
+    before = float(row["infiltration_before_l_s"])
+    after = float(row["infiltration_after_l_s"])
+    reduction = before - after
+    row["infiltration_reduction_l_s"] = round(reduction, 3)
+    row["infiltration_reduction_pct"] = ranking.pct(reduction, before)
+    row["infiltration_reduction_m3_year"] = round(reduction * SECONDS_PER_YEAR / 1000.0, 1)
+    return row
+
+
+def list_benefits(store: Store, scheme_code: str) -> list[Row]:
+    scheme = rehab_schemes.get_scheme(store, scheme_code)
+    rows = store.query_all(
+        "SELECT * FROM rehab_benefits WHERE scheme_code = ? ORDER BY measured_on, code",
+        (scheme["code"],),
+    )
+    return [_dress_benefit(row) for row in rows]
+
+
+def record_benefit(
+    store: Store,
+    actor: str | None,
+    code: str,
+    scheme_code: str,
+    measured_on: str,
+    infiltration_before_l_s: float,
+    infiltration_after_l_s: float,
+    *,
+    horizon_years: float = 25.0,
+    basis: str = "",
+) -> Row:
+    """Track measured infiltration benefit for a verified scheme.
+
+    The collapses-avoided figure is computed from the scheme's
+    pre grade and its latest passing verification grade; a
+    caller basis is appended to, never replaces, the stated
+    hazard basis. Infiltration may rise -- that is reported as
+    measured, with a negative reduction.
+    """
+    actor = require_actor(actor)
+    code = specs.require_code(code)
+    day = specs.parse_date(measured_on, "measured_on")
+    before = specs.require_non_negative(infiltration_before_l_s, "infiltration_before_l_s")
+    after = specs.require_non_negative(infiltration_after_l_s, "infiltration_after_l_s")
+    horizon = specs.require_positive(horizon_years, "horizon_years")
+    if horizon > 100:
+        raise invalid("horizon_years", "must not exceed 100")
+    with store.transaction():
+        scheme = rehab_schemes.get_scheme(store, scheme_code)
+        if scheme["status"] != "verified":
+            raise conflict("benefit is tracked once the scheme is verified")
+        if day.isoformat() < str(scheme["verified_on"]):
+            raise invalid("measured_on", "must not precede verification")
+        if scheme["pre_condition_grade"] is None:
+            raise conflict("scheme has no pre-rehab grade for a collapses estimate")
+        passing = [row for row in list_verifications(store, str(scheme["code"])) if row["passed"]]
+        post_grade = int(passing[-1]["post_condition_grade"])
+        estimate = collapses_avoided_estimate(
+            int(scheme["pre_condition_grade"]), post_grade, float(scheme["length_m"]), horizon
+        )
+        stated_basis = str(estimate["basis"])
+        if basis.strip():
+            stated_basis = f"{stated_basis}; {specs.optional_text(basis, 'basis')}"
+        if store.exists("rehab_benefits", code):
+            raise duplicate("rehab benefit", code)
+        store.insert_row(
+            "rehab_benefits",
+            {
+                "code": code,
+                "scheme_code": scheme["code"],
+                "measured_on": day.isoformat(),
+                "infiltration_before_l_s": before,
+                "infiltration_after_l_s": after,
+                "collapses_avoided": estimate["collapses_avoided"],
+                "horizon_years": horizon,
+                "basis": stated_basis,
+                "created_at": specs.format_datetime(specs.now_utc()),
+            },
+        )
+        store.audit(actor, "benefit", "rehab_scheme", str(scheme["code"]), code)
+    rows = list_benefits(store, str(scheme["code"]))
+    return next(row for row in rows if row["code"] == code)
