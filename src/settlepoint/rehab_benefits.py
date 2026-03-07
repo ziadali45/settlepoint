@@ -324,3 +324,80 @@ def rehab_trend(store: Store, catchment_code: str) -> Row:
         "months": [months[key] for key in sorted(months)],
         "partial": not months,
     }
+
+
+def rehab_compare(store: Store, since: str, until: str) -> Row:
+    """Rank catchments by measured infiltration reduction."""
+    start, end = specs.require_date_range(since, until)
+    rows = [r for r in _benefit_rows(store, None, None) if start <= str(r["measured_on"]) <= end]
+    by_catchment: dict[str, Row] = {}
+    for row in rows:
+        entry = by_catchment.setdefault(
+            str(row["catchment_code"]),
+            {
+                "catchment_code": row["catchment_code"],
+                "plant_code": row["plant_code"],
+                "measurements": 0,
+                "infiltration_reduction_m3_year": 0.0,
+                "collapses_avoided": 0.0,
+            },
+        )
+        entry["measurements"] = int(entry["measurements"]) + 1
+        entry["infiltration_reduction_m3_year"] = round(
+            float(entry["infiltration_reduction_m3_year"])
+            + float(row["infiltration_reduction_m3_year"]),
+            1,
+        )
+        entry["collapses_avoided"] = round(
+            float(entry["collapses_avoided"]) + float(row["collapses_avoided"]), 4
+        )
+    ranked = sorted(
+        by_catchment.values(),
+        key=lambda r: (-float(r["infiltration_reduction_m3_year"]), str(r["catchment_code"])),
+    )
+    return {
+        "since": start,
+        "until": end,
+        "catchments": ranked,
+        "best_catchment": ranked[0]["catchment_code"] if ranked else None,
+        "partial": not ranked,
+    }
+
+
+def rehab_watchlist(
+    store: Store, catchment_code: str | None = None, as_of: str | None = None
+) -> Row:
+    """Schemes stuck between stages or delivered unverified."""
+    reference = specs.as_of_day(as_of)
+    schemes = rehab_schemes.list_schemes(store, catchment_code=catchment_code)
+    entries = []
+    for scheme in schemes:
+        reasons = []
+        if scheme["status"] == "delivered":
+            reasons.append("delivered_unverified")
+        if scheme["status"] in ("proposed", "approved") and scheme["selected_method"] is None:
+            reasons.append("no_selected_option")
+        if (
+            scheme["status"] == "scheduled"
+            and scheme["planned_end_on"]
+            and str(scheme["planned_end_on"]) < reference.isoformat()
+        ):
+            reasons.append("past_planned_end")
+        if reasons:
+            entries.append(
+                {
+                    "scheme_code": scheme["code"],
+                    "pipe_code": scheme["pipe_code"],
+                    "catchment_code": scheme["catchment_code"],
+                    "status": scheme["status"],
+                    "priority_score": scheme["priority_score"],
+                    "reasons": reasons,
+                }
+            )
+    entries.sort(key=lambda e: (-float(e["priority_score"]), str(e["scheme_code"])))
+    return {
+        "catchment_code": specs.optional_code(catchment_code, "catchment"),
+        "as_of": reference.isoformat(),
+        "schemes": entries,
+        "partial": not schemes,
+    }
