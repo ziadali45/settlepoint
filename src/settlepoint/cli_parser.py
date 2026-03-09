@@ -34,6 +34,7 @@ from settlepoint.cli_parser_ops import register_operations
 from settlepoint.cli_parser_outfall import register_outfall
 from settlepoint.cli_parser_process import register_process
 from settlepoint.cli_parser_pump_chem import register_chem_supply, register_pump_opt
+from settlepoint.cli_parser_rehab import register_rehab
 from settlepoint.cli_parser_resilience import register_cctv, register_resilience
 from settlepoint.cli_parser_resources import register_resources
 from settlepoint.cli_parser_reuse import register_reuse, register_valorisation
@@ -115,6 +116,7 @@ def build_parser() -> argparse.ArgumentParser:
     register_dbp(sub, leaf, group)
     register_toxicity(sub, leaf, group)
     register_outfall(sub, leaf, group)
+    register_rehab(sub, leaf, group)
     return parser
 
 
