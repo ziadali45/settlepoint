@@ -345,6 +345,8 @@ SUPERVISOR_HANDLERS = frozenset(
         "outfall_campaign_status",
         "outfall_consent",
         "outfall_status",
+        "rehab_programme_status",
+        "rehab_scheme_status",
     }
 )
 

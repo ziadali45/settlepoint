@@ -266,6 +266,12 @@ _TABLE_ORDER: tuple[str, ...] = (
     "outfall_campaigns",
     "outfall_campaign_tasks",
     "tide_discharge_windows",
+    "rehab_candidates",
+    "rehab_programmes",
+    "rehab_schemes",
+    "rehab_method_options",
+    "rehab_verifications",
+    "rehab_benefits",
     "audit_log",
 )
 
