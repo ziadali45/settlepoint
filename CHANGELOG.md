@@ -22,6 +22,17 @@
   discharge scheduling with overlap refusal and measured
   utilisation; compliance, summary, trend, compare, due and
   watchlist reporting.
+- Sewer rehabilitation prioritisation depth: recorded candidate
+  assessments scoring condition (worse of inspection and CCTV),
+  criticality, consequence of failure and hydraulic deficiency
+  with stated weights; budget-envelope programme generation in
+  score order with deferred and excluded candidates named;
+  patch/lining/replacement method-selection records compared on
+  whole-life cost; scheme lifecycle from proposed to verified
+  with stage gates and post-rehab condition verification; and
+  benefit tracking in measured infiltration reduction beside a
+  collapses-avoided estimate on stated grade hazards. CSV
+  datasets for candidates, schemes and benefits.
 
 ## 0.10.0
 
