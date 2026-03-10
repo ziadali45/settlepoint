@@ -50,7 +50,8 @@ abatement_savings, sludge_storage_levels, sludge_logistics_assignments,
 sediment_surveys, cleansing_package_items, dbp_results,
 dbp_investigations, toxicity_tests, toxicity_dilutions,
 toxicity_retests, diffuser_inspections, plume_observations,
-tide_discharge_windows; optional
+tide_discharge_windows, rehab_candidates, rehab_schemes,
+rehab_benefits; optional
 `--plant`/`--since`/`--until` filters),
 `import`, `backup`,
 `restore`, `audit`. Roles: `role set`, `role list`, `role remove`
@@ -799,6 +800,36 @@ plants by mean dilution ratio to consent), `outfall watchlist`
 partial latest inspection, overdue or never inspected, no
 plume observation), `outfall due` (inspection interval clock
 runs from the latest inspection).
+
+Sewer rehabilitation: `rehab candidate-assess` (score one pipe
+from the worse of latest inspection/CCTV grade 35, criticality
+20, consequence of failure 25 and hydraulic deficiency 20 from
+peak-DWF utilisation of Manning capacity; exit 1 when partial
+or high/critical), `rehab candidate-add` (snapshot the score;
+overrides need a written basis), `rehab candidate-list`,
+`rehab candidate-show`, `rehab ranking` (latest candidate per
+pipe, unassessed pipes named), `rehab programme-add` (catchment
+budget envelope with minimum score), `rehab programme-list`,
+`rehab programme-show` (envelope committed/remaining; exit 1
+before generation), `rehab programme-generate` (score-order
+schemes inside the envelope, deferred and excluded candidates
+named with reasons; once only), `rehab programme-status`
+(supervisor; approval needs generation, completion needs no
+live schemes), `rehab scheme-add`, `rehab scheme-list`,
+`rehab scheme-show` (exit 1 without a selected option),
+`rehab scheme-status` (supervisor; proposed, approved,
+scheduled, delivered, verified with stage gates),
+`rehab option-seed` (patch/lining/replacement from stated
+profiles), `rehab option-add`, `rehab option-select` (reprices
+the scheme; proposed stage only), `rehab options` (whole-life
+cost per design-life year), `rehab verify-add` (post-rehab
+grade; passes at grade at most 2 and improved, exit 1 on a
+failing record), `rehab benefit-add` (measured infiltration
+before/after with collapses-avoided estimate on stated grade
+hazards), `rehab benefits` (latest per scheme, never summed
+per visit), `rehab summary`, `rehab trend`, `rehab compare`
+(rank catchments by infiltration reduction), `rehab watchlist`
+(delivered unverified, no selected option, past planned end).
 
 Permit forecasting: `permit-forecast forecast` (recent effluent
 lab trend bucketed by the limit averaging period, projected
