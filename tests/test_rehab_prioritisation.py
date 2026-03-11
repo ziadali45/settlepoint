@@ -9,6 +9,7 @@ from settlepoint import (
     network,
     network_assets,
     network_events,
+    rehab_benefits,
     rehab_candidates,
     rehab_programmes,
     rehab_schemes,
@@ -252,3 +253,90 @@ def test_scheme_lifecycle_gates(store: Store, seeded: None) -> None:
     with pytest.raises(DomainError):
         # No passing verification yet.
         rehab_schemes.set_scheme_status(store, ACTOR, "PROG-PMID", "verified")
+
+
+def _delivered(store: Store) -> None:
+    _record_all(store)
+    _programme(store)
+    rehab_programmes.generate_programme(store, ACTOR, "PROG", "2026-02-15")
+    rehab_schemes.set_scheme_status(store, ACTOR, "PROG-PMID", "approved")
+    rehab_schemes.set_scheme_status(
+        store,
+        ACTOR,
+        "PROG-PMID",
+        "scheduled",
+        planned_start_on="2026-04-01",
+        planned_end_on="2026-05-01",
+    )
+    rehab_schemes.set_scheme_status(
+        store, ACTOR, "PROG-PMID", "delivered", delivered_on="2026-04-20", actual_cost="61000.00"
+    )
+
+
+def test_verification_pass_and_fail(store: Store, seeded: None) -> None:
+    _delivered(store)
+    watch = rehab_benefits.rehab_watchlist(store, "NE", as_of="2026-04-21")
+    assert watch["schemes"][0]["reasons"] == ["delivered_unverified"]
+    failing = rehab_benefits.record_verification(
+        store, ACTOR, "V1", "PROG-PMID", "2026-04-25", "cctv", 3, inspector="sam"
+    )
+    assert failing["passed"] is False
+    assert failing["grade_improvement"] == 1
+    with pytest.raises(DomainError):
+        rehab_schemes.set_scheme_status(store, ACTOR, "PROG-PMID", "verified")
+    passing = rehab_benefits.record_verification(
+        store, ACTOR, "V2", "PROG-PMID", "2026-05-02", "cctv", 2, infiltration_l_s=1.0
+    )
+    assert passing["passed"] is True
+    verified = rehab_schemes.set_scheme_status(store, ACTOR, "PROG-PMID", "verified")
+    assert verified["verified_on"] == "2026-05-02"
+    assert len(rehab_benefits.list_verifications(store, "PROG-PMID")) == 2
+
+
+def test_benefit_tracking_with_stated_basis(store: Store, seeded: None) -> None:
+    _delivered(store)
+    with pytest.raises(DomainError):
+        # Benefit before verification is refused.
+        rehab_benefits.record_benefit(store, ACTOR, "B0", "PROG-PMID", "2026-04-21", 4.0, 1.0)
+    rehab_benefits.record_verification(store, ACTOR, "V1", "PROG-PMID", "2026-05-02", "cctv", 2)
+    rehab_schemes.set_scheme_status(store, ACTOR, "PROG-PMID", "verified")
+    benefit = rehab_benefits.record_benefit(
+        store, ACTOR, "B1", "PROG-PMID", "2026-06-01", 4.0, 1.0, horizon_years=25.0
+    )
+    assert benefit["infiltration_reduction_l_s"] == 3.0
+    assert benefit["infiltration_reduction_pct"] == 75.0
+    assert benefit["infiltration_reduction_m3_year"] == 94672.8
+    # (0.05 - 0.004)/km-year over 0.08 km and 25 years.
+    assert benefit["collapses_avoided"] == 0.092
+    assert "hazard grade 4 0.05/km-year" in benefit["basis"]
+    # A second measurement replaces, not adds to, the summary.
+    rehab_benefits.record_benefit(store, ACTOR, "B2", "PROG-PMID", "2026-09-01", 4.0, 0.5)
+    summary = rehab_benefits.benefit_summary(store, catchment_code="NE")
+    assert summary["measurements"] == 2
+    assert summary["schemes"] == 1
+    assert summary["infiltration_reduction_l_s"] == 3.5
+    assert summary["collapses_avoided"] == 0.092
+    estimate = rehab_benefits.collapses_avoided_estimate(2, 4, 100.0, 25.0)
+    assert estimate["collapses_avoided"] == 0.0
+
+
+def test_rehab_reports(store: Store, seeded: None) -> None:
+    _delivered(store)
+    rehab_benefits.record_verification(store, ACTOR, "V1", "PROG-PMID", "2026-05-02", "cctv", 1)
+    rehab_schemes.set_scheme_status(store, ACTOR, "PROG-PMID", "verified")
+    rehab_benefits.record_benefit(store, ACTOR, "B1", "PROG-PMID", "2026-06-01", 4.0, 1.0)
+    summary = rehab_benefits.rehab_summary(store, "NE", "2026-01-01", "2026-12-31")
+    assert summary["by_status"] == {"verified": 1}
+    assert summary["benefit_schemes_in_window"] == 1
+    assert summary["infiltration_reduction_m3_year"] == 94672.8
+    assert summary["partial"] is False
+    trend = rehab_benefits.rehab_trend(store, "NE")
+    assert trend["months"] == [
+        {"month": "2026-06", "measurements": 1, "infiltration_reduction_m3_year": 94672.8}
+    ]
+    compared = rehab_benefits.rehab_compare(store, "2026-01-01", "2026-12-31")
+    assert compared["best_catchment"] == "NE"
+    assert compared["catchments"][0]["plant_code"] == "NORTH"
+    empty = rehab_benefits.rehab_compare(store, "2025-01-01", "2025-12-31")
+    assert empty["partial"] is True
+    assert empty["best_catchment"] is None
