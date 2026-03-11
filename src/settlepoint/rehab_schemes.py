@@ -191,7 +191,7 @@ def _insert_option(
     disruption: int,
     rationale: str,
 ) -> None:
-    store.insert_row(
+    store.insert_reading(
         "rehab_method_options",
         {
             "scheme_code": scheme["code"],

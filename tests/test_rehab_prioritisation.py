@@ -4,7 +4,15 @@ from __future__ import annotations
 
 import pytest
 
-from settlepoint import cctv, network, network_assets, network_events, rehab_candidates
+from settlepoint import (
+    cctv,
+    network,
+    network_assets,
+    network_events,
+    rehab_candidates,
+    rehab_programmes,
+    rehab_schemes,
+)
 from settlepoint.errors import DomainError
 from settlepoint.store import Store
 from tests.conftest import ACTOR
@@ -127,3 +135,120 @@ def test_candidate_ranking_names_unassessed(store: Store, seeded: None) -> None:
     refreshed = rehab_candidates.candidate_ranking(store, "NE", as_of="2026-03-02")
     assert refreshed["total_candidates"] == 2
     assert refreshed["candidates"][0]["pipe_code"] == "POLD"
+
+
+def _programme(store: Store, budget: str = "300000.00") -> dict[str, object]:
+    return rehab_programmes.create_programme(
+        store,
+        ACTOR,
+        "PROG",
+        "NE",
+        "2026 rehab",
+        2026,
+        budget,
+        "2026-01-01",
+        "2026-12-31",
+        programme_min_score=50.0,
+    )
+
+
+def test_programme_generation_respects_envelope(store: Store, seeded: None) -> None:
+    _record_all(store)
+    programme = _programme(store)
+    assert programme["partial"] is True  # not yet generated
+    with pytest.raises(DomainError):
+        rehab_programmes.set_programme_status(store, ACTOR, "PROG", "approved")
+    generated = rehab_programmes.generate_programme(store, ACTOR, "PROG", "2026-02-15")
+    # PMID (73.75, $56k) fits; POLD (68.75, $260k) exceeds the
+    # remaining $244k and is deferred; the rest score under 50.
+    assert [row["pipe_code"] for row in generated["selected"]] == ["PMID"]
+    assert [row["pipe_code"] for row in generated["deferred"]] == ["POLD"]
+    assert generated["deferred"][0]["reason"] == "over_remaining_envelope"
+    assert {row["pipe_code"] for row in generated["excluded"]} == {"PNEW", "PUNK"}
+    assert generated["committed_cents"] == 5_600_000
+    assert generated["remaining_cents"] == 30_000_000 - 5_600_000
+    scheme = rehab_schemes.get_scheme(store, "PROG-PMID")
+    assert scheme["status"] == "proposed"
+    assert scheme["selected_method"] == "lining"
+    assert scheme["options"] == 3
+    with pytest.raises(DomainError):
+        rehab_programmes.generate_programme(store, ACTOR, "PROG", "2026-02-16")
+    approved = rehab_programmes.set_programme_status(store, ACTOR, "PROG", "approved")
+    assert approved["status"] == "approved"
+
+
+def test_programme_generation_excludes_live_scheme(store: Store, seeded: None) -> None:
+    _record_all(store)
+    rehab_schemes.create_scheme(store, ACTOR, "MANUAL", "C-MID")
+    _programme(store, budget="900000.00")
+    generated = rehab_programmes.generate_programme(store, ACTOR, "PROG", "2026-02-15")
+    reasons = {row["pipe_code"]: row["reason"] for row in generated["excluded"]}
+    assert reasons["PMID"] == "live_scheme:MANUAL"
+    assert [row["pipe_code"] for row in generated["selected"]] == ["POLD"]
+
+
+def test_method_options_whole_life_and_selection(store: Store, seeded: None) -> None:
+    _record_all(store)
+    rehab_schemes.create_scheme(store, ACTOR, "SCH", "C-MID")
+    with pytest.raises(DomainError):
+        # Approval is gated on a selected option.
+        rehab_schemes.set_scheme_status(store, ACTOR, "SCH", "approved")
+    options = rehab_schemes.seed_options(store, ACTOR, "SCH")
+    by_method = {row["method"]: row for row in options}
+    assert by_method["patch"]["estimated_cost_cents"] == 20 * 26_000
+    assert by_method["lining"]["estimated_cost_cents"] == 80 * 70_000
+    assert by_method["replacement"]["estimated_cost_cents"] == 80 * 150_000
+    # Cheapest per design-life year first: patch 520k/25y.
+    assert options[0]["method"] == "patch"
+    assert options[0]["cost_per_life_year_cents"] == 20_800
+    with pytest.raises(DomainError):
+        rehab_schemes.seed_options(store, ACTOR, "SCH")
+    selected = rehab_schemes.select_option(store, ACTOR, "SCH", "replacement")
+    assert selected["method"] == "replacement"
+    assert selected["estimated_cost_cents"] == 80 * 150_000
+    rehab_schemes.set_scheme_status(store, ACTOR, "SCH", "approved")
+    with pytest.raises(DomainError):
+        rehab_schemes.select_option(store, ACTOR, "SCH", "patch")
+
+
+def test_scheme_lifecycle_gates(store: Store, seeded: None) -> None:
+    _record_all(store)
+    _programme(store)
+    rehab_programmes.generate_programme(store, ACTOR, "PROG", "2026-02-15")
+    with pytest.raises(DomainError):
+        rehab_schemes.set_scheme_status(store, ACTOR, "PROG-PMID", "scheduled")
+    rehab_schemes.set_scheme_status(store, ACTOR, "PROG-PMID", "approved")
+    with pytest.raises(DomainError):
+        # No planned dates.
+        rehab_schemes.set_scheme_status(store, ACTOR, "PROG-PMID", "scheduled")
+    with pytest.raises(DomainError):
+        # Outside the programme window.
+        rehab_schemes.set_scheme_status(
+            store,
+            ACTOR,
+            "PROG-PMID",
+            "scheduled",
+            planned_start_on="2027-01-05",
+            planned_end_on="2027-02-01",
+        )
+    scheduled = rehab_schemes.set_scheme_status(
+        store,
+        ACTOR,
+        "PROG-PMID",
+        "scheduled",
+        planned_start_on="2026-04-01",
+        planned_end_on="2026-05-01",
+    )
+    assert scheduled["planned_start_on"] == "2026-04-01"
+    with pytest.raises(DomainError):
+        rehab_schemes.set_scheme_status(
+            store, ACTOR, "PROG-PMID", "delivered", delivered_on="2026-04-20"
+        )
+    delivered = rehab_schemes.set_scheme_status(
+        store, ACTOR, "PROG-PMID", "delivered", delivered_on="2026-04-20", actual_cost="61000.00"
+    )
+    assert delivered["actual_cost_cents"] == 6_100_000
+    assert delivered["cost_variance_pct"] == 8.9
+    with pytest.raises(DomainError):
+        # No passing verification yet.
+        rehab_schemes.set_scheme_status(store, ACTOR, "PROG-PMID", "verified")
