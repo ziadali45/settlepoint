@@ -80,7 +80,9 @@ def record_verification(
     day = specs.parse_date(verified_on, "verified_on")
     method = specs.require_choice(verification_method, VERIFICATION_METHODS, "method")
     grade = specs.require_condition_grade(post_condition_grade, "post_condition_grade")
-    infiltration = specs.optional_non_negative(infiltration_l_s, "infiltration_l_s")
+    infiltration = specs.optional_non_negative({"infiltration_l_s": infiltration_l_s})[
+        "infiltration_l_s"
+    ]
     with store.transaction():
         scheme = rehab_schemes.get_scheme(store, scheme_code)
         if scheme["status"] not in ("delivered", "verified"):
