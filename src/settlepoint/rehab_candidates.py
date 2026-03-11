@@ -331,7 +331,9 @@ def record_candidate(
     actor = require_actor(actor)
     code = specs.require_code(code)
     day = specs.parse_date(assessed_on, "assessed_on")
-    infiltration = specs.optional_non_negative(infiltration_l_s, "infiltration_l_s")
+    infiltration = specs.optional_non_negative({"infiltration_l_s": infiltration_l_s})[
+        "infiltration_l_s"
+    ]
     overrides = any(
         value is not None for value in (criticality, consequence, hydraulic_deficiency_pct)
     )
