@@ -109,6 +109,9 @@ def test_lab_results_csv_and_bad_dataset(
         "diffuser_inspections",
         "plume_observations",
         "tide_discharge_windows",
+        "rehab_candidates",
+        "rehab_schemes",
+        "rehab_benefits",
     }
 
 
