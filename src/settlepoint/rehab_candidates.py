@@ -23,7 +23,6 @@ from settlepoint.store import Store, require_actor
 
 Row = dict[str, Any]
 METHODS = ("patch", "lining", "replacement")
-CONDITION_SOURCES = ("inspection", "cctv", "both", "none")
 WEIGHTS = {"condition": 35.0, "criticality": 20.0, "consequence": 25.0, "hydraulic": 20.0}
 # Utilisation at which hydraulic deficiency starts to score, and
 # the utilisation at which it scores in full.
@@ -76,8 +75,6 @@ def recommend_method(condition_grade: int | None, diameter_mm: int, pipe_status:
         return "replacement"
     if condition_grade == 4:
         return "replacement" if diameter_mm >= 1200 else "lining"
-    if condition_grade == 3:
-        return "patch"
     return "patch"
 
 

@@ -158,6 +158,7 @@ def generate_programme(store: Store, actor: str | None, code: str, generated_on:
                 "band": candidate["band"],
                 "method": candidate["recommended_method"],
                 "estimated_cost_cents": candidate["estimated_cost_cents"],
+                "length_m": candidate["length_m"],
             }
             if float(candidate["score"]) < float(programme["min_score"]):
                 excluded.append({**entry, "reason": "below_min_score"})
@@ -204,13 +205,7 @@ def generate_programme(store: Store, actor: str | None, code: str, generated_on:
         "selected_count": len(selected),
         "deferred_count": len(deferred),
         "excluded_count": len(excluded),
-        "selected_length_m": round(
-            sum(
-                float(s["length_m"])
-                for s in rehab_schemes.list_schemes(store, programme_code=str(programme["code"]))
-            ),
-            1,
-        ),
+        "selected_length_m": ranking.total(selected, "length_m", 1),
         "partial": not candidates or bool(deferred),
     }
 

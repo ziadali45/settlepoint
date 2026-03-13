@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import entities, queries, ranking, rehab_candidates, specs
+from settlepoint import queries, ranking, rehab_candidates, specs
 from settlepoint.errors import conflict, duplicate, invalid
 from settlepoint.store import Store, require_actor
 
@@ -40,7 +40,6 @@ SCHEME_TRANSITIONS: dict[str, tuple[str, ...]] = {
     "cancelled": (),
 }
 TERMINAL_STATUSES = ("verified", "rejected", "cancelled")
-SCHEME_REGISTRY = entities.Registry("rehab_schemes", "rehab scheme", "rehab_scheme")
 _SCHEME_SELECT = (
     "SELECT s.*, p.catchment_code, p.diameter_mm, p.length_m, p.material,"
     " c.score AS candidate_score, c.band AS candidate_band,"

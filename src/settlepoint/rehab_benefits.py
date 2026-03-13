@@ -309,52 +309,39 @@ def rehab_summary(store: Store, catchment_code: str, since: str, until: str) -> 
 def rehab_trend(store: Store, catchment_code: str) -> Row:
     """Monthly verified schemes and benefit measurements."""
     rows = _benefit_rows(store, catchment_code, None)
-    months: dict[str, Row] = {}
-    for row in rows:
-        month = str(row["measured_on"])[:7]
-        entry = months.setdefault(
-            month, {"month": month, "measurements": 0, "infiltration_reduction_m3_year": 0.0}
-        )
-        entry["measurements"] = int(entry["measurements"]) + 1
-        entry["infiltration_reduction_m3_year"] = round(
-            float(entry["infiltration_reduction_m3_year"])
-            + float(row["infiltration_reduction_m3_year"]),
-            1,
-        )
-    return {
-        "catchment_code": catchment_code,
-        "months": [months[key] for key in sorted(months)],
-        "partial": not months,
-    }
+    months = [
+        {
+            "month": month,
+            "measurements": len(group),
+            "infiltration_reduction_m3_year": ranking.total(
+                group, "infiltration_reduction_m3_year", 1
+            ),
+        }
+        for month, group in ranking.monthly_groups(rows, "measured_on")
+    ]
+    return {"catchment_code": catchment_code, "months": months, "partial": not months}
 
 
 def rehab_compare(store: Store, since: str, until: str) -> Row:
     """Rank catchments by measured infiltration reduction."""
     start, end = specs.require_date_range(since, until)
     rows = [r for r in _benefit_rows(store, None, None) if start <= str(r["measured_on"]) <= end]
-    by_catchment: dict[str, Row] = {}
+    grouped: dict[str, list[Row]] = {}
     for row in rows:
-        entry = by_catchment.setdefault(
-            str(row["catchment_code"]),
-            {
-                "catchment_code": row["catchment_code"],
-                "plant_code": row["plant_code"],
-                "measurements": 0,
-                "infiltration_reduction_m3_year": 0.0,
-                "collapses_avoided": 0.0,
-            },
-        )
-        entry["measurements"] = int(entry["measurements"]) + 1
-        entry["infiltration_reduction_m3_year"] = round(
-            float(entry["infiltration_reduction_m3_year"])
-            + float(row["infiltration_reduction_m3_year"]),
-            1,
-        )
-        entry["collapses_avoided"] = round(
-            float(entry["collapses_avoided"]) + float(row["collapses_avoided"]), 4
-        )
+        grouped.setdefault(str(row["catchment_code"]), []).append(row)
     ranked = sorted(
-        by_catchment.values(),
+        (
+            {
+                "catchment_code": code,
+                "plant_code": group[0]["plant_code"],
+                "measurements": len(group),
+                "infiltration_reduction_m3_year": ranking.total(
+                    group, "infiltration_reduction_m3_year", 1
+                ),
+                "collapses_avoided": ranking.total(group, "collapses_avoided", 4),
+            }
+            for code, group in grouped.items()
+        ),
         key=lambda r: (-float(r["infiltration_reduction_m3_year"]), str(r["catchment_code"])),
     )
     return {
