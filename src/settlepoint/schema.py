@@ -23,6 +23,7 @@ from settlepoint.schema_outfall import MIGRATIONS as OUTFALL_MIGRATIONS
 from settlepoint.schema_optimisation import MIGRATIONS as OPTIMISATION_MIGRATIONS
 from settlepoint.schema_polishing import MIGRATIONS as POLISHING_MIGRATIONS
 from settlepoint.schema_process import MIGRATIONS as PROCESS_MIGRATIONS
+from settlepoint.schema_permit_forecast import MIGRATIONS as PERMIT_FORECAST_MIGRATIONS
 from settlepoint.schema_pump_chem import MIGRATIONS as PUMP_CHEM_MIGRATIONS
 from settlepoint.schema_rehab import MIGRATIONS as REHAB_MIGRATIONS
 from settlepoint.schema_resilience import MIGRATIONS as RESILIENCE_MIGRATIONS
@@ -63,8 +64,9 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
     *TOXICITY_MIGRATIONS,
     *OUTFALL_MIGRATIONS,
     *REHAB_MIGRATIONS,
+    *PERMIT_FORECAST_MIGRATIONS,
 )
 
 # The version a fully migrated database reports; bump with each new
 # migration appended in the era modules.
-SCHEMA_VERSION = 102
+SCHEMA_VERSION = 104
