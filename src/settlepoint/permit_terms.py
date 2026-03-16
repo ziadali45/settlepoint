@@ -194,7 +194,7 @@ def set_term_status(store: Store, actor: str | None, code: str, status: str) -> 
     with store.transaction():
         term = get_term(store, code)
         specs.require_transition(
-            "permit limit term", str(term["status"]), status, TERM_TRANSITIONS
+            "permit limit term", TERM_TRANSITIONS, str(term["status"]), status
         )
         if status == "active":
             clash = _overlapping_active(store, term)
