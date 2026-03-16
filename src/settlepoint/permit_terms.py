@@ -135,3 +135,145 @@ def create_term(
 
 def get_term(store: Store, code: str) -> Row:
     return store.fetch_code("permit_limit_terms", "permit limit term", code)
+
+
+def list_terms(
+    store: Store,
+    permit_code: str | None = None,
+    parameter: str | None = None,
+    status: str | None = None,
+    limit_kind: str | None = None,
+) -> list[Row]:
+    permit = specs.optional_code(permit_code, "permit")
+    param = specs.optional_choice(parameter, specs.PARAMETERS, "parameter")
+    state = specs.optional_choice(status, TERM_STATUSES, "status")
+    kind = specs.optional_choice(limit_kind, LIMIT_KINDS, "limit_kind")
+    return store.query_all(
+        "SELECT t.*, p.plant_code FROM permit_limit_terms t"
+        " JOIN permits p ON p.code = t.permit_code"
+        " WHERE (? IS NULL OR t.permit_code = ?)"
+        " AND (? IS NULL OR t.parameter = ?)"
+        " AND (? IS NULL OR t.status = ?)"
+        " AND (? IS NULL OR t.limit_kind = ?)"
+        " ORDER BY t.permit_code, t.parameter, t.effective_from, t.code",
+        (permit, permit, param, param, state, state, kind, kind),
+    )
+
+
+def _overlapping_active(store: Store, term: Row) -> Row | None:
+    """Another active term for the same determinand slot overlapping in time."""
+    return store.query_one(
+        "SELECT code, effective_from, effective_to FROM permit_limit_terms"
+        " WHERE code != ? AND permit_code = ? AND parameter = ?"
+        " AND limit_kind = ? AND averaging = ? AND status = 'active'"
+        " AND effective_from <= COALESCE(?, '9999-12-31')"
+        " AND COALESCE(effective_to, '9999-12-31') >= ?"
+        " ORDER BY effective_from, code LIMIT 1",
+        (
+            term["code"],
+            term["permit_code"],
+            term["parameter"],
+            term["limit_kind"],
+            term["averaging"],
+            term["effective_to"],
+            term["effective_from"],
+        ),
+    )
+
+
+def set_term_status(store: Store, actor: str | None, code: str, status: str) -> Row:
+    """Move a term through draft/active/superseded/retired.
+
+    Activation refuses to overlap another active term for the same
+    permit, determinand, kind and averaging period: two live terms
+    for one slot would make every forecast ambiguous about which
+    limit binds. Supersede the old term first.
+    """
+    actor = require_actor(actor)
+    status = specs.require_choice(status, TERM_STATUSES, "status")
+    with store.transaction():
+        term = get_term(store, code)
+        specs.require_transition(
+            "permit limit term", str(term["status"]), status, TERM_TRANSITIONS
+        )
+        if status == "active":
+            clash = _overlapping_active(store, term)
+            if clash is not None:
+                raise conflict(
+                    f"active term {clash['code']} already covers "
+                    f"{term['parameter']} ({term['limit_kind']}/{term['averaging']}) "
+                    f"from {clash['effective_from']}"
+                )
+        store.execute(
+            "UPDATE permit_limit_terms SET status = ? WHERE code = ?", (status, term["code"])
+        )
+        store.audit(
+            actor, "status", "permit_limit_term", str(term["code"]),
+            f"{term['status']}->{status}",
+        )
+    return get_term(store, code)
+
+
+def term_in_force(term: Row, day: date) -> bool:
+    """True when the term is active and its effective window covers day."""
+    if term["status"] != "active":
+        return False
+    start = specs.parse_date(str(term["effective_from"]), "effective_from")
+    if day < start:
+        return False
+    if term["effective_to"] is None:
+        return True
+    return day <= specs.parse_date(str(term["effective_to"]), "effective_to")
+
+
+def effective_terms(
+    store: Store, as_of: str | None = None, plant_code: str | None = None
+) -> list[Row]:
+    """Active terms in force on a day, optionally for one plant."""
+    day = specs.as_of_day(as_of)
+    plant = specs.optional_code(plant_code, "plant")
+    rows = store.query_all(
+        "SELECT t.*, p.plant_code, p.status AS permit_status"
+        " FROM permit_limit_terms t JOIN permits p ON p.code = t.permit_code"
+        " WHERE t.status = 'active' AND t.effective_from <= ?"
+        " AND (t.effective_to IS NULL OR t.effective_to >= ?)"
+        " AND (? IS NULL OR p.plant_code = ?)"
+        " ORDER BY p.plant_code, t.permit_code, t.parameter, t.code",
+        (day.isoformat(), day.isoformat(), plant, plant),
+    )
+    return rows
+
+
+def register_summary(
+    store: Store, plant_code: str | None = None, as_of: str | None = None
+) -> Row:
+    """Register depth: terms by kind/status and what is in force now."""
+    day = specs.as_of_day(as_of)
+    plant = specs.optional_code(plant_code, "plant")
+    rows = store.query_all(
+        "SELECT t.limit_kind, t.status, t.parameter, t.effective_from,"
+        " t.effective_to FROM permit_limit_terms t"
+        " JOIN permits p ON p.code = t.permit_code"
+        " WHERE (? IS NULL OR p.plant_code = ?)",
+        (plant, plant),
+    )
+    by_kind = dict.fromkeys(LIMIT_KINDS, 0)
+    by_status = dict.fromkeys(TERM_STATUSES, 0)
+    determinands: set[str] = set()
+    in_force = 0
+    for row in rows:
+        by_kind[str(row["limit_kind"])] += 1
+        by_status[str(row["status"])] += 1
+        determinands.add(str(row["parameter"]))
+        if term_in_force(row, day):
+            in_force += 1
+    return {
+        "as_of": day.isoformat(),
+        "plant_code": plant,
+        "terms": len(rows),
+        "in_force": in_force,
+        "determinands": sorted(determinands),
+        "by_kind": by_kind,
+        "by_status": by_status,
+        "partial": not rows,
+    }
