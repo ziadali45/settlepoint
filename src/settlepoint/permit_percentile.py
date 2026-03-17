@@ -297,3 +297,133 @@ def forecast_term(
         "flags": flags,
         "partial": bool(projected["partial"]) or bool(flags),
     }
+
+
+def alert_level(ratio: float, alert_fraction: float) -> str | None:
+    """Alert level for a projected ratio, or None below the threshold."""
+    if ratio >= 1.0:
+        return "critical"
+    if ratio >= 0.95:
+        return "warning"
+    if ratio >= alert_fraction:
+        return "watch"
+    return None
+
+
+def create_run(
+    store: Store,
+    actor: str | None,
+    code: str,
+    term_code: str,
+    horizon_days: int = 90,
+    lookback_days: int = 365,
+    as_of: str | None = None,
+    alert_code: str | None = None,
+) -> Row:
+    """Freeze a forecast run; raise its threshold alert when one is due.
+
+    The alert is only written when the caller supplies an alert
+    code, so a preview-style run never invents register entries;
+    ``alert_needed`` on the returned row says whether one was due.
+    """
+    actor = require_actor(actor)
+    code = specs.require_code(code)
+    alert = specs.require_code(alert_code) if alert_code else None
+    with store.transaction():
+        if store.exists("permit_percentile_runs", code):
+            raise duplicate("permit percentile run", code)
+        outcome = forecast_term(store, term_code, horizon_days, lookback_days, as_of)
+        store.execute(
+            "INSERT INTO permit_percentile_runs (code, term_code, as_of,"
+            " horizon_days, lookback_days, method, assessment_percentile,"
+            " projected_value, projected_median, projected_percentile,"
+            " slope_log_per_day, residual_log_sd, headroom_pct, projected_ratio,"
+            " breach_probability_pct, risk_band, basis, results_used,"
+            " results_excluded, rolling_percentile, status, created_at)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,"
+            " 'issued', ?)",
+            (
+                code,
+                outcome["term_code"],
+                outcome["as_of"],
+                outcome["horizon_days"],
+                outcome["lookback_days"],
+                outcome["method"],
+                outcome["assessment_percentile"],
+                outcome["projected_value"],
+                outcome["projected_median"],
+                outcome["projected_percentile"],
+                outcome["slope_log_per_day"],
+                outcome["residual_log_sd"],
+                outcome["headroom_pct"],
+                outcome["projected_ratio"],
+                outcome["breach_probability_pct"],
+                outcome["risk_band"],
+                outcome["basis"],
+                outcome["results_used"],
+                outcome["results_excluded"],
+                outcome["rolling"]["rolling_percentile"],
+                specs.format_datetime(specs.now_utc()),
+            ),
+        )
+        raised = None
+        ratio = outcome["projected_ratio"]
+        if alert and ratio is not None:
+            level = alert_level(float(ratio), float(outcome["alert_fraction"]))
+            if level is not None:
+                if store.exists("permit_forecast_alerts", alert):
+                    raise duplicate("permit forecast alert", alert)
+                store.execute(
+                    "INSERT INTO permit_forecast_alerts (code, term_code, run_code,"
+                    " raised_on, level, threshold_fraction, projected_ratio,"
+                    " status, created_at)"
+                    " VALUES (?, ?, ?, ?, ?, ?, ?, 'open', ?)",
+                    (
+                        alert,
+                        outcome["term_code"],
+                        code,
+                        outcome["as_of"],
+                        level,
+                        outcome["alert_fraction"],
+                        ratio,
+                        specs.format_datetime(specs.now_utc()),
+                    ),
+                )
+                raised = alert
+        store.audit(actor, "create", "permit_percentile_run", code, str(outcome["term_code"]))
+    run = get_run(store, code)
+    return {**run, "alert_needed": outcome["alert_needed"], "alert_raised": raised,
+            "partial": outcome["partial"]}
+
+
+def get_run(store: Store, code: str) -> Row:
+    return store.fetch_code("permit_percentile_runs", "permit percentile run", code)
+
+
+def list_runs(
+    store: Store, term_code: str | None = None, status: str | None = None
+) -> list[Row]:
+    term = specs.optional_code(term_code, "term")
+    state = specs.optional_choice(status, RUN_STATUSES, "status")
+    return store.query_all(
+        "SELECT r.*, t.permit_code, t.parameter, t.limit_kind, t.limit_value, t.unit"
+        " FROM permit_percentile_runs r"
+        " JOIN permit_limit_terms t ON t.code = r.term_code"
+        " WHERE (? IS NULL OR r.term_code = ?) AND (? IS NULL OR r.status = ?)"
+        " ORDER BY r.as_of, r.code",
+        (term, term, state, state),
+    )
+
+
+def supersede_run(store: Store, actor: str | None, code: str) -> Row:
+    actor = require_actor(actor)
+    with store.transaction():
+        run = get_run(store, code)
+        if run["status"] == "verified":
+            raise invalid("status", "a verified run is evidence and cannot be superseded")
+        store.execute(
+            "UPDATE permit_percentile_runs SET status = 'superseded' WHERE code = ?",
+            (run["code"],),
+        )
+        store.audit(actor, "supersede", "permit_percentile_run", str(run["code"]), "")
+    return get_run(store, code)
