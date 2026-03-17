@@ -178,3 +178,122 @@ def project(fit: Row, term: Row, as_of: date, horizon_days: int) -> Row:
         ),
         "partial": partial,
     }
+
+
+def effluent_points(
+    store: Store, plant_code: str, parameter: str, unit: str, start: date, end: date
+) -> list[tuple[date, float]]:
+    """Effluent results for one determinand in (start, end], by day."""
+    rows = store.query_all(
+        "SELECT date(s.sampled_at) AS sampled_on, r.value FROM samples s"
+        " JOIN lab_results r ON r.sample_code = s.code"
+        " WHERE s.plant_code = ? AND s.point = 'effluent'"
+        " AND r.parameter = ? AND r.unit = ?"
+        " AND date(s.sampled_at) > ? AND date(s.sampled_at) <= ?"
+        " ORDER BY s.sampled_at, s.code",
+        (plant_code, parameter, unit, start.isoformat(), end.isoformat()),
+    )
+    return [
+        (specs.parse_date(str(row["sampled_on"]), "sampled_on"), float(row["value"]))
+        for row in rows
+    ]
+
+
+def rolling_percentile(
+    points: list[tuple[date, float]], pct: float, as_of: date, window_days: int
+) -> Row:
+    """Empirical percentile over the trailing window, with prior-window move."""
+    current = [
+        value for day, value in points if as_of - timedelta(days=window_days) < day <= as_of
+    ]
+    prior_end = as_of - timedelta(days=window_days)
+    prior = [
+        value
+        for day, value in points
+        if prior_end - timedelta(days=window_days) < day <= prior_end
+    ]
+    current_pct = percentile(current, pct) if current else None
+    prior_pct = percentile(prior, pct) if prior else None
+    change = (
+        round(100.0 * (current_pct - prior_pct) / prior_pct, 2)
+        if current_pct is not None and prior_pct
+        else None
+    )
+    return {
+        "window_days": window_days,
+        "percentile": pct,
+        "results": len(current),
+        "rolling_percentile": round(current_pct, 6) if current_pct is not None else None,
+        "prior_results": len(prior),
+        "prior_percentile": round(prior_pct, 6) if prior_pct is not None else None,
+        "change_pct": change,
+        "partial": not current,
+    }
+
+
+def _term_with_plant(store: Store, term_code: str) -> Row:
+    term = permit_terms.get_term(store, term_code)
+    permit = store.fetch_code("permits", "permit", str(term["permit_code"]))
+    return {**term, "plant_code": permit["plant_code"], "permit_status": permit["status"]}
+
+
+def _check_horizon(horizon_days: int, lookback_days: int) -> tuple[int, int]:
+    horizon = specs.require_int_between(horizon_days, "horizon_days", 1, 730)
+    lookback = specs.require_int_between(lookback_days, "lookback_days", 7, 1095)
+    return horizon, lookback
+
+
+def forecast_term(
+    store: Store,
+    term_code: str,
+    horizon_days: int = 90,
+    lookback_days: int = 365,
+    as_of: str | None = None,
+) -> Row:
+    """Preview forecast for one term without freezing a run."""
+    horizon, lookback = _check_horizon(horizon_days, lookback_days)
+    day = specs.as_of_day(as_of)
+    term = _term_with_plant(store, term_code)
+    points = effluent_points(
+        store,
+        str(term["plant_code"]),
+        str(term["parameter"]),
+        str(term["unit"]),
+        day - timedelta(days=lookback),
+        day,
+    )
+    fit = fit_log_trend(points)
+    projected = project(fit, term, day, horizon)
+    rolling = rolling_percentile(
+        points,
+        permit_terms.assessment_percentile(term),
+        day,
+        int(term["window_days"]),
+    )
+    flags = []
+    if term["status"] != "active":
+        flags.append("term_not_active")
+    if not permit_terms.term_in_force(term, day):
+        flags.append("term_not_in_force")
+    if term["permit_status"] != "active":
+        flags.append("permit_not_active")
+    return {
+        "term_code": term["code"],
+        "permit_code": term["permit_code"],
+        "plant_code": term["plant_code"],
+        "parameter": term["parameter"],
+        "limit_kind": term["limit_kind"],
+        "averaging": term["averaging"],
+        "unit": term["unit"],
+        "as_of": day.isoformat(),
+        "horizon_days": horizon,
+        "lookback_days": lookback,
+        **projected,
+        "rolling": rolling,
+        "alert_needed": bool(
+            projected["projected_ratio"] is not None
+            and float(projected["projected_ratio"]) >= float(term["alert_fraction"])
+        ),
+        "flags": flags,
+        "partial": bool(projected["partial"]) or bool(flags),
+    }
