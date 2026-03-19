@@ -259,3 +259,123 @@ def headroom_report(
         "tightest": entries[0] if entries else None,
         "partial": not entries or any(entry["partial"] for entry in entries),
     }
+
+
+def risk_register(
+    store: Store, plant_code: str | None = None, as_of: str | None = None
+) -> Row:
+    """Breach-risk scoring per consent: worst in-force term per permit.
+
+    A permit's score is its worst term's projected ratio, stated
+    with the basis of that run, so the register never averages a
+    critical determinand away behind comfortable ones.
+    """
+    report = headroom_report(store, plant_code, as_of)
+    by_permit: dict[str, list[Row]] = {}
+    for entry in report["entries"]:
+        by_permit.setdefault(str(entry["permit_code"]), []).append(entry)
+    band_rank = {band: index for index, band in enumerate(permit_percentile.RISK_BANDS)}
+    permits: list[Row] = []
+    for permit_code, entries in by_permit.items():
+        worst = min(
+            entries,
+            key=lambda entry: (
+                band_rank[str(entry["risk_band"])],
+                entry["headroom_pct"] is None,
+                float(entry["headroom_pct"]) if entry["headroom_pct"] is not None else 0.0,
+            ),
+        )
+        counts = dict.fromkeys(permit_percentile.RISK_BANDS, 0)
+        for entry in entries:
+            counts[str(entry["risk_band"])] += 1
+        permits.append(
+            {
+                "permit_code": permit_code,
+                "plant_code": worst["plant_code"],
+                "terms": len(entries),
+                "worst_term_code": worst["term_code"],
+                "worst_parameter": worst["parameter"],
+                "risk_band": worst["risk_band"],
+                "projected_ratio": worst["projected_ratio"],
+                "headroom_pct": worst["headroom_pct"],
+                "basis": (
+                    f"worst of {len(entries)} in-force terms by projected "
+                    f"ratio to limit ({worst['parameter']})"
+                ),
+                "band_counts": counts,
+                "partial": any(entry["partial"] for entry in entries),
+            }
+        )
+    permits.sort(
+        key=lambda row: (
+            band_rank[str(row["risk_band"])],
+            row["headroom_pct"] is None,
+            float(row["headroom_pct"]) if row["headroom_pct"] is not None else 0.0,
+            str(row["permit_code"]),
+        )
+    )
+    open_alerts = store.query_one_required(
+        "SELECT COUNT(*) AS n FROM permit_forecast_alerts WHERE status = 'open'"
+    )
+    return {
+        "as_of": report["as_of"],
+        "plant_code": report["plant_code"],
+        "permits": permits,
+        "open_alerts": int(open_alerts["n"]),
+        "partial": report["partial"],
+    }
+
+
+def list_alerts(
+    store: Store,
+    term_code: str | None = None,
+    status: str | None = None,
+    level: str | None = None,
+) -> list[Row]:
+    term = specs.optional_code(term_code, "term")
+    state = specs.optional_choice(status, ALERT_STATUSES, "status")
+    severity = specs.optional_choice(level, ALERT_LEVELS, "level")
+    return store.query_all(
+        "SELECT a.*, t.permit_code, t.parameter, t.limit_value, t.unit"
+        " FROM permit_forecast_alerts a"
+        " JOIN permit_limit_terms t ON t.code = a.term_code"
+        " WHERE (? IS NULL OR a.term_code = ?) AND (? IS NULL OR a.status = ?)"
+        " AND (? IS NULL OR a.level = ?)"
+        " ORDER BY a.raised_on, a.code",
+        (term, term, state, state, severity, severity),
+    )
+
+
+def set_alert_status(
+    store: Store,
+    actor: str | None,
+    code: str,
+    status: str,
+    on_date: str | None = None,
+    note: str = "",
+) -> Row:
+    """Acknowledge or resolve an alert, stamping who and when."""
+    actor = require_actor(actor)
+    status = specs.require_choice(status, ALERT_STATUSES, "status")
+    day = specs.as_of_day(on_date)
+    with store.transaction():
+        alert = store.fetch_code("permit_forecast_alerts", "permit forecast alert", code)
+        specs.require_transition(
+            "permit forecast alert", ALERT_TRANSITIONS, str(alert["status"]), status
+        )
+        if status == "acknowledged":
+            store.execute(
+                "UPDATE permit_forecast_alerts SET status = ?, acknowledged_by = ?,"
+                " acknowledged_on = ?, note = ? WHERE code = ?",
+                (status, actor, day.isoformat(), specs.optional_text(note, "note"), code),
+            )
+        else:
+            store.execute(
+                "UPDATE permit_forecast_alerts SET status = ?, resolved_on = ?,"
+                " note = ? WHERE code = ?",
+                (status, day.isoformat(), specs.optional_text(note, "note"), code),
+            )
+        store.audit(
+            actor, "status", "permit_forecast_alert", code, f"{alert['status']}->{status}"
+        )
+    return store.fetch_code("permit_forecast_alerts", "permit forecast alert", code)
