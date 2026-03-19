@@ -130,3 +130,132 @@ def verify_run(
 
 def get_verification(store: Store, code: str) -> Row:
     return store.fetch_code("permit_run_verifications", "permit run verification", code)
+
+
+def list_verifications(
+    store: Store, term_code: str | None = None, verdict: str | None = None
+) -> list[Row]:
+    term = specs.optional_code(term_code, "term")
+    state = specs.optional_choice(verdict, VERDICTS, "verdict")
+    return store.query_all(
+        "SELECT v.*, r.as_of AS run_as_of, r.projected_value, t.permit_code,"
+        " t.parameter, t.unit FROM permit_run_verifications v"
+        " JOIN permit_percentile_runs r ON r.code = v.run_code"
+        " JOIN permit_limit_terms t ON t.code = v.term_code"
+        " WHERE (? IS NULL OR v.term_code = ?) AND (? IS NULL OR v.verdict = ?)"
+        " ORDER BY v.verified_on, v.code",
+        (term, term, state, state),
+    )
+
+
+def _accuracy_block(rows: list[Row]) -> Row:
+    scored = [row for row in rows if row["pct_error"] is not None]
+    errors = [float(row["pct_error"]) for row in scored]
+    verdicts = dict.fromkeys(VERDICTS, 0)
+    for row in rows:
+        verdicts[str(row["verdict"])] += 1
+    return {
+        "verifications": len(rows),
+        "scored": len(scored),
+        "bias_pct": round(sum(errors) / len(errors), 2) if errors else None,
+        "mape_pct": (
+            round(sum(abs(error) for error in errors) / len(errors), 2) if errors else None
+        ),
+        "within_20pct": sum(1 for row in scored if row["within_20pct"]),
+        "within_20pct_rate": (
+            round(100.0 * sum(1 for row in scored if row["within_20pct"]) / len(scored), 2)
+            if scored
+            else None
+        ),
+        "verdicts": verdicts,
+        "partial": not scored,
+    }
+
+
+def accuracy_summary(
+    store: Store, plant_code: str | None = None, permit_code: str | None = None
+) -> Row:
+    """Bias, MAPE and hit rate overall and per determinand."""
+    plant = specs.optional_code(plant_code, "plant")
+    permit = specs.optional_code(permit_code, "permit")
+    rows = store.query_all(
+        "SELECT v.pct_error, v.within_20pct, v.verdict, t.parameter,"
+        " t.permit_code FROM permit_run_verifications v"
+        " JOIN permit_limit_terms t ON t.code = v.term_code"
+        " JOIN permits p ON p.code = t.permit_code"
+        " WHERE (? IS NULL OR p.plant_code = ?) AND (? IS NULL OR t.permit_code = ?)"
+        " ORDER BY t.parameter, v.verified_on, v.code",
+        (plant, plant, permit, permit),
+    )
+    by_parameter: dict[str, list[Row]] = {}
+    for row in rows:
+        by_parameter.setdefault(str(row["parameter"]), []).append(row)
+    overall = _accuracy_block(rows)
+    return {
+        "plant_code": plant,
+        "permit_code": permit,
+        **overall,
+        "by_parameter": [
+            {"parameter": name, **_accuracy_block(group)}
+            for name, group in sorted(by_parameter.items())
+        ],
+    }
+
+
+def _latest_runs(store: Store, plant: str | None, day: Any) -> list[Row]:
+    terms = permit_terms.effective_terms(store, day.isoformat(), plant)
+    entries: list[Row] = []
+    for term in terms:
+        run = store.query_one(
+            "SELECT * FROM permit_percentile_runs WHERE term_code = ?"
+            " AND status != 'superseded' ORDER BY as_of DESC, code DESC LIMIT 1",
+            (term["code"],),
+        )
+        entries.append({"term": term, "run": run})
+    return entries
+
+
+def headroom_report(
+    store: Store, plant_code: str | None = None, as_of: str | None = None
+) -> Row:
+    """Latest projected headroom per in-force term, tightest first."""
+    day = specs.as_of_day(as_of)
+    plant = specs.optional_code(plant_code, "plant")
+    entries: list[Row] = []
+    for pair in _latest_runs(store, plant, day):
+        term, run = pair["term"], pair["run"]
+        entries.append(
+            {
+                "term_code": term["code"],
+                "permit_code": term["permit_code"],
+                "plant_code": term["plant_code"],
+                "parameter": term["parameter"],
+                "limit_kind": term["limit_kind"],
+                "limit_value": float(term["limit_value"]),
+                "unit": term["unit"],
+                "alert_threshold_value": round(
+                    float(term["limit_value"]) * float(term["alert_fraction"]), 6
+                ),
+                "run_code": run["code"] if run else None,
+                "run_as_of": run["as_of"] if run else None,
+                "projected_value": run["projected_value"] if run else None,
+                "headroom_pct": run["headroom_pct"] if run else None,
+                "projected_ratio": run["projected_ratio"] if run else None,
+                "risk_band": run["risk_band"] if run else "unknown",
+                "partial": run is None or run["projected_value"] is None,
+            }
+        )
+    entries.sort(
+        key=lambda entry: (
+            entry["headroom_pct"] is None,
+            float(entry["headroom_pct"]) if entry["headroom_pct"] is not None else 0.0,
+            str(entry["term_code"]),
+        )
+    )
+    return {
+        "as_of": day.isoformat(),
+        "plant_code": plant,
+        "entries": entries,
+        "tightest": entries[0] if entries else None,
+        "partial": not entries or any(entry["partial"] for entry in entries),
+    }
