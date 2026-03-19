@@ -32,6 +32,7 @@ from settlepoint.cli_parser_network_ops import register_network_ops
 from settlepoint.cli_parser_odour_trade import register_dispersion, register_trade_risk
 from settlepoint.cli_parser_ops import register_operations
 from settlepoint.cli_parser_outfall import register_outfall
+from settlepoint.cli_parser_permit_limit import register_permit_limit
 from settlepoint.cli_parser_process import register_process
 from settlepoint.cli_parser_pump_chem import register_chem_supply, register_pump_opt
 from settlepoint.cli_parser_rehab import register_rehab
@@ -117,6 +118,7 @@ def build_parser() -> argparse.ArgumentParser:
     register_toxicity(sub, leaf, group)
     register_outfall(sub, leaf, group)
     register_rehab(sub, leaf, group)
+    register_permit_limit(leaf, group)
     return parser
 
 

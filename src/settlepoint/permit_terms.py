@@ -45,9 +45,9 @@ def assessment_percentile(term: Row) -> float:
 
 def _check_percentile(kind: str, percentile: float | None) -> float | None:
     if kind == "percentile":
-        if percentile is None:
-            raise invalid("percentile", "required for a percentile limit term")
-        value = specs.require_finite(percentile, "percentile")
+        # The common consent form is a 95th-percentile standard;
+        # an unstated percentile means that, stated in the register.
+        value = specs.require_finite(95.0 if percentile is None else percentile, "percentile")
         if not 50.0 < value < 100.0:
             raise invalid("percentile", "must be between 50 and 100, exclusive")
         return value
