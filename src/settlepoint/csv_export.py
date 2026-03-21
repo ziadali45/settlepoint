@@ -19,6 +19,7 @@ from settlepoint.csv_datasets_carbon_accounting import CARBON_ACCOUNTING_DATASET
 from settlepoint.csv_datasets_network import NETWORK_DATASETS
 from settlepoint.csv_datasets_operations import OPERATIONS_DATASETS
 from settlepoint.csv_datasets_outfall import OUTFALL_DATASETS
+from settlepoint.csv_datasets_permit_limit import PERMIT_LIMIT_DATASETS
 from settlepoint.csv_datasets_process import PROCESS_DATASETS
 from settlepoint.csv_datasets_rehab import REHAB_DATASETS
 from settlepoint.csv_datasets_resilience import RESILIENCE_DATASETS
@@ -44,6 +45,7 @@ _DATASETS: dict[str, tuple[tuple[str, ...], str]] = {
     **PROCESS_DATASETS,
     **NETWORK_DATASETS,
     **REHAB_DATASETS,
+    **PERMIT_LIMIT_DATASETS,
 }
 
 DATASETS = tuple(sorted(_DATASETS))
