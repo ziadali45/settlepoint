@@ -272,6 +272,10 @@ _TABLE_ORDER: tuple[str, ...] = (
     "rehab_method_options",
     "rehab_verifications",
     "rehab_benefits",
+    "permit_limit_terms",
+    "permit_percentile_runs",
+    "permit_run_verifications",
+    "permit_forecast_alerts",
     "audit_log",
 )
 
