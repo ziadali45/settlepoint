@@ -132,3 +132,104 @@ def test_fit_excludes_non_positive_and_thin_data() -> None:
     assert projected["projected_value"] is None
     assert projected["risk_band"] == "unknown"
     assert "fewer than three" in projected["basis"]
+
+
+def _seed_effluent(store: Store, values: list[float], start: date = DAY) -> None:
+    for index, value in enumerate(values):
+        day = start + timedelta(days=7 * index)
+        code = f"OUT{index}"
+        compliance.create_sample(
+            store, ACTOR, code, "NORTH", "effluent", f"{day.isoformat()}T09:00:00Z", "sam"
+        )
+        compliance.add_result(store, ACTOR, code, "bod5", value, "mg/L")
+
+
+def _active_term(store: Store, limit: float = 25.0) -> None:
+    compliance.create_permit(store, ACTOR, "P1", "NORTH", "EA", "2026-01-01", "2030-12-31")
+    permit_terms.create_term(
+        store, ACTOR, "T1", "P1", "bod5", limit, "mg/L", "2026-01-01"
+    )
+    permit_terms.set_term_status(store, ACTOR, "T1", "active")
+
+
+def test_rolling_percentile_windows() -> None:
+    # Values 1..20 daily; trailing 10 days at day 20 are 11..20,
+    # p95 rank 0.95*9 = 8.55 -> 19 + 0.55 = 19.55. Prior 1..10 -> 9.55.
+    points = [(DAY + timedelta(days=index), float(index + 1)) for index in range(20)]
+    rolling = permit_percentile.rolling_percentile(
+        points, 95.0, DAY + timedelta(days=19), 10
+    )
+    assert rolling["results"] == 10
+    assert rolling["rolling_percentile"] == pytest.approx(19.55)
+    assert rolling["prior_percentile"] == pytest.approx(9.55)
+    assert rolling["change_pct"] == pytest.approx(104.71, abs=0.01)
+    empty = permit_percentile.rolling_percentile(points, 95.0, DAY - timedelta(days=30), 10)
+    assert empty["rolling_percentile"] is None
+    assert empty["partial"] is True
+
+
+def test_forecast_term_constant_series(store: Store, plant: dict[str, object]) -> None:
+    _active_term(store)
+    _seed_effluent(store, [20.0] * 8)
+    outcome = permit_percentile.forecast_term(
+        store, "T1", horizon_days=90, lookback_days=365, as_of="2026-02-19"
+    )
+    # Constant 20 against a 25 limit: ratio 0.8, headroom 20%.
+    assert outcome["projected_value"] == pytest.approx(20.0)
+    assert outcome["projected_ratio"] == pytest.approx(0.8)
+    assert outcome["headroom_pct"] == pytest.approx(20.0)
+    assert outcome["risk_band"] == "watch"
+    assert outcome["alert_needed"] is False
+    assert outcome["rolling"]["rolling_percentile"] == pytest.approx(20.0)
+    assert outcome["partial"] is False
+    assert outcome["flags"] == []
+
+
+def test_create_run_raises_watch_alert(store: Store, plant: dict[str, object]) -> None:
+    _active_term(store)
+    # Constant 22.5 / 25 = 0.9 ratio: above the 0.85 alert fraction,
+    # below the 0.95 warning level, so a watch alert.
+    _seed_effluent(store, [22.5] * 8)
+    run = permit_percentile.create_run(
+        store, ACTOR, "R1", "T1", as_of="2026-02-19", alert_code="A1"
+    )
+    assert run["status"] == "issued"
+    assert run["projected_ratio"] == pytest.approx(0.9)
+    assert run["headroom_pct"] == pytest.approx(10.0)
+    assert run["risk_band"] == "high"
+    assert run["alert_needed"] is True
+    assert run["alert_raised"] == "A1"
+    alert = store.fetch_code("permit_forecast_alerts", "alert", "A1")
+    assert alert["level"] == "watch"
+    assert alert["status"] == "open"
+    assert alert["threshold_fraction"] == pytest.approx(0.85)
+
+
+def test_create_run_without_alert_code_flags_only(
+    store: Store, plant: dict[str, object]
+) -> None:
+    _active_term(store, limit=20.0)
+    _seed_effluent(store, [22.5] * 8)
+    run = permit_percentile.create_run(store, ACTOR, "R1", "T1", as_of="2026-02-19")
+    # 22.5 / 20 = 1.125: projected breach, critical, but no alert row
+    # was authorised by a code.
+    assert run["projected_ratio"] == pytest.approx(1.125)
+    assert run["headroom_pct"] == pytest.approx(-12.5)
+    assert run["risk_band"] == "critical"
+    assert run["alert_needed"] is True
+    assert run["alert_raised"] is None
+    assert store.query_all("SELECT code FROM permit_forecast_alerts") == []
+
+
+def test_run_supersede_and_list(store: Store, plant: dict[str, object]) -> None:
+    _active_term(store)
+    _seed_effluent(store, [20.0] * 8)
+    permit_percentile.create_run(store, ACTOR, "R1", "T1", as_of="2026-02-19")
+    permit_percentile.create_run(store, ACTOR, "R2", "T1", as_of="2026-02-19")
+    superseded = permit_percentile.supersede_run(store, ACTOR, "R1")
+    assert superseded["status"] == "superseded"
+    issued = permit_percentile.list_runs(store, status="issued")
+    assert [row["code"] for row in issued] == ["R2"]
+    assert issued[0]["parameter"] == "bod5"
+    with pytest.raises(DomainError, match="duplicate|already exists"):
+        permit_percentile.create_run(store, ACTOR, "R2", "T1", as_of="2026-02-19")
