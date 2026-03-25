@@ -141,3 +141,85 @@ def test_permit_limit_cli_verify_and_accuracy(
     assert accuracy["bias_pct"] == pytest.approx(10.0)
     verifications = cli_ok("permit-limit", "verification-list", "--term", "T1")
     assert [row["code"] for row in verifications] == ["V1"]
+
+
+def test_permit_limit_csv_and_transfer(
+    cli: CliRunner, cli_ok: CliRunner, tmp_path: Path
+) -> None:
+    _seed(cli_ok)
+    cli("permit-limit", "run-add", "R1", "--term", "T1", "--as-of", "2026-02-19",
+        "--alert-code", "A1")
+    target = tmp_path / "terms.csv"
+    exported = cli_ok("export-csv", "permit_limit_terms", str(target))
+    assert exported["rows"] == 1
+    lines = target.read_text(encoding="utf-8").splitlines()
+    assert lines[0].startswith("plant_code,permit_code,code,parameter")
+    assert "NORTH,P1,T1,bod5,percentile,95.0,25.0" in lines[1]
+    runs_target = tmp_path / "runs.csv"
+    assert cli_ok("export-csv", "permit_percentile_runs", str(runs_target))["rows"] == 1
+    assert "0.9" in runs_target.read_text(encoding="utf-8")
+    alerts_target = tmp_path / "alerts.csv"
+    assert cli_ok("export-csv", "permit_forecast_alerts", str(alerts_target))["rows"] == 1
+    bundle = cli_ok("export", str(tmp_path / "bundle.json"))
+    assert bundle["counts"]["permit_limit_terms"] == 1
+    assert bundle["counts"]["permit_percentile_runs"] == 1
+    assert bundle["counts"]["permit_forecast_alerts"] == 1
+
+
+def test_permit_limit_permissions_classification() -> None:
+    assert permissions.required_role("permit_limit_forecast") == "viewer"
+    assert permissions.required_role("permit_limit_headroom") == "viewer"
+    assert permissions.required_role("permit_limit_risk_register") == "viewer"
+    assert permissions.required_role("permit_limit_term_status") == "supervisor"
+    assert permissions.required_role("permit_limit_term_add") == "operator"
+    assert permissions.required_role("permit_limit_run_add") == "operator"
+    assert permissions.required_role("permit_limit_verify") == "operator"
+
+
+def test_permit_limit_text_mode(db: str, cli_ok: CliRunner, capsys: Any) -> None:
+    _seed(cli_ok)
+    capsys.readouterr()
+    code = main(
+        [
+            "--db",
+            db,
+            "--actor",
+            ACTOR,
+            "permit-limit",
+            "forecast",
+            "--term",
+            "T1",
+            "--as-of",
+            "2026-02-19",
+        ]
+    )
+    assert code == 1
+    output = capsys.readouterr().out
+    assert "risk_band" in output
+    assert "high" in output
+
+
+def test_permit_limit_bad_input_exit_two(cli: CliRunner, cli_ok: CliRunner) -> None:
+    _seed(cli_ok)
+    code, payload = cli(
+        "permit-limit", "forecast", "--term", "NOPE", "--as-of", "2026-02-19"
+    )
+    assert code == 2
+    assert payload["error"] == "not_found"
+    code, payload = cli(
+        "permit-limit",
+        "term-add",
+        "T2",
+        "--permit",
+        "P1",
+        "--parameter",
+        "bod5",
+        "--limit-value",
+        "25",
+        "--unit",
+        "NTU",
+        "--effective-from",
+        "2026-01-01",
+    )
+    assert code == 2
+    assert payload["error"] == "invalid_input"
