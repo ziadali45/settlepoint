@@ -842,6 +842,28 @@ projection at the limit), `permit-forecast snapshot-add`
 (freeze a forecast with its assumptions; supervisor),
 `permit-forecast snapshots`.
 
+Permit-limit forecasting: `permit-limit term-add` (draft a consent
+limit term: determinand, percentile/absolute/mean kind, averaging
+period, rolling window, alert fraction and effective window),
+`permit-limit term-list`, `permit-limit term-show`,
+`permit-limit term-status` (activate, supersede or retire;
+supervisor; activation refuses an overlapping active term),
+`permit-limit register-summary`, `permit-limit forecast`
+(log-trend plus residual-spread projection of the assessed
+percentile, headroom, breach probability and risk band; exit 1
+when partial or an alert is due), `permit-limit run-add` (freeze
+a forecast run, optionally raising its threshold alert),
+`permit-limit run-list`, `permit-limit run-show`,
+`permit-limit run-supersede`, `permit-limit verify` (score a run
+against the effluent results that arrived; exit 1 unless
+accurate), `permit-limit verification-list`,
+`permit-limit accuracy` (bias, MAPE and within-20% rate),
+`permit-limit headroom` (latest projected headroom per in-force
+term, tightest first), `permit-limit risk-register` (worst-term
+breach-risk scoring per consent), `permit-limit alert-list`
+(exit 1 while any alert is open), `permit-limit alert-status`
+(acknowledge or resolve an alert).
+
 Blower optimisation: `blower add` (rated airflow/power, turndown
 floor, design transfer efficiency), `blower list`, `blower show`,
 `blower status`, `blower observe` (dated DO/airflow/power against
