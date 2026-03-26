@@ -43,11 +43,7 @@ def verdict_for(pct_error: float | None) -> str:
 
 
 def verify_run(
-    store: Store,
-    actor: str | None,
-    code: str,
-    run_code: str,
-    verified_on: str | None = None,
+    store: Store, actor: str | None, code: str, run_code: str, verified_on: str | None = None
 ) -> Row:
     """Score one issued run against results in its horizon window.
 
@@ -87,9 +83,7 @@ def verify_run(
         projected = run["projected_value"]
         enough = len(values) >= MIN_VERIFY_RESULTS and projected is not None
         error = (
-            round(actual_pct - float(projected), 6)
-            if enough and actual_pct is not None
-            else None
+            round(actual_pct - float(projected), 6) if enough and actual_pct is not None else None
         )
         pct_error = (
             round(100.0 * error / float(projected), 2)
@@ -121,8 +115,7 @@ def verify_run(
             ),
         )
         store.execute(
-            "UPDATE permit_percentile_runs SET status = 'verified' WHERE code = ?",
-            (run["code"],),
+            "UPDATE permit_percentile_runs SET status = 'verified' WHERE code = ?", (run["code"],)
         )
         store.audit(actor, "verify", "permit_percentile_run", str(run["code"]), code)
     return get_verification(store, code)
@@ -215,9 +208,7 @@ def _latest_runs(store: Store, plant: str | None, day: Any) -> list[Row]:
     return entries
 
 
-def headroom_report(
-    store: Store, plant_code: str | None = None, as_of: str | None = None
-) -> Row:
+def headroom_report(store: Store, plant_code: str | None = None, as_of: str | None = None) -> Row:
     """Latest projected headroom per in-force term, tightest first."""
     day = specs.as_of_day(as_of)
     plant = specs.optional_code(plant_code, "plant")
@@ -261,9 +252,7 @@ def headroom_report(
     }
 
 
-def risk_register(
-    store: Store, plant_code: str | None = None, as_of: str | None = None
-) -> Row:
+def risk_register(store: Store, plant_code: str | None = None, as_of: str | None = None) -> Row:
     """Breach-risk scoring per consent: worst in-force term per permit.
 
     A permit's score is its worst term's projected ratio, stated
@@ -327,10 +316,7 @@ def risk_register(
 
 
 def list_alerts(
-    store: Store,
-    term_code: str | None = None,
-    status: str | None = None,
-    level: str | None = None,
+    store: Store, term_code: str | None = None, status: str | None = None, level: str | None = None
 ) -> list[Row]:
     term = specs.optional_code(term_code, "term")
     state = specs.optional_choice(status, ALERT_STATUSES, "status")
@@ -375,7 +361,5 @@ def set_alert_status(
                 " note = ? WHERE code = ?",
                 (status, day.isoformat(), specs.optional_text(note, "note"), code),
             )
-        store.audit(
-            actor, "status", "permit_forecast_alert", code, f"{alert['status']}->{status}"
-        )
+        store.audit(actor, "status", "permit_forecast_alert", code, f"{alert['status']}->{status}")
     return store.fetch_code("permit_forecast_alerts", "permit forecast alert", code)

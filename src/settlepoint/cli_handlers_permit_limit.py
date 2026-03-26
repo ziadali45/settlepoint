@@ -24,11 +24,7 @@ PERMIT_LIMIT_HANDLERS: dict[str, Handler] = {
         note="note",
     ),
     "permit_limit_term_list": call(
-        permit_terms.list_terms,
-        "permit",
-        "parameter",
-        "status",
-        limit_kind="limit_kind",
+        permit_terms.list_terms, "permit", "parameter", "status", limit_kind="limit_kind"
     ),
     "permit_limit_term_show": call(permit_terms.get_term, "code"),
     "permit_limit_term_status": call_negative(
@@ -62,9 +58,7 @@ PERMIT_LIMIT_HANDLERS: dict[str, Handler] = {
     ),
     "permit_limit_run_list": call(permit_percentile.list_runs, "term", "status"),
     "permit_limit_run_show": call(permit_percentile.get_run, "code"),
-    "permit_limit_run_supersede": call(
-        permit_percentile.supersede_run, "actor", "code"
-    ),
+    "permit_limit_run_supersede": call(permit_percentile.supersede_run, "actor", "code"),
     "permit_limit_verify": call_negative(
         permit_accuracy.verify_run,
         lambda r: r["verdict"] != "accurate",
@@ -73,16 +67,13 @@ PERMIT_LIMIT_HANDLERS: dict[str, Handler] = {
         "run",
         verified_on="verified_on",
     ),
-    "permit_limit_verification_list": call(
-        permit_accuracy.list_verifications, "term", "verdict"
-    ),
+    "permit_limit_verification_list": call(permit_accuracy.list_verifications, "term", "verdict"),
     "permit_limit_accuracy": call_negative(
         permit_accuracy.accuracy_summary, "partial", "plant", "permit"
     ),
     "permit_limit_headroom": call_negative(
         permit_accuracy.headroom_report,
-        lambda r: r["partial"]
-        or any(e["risk_band"] in ("critical", "high") for e in r["entries"]),
+        lambda r: r["partial"] or any(e["risk_band"] in ("critical", "high") for e in r["entries"]),
         "plant",
         "as_of",
     ),
