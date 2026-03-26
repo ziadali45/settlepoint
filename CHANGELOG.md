@@ -33,6 +33,14 @@
   benefit tracking in measured infiltration reduction beside a
   collapses-avoided estimate on stated grade hazards. CSV
   datasets for candidates, schemes and benefits.
+- Permit-limit forecasting depth: consent limit-term register
+  (percentile, absolute and mean terms with averaging periods,
+  effective windows and alert fractions), effluent percentile
+  forecasting by log trend plus residual spread, breach-risk
+  scoring and headroom reporting per consent, frozen forecast
+  runs with threshold alerts, and forecast-versus-actual
+  accuracy tracking (bias, MAPE, within-20% rate).
+  Schema version 104.
 
 ## 0.10.0
 

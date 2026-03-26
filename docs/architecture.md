@@ -16,7 +16,7 @@ and `requirements-build.lock`.
    `specs` re-exports the validation helpers for existing callers.
    Typed errors carry stable codes. Nothing here touches the database.
 2. **Store** (`store.py`, `schema.py`) — append-only migrations in
-   `schema` (currently version 102), applied by `store`. The migration
+   `schema` (currently version 104), applied by `store`. The migration
    SQL lives in era modules that `schema` aggregates in version
    order: `schema_foundation` (versions 1-2), `schema_operations`
    (versions 3-10), `schema_control` (versions 11-19),
@@ -61,10 +61,13 @@ and `requirements-build.lock`.
    repeat/retest workflow), `schema_outfall` (versions
    99-100: outfall register, diffuser port inspections and
    plume dilution observations; maintenance campaigns and
-   tasks, tide-window discharge scheduling), and `schema_rehab`
+   tasks, tide-window discharge scheduling), `schema_rehab`
    (versions 101-102: rehabilitation candidate assessments and
    budget programmes; schemes, method options, post-rehab
-   verifications and benefit records).
+   verifications and benefit records), and
+   `schema_permit_forecast` (versions 103-104: consent limit
+   terms and frozen percentile forecast runs; forecast
+   verifications and threshold alerts).
    Transactions (`BEGIN IMMEDIATE`; nested calls
    join the outer transaction), savepoints, the audit trail, and
    closed allowlists for code-keyed tables and readable pragmas.
@@ -278,7 +281,11 @@ and `requirements-build.lock`.
      (`rehab_programmes`), scheme method selection and lifecycle
      (`rehab_schemes`), and post-rehab verification with
      infiltration and collapses-avoided benefit tracking
-     (`rehab_benefits`).
+     (`rehab_benefits`); the consent limit-term register
+     (`permit_terms`), log-trend percentile forecasting with
+     breach-risk bands (`permit_percentile`), and
+     forecast-versus-actual accuracy, headroom and risk-register
+     reporting with threshold alerts (`permit_accuracy`).
      Shared summary, monthly-trend and
      plant-ranking shapes for the daily-reading modules live in
      `ranking`, so league-table rules (unmeasured plants last,
@@ -302,8 +309,8 @@ and `requirements-build.lock`.
      `csv_datasets_resilience`, `csv_datasets_trade_charging`,
      `csv_datasets_storm_compliance`, `csv_datasets_carbon_accounting`,
      `csv_datasets_sludge_logistics`, `csv_datasets_sediment_dbp`,
-     `csv_datasets_toxicity`, `csv_datasets_outfall` and
-     `csv_datasets_rehab`),
+     `csv_datasets_toxicity`, `csv_datasets_outfall`,
+     `csv_datasets_rehab` and `csv_datasets_permit_limit`),
      database health (`health`),
      Prometheus-format operational metrics (`metrics`),
      data-quality audit worklist (`data_quality`).
@@ -326,7 +333,7 @@ and `requirements-build.lock`.
    `cli_parser_storm_compliance`, `cli_parser_carbon_accounting`,
    `cli_parser_sludge_logistics`, `cli_parser_sediment_dbp`,
    `cli_parser_toxicity`, `cli_parser_outfall`,
-   `cli_parser_rehab`),
+   `cli_parser_rehab`, `cli_parser_permit_limit`),
    thin handlers (`cli_handlers_ops`, `cli_handlers_network`,
    `cli_handlers_resources`, `cli_handlers_admin`,
    `cli_handlers_analytics`, `cli_handlers_process`,
@@ -343,7 +350,8 @@ and `requirements-build.lock`.
    `cli_handlers_trade_charging`, `cli_handlers_storm_compliance`,
    `cli_handlers_carbon_accounting`, `cli_handlers_sludge_logistics`,
    `cli_handlers_sediment_dbp`, `cli_handlers_toxicity`,
-   `cli_handlers_outfall`, `cli_handlers_rehab`, shared types in
+   `cli_handlers_outfall`, `cli_handlers_rehab`,
+   `cli_handlers_permit_limit`, shared types in
    `cli_support`) that unpack arguments, call one domain function and
    decide the exit code, text rendering (`cli_render`), and the entry
    point (`cli`) that resolves
