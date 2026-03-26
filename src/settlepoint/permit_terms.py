@@ -63,9 +63,7 @@ def _check_alert_fraction(value: float) -> float:
     return fraction
 
 
-def _effective_window(
-    effective_from: str, effective_to: str | None
-) -> tuple[date, date | None]:
+def _effective_window(effective_from: str, effective_to: str | None) -> tuple[date, date | None]:
     start = specs.parse_date(effective_from, "effective_from")
     end = specs.parse_date(effective_to, "effective_to") if effective_to else None
     if end is not None and end < start:
@@ -193,9 +191,7 @@ def set_term_status(store: Store, actor: str | None, code: str, status: str) -> 
     status = specs.require_choice(status, TERM_STATUSES, "status")
     with store.transaction():
         term = get_term(store, code)
-        specs.require_transition(
-            "permit limit term", TERM_TRANSITIONS, str(term["status"]), status
-        )
+        specs.require_transition("permit limit term", TERM_TRANSITIONS, str(term["status"]), status)
         if status == "active":
             clash = _overlapping_active(store, term)
             if clash is not None:
@@ -208,8 +204,7 @@ def set_term_status(store: Store, actor: str | None, code: str, status: str) -> 
             "UPDATE permit_limit_terms SET status = ? WHERE code = ?", (status, term["code"])
         )
         store.audit(
-            actor, "status", "permit_limit_term", str(term["code"]),
-            f"{term['status']}->{status}",
+            actor, "status", "permit_limit_term", str(term["code"]), f"{term['status']}->{status}"
         )
     return get_term(store, code)
 
@@ -232,7 +227,7 @@ def effective_terms(
     """Active terms in force on a day, optionally for one plant."""
     day = specs.as_of_day(as_of)
     plant = specs.optional_code(plant_code, "plant")
-    rows = store.query_all(
+    return store.query_all(
         "SELECT t.*, p.plant_code, p.status AS permit_status"
         " FROM permit_limit_terms t JOIN permits p ON p.code = t.permit_code"
         " WHERE t.status = 'active' AND t.effective_from <= ?"
@@ -241,12 +236,9 @@ def effective_terms(
         " ORDER BY p.plant_code, t.permit_code, t.parameter, t.code",
         (day.isoformat(), day.isoformat(), plant, plant),
     )
-    return rows
 
 
-def register_summary(
-    store: Store, plant_code: str | None = None, as_of: str | None = None
-) -> Row:
+def register_summary(store: Store, plant_code: str | None = None, as_of: str | None = None) -> Row:
     """Register depth: terms by kind/status and what is in force now."""
     day = specs.as_of_day(as_of)
     plant = specs.optional_code(plant_code, "plant")

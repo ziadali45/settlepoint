@@ -133,9 +133,7 @@ def project(fit: Row, term: Row, as_of: date, horizon_days: int) -> Row:
             else None
         ),
         "residual_log_sd": (
-            round(float(fit["residual_log_sd"]), 6)
-            if fit["residual_log_sd"] is not None
-            else None
+            round(float(fit["residual_log_sd"]), 6) if fit["residual_log_sd"] is not None else None
         ),
     }
     if fit["slope_log_per_day"] is None:
@@ -157,10 +155,9 @@ def project(fit: Row, term: Row, as_of: date, horizon_days: int) -> Row:
     sd = float(fit["residual_log_sd"])
     median = math.exp(mu)
     projected_pct = math.exp(mu + z_for_percentile(pct) * sd)
-    if term["limit_kind"] == "mean":
-        projected = math.exp(mu + sd * sd / 2.0)
-    else:
-        projected = projected_pct
+    projected = (
+        math.exp(mu + sd * sd / 2.0) if term["limit_kind"] == "mean" else projected_pct
+    )
     ratio = projected / limit
     partial = bool(fit["partial"])
     return {
@@ -203,14 +200,10 @@ def rolling_percentile(
     points: list[tuple[date, float]], pct: float, as_of: date, window_days: int
 ) -> Row:
     """Empirical percentile over the trailing window, with prior-window move."""
-    current = [
-        value for day, value in points if as_of - timedelta(days=window_days) < day <= as_of
-    ]
+    current = [value for day, value in points if as_of - timedelta(days=window_days) < day <= as_of]
     prior_end = as_of - timedelta(days=window_days)
     prior = [
-        value
-        for day, value in points
-        if prior_end - timedelta(days=window_days) < day <= prior_end
+        value for day, value in points if prior_end - timedelta(days=window_days) < day <= prior_end
     ]
     current_pct = percentile(current, pct) if current else None
     prior_pct = percentile(prior, pct) if prior else None
@@ -265,10 +258,7 @@ def forecast_term(
     fit = fit_log_trend(points)
     projected = project(fit, term, day, horizon)
     rolling = rolling_percentile(
-        points,
-        permit_terms.assessment_percentile(term),
-        day,
-        int(term["window_days"]),
+        points, permit_terms.assessment_percentile(term), day, int(term["window_days"])
     )
     flags = []
     if term["status"] != "active":
@@ -392,17 +382,19 @@ def create_run(
                 raised = alert
         store.audit(actor, "create", "permit_percentile_run", code, str(outcome["term_code"]))
     run = get_run(store, code)
-    return {**run, "alert_needed": outcome["alert_needed"], "alert_raised": raised,
-            "partial": outcome["partial"]}
+    return {
+        **run,
+        "alert_needed": outcome["alert_needed"],
+        "alert_raised": raised,
+        "partial": outcome["partial"],
+    }
 
 
 def get_run(store: Store, code: str) -> Row:
     return store.fetch_code("permit_percentile_runs", "permit percentile run", code)
 
 
-def list_runs(
-    store: Store, term_code: str | None = None, status: str | None = None
-) -> list[Row]:
+def list_runs(store: Store, term_code: str | None = None, status: str | None = None) -> list[Row]:
     term = specs.optional_code(term_code, "term")
     state = specs.optional_choice(status, RUN_STATUSES, "status")
     return store.query_all(
@@ -422,8 +414,7 @@ def supersede_run(store: Store, actor: str | None, code: str) -> Row:
         if run["status"] == "verified":
             raise invalid("status", "a verified run is evidence and cannot be superseded")
         store.execute(
-            "UPDATE permit_percentile_runs SET status = 'superseded' WHERE code = ?",
-            (run["code"],),
+            "UPDATE permit_percentile_runs SET status = 'superseded' WHERE code = ?", (run["code"],)
         )
         store.audit(actor, "supersede", "permit_percentile_run", str(run["code"]), "")
     return get_run(store, code)
