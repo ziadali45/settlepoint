@@ -12,9 +12,7 @@ ACTOR = "alice"
 
 
 def _permit(store: Store) -> None:
-    compliance.create_permit(
-        store, ACTOR, "P1", "NORTH", "EA", "2026-01-01", "2030-12-31"
-    )
+    compliance.create_permit(store, ACTOR, "P1", "NORTH", "EA", "2026-01-01", "2030-12-31")
 
 
 def _term(store: Store, code: str = "T1", **overrides: object) -> dict[str, object]:
@@ -76,7 +74,7 @@ def test_term_validation_rejects_bad_values(store: Store, plant: dict[str, objec
 def test_duplicate_term_code_refused(store: Store, plant: dict[str, object]) -> None:
     _permit(store)
     _term(store)
-    with pytest.raises(DomainError, match="already exists|duplicate"):
+    with pytest.raises(DomainError, match="already exists"):
         _term(store)
 
 
@@ -93,9 +91,7 @@ def test_activation_overlap_guard(store: Store, plant: dict[str, object]) -> Non
     assert activated["status"] == "active"
 
 
-def test_non_overlapping_terms_can_both_activate(
-    store: Store, plant: dict[str, object]
-) -> None:
+def test_non_overlapping_terms_can_both_activate(store: Store, plant: dict[str, object]) -> None:
     _permit(store)
     _term(store, "T1", effective_to="2026-12-31")
     _term(store, "T2", effective_from="2027-01-01", limit_value=20.0)
@@ -107,7 +103,7 @@ def test_non_overlapping_terms_can_both_activate(
 def test_term_lifecycle_transitions(store: Store, plant: dict[str, object]) -> None:
     _permit(store)
     _term(store)
-    with pytest.raises(DomainError, match="cannot move|transition"):
+    with pytest.raises(DomainError, match="cannot move"):
         permit_terms.set_term_status(store, ACTOR, "T1", "superseded")
     permit_terms.set_term_status(store, ACTOR, "T1", "active")
     with pytest.raises(DomainError):
@@ -151,8 +147,7 @@ def test_register_summary_counts(store: Store, plant: dict[str, object]) -> None
     _permit(store)
     _term(store, "T1")
     _term(store, "T2", parameter="tss", limit_kind="absolute", percentile=None)
-    _term(store, "T3", parameter="tss", limit_kind="mean", percentile=None,
-          averaging="monthly")
+    _term(store, "T3", parameter="tss", limit_kind="mean", percentile=None, averaging="monthly")
     permit_terms.set_term_status(store, ACTOR, "T1", "active")
     permit_terms.set_term_status(store, ACTOR, "T2", "active")
     summary = permit_terms.register_summary(store, as_of="2026-06-01")
@@ -160,12 +155,7 @@ def test_register_summary_counts(store: Store, plant: dict[str, object]) -> None
     assert summary["in_force"] == 2
     assert summary["determinands"] == ["bod5", "tss"]
     assert summary["by_kind"] == {"percentile": 1, "absolute": 1, "mean": 1}
-    assert summary["by_status"] == {
-        "draft": 1,
-        "active": 2,
-        "superseded": 0,
-        "retired": 0,
-    }
+    assert summary["by_status"] == {"draft": 1, "active": 2, "superseded": 0, "retired": 0}
     assert summary["partial"] is False
     empty = permit_terms.register_summary(store, "SOUTH", "2026-06-01")
     assert empty["terms"] == 0

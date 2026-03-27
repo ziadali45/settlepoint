@@ -80,9 +80,7 @@ def test_verify_insufficient_actuals(store: Store, plant: dict[str, object]) -> 
     assert verified["verdict"] == "insufficient_data"
 
 
-def test_verify_rejects_early_and_superseded(
-    store: Store, plant: dict[str, object]
-) -> None:
+def test_verify_rejects_early_and_superseded(store: Store, plant: dict[str, object]) -> None:
     _setup_run(store)
     with pytest.raises(DomainError, match="verified_on"):
         permit_accuracy.verify_run(store, ACTOR, "V1", "R1", "2026-02-19")
@@ -161,9 +159,7 @@ def test_headroom_without_run_is_partial(store: Store, plant: dict[str, object])
 
 def test_alert_acknowledge_resolve(store: Store, plant: dict[str, object]) -> None:
     _setup_run(store, limit=25.0, level=22.5)
-    permit_percentile.create_run(
-        store, ACTOR, "R2", "T1", as_of="2026-02-19", alert_code="A1"
-    )
+    permit_percentile.create_run(store, ACTOR, "R2", "T1", as_of="2026-02-19", alert_code="A1")
     open_alerts = permit_accuracy.list_alerts(store, status="open")
     assert [row["code"] for row in open_alerts] == ["A1"]
     acknowledged = permit_accuracy.set_alert_status(
