@@ -38,8 +38,7 @@ def test_z_for_percentile_known_quantiles() -> None:
 def test_exact_exponential_series_recovers_slope() -> None:
     # 10 * exp(0.01 * days): log slope exactly 0.01/day, no residual.
     points = [
-        (DAY + timedelta(days=days), 10.0 * math.exp(0.01 * days))
-        for days in (0, 10, 20, 30, 40)
+        (DAY + timedelta(days=days), 10.0 * math.exp(0.01 * days)) for days in (0, 10, 20, 30, 40)
     ]
     fit = permit_percentile.fit_log_trend(points)
     assert fit["results_used"] == 5
@@ -146,9 +145,7 @@ def _seed_effluent(store: Store, values: list[float], start: date = DAY) -> None
 
 def _active_term(store: Store, limit: float = 25.0) -> None:
     compliance.create_permit(store, ACTOR, "P1", "NORTH", "EA", "2026-01-01", "2030-12-31")
-    permit_terms.create_term(
-        store, ACTOR, "T1", "P1", "bod5", limit, "mg/L", "2026-01-01"
-    )
+    permit_terms.create_term(store, ACTOR, "T1", "P1", "bod5", limit, "mg/L", "2026-01-01")
     permit_terms.set_term_status(store, ACTOR, "T1", "active")
 
 
@@ -156,9 +153,7 @@ def test_rolling_percentile_windows() -> None:
     # Values 1..20 daily; trailing 10 days at day 20 are 11..20,
     # p95 rank 0.95*9 = 8.55 -> 19 + 0.55 = 19.55. Prior 1..10 -> 9.55.
     points = [(DAY + timedelta(days=index), float(index + 1)) for index in range(20)]
-    rolling = permit_percentile.rolling_percentile(
-        points, 95.0, DAY + timedelta(days=19), 10
-    )
+    rolling = permit_percentile.rolling_percentile(points, 95.0, DAY + timedelta(days=19), 10)
     assert rolling["results"] == 10
     assert rolling["rolling_percentile"] == pytest.approx(19.55)
     assert rolling["prior_percentile"] == pytest.approx(9.55)
@@ -205,9 +200,7 @@ def test_create_run_raises_watch_alert(store: Store, plant: dict[str, object]) -
     assert alert["threshold_fraction"] == pytest.approx(0.85)
 
 
-def test_create_run_without_alert_code_flags_only(
-    store: Store, plant: dict[str, object]
-) -> None:
+def test_create_run_without_alert_code_flags_only(store: Store, plant: dict[str, object]) -> None:
     _active_term(store, limit=20.0)
     _seed_effluent(store, [22.5] * 8)
     run = permit_percentile.create_run(store, ACTOR, "R1", "T1", as_of="2026-02-19")
@@ -231,5 +224,5 @@ def test_run_supersede_and_list(store: Store, plant: dict[str, object]) -> None:
     issued = permit_percentile.list_runs(store, status="issued")
     assert [row["code"] for row in issued] == ["R2"]
     assert issued[0]["parameter"] == "bod5"
-    with pytest.raises(DomainError, match="duplicate|already exists"):
+    with pytest.raises(DomainError, match="already exists"):
         permit_percentile.create_run(store, ACTOR, "R2", "T1", as_of="2026-02-19")

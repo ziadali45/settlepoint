@@ -66,9 +66,7 @@ def _seed(cli_ok: CliRunner) -> None:
 def test_permit_limit_cli_flow(cli: CliRunner, cli_ok: CliRunner) -> None:
     _seed(cli_ok)
     # Constant 22.5 against 25: ratio 0.9, alert due, exit 1.
-    code, forecast = cli(
-        "permit-limit", "forecast", "--term", "T1", "--as-of", "2026-02-19"
-    )
+    code, forecast = cli("permit-limit", "forecast", "--term", "T1", "--as-of", "2026-02-19")
     assert code == 1
     assert forecast["projected_value"] == pytest.approx(22.5)
     assert forecast["headroom_pct"] == pytest.approx(10.0)
@@ -105,13 +103,9 @@ def test_permit_limit_cli_flow(cli: CliRunner, cli_ok: CliRunner) -> None:
     assert shown["method"] == "log_trend_residual"
 
 
-def test_permit_limit_cli_verify_and_accuracy(
-    cli: CliRunner, cli_ok: CliRunner
-) -> None:
+def test_permit_limit_cli_verify_and_accuracy(cli: CliRunner, cli_ok: CliRunner) -> None:
     _seed(cli_ok)
-    code, _run = cli(
-        "permit-limit", "run-add", "R1", "--term", "T1", "--as-of", "2026-02-19"
-    )
+    code, _run = cli("permit-limit", "run-add", "R1", "--term", "T1", "--as-of", "2026-02-19")
     assert code == 1
     for index, value in enumerate((20.0, 22.5, 25.0)):
         day = date(2026, 2, 26) + timedelta(days=7 * index)
@@ -130,9 +124,7 @@ def test_permit_limit_cli_verify_and_accuracy(
         )
         cli_ok("sample", "result-add", f"ACT{index}", "bod5", str(value), "mg/L")
     # Actual p95 of 20, 22.5, 25 is 24.75; error 2.25/22.5 = +10%.
-    verified = cli_ok(
-        "permit-limit", "verify", "V1", "--run", "R1", "--verified-on", "2026-03-20"
-    )
+    verified = cli_ok("permit-limit", "verify", "V1", "--run", "R1", "--verified-on", "2026-03-20")
     assert verified["actual_percentile"] == pytest.approx(24.75)
     assert verified["pct_error"] == pytest.approx(10.0)
     assert verified["verdict"] == "accurate"
@@ -143,12 +135,19 @@ def test_permit_limit_cli_verify_and_accuracy(
     assert [row["code"] for row in verifications] == ["V1"]
 
 
-def test_permit_limit_csv_and_transfer(
-    cli: CliRunner, cli_ok: CliRunner, tmp_path: Path
-) -> None:
+def test_permit_limit_csv_and_transfer(cli: CliRunner, cli_ok: CliRunner, tmp_path: Path) -> None:
     _seed(cli_ok)
-    cli("permit-limit", "run-add", "R1", "--term", "T1", "--as-of", "2026-02-19",
-        "--alert-code", "A1")
+    cli(
+        "permit-limit",
+        "run-add",
+        "R1",
+        "--term",
+        "T1",
+        "--as-of",
+        "2026-02-19",
+        "--alert-code",
+        "A1",
+    )
     target = tmp_path / "terms.csv"
     exported = cli_ok("export-csv", "permit_limit_terms", str(target))
     assert exported["rows"] == 1
@@ -201,9 +200,7 @@ def test_permit_limit_text_mode(db: str, cli_ok: CliRunner, capsys: Any) -> None
 
 def test_permit_limit_bad_input_exit_two(cli: CliRunner, cli_ok: CliRunner) -> None:
     _seed(cli_ok)
-    code, payload = cli(
-        "permit-limit", "forecast", "--term", "NOPE", "--as-of", "2026-02-19"
-    )
+    code, payload = cli("permit-limit", "forecast", "--term", "NOPE", "--as-of", "2026-02-19")
     assert code == 2
     assert payload["error"] == "not_found"
     code, payload = cli(
