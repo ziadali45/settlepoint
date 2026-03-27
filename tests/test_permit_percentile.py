@@ -226,3 +226,18 @@ def test_run_supersede_and_list(store: Store, plant: dict[str, object]) -> None:
     assert issued[0]["parameter"] == "bod5"
     with pytest.raises(DomainError, match="already exists"):
         permit_percentile.create_run(store, ACTOR, "R2", "T1", as_of="2026-02-19")
+
+
+def test_horizon_table_crossings(store: Store, plant: dict[str, object]) -> None:
+    _active_term(store)
+    # Constant 22.5: ratio 0.9 at every horizon, so the alert
+    # threshold is crossed immediately and the limit never is.
+    _seed_effluent(store, [22.5] * 8)
+    table = permit_percentile.horizon_table(store, "T1", as_of="2026-02-19")
+    assert [row["horizon_days"] for row in table["rows"]] == [30, 60, 90, 180, 365]
+    assert all(row["projected_ratio"] == pytest.approx(0.9) for row in table["rows"])
+    assert table["alert_crossing_horizon_days"] == 30
+    assert table["limit_crossing_horizon_days"] is None
+    assert table["partial"] is False
+    with pytest.raises(DomainError, match="horizons"):
+        permit_percentile.horizon_table(store, "T1", horizons=(0,), as_of="2026-02-19")
