@@ -172,3 +172,15 @@ def test_alert_acknowledge_resolve(store: Store, plant: dict[str, object]) -> No
     with pytest.raises(DomainError):
         permit_accuracy.set_alert_status(store, ACTOR, "A1", "acknowledged", "2026-02-26")
     assert permit_accuracy.list_alerts(store, level="watch")[0]["code"] == "A1"
+
+
+def test_alert_summary_counts(store: Store, plant: dict[str, object]) -> None:
+    _setup_run(store, limit=25.0, level=22.5)
+    permit_percentile.create_run(store, ACTOR, "R2", "T1", as_of="2026-02-19", alert_code="A1")
+    summary = permit_accuracy.alert_summary(store)
+    assert summary["alerts"] == 1
+    assert summary["open"] == 1
+    assert summary["by_level"] == {"watch": 1, "warning": 0, "critical": 0}
+    assert summary["by_status"] == {"open": 1, "acknowledged": 0, "resolved": 0}
+    assert summary["oldest_open"] == {"code": "A1", "raised_on": "2026-02-19"}
+    assert permit_accuracy.alert_summary(store, "SOUTH")["partial"] is True
