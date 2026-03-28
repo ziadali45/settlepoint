@@ -363,3 +363,33 @@ def set_alert_status(
             )
         store.audit(actor, "status", "permit_forecast_alert", code, f"{alert['status']}->{status}")
     return store.fetch_code("permit_forecast_alerts", "permit forecast alert", code)
+
+
+def alert_summary(store: Store, plant_code: str | None = None) -> Row:
+    """Open alert burden by level and status, oldest open alert first."""
+    plant = specs.optional_code(plant_code, "plant")
+    rows = store.query_all(
+        "SELECT a.level, a.status, a.raised_on, a.code FROM permit_forecast_alerts a"
+        " JOIN permit_limit_terms t ON t.code = a.term_code"
+        " JOIN permits p ON p.code = t.permit_code"
+        " WHERE (? IS NULL OR p.plant_code = ?)"
+        " ORDER BY a.raised_on, a.code",
+        (plant, plant),
+    )
+    by_level = dict.fromkeys(ALERT_LEVELS, 0)
+    by_status = dict.fromkeys(ALERT_STATUSES, 0)
+    oldest_open: Row | None = None
+    for row in rows:
+        by_level[str(row["level"])] += 1
+        by_status[str(row["status"])] += 1
+        if row["status"] == "open" and oldest_open is None:
+            oldest_open = {"code": row["code"], "raised_on": row["raised_on"]}
+    return {
+        "plant_code": plant,
+        "alerts": len(rows),
+        "open": by_status["open"],
+        "by_level": by_level,
+        "by_status": by_status,
+        "oldest_open": oldest_open,
+        "partial": not rows,
+    }
