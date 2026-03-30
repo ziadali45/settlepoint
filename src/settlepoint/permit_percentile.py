@@ -155,9 +155,7 @@ def project(fit: Row, term: Row, as_of: date, horizon_days: int) -> Row:
     sd = float(fit["residual_log_sd"])
     median = math.exp(mu)
     projected_pct = math.exp(mu + z_for_percentile(pct) * sd)
-    projected = (
-        math.exp(mu + sd * sd / 2.0) if term["limit_kind"] == "mean" else projected_pct
-    )
+    projected = math.exp(mu + sd * sd / 2.0) if term["limit_kind"] == "mean" else projected_pct
     ratio = projected / limit
     partial = bool(fit["partial"])
     return {
@@ -418,4 +416,3 @@ def supersede_run(store: Store, actor: str | None, code: str) -> Row:
         )
         store.audit(actor, "supersede", "permit_percentile_run", str(run["code"]), "")
     return get_run(store, code)
-
