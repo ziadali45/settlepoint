@@ -413,9 +413,7 @@ def horizon_table(
     rows: list[Row] = []
     first: Row | None = None
     for horizon in sorted(set(horizons)):
-        outcome = permit_percentile.forecast_term(
-            store, term_code, horizon, lookback_days, as_of
-        )
+        outcome = permit_percentile.forecast_term(store, term_code, horizon, lookback_days, as_of)
         first = first or outcome
         rows.append(
             {
@@ -437,8 +435,7 @@ def horizon_table(
         "as_of": first["as_of"],
         "rows": rows,
         "alert_crossing_horizon_days": next(
-            (r["horizon_days"] for r in rows if (r["projected_ratio"] or 0) >= alert_fraction),
-            None,
+            (r["horizon_days"] for r in rows if (r["projected_ratio"] or 0) >= alert_fraction), None
         ),
         "limit_crossing_horizon_days": next(
             (r["horizon_days"] for r in rows if (r["projected_ratio"] or 0) >= 1.0), None
