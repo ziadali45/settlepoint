@@ -108,8 +108,7 @@ def create_model(
         if store.exists("hydro_cal_models", code):
             raise duplicate("hydraulic model", code)
         clash = store.query_one(
-            "SELECT code FROM hydro_cal_models"
-            " WHERE catchment_code = ? AND version_label = ?",
+            "SELECT code FROM hydro_cal_models WHERE catchment_code = ? AND version_label = ?",
             (catchment["code"], values["version_label"]),
         )
         if clash is not None:
@@ -138,3 +137,67 @@ def _bounded(value: float, field: str, maximum: float) -> float:
 
 def get_model(store: Store, code: str) -> Row:
     return queries.code_row(store, _MODEL_SELECT + " WHERE m.code = ?", "hydraulic model", code)
+
+
+def list_models(
+    store: Store,
+    catchment_code: str | None = None,
+    plant_code: str | None = None,
+    status: str | None = None,
+) -> list[Row]:
+    catchment = specs.optional_code(catchment_code, "catchment")
+    plant = specs.optional_code(plant_code, "plant")
+    wanted = specs.optional_choice(status, MODEL_STATUSES, "status")
+    return store.query_all(
+        _MODEL_SELECT + " WHERE (? IS NULL OR m.catchment_code = ?)"
+        " AND (? IS NULL OR c.plant_code = ?) AND (? IS NULL OR m.status = ?)"
+        " ORDER BY c.plant_code, m.catchment_code, m.built_on, m.code",
+        (catchment, catchment, plant, plant, wanted, wanted),
+    )
+
+
+def set_model_status(store: Store, actor: str | None, code: str, status: str) -> Row:
+    """Move a model through its lifecycle.
+
+    Activating a model supersedes the catchment's currently active
+    model in the same transaction: exactly one build is the basis
+    for decisions at any time, and the handover is audited on both
+    rows rather than leaving two actives to argue about.
+    """
+    actor = require_actor(actor)
+    target = specs.require_choice(status, MODEL_STATUSES, "status")
+    with store.transaction():
+        model = get_model(store, code)
+        current = str(model["status"])
+        specs.require_transition("hydraulic model", MODEL_TRANSITIONS, current, target)
+        if target == "active":
+            incumbent = store.query_one(
+                "SELECT code FROM hydro_cal_models"
+                " WHERE catchment_code = ? AND status = 'active' AND code <> ?",
+                (model["catchment_code"], model["code"]),
+            )
+            if incumbent is not None:
+                store.execute(
+                    "UPDATE hydro_cal_models SET status = 'superseded' WHERE code = ?",
+                    (incumbent["code"],),
+                )
+                store.audit(
+                    actor,
+                    "status",
+                    "hydro_cal_model",
+                    str(incumbent["code"]),
+                    f"active->superseded by {model['code']}",
+                )
+        store.execute(
+            "UPDATE hydro_cal_models SET status = ? WHERE code = ?", (target, model["code"])
+        )
+        store.audit(actor, "status", "hydro_cal_model", str(model["code"]), f"{current}->{target}")
+    return get_model(store, str(model["code"]))
+
+
+def active_model(store: Store, catchment_code: str) -> Row | None:
+    """The catchment's active model, or None when none is activated."""
+    catchment = get_catchment(store, catchment_code)
+    return store.query_one(
+        _MODEL_SELECT + " WHERE m.catchment_code = ? AND m.status = 'active'", (catchment["code"],)
+    )
