@@ -23,6 +23,9 @@ import math
 import statistics
 from typing import Any
 
+from settlepoint import hydro_cal
+from settlepoint.store import Store
+
 Row = dict[str, Any]
 MODEL = (
     "error=modelled-observed; NSE=1-SSE/SST vs observed mean;"
@@ -128,3 +131,82 @@ def _kge(observed: list[float], modelled: list[float], correlation: float | None
     beta = statistics.fmean(modelled) / mean_obs
     distance = math.sqrt((correlation - 1) ** 2 + (alpha - 1) ** 2 + (beta - 1) ** 2)
     return round(1.0 - distance, 4)
+
+
+def grade_metrics(metrics: Row) -> Row:
+    """Confidence grade from stated NSE/PBIAS/RMSE bands.
+
+    A series too short, constant (NSE undefined) or with no
+    observed volume is ungraded rather than flattered: the grade
+    is evidence for decisions, so absence of evidence says so.
+    """
+    nse = metrics["nse"]
+    pbias = metrics["pbias_pct"]
+    rmse_pct = metrics["rmse_pct_of_mean"]
+    if int(metrics["points"]) < MIN_GRADE_POINTS or nse is None or pbias is None:
+        return {"grade": "ungraded", "confidence": "insufficient_data", "graded": False}
+    for grade, min_nse, max_pbias, max_rmse in GRADE_BANDS:
+        if nse >= min_nse and abs(pbias) <= max_pbias and (rmse_pct or 0.0) <= max_rmse:
+            return {"grade": grade, "confidence": CONFIDENCE[grade], "graded": True}
+    return {"grade": "E", "confidence": CONFIDENCE["E"], "graded": True}
+
+
+def _series(points: list[Row], observed_key: str, modelled_key: str) -> tuple[list[float], ...]:
+    paired = [point for point in points if point[observed_key] is not None]
+    return (
+        [float(point[observed_key]) for point in paired],
+        [float(point[modelled_key]) for point in paired],
+    )
+
+
+def evaluate_points(points: list[Row]) -> Row:
+    """Flow and depth metrics over the good points of a series."""
+    good = [point for point in points if point["quality"] == "good"]
+    flow = series_metrics(*_series(good, "observed_flow_l_s", "modelled_flow_l_s"))
+    depth_observed, depth_modelled = _series(good, "observed_depth_m", "modelled_depth_m")
+    depth = series_metrics(depth_observed, depth_modelled) if depth_observed else None
+    return {
+        "points": len(points),
+        "good_points": len(good),
+        "suspect_points": sum(1 for point in points if point["quality"] == "suspect"),
+        "bad_points": sum(1 for point in points if point["quality"] == "bad"),
+        "flow": flow,
+        "depth": depth,
+        **grade_metrics(flow),
+        "depth_grade": grade_metrics(depth)["grade"] if depth else None,
+        "partial": len(good) < MIN_GRADE_POINTS,
+        "model": MODEL,
+    }
+
+
+def evaluate_event(store: Store, code: str) -> Row:
+    """Judge one event: metrics, grade and its frozen status."""
+    event = hydro_cal.get_event(store, code)
+    points = hydro_cal.list_points(store, str(event["code"]))
+    return {
+        "event_code": event["code"],
+        "model_code": event["model_code"],
+        "catchment_code": event["catchment_code"],
+        "plant_code": event["plant_code"],
+        "kind": event["kind"],
+        "monitor_code": event["monitor_code"],
+        "monitor_kind": event["monitor_kind"],
+        "started_on": event["started_on"],
+        "ended_on": event["ended_on"],
+        "rainfall_mm": event["rainfall_mm"],
+        "status": event["status"],
+        **evaluate_points(points),
+    }
+
+
+def pooled_metrics(store: Store, event_codes: list[str]) -> Row:
+    """Metrics over several events pooled point by point.
+
+    Pooling points (not averaging event metrics) weights each
+    observation equally, so a long storm counts for more than a
+    short one, which is how the evidence actually arrived.
+    """
+    points: list[Row] = []
+    for code in event_codes:
+        points.extend(hydro_cal.list_points(store, code))
+    return {"events": len(event_codes), **evaluate_points(points)}
