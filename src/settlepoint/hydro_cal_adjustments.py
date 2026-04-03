@@ -1,0 +1,152 @@
+"""Parameter adjustments and recalibration tasks.
+
+An adjustment is a stated before/after change to one model
+parameter (Manning roughness, infiltration rate, runoff
+coefficient), optionally tied to the accepted calibration event
+that justified it. Verification events can never justify an
+adjustment: tuning on the hold-out set would destroy the very
+independence verification exists for. Applying a catchment-scope
+adjustment updates the model register in the same transaction,
+and only when the recorded before value still matches the
+register, so a stale proposal cannot overwrite a newer decision.
+Recalibration tasks track the obligation to re-confront a model
+with field evidence, whether from its stated interval, a failed
+verification, network change or new development.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from settlepoint import hydro_cal, queries, specs
+from settlepoint.errors import conflict, duplicate, invalid
+from settlepoint.store import Store, require_actor
+
+Row = dict[str, Any]
+PARAMETERS = ("roughness_n", "infiltration_mm_day", "runoff_coefficient")
+PARAMETER_UNITS = {
+    "roughness_n": "Manning n",
+    "infiltration_mm_day": "mm/day",
+    "runoff_coefficient": "fraction",
+}
+# parameter -> (model column, maximum, zero allowed)
+_PARAMETER_RULES: dict[str, tuple[str, float, bool]] = {
+    "roughness_n": ("base_roughness_n", hydro_cal.ROUGHNESS_N_MAX, False),
+    "infiltration_mm_day": ("infiltration_mm_day", hydro_cal.INFILTRATION_MAX_MM_DAY, True),
+    "runoff_coefficient": ("runoff_coefficient", 1.0, False),
+}
+SCOPES = ("catchment", "subcatchment", "pipe_group")
+ADJUSTMENT_STATUSES = ("proposed", "applied", "rejected")
+ADJUSTMENT_TRANSITIONS: dict[str, tuple[str, ...]] = {
+    "proposed": ("applied", "rejected"),
+    "applied": (),
+    "rejected": (),
+}
+_ADJUSTMENT_SELECT = (
+    "SELECT a.*, m.catchment_code, c.plant_code FROM hydro_cal_adjustments a"
+    " JOIN hydro_cal_models m ON m.code = a.model_code"
+    " JOIN catchments c ON c.code = m.catchment_code"
+)
+
+
+def _parameter_value(parameter: str, value: float, field: str) -> float:
+    _column, maximum, zero_allowed = _PARAMETER_RULES[parameter]
+    if zero_allowed:
+        checked = specs.require_non_negative(value, field)
+        if checked > maximum:
+            raise invalid(field, f"must be at most {maximum:g}")
+        return checked
+    return specs.require_positive_at_most(value, field, maximum)
+
+
+def _dress_adjustment(row: Row) -> Row:
+    before = float(row["before_value"])
+    after = float(row["after_value"])
+    return {
+        **row,
+        "unit": PARAMETER_UNITS[str(row["parameter"])],
+        "change": round(after - before, 6),
+        "change_pct": round(100.0 * (after - before) / before, 2) if before else None,
+    }
+
+
+def create_adjustment(
+    store: Store,
+    actor: str | None,
+    code: str,
+    model_code: str,
+    adjustment_parameter: str,
+    adjustment_scope: str,
+    adjustment_before_value: float,
+    adjustment_after_value: float,
+    adjustment_reason: str,
+    adjustment_effective_on: str,
+    *,
+    adjustment_event_code: str | None = None,
+    adjustment_scope_ref: str = "",
+) -> Row:
+    """Propose one parameter change with before/after values."""
+    actor = require_actor(actor)
+    code = specs.require_code(code)
+    parameter = specs.require_choice(adjustment_parameter, PARAMETERS, "parameter")
+    scope = specs.require_choice(adjustment_scope, SCOPES, "scope")
+    scope_ref = adjustment_scope_ref.strip()
+    if scope == "catchment" and scope_ref:
+        raise invalid("scope_ref", "must be blank for catchment scope")
+    if scope != "catchment":
+        scope_ref = specs.require_text(scope_ref, "scope_ref", max_length=128)
+    before = _parameter_value(parameter, adjustment_before_value, "before_value")
+    after = _parameter_value(parameter, adjustment_after_value, "after_value")
+    if before == after:
+        raise invalid("after_value", "must differ from before_value")
+    values: dict[str, Any] = {
+        "parameter": parameter,
+        "scope": scope,
+        "scope_ref": scope_ref,
+        "before_value": before,
+        "after_value": after,
+        "reason": specs.require_text(adjustment_reason, "reason"),
+        "effective_on": specs.parse_date(adjustment_effective_on, "effective_on").isoformat(),
+        "status": "proposed",
+    }
+    with store.transaction():
+        model = hydro_cal.get_model(store, model_code)
+        if model["status"] == "retired":
+            raise conflict(f"hydraulic model {model['code']} is retired")
+        event_code = _check_basis_event(store, model, adjustment_event_code)
+        if store.exists("hydro_cal_adjustments", code):
+            raise duplicate("hydro calibration adjustment", code)
+        store.insert_row(
+            "hydro_cal_adjustments",
+            {
+                "code": code,
+                "model_code": model["code"],
+                "event_code": event_code,
+                **values,
+                "created_at": specs.format_datetime(specs.now_utc()),
+            },
+        )
+        store.audit(
+            actor, "propose", "hydro_cal_adjustment", code, f"{parameter} {before}->{after}"
+        )
+    return get_adjustment(store, code)
+
+
+def _check_basis_event(store: Store, model: Row, event_code: str | None) -> str | None:
+    if not event_code:
+        return None
+    event = hydro_cal.get_event(store, event_code)
+    if event["model_code"] != model["code"]:
+        raise invalid("event_code", "event belongs to a different model")
+    if event["kind"] != "calibration":
+        raise invalid("event_code", "verification events cannot justify an adjustment")
+    if event["status"] != "accepted":
+        raise conflict(f"basis event {event['code']} is {event['status']}, not accepted")
+    return str(event["code"])
+
+
+def get_adjustment(store: Store, code: str) -> Row:
+    row = queries.code_row(
+        store, _ADJUSTMENT_SELECT + " WHERE a.code = ?", "hydro calibration adjustment", code
+    )
+    return _dress_adjustment(row)
