@@ -150,3 +150,64 @@ def get_adjustment(store: Store, code: str) -> Row:
         store, _ADJUSTMENT_SELECT + " WHERE a.code = ?", "hydro calibration adjustment", code
     )
     return _dress_adjustment(row)
+
+
+def list_adjustments(
+    store: Store,
+    model_code: str | None = None,
+    parameter: str | None = None,
+    status: str | None = None,
+) -> list[Row]:
+    model = specs.optional_code(model_code, "model")
+    wanted_parameter = specs.optional_choice(parameter, PARAMETERS, "parameter")
+    wanted_status = specs.optional_choice(status, ADJUSTMENT_STATUSES, "status")
+    rows = store.query_all(
+        _ADJUSTMENT_SELECT
+        + " WHERE (? IS NULL OR a.model_code = ?) AND (? IS NULL OR a.parameter = ?)"
+        " AND (? IS NULL OR a.status = ?)"
+        " ORDER BY a.effective_on, a.model_code, a.code",
+        (model, model, wanted_parameter, wanted_parameter, wanted_status, wanted_status),
+    )
+    return [_dress_adjustment(row) for row in rows]
+
+
+def set_adjustment_status(store: Store, actor: str | None, code: str, status: str) -> Row:
+    """Apply or reject a proposed adjustment.
+
+    Applying a catchment-scope change writes the after value onto
+    the model register, but only if the register still holds the
+    recorded before value; otherwise the proposal is stale and
+    applying it would silently undo a newer decision. Scoped
+    (subcatchment/pipe-group) changes are recorded decisions that
+    do not move the catchment-wide register values.
+    """
+    actor = require_actor(actor)
+    target = specs.require_choice(status, ADJUSTMENT_STATUSES, "status")
+    with store.transaction():
+        adjustment = get_adjustment(store, code)
+        current = str(adjustment["status"])
+        specs.require_transition(
+            "hydro calibration adjustment", ADJUSTMENT_TRANSITIONS, current, target
+        )
+        if target == "applied" and adjustment["scope"] == "catchment":
+            model = hydro_cal.get_model(store, str(adjustment["model_code"]))
+            column = _PARAMETER_RULES[str(adjustment["parameter"])][0]
+            register_value = float(model[column])
+            if abs(register_value - float(adjustment["before_value"])) > 1e-9:
+                raise conflict(
+                    f"adjustment {adjustment['code']} is stale: register holds"
+                    f" {register_value:g}, proposal assumed {adjustment['before_value']:g}"
+                )
+            # Column comes from the closed parameter table above.
+            store.execute(
+                f"UPDATE hydro_cal_models SET {column} = ? WHERE code = ?",
+                (adjustment["after_value"], model["code"]),
+            )
+        store.execute(
+            "UPDATE hydro_cal_adjustments SET status = ? WHERE code = ?",
+            (target, adjustment["code"]),
+        )
+        store.audit(
+            actor, "status", "hydro_cal_adjustment", str(adjustment["code"]), f"{current}->{target}"
+        )
+    return get_adjustment(store, str(adjustment["code"]))
