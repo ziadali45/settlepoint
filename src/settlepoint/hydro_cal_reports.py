@@ -18,6 +18,7 @@ from typing import Any
 
 from settlepoint import hydro_cal, hydro_cal_metrics, specs
 from settlepoint.network import get_catchment
+from settlepoint.plants import get_plant
 from settlepoint.store import Store
 
 Row = dict[str, Any]
@@ -172,3 +173,117 @@ def watchlist(store: Store, as_of: str | None = None) -> Row:
         key=lambda row: (_GRADE_RANK[str(row["grade"])], int(row["days_to_recalibration"]))
     )
     return {"as_of": day.isoformat(), "models": flagged, "count": len(flagged), "partial": False}
+
+
+def hydro_cal_summary(store: Store, plant_code: str, as_of: str | None = None) -> Row:
+    """Plant roll-up: model grades, evidence and open obligations."""
+    plant = get_plant(store, plant_code)
+    day = specs.as_of_day(as_of)
+    models = hydro_cal.list_models(store, plant_code=str(plant["code"]))
+    confidences = _active_confidences(store, str(plant["code"]), day.isoformat())
+    grades: dict[str, int] = {}
+    for confidence in confidences:
+        grades[str(confidence["grade"])] = grades.get(str(confidence["grade"]), 0) + 1
+    verification_nse = [
+        float(confidence["verification"]["flow"]["nse"])
+        for confidence in confidences
+        if confidence["verification"]["flow"]["nse"] is not None
+    ]
+    counts = store.query_one_required(
+        "SELECT"
+        " (SELECT COUNT(*) FROM hydro_cal_events e JOIN hydro_cal_models m"
+        "   ON m.code = e.model_code JOIN catchments c ON c.code = m.catchment_code"
+        "   WHERE c.plant_code = ? AND e.status = 'accepted'"
+        "   AND e.kind = 'calibration') AS calibration_events,"
+        " (SELECT COUNT(*) FROM hydro_cal_events e JOIN hydro_cal_models m"
+        "   ON m.code = e.model_code JOIN catchments c ON c.code = m.catchment_code"
+        "   WHERE c.plant_code = ? AND e.status = 'accepted'"
+        "   AND e.kind = 'verification') AS verification_events,"
+        " (SELECT COUNT(*) FROM hydro_cal_adjustments a JOIN hydro_cal_models m"
+        "   ON m.code = a.model_code JOIN catchments c ON c.code = m.catchment_code"
+        "   WHERE c.plant_code = ? AND a.status = 'applied') AS applied_adjustments,"
+        " (SELECT COUNT(*) FROM hydro_cal_recalibrations r JOIN hydro_cal_models m"
+        "   ON m.code = r.model_code JOIN catchments c ON c.code = m.catchment_code"
+        "   WHERE c.plant_code = ? AND r.status IN ('open', 'scheduled'))"
+        "   AS open_recalibrations",
+        (plant["code"], plant["code"], plant["code"], plant["code"]),
+    )
+    return {
+        "plant_code": plant["code"],
+        "as_of": day.isoformat(),
+        "models": len(models),
+        "active_models": len(confidences),
+        "grades": grades,
+        "mean_verification_nse": (
+            round(sum(verification_nse) / len(verification_nse), 4) if verification_nse else None
+        ),
+        "models_with_problems": sum(1 for row in confidences if row["problems"]),
+        "recalibration_overdue": sum(1 for row in confidences if row["recalibration_overdue"]),
+        **{key: int(value) for key, value in counts.items()},
+        "partial": not confidences,
+    }
+
+
+def compare_models(store: Store, as_of: str | None = None) -> Row:
+    """Active models ranked by headline grade, then verification NSE."""
+    day = specs.as_of_day(as_of)
+    confidences = _active_confidences(store, None, day.isoformat())
+
+    def key(row: Row) -> tuple[int, float, str]:
+        nse = row["verification"]["flow"]["nse"]
+        if nse is None:
+            nse = row["calibration"]["flow"]["nse"]
+        return (
+            -_GRADE_RANK[str(row["grade"])],
+            -(float(nse) if nse is not None else -9.0),
+            str(row["model_code"]),
+        )
+
+    ranked = sorted(confidences, key=key)
+    return {
+        "as_of": day.isoformat(),
+        "models": ranked,
+        "best_model": ranked[0]["model_code"] if ranked else None,
+        "worst_model": ranked[-1]["model_code"] if ranked else None,
+        "partial": not ranked,
+    }
+
+
+def monitor_summary(store: Store, model_code: str) -> Row:
+    """Accepted-event fit split by monitor for one model.
+
+    A model can fit the trunk monitor and miss a branch entirely;
+    pooling hides that, so each monitor keeps its own metrics.
+    """
+    model = hydro_cal.get_model(store, model_code)
+    events = [
+        event
+        for event in hydro_cal.list_events(store, model_code=str(model["code"]))
+        if event["status"] == "accepted"
+    ]
+    monitors: dict[str, list[Row]] = {}
+    for event in events:
+        monitors.setdefault(str(event["monitor_code"]), []).append(event)
+    rows = []
+    for monitor, monitor_events in sorted(monitors.items()):
+        pooled = hydro_cal_metrics.pooled_metrics(
+            store, [str(event["code"]) for event in monitor_events]
+        )
+        rows.append(
+            {
+                "monitor_code": monitor,
+                "calibration_events": sum(
+                    1 for event in monitor_events if event["kind"] == "calibration"
+                ),
+                "verification_events": sum(
+                    1 for event in monitor_events if event["kind"] == "verification"
+                ),
+                **pooled,
+            }
+        )
+    return {
+        "model_code": model["code"],
+        "catchment_code": model["catchment_code"],
+        "monitors": rows,
+        "partial": not rows,
+    }
