@@ -17,6 +17,7 @@ from datetime import timedelta
 from typing import Any
 
 from settlepoint import hydro_cal, hydro_cal_metrics, specs
+from settlepoint.network import get_catchment
 from settlepoint.store import Store
 
 Row = dict[str, Any]
@@ -109,3 +110,65 @@ def _problems(
     if any(str(task["due_on"]) < as_of for task in tasks):
         problems.append("recalibration_task_overdue")
     return problems
+
+
+def catchment_confidence(store: Store, catchment_code: str, as_of: str | None = None) -> Row:
+    """Confidence of the catchment's active model, if it has one."""
+    catchment = get_catchment(store, catchment_code)
+    model = hydro_cal.active_model(store, str(catchment["code"]))
+    if model is None:
+        return {
+            "catchment_code": catchment["code"],
+            "plant_code": catchment["plant_code"],
+            "model_code": None,
+            "grade": "ungraded",
+            "confidence": "no_active_model",
+            "problems": ["no_active_model"],
+            "partial": True,
+        }
+    return model_confidence(store, str(model["code"]), as_of)
+
+
+def _active_confidences(store: Store, plant_code: str | None, as_of: str | None) -> list[Row]:
+    models = hydro_cal.list_models(store, plant_code=plant_code, status="active")
+    return [model_confidence(store, str(model["code"]), as_of) for model in models]
+
+
+def due_models(
+    store: Store,
+    plant_code: str | None = None,
+    as_of: str | None = None,
+    within_days: int = DUE_SOON_DAYS,
+) -> Row:
+    """Active models due (or soon due) recalibration, soonest first."""
+    day = specs.as_of_day(as_of)
+    horizon = specs.require_within_days(within_days)
+    due = [
+        confidence
+        for confidence in _active_confidences(store, plant_code, day.isoformat())
+        if int(confidence["days_to_recalibration"]) <= horizon
+        or int(confidence["overdue_recalibrations"]) > 0
+    ]
+    due.sort(key=lambda row: (int(row["days_to_recalibration"]), str(row["model_code"])))
+    return {
+        "as_of": day.isoformat(),
+        "within_days": horizon,
+        "due": due,
+        "count": len(due),
+        "overdue": sum(1 for row in due if row["recalibration_overdue"]),
+        "partial": False,
+    }
+
+
+def watchlist(store: Store, as_of: str | None = None) -> Row:
+    """Active models with any confidence problem, worst grade first."""
+    day = specs.as_of_day(as_of)
+    flagged = [
+        confidence
+        for confidence in _active_confidences(store, None, day.isoformat())
+        if confidence["problems"]
+    ]
+    flagged.sort(
+        key=lambda row: (_GRADE_RANK[str(row["grade"])], int(row["days_to_recalibration"]))
+    )
+    return {"as_of": day.isoformat(), "models": flagged, "count": len(flagged), "partial": False}
