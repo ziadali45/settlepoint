@@ -1,0 +1,141 @@
+"""Argument definitions for network hydraulic model calibration."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from settlepoint import hydro_cal, hydro_cal_adjustments
+from settlepoint.cli_parser_ops import Group, Leaf
+from settlepoint.cli_parser_spec import CODE, Arg, CommandGroup, command, register_group
+
+_HYDRO_CAL = CommandGroup(
+    "hydro-cal",
+    "network hydraulic model calibration",
+    command(
+        "model-add",
+        "register a hydraulic model build",
+        CODE,
+        Arg("--catchment", True),
+        Arg("--name", True),
+        Arg("--version-label", True),
+        Arg("--software", True),
+        Arg("--roughness-basis", hydro_cal.ROUGHNESS_BASES, True),
+        Arg("--base-roughness-n", float, True),
+        Arg("--infiltration-mm-day", float, True),
+        Arg("--runoff-coefficient", float, True),
+        Arg("--built-on", True),
+        Arg("--recal-interval-days", 730),
+    ),
+    command(
+        "model-list",
+        "list hydraulic models",
+        "--catchment",
+        "--plant",
+        Arg("--status", hydro_cal.MODEL_STATUSES),
+    ),
+    command("model-show", "show a hydraulic model", CODE),
+    command("model-status", "change model status", CODE, Arg("status", hydro_cal.MODEL_STATUSES)),
+    command(
+        "event-add",
+        "record a calibration or verification event",
+        CODE,
+        Arg("--model", True),
+        Arg("--kind", hydro_cal.EVENT_KINDS, True),
+        Arg("--monitor-code", True),
+        Arg("--monitor-kind", hydro_cal.MONITOR_KINDS, True),
+        Arg("--started-on", True),
+        Arg("--ended-on", True),
+        Arg("--rainfall-mm", 0.0),
+        Arg("--antecedent-dry-days", 0),
+    ),
+    command(
+        "event-list",
+        "list calibration events",
+        "--model",
+        "--catchment",
+        Arg("--kind", hydro_cal.EVENT_KINDS),
+        Arg("--status", hydro_cal.EVENT_STATUSES),
+        "--since",
+        "--until",
+    ),
+    command("event-show", "show a calibration event", CODE),
+    command("event-accept", "accept an event as evidence", CODE),
+    command("event-void", "void an event with a reason", CODE, Arg("--reason", True)),
+    command(
+        "point-add",
+        "add an observed/modelled point",
+        Arg("--event", True),
+        Arg("--observed-at", True),
+        Arg("--observed-flow-l-s", float, True),
+        Arg("--modelled-flow-l-s", float, True),
+        Arg("--observed-depth-m", float),
+        Arg("--modelled-depth-m", float),
+        Arg("--quality", hydro_cal.POINT_QUALITIES, "good"),
+    ),
+    command("point-list", "list event points", Arg("--event", True)),
+    command("evaluate", "metrics and grade for an event", CODE),
+    command(
+        "adjustment-add",
+        "propose a parameter adjustment",
+        CODE,
+        Arg("--model", True),
+        Arg("--parameter", hydro_cal_adjustments.PARAMETERS, True),
+        Arg("--scope", hydro_cal_adjustments.SCOPES, True),
+        Arg("--before-value", float, True),
+        Arg("--after-value", float, True),
+        Arg("--reason", True),
+        Arg("--effective-on", True),
+        "--event",
+        Arg("--scope-ref", ""),
+    ),
+    command(
+        "adjustment-list",
+        "list parameter adjustments",
+        "--model",
+        Arg("--parameter", hydro_cal_adjustments.PARAMETERS),
+        Arg("--status", hydro_cal_adjustments.ADJUSTMENT_STATUSES),
+    ),
+    command("adjustment-show", "show a parameter adjustment", CODE),
+    command(
+        "adjustment-status",
+        "apply or reject an adjustment",
+        CODE,
+        Arg("status", hydro_cal_adjustments.ADJUSTMENT_STATUSES),
+    ),
+    command(
+        "recalibration-add",
+        "open a recalibration task",
+        CODE,
+        Arg("--model", True),
+        Arg("--due-on", True),
+        Arg("--reason", hydro_cal_adjustments.RECAL_REASONS, True),
+        Arg("--owner", True),
+        Arg("--priority", hydro_cal_adjustments.RECAL_PRIORITIES, "normal"),
+    ),
+    command(
+        "recalibration-list",
+        "list recalibration tasks",
+        "--model",
+        Arg("--status", hydro_cal_adjustments.RECAL_STATUSES),
+    ),
+    command("recalibration-show", "show a recalibration task", CODE),
+    command(
+        "recalibration-status",
+        "move a recalibration task",
+        CODE,
+        Arg("status", hydro_cal_adjustments.RECAL_STATUSES),
+        "--completion-event",
+        "--completed-on",
+    ),
+    command("confidence", "model confidence and recalibration clock", CODE, "--as-of"),
+    command("catchment-confidence", "active-model confidence for a catchment", CODE, "--as-of"),
+    command("monitors", "accepted fit split by monitor", Arg("--model", True)),
+    command("due", "models due recalibration", "--plant", "--as-of", Arg("--within-days", 90)),
+    command("watchlist", "active models with confidence problems", "--as-of"),
+    command("summary", "plant calibration summary", Arg("--plant", True), "--as-of"),
+    command("compare", "rank active models by confidence", "--as-of"),
+)
+
+
+def register_hydro_cal(sub: Any, leaf: Leaf, group: Group) -> None:
+    register_group(leaf, group, _HYDRO_CAL)
