@@ -276,6 +276,11 @@ _TABLE_ORDER: tuple[str, ...] = (
     "permit_percentile_runs",
     "permit_run_verifications",
     "permit_forecast_alerts",
+    "hydro_cal_models",
+    "hydro_cal_events",
+    "hydro_cal_points",
+    "hydro_cal_adjustments",
+    "hydro_cal_recalibrations",
     "audit_log",
 )
 

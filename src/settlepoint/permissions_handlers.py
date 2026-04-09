@@ -280,6 +280,23 @@ _READ_NETWORK_BILLING_LAB = (
     "outfall_tide_show",
     "outfall_trend",
     "outfall_watchlist",
+    "hydro_cal_adjustment_list",
+    "hydro_cal_adjustment_show",
+    "hydro_cal_catchment_confidence",
+    "hydro_cal_compare",
+    "hydro_cal_confidence",
+    "hydro_cal_due",
+    "hydro_cal_evaluate",
+    "hydro_cal_event_list",
+    "hydro_cal_event_show",
+    "hydro_cal_model_list",
+    "hydro_cal_model_show",
+    "hydro_cal_monitors",
+    "hydro_cal_point_list",
+    "hydro_cal_recalibration_list",
+    "hydro_cal_recalibration_show",
+    "hydro_cal_summary",
+    "hydro_cal_watchlist",
 )
 
 READ_HANDLERS = frozenset(
@@ -359,6 +376,11 @@ SUPERVISOR_HANDLERS = frozenset(
         "outfall_status",
         "rehab_programme_status",
         "rehab_scheme_status",
+        "hydro_cal_adjustment_status",
+        "hydro_cal_event_accept",
+        "hydro_cal_event_void",
+        "hydro_cal_model_status",
+        "hydro_cal_recalibration_status",
     }
 )
 
