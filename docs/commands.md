@@ -51,7 +51,10 @@ sediment_surveys, cleansing_package_items, dbp_results,
 dbp_investigations, toxicity_tests, toxicity_dilutions,
 toxicity_retests, diffuser_inspections, plume_observations,
 tide_discharge_windows, rehab_candidates, rehab_schemes,
-rehab_benefits; optional
+rehab_benefits, permit_limit_terms, permit_percentile_runs,
+permit_forecast_alerts, hydro_cal_models, hydro_cal_events,
+hydro_cal_points, hydro_cal_adjustments,
+hydro_cal_recalibrations; optional
 `--plant`/`--since`/`--until` filters),
 `import`, `backup`,
 `restore`, `audit`. Roles: `role set`, `role list`, `role remove`
@@ -255,6 +258,32 @@ RMSE), `calibration overview` (every catchment, worst first),
 `calibration adjust` (accept a roughness factor, supervisor;
 needs three observations), `calibration adjustments`,
 `calibration methods` (error split by observation method).
+
+Network hydraulic model calibration: `hydro-cal model-add`
+(versioned model build per catchment with roughness basis,
+infiltration and runoff coefficient), `hydro-cal model-list`,
+`hydro-cal model-show`, `hydro-cal model-status` (supervisor;
+activating supersedes the catchment's current model),
+`hydro-cal event-add` (calibration or verification event at a
+monitor; kind fixed at recording), `hydro-cal event-list`,
+`hydro-cal event-show`, `hydro-cal event-accept` (supervisor;
+freezes the point series, needs three good points),
+`hydro-cal event-void` (supervisor, stated reason),
+`hydro-cal point-add` (observed/modelled flow and optional
+depth pair), `hydro-cal point-list`, `hydro-cal evaluate`
+(Nash-Sutcliffe, RMSE, PBIAS, KGE and confidence grade; exit 1
+on grade D/E/ungraded), `hydro-cal adjustment-add` (parameter
+before/after; verification events cannot justify tuning),
+`hydro-cal adjustment-list`, `hydro-cal adjustment-show`,
+`hydro-cal adjustment-status` (supervisor; applying a
+catchment-scope change updates the register),
+`hydro-cal recalibration-add`, `hydro-cal recalibration-list`,
+`hydro-cal recalibration-show`, `hydro-cal recalibration-status`
+(supervisor; completion needs an accepted calibration event),
+`hydro-cal confidence` (calibration vs verification grade and
+recalibration clock), `hydro-cal catchment-confidence`,
+`hydro-cal monitors` (fit split by monitor), `hydro-cal due`,
+`hydro-cal watchlist`, `hydro-cal summary`, `hydro-cal compare`.
 
 RDII: `rdii record` (catchment daily flow and rainfall),
 `rdii list` (daily excess over the dry-weather baseline),

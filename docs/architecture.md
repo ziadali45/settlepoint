@@ -16,7 +16,7 @@ and `requirements-build.lock`.
    `specs` re-exports the validation helpers for existing callers.
    Typed errors carry stable codes. Nothing here touches the database.
 2. **Store** (`store.py`, `schema.py`) — append-only migrations in
-   `schema` (currently version 104), applied by `store`. The migration
+   `schema` (currently version 106), applied by `store`. The migration
    SQL lives in era modules that `schema` aggregates in version
    order: `schema_foundation` (versions 1-2), `schema_operations`
    (versions 3-10), `schema_control` (versions 11-19),
@@ -64,10 +64,13 @@ and `requirements-build.lock`.
    tasks, tide-window discharge scheduling), `schema_rehab`
    (versions 101-102: rehabilitation candidate assessments and
    budget programmes; schemes, method options, post-rehab
-   verifications and benefit records), and
-   `schema_permit_forecast` (versions 103-104: consent limit
-   terms and frozen percentile forecast runs; forecast
-   verifications and threshold alerts).
+   verifications and benefit records), `schema_permit_forecast`
+   (versions 103-104: consent limit terms and frozen percentile
+   forecast runs; forecast verifications and threshold alerts),
+   and `schema_hydro_cal` (versions 105-106: hydraulic model
+   register, calibration/verification events and
+   observed/modelled points; parameter adjustments and
+   recalibration tasks).
    Transactions (`BEGIN IMMEDIATE`; nested calls
    join the outer transaction), savepoints, the audit trail, and
    closed allowlists for code-keyed tables and readable pragmas.
@@ -114,7 +117,13 @@ and `requirements-build.lock`.
    - Sewer network: catchments (`network`), hydraulic capacity
      modelling (`hydraulics`), hydraulic model calibration against
      field observations (`calibration`, reporting in
-     `calibration_report`), rainfall-derived inflow and
+     `calibration_report`), whole-model hydraulic calibration
+     register, events and points (`hydro_cal`), Nash-Sutcliffe/
+     RMSE/bias metrics and confidence grading
+     (`hydro_cal_metrics`), parameter adjustments and
+     recalibration tasks (`hydro_cal_adjustments`), confidence,
+     due and watchlist reporting (`hydro_cal_reports`),
+     rainfall-derived inflow and
      infiltration by catchment (`rdii`, seasonal/ranking reports
      in `rdii_report`), manholes and pipe segments
      with level/gradient checks (`network_assets`), pipe inspections
@@ -310,7 +319,8 @@ and `requirements-build.lock`.
      `csv_datasets_storm_compliance`, `csv_datasets_carbon_accounting`,
      `csv_datasets_sludge_logistics`, `csv_datasets_sediment_dbp`,
      `csv_datasets_toxicity`, `csv_datasets_outfall`,
-     `csv_datasets_rehab` and `csv_datasets_permit_limit`),
+     `csv_datasets_rehab`, `csv_datasets_permit_limit` and
+     `csv_datasets_hydro_cal`),
      database health (`health`),
      Prometheus-format operational metrics (`metrics`),
      data-quality audit worklist (`data_quality`).
@@ -333,7 +343,8 @@ and `requirements-build.lock`.
    `cli_parser_storm_compliance`, `cli_parser_carbon_accounting`,
    `cli_parser_sludge_logistics`, `cli_parser_sediment_dbp`,
    `cli_parser_toxicity`, `cli_parser_outfall`,
-   `cli_parser_rehab`, `cli_parser_permit_limit`),
+   `cli_parser_rehab`, `cli_parser_permit_limit`,
+   `cli_parser_hydro_cal`),
    thin handlers (`cli_handlers_ops`, `cli_handlers_network`,
    `cli_handlers_resources`, `cli_handlers_admin`,
    `cli_handlers_analytics`, `cli_handlers_process`,
@@ -351,7 +362,8 @@ and `requirements-build.lock`.
    `cli_handlers_carbon_accounting`, `cli_handlers_sludge_logistics`,
    `cli_handlers_sediment_dbp`, `cli_handlers_toxicity`,
    `cli_handlers_outfall`, `cli_handlers_rehab`,
-   `cli_handlers_permit_limit`, shared types in
+   `cli_handlers_permit_limit`, `cli_handlers_hydro_cal`,
+   shared types in
    `cli_support`) that unpack arguments, call one domain function and
    decide the exit code, text rendering (`cli_render`), and the entry
    point (`cli`) that resolves

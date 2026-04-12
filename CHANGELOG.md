@@ -41,6 +41,13 @@
   runs with threshold alerts, and forecast-versus-actual
   accuracy tracking (bias, MAPE, within-20% rate).
   Schema version 104.
+- Network hydraulic model calibration: versioned model register
+  per catchment with roughness basis, calibration and held-out
+  verification events with observed/modelled flow and depth
+  series, Nash-Sutcliffe/RMSE/PBIAS/KGE metrics with stated
+  confidence grades, parameter adjustment records with
+  before/after values, and recalibration due tracking.
+  Schema versions 105-106.
 
 ## 0.10.0
 
