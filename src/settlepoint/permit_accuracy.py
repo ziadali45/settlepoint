@@ -425,7 +425,8 @@ def horizon_table(
                 "risk_band": outcome["risk_band"],
             }
         )
-    assert first is not None
+    if first is None:
+        raise invalid("horizons", "each horizon must be between 1 and 730 days")
     alert_fraction = float(first["alert_fraction"])
     return {
         "term_code": first["term_code"],
