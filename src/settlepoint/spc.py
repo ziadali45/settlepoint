@@ -60,6 +60,33 @@ def normal_cdf(z_score: float) -> float:
     return 0.5 * (1.0 + math.erf(z_score / math.sqrt(2.0)))
 
 
+def least_squares(xs: list[float], ys: list[float]) -> tuple[float, float, float, float]:
+    """Slope, intercept, R-squared and residual standard deviation.
+
+    The one least-squares fit behind the permit forecasts: the
+    bucketed linear forecast fits bucket means with it and the
+    percentile forecast fits log results, so both report the same
+    slope, intercept and residual spread for the same points. A
+    vertical spread of x (``sxx`` zero) fits a flat line through
+    the mean rather than dividing by zero.
+    """
+    count = len(xs)
+    mean_x, mean_y = sum(xs) / count, sum(ys) / count
+    sxx = sum((x - mean_x) ** 2 for x in xs)
+    slope = (
+        sum((x - mean_x) * (y - mean_y) for x, y in zip(xs, ys, strict=True)) / sxx
+        if sxx > 0
+        else 0.0
+    )
+    intercept = mean_y - slope * mean_x
+    residuals = [y - (intercept + slope * x) for x, y in zip(xs, ys, strict=True)]
+    ss_res = sum(r * r for r in residuals)
+    ss_tot = sum((y - mean_y) ** 2 for y in ys)
+    r_squared = 1.0 - ss_res / ss_tot if ss_tot > 0 else (1.0 if ss_res == 0 else 0.0)
+    sd = math.sqrt(ss_res / (count - 2)) if count > 2 else 0.0
+    return slope, intercept, r_squared, sd
+
+
 def _series(
     store: Store, plant_code: str, point: str, parameter: str, since: str | None, until: str | None
 ) -> tuple[dict[str, Any], str, str, list[dict[str, Any]]]:
