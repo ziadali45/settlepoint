@@ -16,7 +16,7 @@ from __future__ import annotations
 from datetime import timedelta
 from typing import Any
 
-from settlepoint import permit_percentile, permit_terms, specs
+from settlepoint import permit_percentile, permit_terms, queries, specs
 from settlepoint.errors import duplicate, invalid
 from settlepoint.spc import percentile
 from settlepoint.store import Store, require_actor
@@ -128,16 +128,19 @@ def get_verification(store: Store, code: str) -> Row:
 def list_verifications(
     store: Store, term_code: str | None = None, verdict: str | None = None
 ) -> list[Row]:
-    term = specs.optional_code(term_code, "term")
-    state = specs.optional_choice(verdict, VERDICTS, "verdict")
-    return store.query_all(
+    return queries.code_choice_rows(
+        store,
         "SELECT v.*, r.as_of AS run_as_of, r.projected_value, t.permit_code,"
         " t.parameter, t.unit FROM permit_run_verifications v"
         " JOIN permit_percentile_runs r ON r.code = v.run_code"
         " JOIN permit_limit_terms t ON t.code = v.term_code"
         " WHERE (? IS NULL OR v.term_code = ?) AND (? IS NULL OR v.verdict = ?)"
         " ORDER BY v.verified_on, v.code",
-        (term, term, state, state),
+        term_code,
+        "term",
+        verdict,
+        VERDICTS,
+        "verdict",
     )
 
 

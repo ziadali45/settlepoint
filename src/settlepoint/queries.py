@@ -92,6 +92,20 @@ def plant_dated_rows(
     return dated_rows(store, sql, [plant, *extra_filters], since, until)
 
 
+def _paired_rows(store: Store, sql: str, values: Sequence[str | None]) -> list[Row]:
+    """Rows for already-validated optional filters, each bound twice.
+
+    Every filter in ``values`` matches one ``(? IS NULL OR column
+    = ?)`` pair in ``sql``, in order; validation stays with the
+    caller because the lists below each validate in the order
+    their longhand forms did.
+    """
+    params: list[str | None] = []
+    for value in values:
+        params.extend((value, value))
+    return store.query_all(sql, params)
+
+
 def plant_status_rows(
     store: Store, sql: str, plant_code: str | None, status: str | None, statuses: tuple[str, ...]
 ) -> list[Row]:
@@ -104,7 +118,7 @@ def plant_status_rows(
     """
     wanted = specs.optional_choice(status, statuses, "status")
     plant = specs.optional_code(plant_code, "plant")
-    return store.query_all(sql, (plant, plant, wanted, wanted))
+    return _paired_rows(store, sql, (plant, wanted))
 
 
 def parent_plant_status_rows(
@@ -128,7 +142,29 @@ def parent_plant_status_rows(
     parent = specs.optional_code(parent_code, parent_field)
     plant = specs.optional_code(plant_code, "plant")
     wanted = specs.optional_choice(status, statuses, "status")
-    return store.query_all(sql, (parent, parent, plant, plant, wanted, wanted))
+    return _paired_rows(store, sql, (parent, plant, wanted))
+
+
+def code_choice_rows(
+    store: Store,
+    sql: str,
+    code: str | None,
+    code_field: str,
+    value: str | None,
+    choices: tuple[str, ...],
+    value_field: str,
+) -> list[Row]:
+    """Rows filtered by optional parent code and choice, in SQL order.
+
+    Permit-term children (forecast runs by status, verifications
+    by verdict) share this shape: ``sql`` is a calling-module
+    literal with code then choice placeholder pairs and its own
+    ``ORDER BY``. The code validates before the choice, matching
+    the longhand lists this replaces.
+    """
+    parent = specs.optional_code(code, code_field)
+    wanted = specs.optional_choice(value, choices, value_field)
+    return _paired_rows(store, sql, (parent, wanted))
 
 
 def code_row(store: Store, sql: str, label: str, code: str) -> Row:
