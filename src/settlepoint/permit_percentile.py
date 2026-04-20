@@ -23,7 +23,7 @@ from datetime import date, timedelta
 from statistics import NormalDist
 from typing import Any
 
-from settlepoint import permit_terms, specs
+from settlepoint import permit_terms, queries, specs
 from settlepoint.errors import duplicate, invalid
 from settlepoint.spc import least_squares, normal_cdf, percentile
 from settlepoint.store import Store, require_actor
@@ -383,15 +383,18 @@ def get_run(store: Store, code: str) -> Row:
 
 
 def list_runs(store: Store, term_code: str | None = None, status: str | None = None) -> list[Row]:
-    term = specs.optional_code(term_code, "term")
-    state = specs.optional_choice(status, RUN_STATUSES, "status")
-    return store.query_all(
+    return queries.code_choice_rows(
+        store,
         "SELECT r.*, t.permit_code, t.parameter, t.limit_kind, t.limit_value, t.unit"
         " FROM permit_percentile_runs r"
         " JOIN permit_limit_terms t ON t.code = r.term_code"
         " WHERE (? IS NULL OR r.term_code = ?) AND (? IS NULL OR r.status = ?)"
         " ORDER BY r.as_of, r.code",
-        (term, term, state, state),
+        term_code,
+        "term",
+        status,
+        RUN_STATUSES,
+        "status",
     )
 
 
