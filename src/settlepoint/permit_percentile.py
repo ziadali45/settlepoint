@@ -25,7 +25,7 @@ from typing import Any
 
 from settlepoint import permit_terms, specs
 from settlepoint.errors import duplicate, invalid
-from settlepoint.spc import normal_cdf, percentile
+from settlepoint.spc import least_squares, normal_cdf, percentile
 from settlepoint.store import Store, require_actor
 
 Row = dict[str, Any]
@@ -68,17 +68,7 @@ def fit_log_trend(points: list[tuple[date, float]]) -> Row:
     xs = [float((day - first).days) for day, _ in usable]
     ys = [math.log(value) for _, value in usable]
     count = len(xs)
-    mean_x = sum(xs) / count
-    mean_y = sum(ys) / count
-    sxx = sum((x - mean_x) ** 2 for x in xs)
-    slope = (
-        sum((x - mean_x) * (y - mean_y) for x, y in zip(xs, ys, strict=True)) / sxx
-        if sxx > 0
-        else 0.0
-    )
-    intercept = mean_y - slope * mean_x
-    residuals = [y - (intercept + slope * x) for x, y in zip(xs, ys, strict=True)]
-    sd = math.sqrt(sum(r * r for r in residuals) / (count - 2))
+    slope, intercept, _r_squared, sd = least_squares(xs, ys)
     return {
         "results_used": count,
         "results_excluded": excluded,

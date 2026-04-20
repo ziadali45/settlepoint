@@ -17,6 +17,7 @@ from typing import Any
 
 from settlepoint import compliance, ranking, specs
 from settlepoint.errors import invalid, not_found
+from settlepoint.spc import least_squares
 from settlepoint.store import Store
 
 Row = dict[str, Any]
@@ -56,25 +57,6 @@ def bucket_results(rows: list[Row], averaging: str) -> list[tuple[date, float, i
         (starts[key], sum(values) / len(values), len(values)) for key, values in grouped.items()
     ]
     return sorted(buckets)
-
-
-def _regress(xs: list[float], ys: list[float]) -> tuple[float, float, float, float]:
-    """Slope, intercept, R-squared and residual standard deviation."""
-    count = len(xs)
-    mean_x, mean_y = sum(xs) / count, sum(ys) / count
-    sxx = sum((x - mean_x) ** 2 for x in xs)
-    slope = (
-        sum((x - mean_x) * (y - mean_y) for x, y in zip(xs, ys, strict=True)) / sxx
-        if sxx > 0
-        else 0.0
-    )
-    intercept = mean_y - slope * mean_x
-    residuals = [y - (intercept + slope * x) for x, y in zip(xs, ys, strict=True)]
-    ss_res = sum(r * r for r in residuals)
-    ss_tot = sum((y - mean_y) ** 2 for y in ys)
-    r_squared = 1.0 - ss_res / ss_tot if ss_tot > 0 else (1.0 if ss_res == 0 else 0.0)
-    sd = math.sqrt(ss_res / (count - 2)) if count > 2 else 0.0
-    return slope, intercept, r_squared, sd
 
 
 def _breach_probability(projected: float, limit: float, sd: float) -> float:
@@ -118,7 +100,7 @@ def assess_series(
     first_day = buckets[0][0]
     xs = [float((day - first_day).days) for day, _, _ in buckets]
     ys = [value * scale for _, value, _ in buckets]
-    slope, intercept, r_squared, sd = _regress(xs, ys)
+    slope, intercept, r_squared, sd = least_squares(xs, ys)
     x_as_of = float((as_of - first_day).days)
     projected_now = intercept + slope * x_as_of
     projected_horizon = intercept + slope * (x_as_of + horizon_days)
