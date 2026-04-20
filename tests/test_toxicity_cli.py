@@ -150,7 +150,7 @@ def test_toxicity_csv_and_transfer(store: Store, plant: dict[str, object], tmp_p
         assert result["rows"] >= 1
         assert marker in target.read_text(encoding="utf-8")
     bundle = transfer.export_bundle(store)
-    assert bundle["schema_version"] == 100
+    assert bundle["schema_version"] == 106
     assert len(bundle["data"]["toxicity_programmes"]) == 2
     assert len(bundle["data"]["toxicity_tests"]) == 3
     assert len(bundle["data"]["toxicity_dilutions"]) == 16
@@ -160,4 +160,4 @@ def test_toxicity_csv_and_transfer(store: Store, plant: dict[str, object], tmp_p
         assert result["failure_count"] == 0
         assert result["imported"]["toxicity_tests"] == 3
         assert result["imported"]["toxicity_dilutions"] == 16
-        assert imported.schema_version() == 100
+        assert imported.schema_version() == 106

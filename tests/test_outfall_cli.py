@@ -134,7 +134,7 @@ def test_outfall_roles_csv_and_transfer(cli_ok: CliRunner, db: str, tmp_path: Pa
             )
             assert result["rows"] == rows
         bundle = transfer.export_bundle(store)
-    assert bundle["schema_version"] == 100
+    assert bundle["schema_version"] == 106
     assert bundle["data"]["outfalls"][0]["code"] == "OF1"
     assert bundle["data"]["diffuser_inspections"][0]["code"] == "INSP1"
     assert bundle["data"]["plume_observations"][0]["code"] == "PL1"
