@@ -112,6 +112,14 @@ def test_lab_results_csv_and_bad_dataset(
         "rehab_candidates",
         "rehab_schemes",
         "rehab_benefits",
+        "permit_limit_terms",
+        "permit_percentile_runs",
+        "permit_forecast_alerts",
+        "hydro_cal_models",
+        "hydro_cal_events",
+        "hydro_cal_points",
+        "hydro_cal_adjustments",
+        "hydro_cal_recalibrations",
     }
 
 
