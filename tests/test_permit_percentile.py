@@ -3,16 +3,15 @@
 from __future__ import annotations
 
 import math
-from datetime import date, timedelta
+from datetime import timedelta
 
 import pytest
 
-from settlepoint import compliance, permit_accuracy, permit_percentile, permit_terms
+from settlepoint import permit_accuracy, permit_percentile
 from settlepoint.errors import DomainError
 from settlepoint.store import Store
-
-ACTOR = "alice"
-DAY = date(2026, 1, 1)
+from tests.conftest import ACTOR, seed_active_permit_term, seed_weekly_effluent
+from tests.conftest import PERMIT_DAY as DAY
 
 
 def _term_row(**overrides: object) -> dict[str, object]:
@@ -133,22 +132,6 @@ def test_fit_excludes_non_positive_and_thin_data() -> None:
     assert "fewer than three" in projected["basis"]
 
 
-def _seed_effluent(store: Store, values: list[float], start: date = DAY) -> None:
-    for index, value in enumerate(values):
-        day = start + timedelta(days=7 * index)
-        code = f"OUT{index}"
-        compliance.create_sample(
-            store, ACTOR, code, "NORTH", "effluent", f"{day.isoformat()}T09:00:00Z", "sam"
-        )
-        compliance.add_result(store, ACTOR, code, "bod5", value, "mg/L")
-
-
-def _active_term(store: Store, limit: float = 25.0) -> None:
-    compliance.create_permit(store, ACTOR, "P1", "NORTH", "EA", "2026-01-01", "2030-12-31")
-    permit_terms.create_term(store, ACTOR, "T1", "P1", "bod5", limit, "mg/L", "2026-01-01")
-    permit_terms.set_term_status(store, ACTOR, "T1", "active")
-
-
 def test_rolling_percentile_windows() -> None:
     # Values 1..20 daily; trailing 10 days at day 20 are 11..20,
     # p95 rank 0.95*9 = 8.55 -> 19 + 0.55 = 19.55. Prior 1..10 -> 9.55.
@@ -164,8 +147,8 @@ def test_rolling_percentile_windows() -> None:
 
 
 def test_forecast_term_constant_series(store: Store, plant: dict[str, object]) -> None:
-    _active_term(store)
-    _seed_effluent(store, [20.0] * 8)
+    seed_active_permit_term(store)
+    seed_weekly_effluent(store, [20.0] * 8)
     outcome = permit_percentile.forecast_term(
         store, "T1", horizon_days=90, lookback_days=365, as_of="2026-02-19"
     )
@@ -181,10 +164,10 @@ def test_forecast_term_constant_series(store: Store, plant: dict[str, object]) -
 
 
 def test_create_run_raises_watch_alert(store: Store, plant: dict[str, object]) -> None:
-    _active_term(store)
+    seed_active_permit_term(store)
     # Constant 22.5 / 25 = 0.9 ratio: above the 0.85 alert fraction,
     # below the 0.95 warning level, so a watch alert.
-    _seed_effluent(store, [22.5] * 8)
+    seed_weekly_effluent(store, [22.5] * 8)
     run = permit_percentile.create_run(
         store, ACTOR, "R1", "T1", as_of="2026-02-19", alert_code="A1"
     )
@@ -201,8 +184,8 @@ def test_create_run_raises_watch_alert(store: Store, plant: dict[str, object]) -
 
 
 def test_create_run_without_alert_code_flags_only(store: Store, plant: dict[str, object]) -> None:
-    _active_term(store, limit=20.0)
-    _seed_effluent(store, [22.5] * 8)
+    seed_active_permit_term(store, limit=20.0)
+    seed_weekly_effluent(store, [22.5] * 8)
     run = permit_percentile.create_run(store, ACTOR, "R1", "T1", as_of="2026-02-19")
     # 22.5 / 20 = 1.125: projected breach, critical, but no alert row
     # was authorised by a code.
@@ -215,8 +198,8 @@ def test_create_run_without_alert_code_flags_only(store: Store, plant: dict[str,
 
 
 def test_run_supersede_and_list(store: Store, plant: dict[str, object]) -> None:
-    _active_term(store)
-    _seed_effluent(store, [20.0] * 8)
+    seed_active_permit_term(store)
+    seed_weekly_effluent(store, [20.0] * 8)
     permit_percentile.create_run(store, ACTOR, "R1", "T1", as_of="2026-02-19")
     permit_percentile.create_run(store, ACTOR, "R2", "T1", as_of="2026-02-19")
     superseded = permit_percentile.supersede_run(store, ACTOR, "R1")
@@ -229,10 +212,10 @@ def test_run_supersede_and_list(store: Store, plant: dict[str, object]) -> None:
 
 
 def test_horizon_table_crossings(store: Store, plant: dict[str, object]) -> None:
-    _active_term(store)
+    seed_active_permit_term(store)
     # Constant 22.5: ratio 0.9 at every horizon, so the alert
     # threshold is crossed immediately and the limit never is.
-    _seed_effluent(store, [22.5] * 8)
+    seed_weekly_effluent(store, [22.5] * 8)
     table = permit_accuracy.horizon_table(store, "T1", as_of="2026-02-19")
     assert [row["horizon_days"] for row in table["rows"]] == [30, 60, 90, 180, 365]
     assert all(row["projected_ratio"] == pytest.approx(0.9) for row in table["rows"])

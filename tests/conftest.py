@@ -5,16 +5,18 @@ from __future__ import annotations
 import json
 import shlex
 from collections.abc import Callable, Iterator
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-from settlepoint import billing, compliance, network, plants
+from settlepoint import billing, compliance, network, permit_terms, plants
 from settlepoint.cli import main
 from settlepoint.store import Store
 
 ACTOR = "alice"
+PERMIT_DAY = date(2026, 1, 1)
 
 
 def seed_bod_pair(store: Store, plant_code: str = "NORTH", on_date: str = "2026-03-01") -> None:
@@ -39,6 +41,31 @@ def seed_catchments(store: Store, plant_code: str = "NORTH") -> None:
     """North-east and south-west catchments of the seeded plant."""
     network.create_catchment(store, ACTOR, "NE", plant_code, "North East", 100.0, 10000)
     network.create_catchment(store, ACTOR, "SW", plant_code, "South West", 50.0, 4000)
+
+
+def seed_weekly_effluent(
+    store: Store,
+    values: list[float],
+    start: date = PERMIT_DAY,
+    prefix: str = "OUT",
+    parameter: str = "bod5",
+    sampled_time: str = "09:00:00",
+) -> None:
+    """Weekly effluent results for NORTH, coded ``prefix`` plus index."""
+    for index, value in enumerate(values):
+        day = start + timedelta(days=7 * index)
+        code = f"{prefix}{index}"
+        compliance.create_sample(
+            store, ACTOR, code, "NORTH", "effluent", f"{day.isoformat()}T{sampled_time}Z", "sam"
+        )
+        compliance.add_result(store, ACTOR, code, parameter, value, "mg/L")
+
+
+def seed_active_permit_term(store: Store, limit: float = 25.0) -> None:
+    """Permit P1 for NORTH with active BOD5 term T1 at ``limit`` mg/L."""
+    compliance.create_permit(store, ACTOR, "P1", "NORTH", "EA", "2026-01-01", "2030-12-31")
+    permit_terms.create_term(store, ACTOR, "T1", "P1", "bod5", limit, "mg/L", "2026-01-01")
+    permit_terms.set_term_status(store, ACTOR, "T1", "active")
 
 
 @pytest.fixture()
