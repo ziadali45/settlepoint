@@ -14,12 +14,11 @@ from settlepoint import (
 )
 from settlepoint.errors import DomainError
 from settlepoint.store import Store
-from tests.conftest import ACTOR
+from tests.conftest import ACTOR, seed_catchments
 
 
 def seed_network(store: Store) -> None:
-    network.create_catchment(store, ACTOR, "NE", "NORTH", "North East", 100.0, 10000)
-    network.create_catchment(store, ACTOR, "SW", "NORTH", "South West", 50.0, 4000)
+    seed_catchments(store)
     for code, catchment, depth, cover, invert in (
         ("MH1", "NE", 3.2, 52.4, 49.2),
         ("MH2", "NE", 3.4, 51.8, 48.4),
