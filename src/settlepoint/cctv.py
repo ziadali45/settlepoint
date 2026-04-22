@@ -12,13 +12,11 @@ module owns the survey evidence behind those decisions.
 
 from __future__ import annotations
 
-from typing import Any
-
 from settlepoint import entities, specs
+from settlepoint.entity_shapes import Row
 from settlepoint.errors import conflict, invalid, not_found
 from settlepoint.store import Store, require_actor
 
-Row = dict[str, Any]
 DIRECTIONS = ("downstream", "upstream")
 SURVEY_STATUSES = ("complete", "partial", "abandoned")
 CATEGORIES = ("structural", "service")

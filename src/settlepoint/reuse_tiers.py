@@ -8,13 +8,11 @@ one tier. Quality rank 1 is the highest quality for a use.
 
 from __future__ import annotations
 
-from typing import Any
-
 from settlepoint import entities, specs
+from settlepoint.entity_shapes import Row
 from settlepoint.errors import conflict, invalid, not_found
 from settlepoint.store import Store, require_actor
 
-Row = dict[str, Any]
 USE_KINDS = ("irrigation", "industrial", "groundwater_recharge", "amenity")
 TIER_STATUSES = ("active", "suspended", "retired")
 SCHEME_STATUSES = ("active", "on_hold", "suspended", "closed")
