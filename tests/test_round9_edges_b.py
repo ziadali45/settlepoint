@@ -12,7 +12,6 @@ from settlepoint import (
     lab_capacity_plan,
     lab_methods,
     lab_uncertainty,
-    network,
     network_assets,
     odour_dispersion,
     odour_mitigations,
@@ -23,7 +22,7 @@ from settlepoint import (
 )
 from settlepoint.errors import DomainError
 from settlepoint.store import Store
-from tests.conftest import ACTOR
+from tests.conftest import ACTOR, seed_catchments
 
 
 def _seed_odour(store: Store) -> None:
@@ -423,7 +422,7 @@ def test_cctv_service_grade_and_abandoned_guards(store: Store, plant: dict[str, 
         "urgency": "planned",
         "rationale": "service grade 3: clean and re-survey",
     }
-    network.create_catchment(store, ACTOR, "NE", "NORTH", "North East", 100.0, 10000)
+    seed_catchments(store)
     network_assets.create_manhole(store, ACTOR, "MH1", "NE", 3.0, 55.0, 52.0)
     network_assets.create_manhole(store, ACTOR, "MH2", "NE", 3.0, 54.0, 51.0)
     network_assets.create_manhole(store, ACTOR, "MH3", "NE", 3.0, 53.0, 50.0)
