@@ -110,6 +110,11 @@ def run_json(db: str, capsys: pytest.CaptureFixture[str], *args: str) -> tuple[i
     return code, json.loads(capsys.readouterr().out)
 
 
+def run_cli_text(db: str, *args: str) -> int:
+    """Run one CLI command in text mode; return its exit code."""
+    return main(["--db", db, "--actor", ACTOR, *args])
+
+
 CliRunner = Callable[..., tuple[int, object]]
 
 

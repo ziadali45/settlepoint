@@ -4,8 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from settlepoint.cli import main
-from tests.conftest import ACTOR, CliRunner
+from tests.conftest import CliRunner, run_cli_text
 
 
 def _seed(cli_ok: CliRunner) -> None:
@@ -90,7 +89,7 @@ def test_valorisation_cli(
     assert cli_ok("valorisation", "outlet-show", "AGG")["accepted_tonnes"] == 50.0
     assert cli_ok("valorisation", "dispatches", "--plant", "NORTH")[0]["code"] == "D1"
     assert cli_ok("valorisation", "trend", "--plant", "NORTH")["best_month"] == "2026-03"
-    assert main(["--db", db, "--actor", ACTOR, "valorisation", "batch-show", "B1"]) == 0
+    assert run_cli_text(db, "valorisation", "batch-show", "B1") == 0
     assert "B1" in capsys.readouterr().out
     code, payload = cli(
         "valorisation",
