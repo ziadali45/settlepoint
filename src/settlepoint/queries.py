@@ -145,14 +145,27 @@ def parent_plant_status_rows(
     return _paired_rows(store, sql, (parent, plant, wanted))
 
 
+@dataclass(frozen=True)
+class ParentPlantList:
+    """One dressed parent/plant/status list, declared by its module.
+
+    ``sql`` is a calling-module literal with parent, plant and
+    status placeholder pairs in that order, then its own
+    ``ORDER BY``; ``parent_field`` names the parent filter in
+    validation errors and ``statuses`` is the module's lifecycle.
+    """
+
+    sql: str
+    parent_field: str
+    statuses: tuple[str, ...]
+
+
 def dressed_parent_plant_rows(
     store: Store,
-    sql: str,
+    shape: ParentPlantList,
     parent_code: str | None,
-    parent_field: str,
     plant_code: str | None,
     status: str | None,
-    statuses: tuple[str, ...],
     dress: Callable[[Row], Row],
 ) -> list[Row]:
     """Parent/plant/status rows with each row dressed by its module.
@@ -163,7 +176,7 @@ def dressed_parent_plant_rows(
     calling module, the fetch-and-dress sequence lives here.
     """
     rows = parent_plant_status_rows(
-        store, sql, parent_code, parent_field, plant_code, status, statuses
+        store, shape.sql, parent_code, shape.parent_field, plant_code, status, shape.statuses
     )
     return [dress(row) for row in rows]
 

@@ -35,6 +35,12 @@ _SELECT = (
     "SELECT w.*, o.plant_code FROM tide_discharge_windows w"
     " JOIN outfalls o ON o.code = w.outfall_code"
 )
+_WINDOW_LIST = queries.ParentPlantList(
+    _SELECT + " WHERE (? IS NULL OR w.outfall_code = ?) AND (? IS NULL OR o.plant_code = ?)"
+    " AND (? IS NULL OR w.status = ?) ORDER BY w.opens_at, w.code",
+    "outfall",
+    WINDOW_STATUSES,
+)
 
 
 def _dress(window: Row) -> Row:
@@ -134,15 +140,7 @@ def list_windows(
     status: str | None = None,
 ) -> list[Row]:
     return queries.dressed_parent_plant_rows(
-        store,
-        _SELECT + " WHERE (? IS NULL OR w.outfall_code = ?) AND (? IS NULL OR o.plant_code = ?)"
-        " AND (? IS NULL OR w.status = ?) ORDER BY w.opens_at, w.code",
-        outfall_code,
-        "outfall",
-        plant_code,
-        status,
-        WINDOW_STATUSES,
-        _dress,
+        store, _WINDOW_LIST, outfall_code, plant_code, status, _dress
     )
 
 

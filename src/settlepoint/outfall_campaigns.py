@@ -41,6 +41,12 @@ _TASK_SELECT = (
     " JOIN outfall_campaigns c ON c.code = t.campaign_code"
     " JOIN outfalls o ON o.code = c.outfall_code"
 )
+_CAMPAIGN_LIST = queries.ParentPlantList(
+    _SELECT + " WHERE (? IS NULL OR c.outfall_code = ?) AND (? IS NULL OR o.plant_code = ?)"
+    " AND (? IS NULL OR c.status = ?) ORDER BY c.starts_on, c.code",
+    "outfall",
+    CAMPAIGN_STATUSES,
+)
 
 
 def _task_counts(store: Store) -> dict[str, Row]:
@@ -125,13 +131,10 @@ def list_campaigns(
     counts = _task_counts(store)
     return queries.dressed_parent_plant_rows(
         store,
-        _SELECT + " WHERE (? IS NULL OR c.outfall_code = ?) AND (? IS NULL OR o.plant_code = ?)"
-        " AND (? IS NULL OR c.status = ?) ORDER BY c.starts_on, c.code",
+        _CAMPAIGN_LIST,
         outfall_code,
-        "outfall",
         plant_code,
         status,
-        CAMPAIGN_STATUSES,
         lambda row: _dress_campaign(row, counts.get(str(row["code"]))),
     )
 
