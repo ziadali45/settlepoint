@@ -145,6 +145,29 @@ def parent_plant_status_rows(
     return _paired_rows(store, sql, (parent, plant, wanted))
 
 
+def dressed_parent_plant_rows(
+    store: Store,
+    sql: str,
+    parent_code: str | None,
+    parent_field: str,
+    plant_code: str | None,
+    status: str | None,
+    statuses: tuple[str, ...],
+    dress: Callable[[Row], Row],
+) -> list[Row]:
+    """Parent/plant/status rows with each row dressed by its module.
+
+    The outfall child lists (campaigns, tide windows) share the
+    filter shape of :func:`parent_plant_status_rows` and differ
+    only in how a row is dressed; the dressing stays in the
+    calling module, the fetch-and-dress sequence lives here.
+    """
+    rows = parent_plant_status_rows(
+        store, sql, parent_code, parent_field, plant_code, status, statuses
+    )
+    return [dress(row) for row in rows]
+
+
 def code_choice_rows(
     store: Store,
     sql: str,

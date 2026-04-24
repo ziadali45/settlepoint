@@ -133,7 +133,7 @@ def list_windows(
     plant_code: str | None = None,
     status: str | None = None,
 ) -> list[Row]:
-    rows = queries.parent_plant_status_rows(
+    return queries.dressed_parent_plant_rows(
         store,
         _SELECT + " WHERE (? IS NULL OR w.outfall_code = ?) AND (? IS NULL OR o.plant_code = ?)"
         " AND (? IS NULL OR w.status = ?) ORDER BY w.opens_at, w.code",
@@ -142,8 +142,8 @@ def list_windows(
         plant_code,
         status,
         WINDOW_STATUSES,
+        _dress,
     )
-    return [_dress(row) for row in rows]
 
 
 def set_window_status(
