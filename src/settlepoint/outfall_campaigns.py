@@ -122,7 +122,8 @@ def list_campaigns(
     plant_code: str | None = None,
     status: str | None = None,
 ) -> list[Row]:
-    rows = queries.parent_plant_status_rows(
+    counts = _task_counts(store)
+    return queries.dressed_parent_plant_rows(
         store,
         _SELECT + " WHERE (? IS NULL OR c.outfall_code = ?) AND (? IS NULL OR o.plant_code = ?)"
         " AND (? IS NULL OR c.status = ?) ORDER BY c.starts_on, c.code",
@@ -131,9 +132,8 @@ def list_campaigns(
         plant_code,
         status,
         CAMPAIGN_STATUSES,
+        lambda row: _dress_campaign(row, counts.get(str(row["code"]))),
     )
-    counts = _task_counts(store)
-    return [_dress_campaign(row, counts.get(str(row["code"]))) for row in rows]
 
 
 def set_campaign_status(store: Store, actor: str | None, code: str, status: str) -> Row:
