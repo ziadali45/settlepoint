@@ -117,8 +117,7 @@ def plant_status_rows(
     did longhand, so a doubly-invalid call fails the same way.
     """
     wanted = specs.optional_choice(status, statuses, "status")
-    plant = specs.optional_code(plant_code, "plant")
-    return _paired_rows(store, sql, (plant, wanted))
+    return _paired_rows(store, sql, (specs.optional_code(plant_code, "plant"), wanted))
 
 
 def parent_plant_status_rows(
@@ -139,10 +138,15 @@ def parent_plant_status_rows(
     ``ORDER BY``. Filters validate parent, plant, then status,
     matching the longhand lists this replaces.
     """
-    parent = specs.optional_code(parent_code, parent_field)
-    plant = specs.optional_code(plant_code, "plant")
-    wanted = specs.optional_choice(status, statuses, "status")
-    return _paired_rows(store, sql, (parent, plant, wanted))
+    return _paired_rows(
+        store,
+        sql,
+        (
+            specs.optional_code(parent_code, parent_field),
+            specs.optional_code(plant_code, "plant"),
+            specs.optional_choice(status, statuses, "status"),
+        ),
+    )
 
 
 @dataclass(frozen=True)
@@ -198,9 +202,11 @@ def code_choice_rows(
     ``ORDER BY``. The code validates before the choice, matching
     the longhand lists this replaces.
     """
-    parent = specs.optional_code(code, code_field)
-    wanted = specs.optional_choice(value, choices, value_field)
-    return _paired_rows(store, sql, (parent, wanted))
+    return _paired_rows(
+        store,
+        sql,
+        (specs.optional_code(code, code_field), specs.optional_choice(value, choices, value_field)),
+    )
 
 
 def code_row(store: Store, sql: str, label: str, code: str) -> Row:
