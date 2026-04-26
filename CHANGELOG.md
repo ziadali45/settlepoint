@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.11.0
 
 - Structured logging now renders through structlog processors, with
   the same JSON field set, text format and stderr destination.
