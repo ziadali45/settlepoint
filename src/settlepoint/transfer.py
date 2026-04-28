@@ -8,9 +8,12 @@ The export table order below respects foreign keys so an import can
 replay it directly. Column lists are read from the live schema
 (``Store.table_columns``) rather than maintained by hand, so a new
 migration column is exported automatically instead of drifting.
-Audit rows and the chemical movement ledger are not exported: stock
-levels carry the state, and the audit trail belongs to the source
-database.
+Every table is exported, including the audit log and the chemical
+movement ledger; on import those append-only ledgers receive fresh
+surrogate ids in bundle order. Rows are inserted as stored rather
+than replayed through domain functions, so the schema's CHECK and
+foreign-key constraints, the bundle JSON Schema and the per-row
+validation are the invariant boundary for a restore.
 """
 
 from __future__ import annotations
