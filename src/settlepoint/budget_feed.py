@@ -163,11 +163,15 @@ def post_derived_actuals(
     Manual entries are left untouched and reported separately.
     """
     actor = require_actor(actor)
-    reconciliation = reconcile_actuals(store, plant_code, period)
-    plant = str(reconciliation["plant_code"])
-    period = str(reconciliation["period"])
     posted = []
+    # Reconcile inside the write transaction: BEGIN IMMEDIATE holds
+    # the writer lock from the read onwards, so the differences
+    # posted below cannot be computed from a snapshot another
+    # writer has already moved.
     with store.transaction():
+        reconciliation = reconcile_actuals(store, plant_code, period)
+        plant = str(reconciliation["plant_code"])
+        period = str(reconciliation["period"])
         for row in reconciliation["categories"]:
             difference = int(row["unrecorded_cents"])
             if difference == 0:
