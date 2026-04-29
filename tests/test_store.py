@@ -21,6 +21,15 @@ def test_new_database_is_private_and_intact(tmp_path: Path) -> None:
     assert stat.S_IMODE(path.stat().st_mode) == 0o600
 
 
+def test_reopening_tightens_permissions(tmp_path: Path) -> None:
+    path = tmp_path / "ops.db"
+    with Store(path):
+        pass
+    path.chmod(0o644)
+    with Store(path):
+        assert stat.S_IMODE(path.stat().st_mode) == 0o600
+
+
 def test_reopening_keeps_data(tmp_path: Path) -> None:
     path = tmp_path / "ops.db"
     with Store(path) as store, store.transaction():
