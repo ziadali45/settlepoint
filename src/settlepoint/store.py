@@ -55,7 +55,6 @@ class Store:
 
     def __init__(self, path: str | Path) -> None:
         self.path = Path(path)
-        existed = self.path.exists()
         self._conn = sqlite3.connect(self.path, isolation_level=None)
         self._conn.row_factory = sqlite3.Row
         self._depth = 0
@@ -68,8 +67,15 @@ class Store:
         except BaseException:
             self._conn.close()
             raise
-        if not existed and str(self.path) != ":memory:":
+        if str(self.path) != ":memory:":
+            # Owner-only whether the file was just created or already
+            # existed with looser permissions; the WAL sidecars hold
+            # the same data, so they get the same mode.
             self.path.chmod(0o600)
+            for suffix in ("-wal", "-shm"):
+                sidecar = self.path.with_name(self.path.name + suffix)
+                if sidecar.exists():
+                    sidecar.chmod(0o600)
 
     def _migrate(self) -> None:
         self._conn.execute("CREATE TABLE IF NOT EXISTS schema_version (version INTEGER NOT NULL)")
