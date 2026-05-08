@@ -6,7 +6,7 @@ from typing import Any
 
 import pytest
 
-from settlepoint import hydro_cal, network
+from settlepoint import hydro_cal, hydro_cal_adjustments, hydro_cal_metrics, network
 from settlepoint.errors import DomainError
 from settlepoint.store import Store
 from tests.conftest import ACTOR
@@ -126,3 +126,116 @@ def test_event_creation_and_freeze_refusals(store: Store, catchment: Row) -> Non
         )
     assert retired_model.value.code == "conflict"
     assert "M2 is retired" in str(retired_model.value)
+
+
+def test_series_metrics_degenerate_series() -> None:
+    # One point: no correlation, no variance, so NSE/KGE undefined.
+    single = hydro_cal_metrics.series_metrics([10.0], [12.0])
+    assert single["bias"] == 2.0
+    assert single["nse"] is None
+    assert single["r_squared"] is None
+    assert single["kge"] is None
+    assert single["pbias_pct"] == 20.0
+    assert single["within_10pct_pct"] == 0.0
+    # All-zero observed: ratios against zero volume are undefined,
+    # and no point is eligible for the within-10% share.
+    zeros = hydro_cal_metrics.series_metrics([0.0, 0.0, 0.0], [1.0, 2.0, 3.0])
+    assert zeros["mean_observed"] == 0.0
+    assert zeros["bias"] == 2.0
+    assert zeros["pbias_pct"] is None
+    assert zeros["rmse_pct_of_mean"] is None
+    assert zeros["peak_error_pct"] is None
+    assert zeros["volume_ratio"] is None
+    assert zeros["within_10pct_pct"] is None
+    # Zero observed mean with real spread: perfect fit and r2, but
+    # KGE's bias ratio divides by that mean, so KGE is undefined.
+    signed = hydro_cal_metrics.series_metrics([-10.0, 10.0], [-10.0, 10.0])
+    assert signed["nse"] == 1.0
+    assert signed["r_squared"] == 1.0
+    assert signed["kge"] is None
+    assert signed["pbias_pct"] is None
+    # Constant observed against varying modelled: no correlation.
+    constant = hydro_cal_metrics.series_metrics([10.0, 10.0, 10.0], [9.0, 10.0, 11.0])
+    assert constant["r_squared"] is None
+    assert constant["kge"] is None
+    assert constant["bias"] == 0.0
+
+
+def adjust(
+    store: Store,
+    code: str,
+    model: str = "M1",
+    parameter: str = "roughness_n",
+    scope: str = "catchment",
+    before: float = 0.013,
+    after: float = 0.015,
+    event_code: str | None = None,
+    scope_ref: str = "",
+) -> Row:
+    return hydro_cal_adjustments.create_adjustment(
+        store,
+        ACTOR,
+        code,
+        model,
+        parameter,
+        scope,
+        before,
+        after,
+        "edge case",
+        "2026-02-10",
+        adjustment_event_code=event_code,
+        adjustment_scope_ref=scope_ref,
+    )
+
+
+def test_infiltration_adjustment_allows_zero(store: Store, catchment: Row) -> None:
+    seed_model(store)
+    # Infiltration is the zero-allowed parameter: sealing the
+    # catchment to 0 mm/day is a real proposal, capped at 100.
+    proposed = adjust(store, "ADJ1", parameter="infiltration_mm_day", before=2.0, after=0.0)
+    assert proposed["unit"] == "mm/day"
+    assert proposed["change"] == -2.0
+    assert proposed["change_pct"] == -100.0
+    hydro_cal_adjustments.set_adjustment_status(store, ACTOR, "ADJ1", "applied")
+    assert hydro_cal.get_model(store, "M1")["infiltration_mm_day"] == 0.0
+    # Rising from zero has no meaningful percentage change.
+    reopened = adjust(store, "ADJ2", parameter="infiltration_mm_day", before=0.0, after=1.5)
+    assert reopened["change"] == 1.5
+    assert reopened["change_pct"] is None
+    with pytest.raises(DomainError) as over_cap:
+        adjust(store, "ADJ3", parameter="infiltration_mm_day", before=0.0, after=100.1)
+    assert over_cap.value.code == "invalid_input"
+    assert "after_value" in str(over_cap.value)
+
+
+def test_adjustment_refusals(store: Store, catchment: Row) -> None:
+    seed_model(store)
+    seed_model(store, code="M2", version="v2")
+    seed_event(store, code="CAL1")
+    seed_event(store, code="OTHER", model="M2", started="2026-02-02")
+    seed_event(store, code="PENDING", started="2026-02-03", accept=False)
+    with pytest.raises(DomainError) as scoped_ref:
+        adjust(store, "ADJ1", scope_ref="NE-UPPER")
+    assert scoped_ref.value.code == "invalid_input"
+    assert "scope_ref" in str(scoped_ref.value)
+    with pytest.raises(DomainError) as unchanged:
+        adjust(store, "ADJ1", after=0.013)
+    assert unchanged.value.code == "invalid_input"
+    assert "must differ" in str(unchanged.value)
+    adjust(store, "ADJ1", event_code="CAL1")
+    with pytest.raises(DomainError) as duplicate_code:
+        adjust(store, "ADJ1")
+    assert duplicate_code.value.code == "duplicate"
+    with pytest.raises(DomainError) as wrong_model:
+        adjust(store, "ADJ2", event_code="OTHER")
+    assert wrong_model.value.code == "invalid_input"
+    assert "different model" in str(wrong_model.value)
+    with pytest.raises(DomainError) as not_accepted:
+        adjust(store, "ADJ2", event_code="PENDING")
+    assert not_accepted.value.code == "conflict"
+    assert "not accepted" in str(not_accepted.value)
+    hydro_cal.set_model_status(store, ACTOR, "M2", "retired")
+    with pytest.raises(DomainError) as retired:
+        adjust(store, "ADJ3", model="M2")
+    assert retired.value.code == "conflict"
+    assert "M2 is retired" in str(retired.value)
