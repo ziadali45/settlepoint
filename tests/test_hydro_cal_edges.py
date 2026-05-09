@@ -6,7 +6,13 @@ from typing import Any
 
 import pytest
 
-from settlepoint import hydro_cal, hydro_cal_adjustments, hydro_cal_metrics, network
+from settlepoint import (
+    hydro_cal,
+    hydro_cal_adjustments,
+    hydro_cal_metrics,
+    hydro_cal_reports,
+    network,
+)
 from settlepoint.errors import DomainError
 from settlepoint.store import Store
 from tests.conftest import ACTOR
@@ -239,3 +245,110 @@ def test_adjustment_refusals(store: Store, catchment: Row) -> None:
         adjust(store, "ADJ3", model="M2")
     assert retired.value.code == "conflict"
     assert "M2 is retired" in str(retired.value)
+
+
+def test_recalibration_refusals(store: Store, catchment: Row) -> None:
+    seed_model(store)
+    seed_model(store, code="M2", version="v2")
+    seed_event(store, code="CAL1")
+    seed_event(store, code="OTHER", model="M2", started="2026-02-02")
+    task = hydro_cal_adjustments.create_recalibration(
+        store, ACTOR, "REC1", "M1", "2026-05-01", "interval", "sam"
+    )
+    assert task["status"] == "open"
+    with pytest.raises(DomainError) as duplicate_code:
+        hydro_cal_adjustments.create_recalibration(
+            store, ACTOR, "REC1", "M1", "2026-06-01", "interval", "sam"
+        )
+    assert duplicate_code.value.code == "duplicate"
+    with pytest.raises(DomainError) as wrong_model:
+        hydro_cal_adjustments.set_recalibration_status(
+            store, ACTOR, "REC1", "complete", recal_completion_event_code="OTHER"
+        )
+    assert wrong_model.value.code == "invalid_input"
+    assert "different model" in str(wrong_model.value)
+    # Only completion may carry an event or a completion date.
+    with pytest.raises(DomainError) as early_date:
+        hydro_cal_adjustments.set_recalibration_status(
+            store, ACTOR, "REC1", "scheduled", recal_completed_on="2026-05-02"
+        )
+    assert early_date.value.code == "invalid_input"
+    assert "only completion" in str(early_date.value)
+    scheduled = hydro_cal_adjustments.set_recalibration_status(store, ACTOR, "REC1", "scheduled")
+    assert scheduled["status"] == "scheduled"
+    assert scheduled["completed_on"] is None
+    hydro_cal.set_model_status(store, ACTOR, "M2", "retired")
+    with pytest.raises(DomainError) as retired:
+        hydro_cal_adjustments.create_recalibration(
+            store, ACTOR, "REC2", "M2", "2026-06-01", "interval", "sam"
+        )
+    assert retired.value.code == "conflict"
+    assert "M2 is retired" in str(retired.value)
+
+
+def test_confidence_problems_without_calibration(store: Store, catchment: Row) -> None:
+    seed_model(store)
+    confidence = hydro_cal_reports.model_confidence(store, "M1", "2026-06-01")
+    assert confidence["problems"] == ["no_accepted_calibration"]
+    assert confidence["grade"] == "ungraded"
+    assert confidence["provisional"] is True
+    assert confidence["partial"] is True
+    assert confidence["last_calibration_on"] is None
+    # Clock runs from the build date when nothing is accepted yet.
+    assert confidence["recalibration_due_on"] == "2027-01-15"
+    seed_catchment(store, "SW", 4000)
+    no_active = hydro_cal_reports.catchment_confidence(store, "SW", "2026-06-01")
+    assert no_active["model_code"] is None
+    assert no_active["grade"] == "ungraded"
+    assert no_active["confidence"] == "no_active_model"
+    assert no_active["problems"] == ["no_active_model"]
+    assert no_active["partial"] is True
+
+
+def test_confidence_verification_collapse_and_overdue_task(store: Store, catchment: Row) -> None:
+    seed_model(store)
+    hydro_cal.set_model_status(store, ACTOR, "M1", "active")
+    seed_event(store, code="CAL1")
+    # Verification modelled at double the observed flow throughout.
+    seed_event(store, code="VER1", kind="verification", series=BAD, started="2026-03-01")
+    hydro_cal_adjustments.create_recalibration(
+        store, ACTOR, "REC1", "M1", "2026-05-01", "verification_failure", "sam"
+    )
+    confidence = hydro_cal_reports.model_confidence(store, "M1", "2026-06-01")
+    assert confidence["calibration"]["grade"] == "A"
+    assert confidence["verification"]["grade"] == "E"
+    assert confidence["verification"]["flow"]["pbias_pct"] == 100.0
+    assert confidence["grade"] == "E"
+    assert confidence["problems"] == [
+        "verification_grade_low",
+        "verification_worse_than_calibration",
+        "recalibration_task_overdue",
+    ]
+    assert confidence["open_recalibrations"] == 1
+    assert confidence["overdue_recalibrations"] == 1
+    # The interval clock itself is not overdue, yet the overdue
+    # task alone still puts the model on the due list.
+    assert confidence["recalibration_overdue"] is False
+    due = hydro_cal_reports.due_models(store, as_of="2026-06-01")
+    assert due["count"] == 1
+    assert due["overdue"] == 0
+    assert due["due"][0]["model_code"] == "M1"
+
+
+def test_compare_models_falls_back_to_calibration_nse(store: Store, catchment: Row) -> None:
+    seed_model(store)
+    hydro_cal.set_model_status(store, ACTOR, "M1", "active")
+    seed_event(store, code="CAL1")
+    seed_catchment(store, "SW", 4000)
+    seed_model(store, code="M2", catchment="SW")
+    hydro_cal.set_model_status(store, ACTOR, "M2", "active")
+    compared = hydro_cal_reports.compare_models(store, "2026-06-01")
+    # Neither model has verification: ranking uses calibration NSE
+    # where it exists and sinks the evidence-free model last.
+    assert [row["model_code"] for row in compared["models"]] == ["M1", "M2"]
+    assert compared["best_model"] == "M1"
+    assert compared["worst_model"] == "M2"
+    assert compared["models"][0]["verification"]["flow"]["nse"] is None
+    assert compared["models"][0]["calibration"]["flow"]["nse"] is not None
+    assert compared["models"][1]["grade"] == "ungraded"
+    assert compared["partial"] is False
