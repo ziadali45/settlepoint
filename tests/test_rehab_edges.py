@@ -6,7 +6,16 @@ from typing import Any
 
 import pytest
 
-from settlepoint import cctv, network, network_assets, network_overflows, rehab, rehab_candidates
+from settlepoint import (
+    cctv,
+    network,
+    network_assets,
+    network_overflows,
+    rehab,
+    rehab_candidates,
+    rehab_programmes,
+    rehab_schemes,
+)
 from settlepoint.errors import DomainError
 from settlepoint.store import Store
 from tests.conftest import ACTOR
@@ -190,3 +199,117 @@ def test_candidate_refused_for_decommissioned_catchment(store: Store, catchments
     assert refused.value.code == "conflict"
     assert "SMALL is decommissioned" in str(refused.value)
     assert rehab_candidates.list_candidates(store, catchment_code="SMALL") == []
+
+
+def seed_candidate(store: Store, code: str, pipe: str) -> Row:
+    return rehab_candidates.record_candidate(store, ACTOR, code, pipe, "2026-02-01")
+
+
+def seed_programme(store: Store, code: str = "PROG", catchment: str = "SMALL") -> Row:
+    return rehab_programmes.create_programme(
+        store,
+        ACTOR,
+        code,
+        catchment,
+        "2026 rehab",
+        2026,
+        "900000.00",
+        "2026-01-01",
+        "2026-12-31",
+        programme_min_score=0.0,
+    )
+
+
+def test_scheme_creation_refusals(store: Store, catchments: None) -> None:
+    seed_pipe(store, "PA", "SMALL", 375)
+    seed_pipe(store, "PB", "SMALL", 375)
+    seed_candidate(store, "CA", "PA")
+    seed_candidate(store, "CB", "PB")
+    seed_programme(store, catchment="MID")
+    with pytest.raises(DomainError) as wrong_catchment:
+        rehab_schemes.create_scheme(store, ACTOR, "SCH1", "CA", programme_code="PROG")
+    assert wrong_catchment.value.code == "conflict"
+    assert "different catchment" in str(wrong_catchment.value)
+    scheme = rehab_schemes.create_scheme(store, ACTOR, "SCH1", "CA")
+    assert scheme["status"] == "proposed"
+    with pytest.raises(DomainError) as live:
+        rehab_schemes.create_scheme(store, ACTOR, "SCH2", "CA")
+    assert live.value.code == "conflict"
+    assert "already has live scheme SCH1" in str(live.value)
+    # Once SCH1 is terminal its code still cannot be reused.
+    rehab_schemes.set_scheme_status(store, ACTOR, "SCH1", "cancelled")
+    with pytest.raises(DomainError) as duplicate_code:
+        rehab_schemes.create_scheme(store, ACTOR, "SCH1", "CB")
+    assert duplicate_code.value.code == "duplicate"
+
+
+def test_scheme_option_refusals(store: Store, catchments: None) -> None:
+    seed_pipe(store, "PA", "SMALL", 375)
+    seed_candidate(store, "CA", "PA")
+    rehab_schemes.create_scheme(store, ACTOR, "SCH", "CA")
+    with pytest.raises(DomainError) as capacity:
+        rehab_schemes.add_option(
+            store, ACTOR, "SCH", "lining", "50000.00", 50, capacity_change_pct=501.0
+        )
+    assert capacity.value.code == "invalid_input"
+    assert "between -90 and 500" in str(capacity.value)
+    options = rehab_schemes.add_option(store, ACTOR, "SCH", "lining", "50000.00", 50)
+    assert [row["method"] for row in options] == ["lining"]
+    with pytest.raises(DomainError) as duplicate_method:
+        rehab_schemes.add_option(store, ACTOR, "SCH", "lining", "51000.00", 50)
+    assert duplicate_method.value.code == "conflict"
+    assert "already has a lining option" in str(duplicate_method.value)
+    with pytest.raises(DomainError) as missing:
+        rehab_schemes.select_option(store, ACTOR, "SCH", "patch")
+    assert missing.value.code == "conflict"
+    assert "no patch option" in str(missing.value)
+    rehab_schemes.set_scheme_status(store, ACTOR, "SCH", "cancelled")
+    with pytest.raises(DomainError) as seed_terminal:
+        rehab_schemes.seed_options(store, ACTOR, "SCH")
+    assert seed_terminal.value.code == "conflict"
+    assert "SCH is cancelled" in str(seed_terminal.value)
+    with pytest.raises(DomainError) as add_terminal:
+        rehab_schemes.add_option(store, ACTOR, "SCH", "patch", "10000.00", 25)
+    assert add_terminal.value.code == "conflict"
+    assert "SCH is cancelled" in str(add_terminal.value)
+
+
+def test_scheme_schedule_and_delivery_gates(store: Store, catchments: None) -> None:
+    seed_pipe(store, "PA", "SMALL", 375)
+    seed_candidate(store, "CA", "PA")
+    # No programme: scheduling answers to its own dates only.
+    rehab_schemes.create_scheme(store, ACTOR, "SCH", "CA")
+    rehab_schemes.seed_options(store, ACTOR, "SCH")
+    rehab_schemes.select_option(store, ACTOR, "SCH", "lining")
+    rehab_schemes.set_scheme_status(store, ACTOR, "SCH", "approved")
+    with pytest.raises(DomainError) as backwards:
+        rehab_schemes.set_scheme_status(
+            store,
+            ACTOR,
+            "SCH",
+            "scheduled",
+            planned_start_on="2026-05-01",
+            planned_end_on="2026-04-01",
+        )
+    assert backwards.value.code == "invalid_input"
+    assert "planned_end_on" in str(backwards.value)
+    scheduled = rehab_schemes.set_scheme_status(
+        store, ACTOR, "SCH", "scheduled", planned_start_on="2026-04-01", planned_end_on="2026-05-01"
+    )
+    assert scheduled["programme_code"] is None
+    assert scheduled["planned_start_on"] == "2026-04-01"
+    with pytest.raises(DomainError) as no_date:
+        rehab_schemes.set_scheme_status(store, ACTOR, "SCH", "delivered", actual_cost="50000.00")
+    assert no_date.value.code == "invalid_input"
+    assert "delivered date" in str(no_date.value)
+    with pytest.raises(DomainError) as early:
+        rehab_schemes.set_scheme_status(
+            store, ACTOR, "SCH", "delivered", delivered_on="2026-03-31", actual_cost="50000.00"
+        )
+    assert early.value.code == "invalid_input"
+    assert "planned start" in str(early.value)
+    delivered = rehab_schemes.set_scheme_status(
+        store, ACTOR, "SCH", "delivered", delivered_on="2026-04-01", actual_cost="50000.00"
+    )
+    assert delivered["status"] == "delivered"
+    assert delivered["delivered_on"] == "2026-04-01"
