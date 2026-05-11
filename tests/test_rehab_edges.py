@@ -6,7 +6,7 @@ from typing import Any
 
 import pytest
 
-from settlepoint import network, network_assets, rehab, rehab_candidates
+from settlepoint import cctv, network, network_assets, network_overflows, rehab, rehab_candidates
 from settlepoint.errors import DomainError
 from settlepoint.store import Store
 from tests.conftest import ACTOR
@@ -115,3 +115,78 @@ def test_derived_criticality_and_consequence_bands(store: Store, catchments: Non
         assert assessed["criticality_derived"] is True
         assert assessed["consequence_derived"] is True
         assert assessed["catchment_overflows"] == 0
+
+
+def test_overflow_history_lifts_consequence(store: Store, catchments: None) -> None:
+    seed_pipe(store, "P225", "SMALL", 225)
+    before = rehab_candidates.assess_pipe(store, "P225", as_of="2026-02-01")
+    assert before["consequence"] == 2
+    assert before["catchment_overflows"] == 0
+    for index in range(5):
+        network_overflows.create_overflow(
+            store,
+            ACTOR,
+            f"OV{index}",
+            "SMALL",
+            f"2026-01-1{index}T10:00:00Z",
+            "blockage",
+            estimated_volume_m3=10.0,
+            ended_at=f"2026-01-1{index}T12:00:00Z",
+        )
+    after = rehab_candidates.assess_pipe(store, "P225", as_of="2026-02-01")
+    # Five closed overflows lift consequence one grade, capped at 5.
+    assert after["catchment_overflows"] == 5
+    assert after["consequence"] == 3
+    assert after["components"]["consequence"] == 12.5
+    assert after["score"] > before["score"]
+
+
+def test_adverse_gradient_is_wholly_deficient(store: Store, catchments: None) -> None:
+    # Registration refuses an uphill pipe outright...
+    network_assets.create_manhole(store, ACTOR, "PUPU", "SMALL", 3.0, 50.0, 47.0)
+    network_assets.create_manhole(store, ACTOR, "PUPD", "SMALL", 3.0, 51.0, 48.0)
+    with pytest.raises(DomainError) as uphill:
+        network_assets.create_pipe(store, ACTOR, "PUP", "PUPU", "PUPD", 300, 50.0, "concrete")
+    assert uphill.value.code == "conflict"
+    # ...so the deficiency guard is exercised on the public
+    # hydraulic calculation with a level (zero-gradient) pipe row,
+    # as a legacy record could still present one.
+    pipe = {
+        "catchment_code": "SMALL",
+        "gradient_pct": 0.0,
+        "diameter_mm": 300,
+        "material": "concrete",
+    }
+    hydraulic = rehab_candidates.hydraulic_deficiency(store, pipe)
+    assert hydraulic["capacity_m3d"] == 0.0
+    assert hydraulic["peak_utilisation_pct"] is None
+    assert hydraulic["deficiency_pct"] == 100.0
+    assert hydraulic["flat"] is True
+    # Peak DWF for 100 people: 100 x 150 L/day x peak factor 3.
+    assert hydraulic["peak_dwf_m3d"] == 45.0
+    assert hydraulic["population_equivalent"] == 100
+
+
+def test_cctv_only_condition_evidence(store: Store, catchments: None) -> None:
+    seed_pipe(store, "PCCTV", "SMALL", 375, length=80.0)
+    cctv.create_survey(store, ACTOR, "S1", "PCCTV", "2026-01-12", 80.0)
+    cctv.add_defect(store, ACTOR, "D1", "S1", "BRK", 12.0)
+    assessed = rehab_candidates.assess_pipe(store, "PCCTV", as_of="2026-02-01")
+    # No pipe inspection exists, so CCTV alone carries the grade.
+    assert assessed["condition_grade"] == 4
+    assert assessed["condition_source"] == "cctv"
+    assert assessed["evidence"]["latest_inspection_code"] is None
+    assert assessed["evidence"]["latest_cctv_code"] == "S1"
+    assert assessed["evidence"]["latest_cctv_grade"] == 4
+    assert assessed["assessed"] is True
+    assert assessed["recommended_method"] == "lining"
+
+
+def test_candidate_refused_for_decommissioned_catchment(store: Store, catchments: None) -> None:
+    seed_pipe(store, "POLD", "SMALL", 300)
+    network.set_catchment_status(store, ACTOR, "SMALL", "decommissioned")
+    with pytest.raises(DomainError) as refused:
+        rehab_candidates.record_candidate(store, ACTOR, "C1", "POLD", "2026-02-01")
+    assert refused.value.code == "conflict"
+    assert "SMALL is decommissioned" in str(refused.value)
+    assert rehab_candidates.list_candidates(store, catchment_code="SMALL") == []
