@@ -313,3 +313,66 @@ def test_scheme_schedule_and_delivery_gates(store: Store, catchments: None) -> N
     )
     assert delivered["status"] == "delivered"
     assert delivered["delivered_on"] == "2026-04-01"
+
+
+def test_programme_creation_refusals(store: Store, catchments: None) -> None:
+    with pytest.raises(DomainError) as backwards:
+        rehab_programmes.create_programme(
+            store, ACTOR, "P1", "SMALL", "Backwards", 2026, "1000.00", "2026-12-31", "2026-01-01"
+        )
+    assert backwards.value.code == "invalid_input"
+    assert "ends_on" in str(backwards.value)
+    with pytest.raises(DomainError) as min_score:
+        rehab_programmes.create_programme(
+            store,
+            ACTOR,
+            "P1",
+            "SMALL",
+            "Too strict",
+            2026,
+            "1000.00",
+            "2026-01-01",
+            "2026-12-31",
+            programme_min_score=100.1,
+        )
+    assert min_score.value.code == "invalid_input"
+    assert "min_score" in str(min_score.value)
+    network.set_catchment_status(store, ACTOR, "SMALL", "decommissioned")
+    with pytest.raises(DomainError) as decommissioned:
+        seed_programme(store)
+    assert decommissioned.value.code == "conflict"
+    assert "SMALL is decommissioned" in str(decommissioned.value)
+    assert rehab_programmes.list_programmes(store, catchment_code="SMALL") == []
+
+
+def test_programme_generation_window_and_state(store: Store, catchments: None) -> None:
+    seed_programme(store)
+    with pytest.raises(DomainError) as outside:
+        rehab_programmes.generate_programme(store, ACTOR, "PROG", "2027-01-15")
+    assert outside.value.code == "invalid_input"
+    assert "outside the programme window" in str(outside.value)
+    cancelled = rehab_programmes.set_programme_status(store, ACTOR, "PROG", "cancelled")
+    assert cancelled["status"] == "cancelled"
+    with pytest.raises(DomainError) as not_draft:
+        rehab_programmes.generate_programme(store, ACTOR, "PROG", "2026-02-15")
+    assert not_draft.value.code == "conflict"
+    assert "only a draft programme" in str(not_draft.value)
+
+
+def test_programme_completion_needs_terminal_schemes(store: Store, catchments: None) -> None:
+    seed_pipe(store, "PA", "SMALL", 375)
+    seed_candidate(store, "CA", "PA")
+    seed_programme(store)
+    generated = rehab_programmes.generate_programme(store, ACTOR, "PROG", "2026-02-15")
+    assert generated["selected_count"] == 1
+    rehab_programmes.set_programme_status(store, ACTOR, "PROG", "approved")
+    rehab_programmes.set_programme_status(store, ACTOR, "PROG", "active")
+    with pytest.raises(DomainError) as live:
+        rehab_programmes.set_programme_status(store, ACTOR, "PROG", "complete")
+    assert live.value.code == "conflict"
+    assert "not yet verified, rejected or cancelled" in str(live.value)
+    # Cancelling the only scheme lets the programme complete.
+    rehab_schemes.set_scheme_status(store, ACTOR, "PROG-PA", "cancelled")
+    completed = rehab_programmes.set_programme_status(store, ACTOR, "PROG", "complete")
+    assert completed["status"] == "complete"
+    assert completed["partial"] is False
