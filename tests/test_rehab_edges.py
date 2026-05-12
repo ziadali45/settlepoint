@@ -10,8 +10,10 @@ from settlepoint import (
     cctv,
     network,
     network_assets,
+    network_events,
     network_overflows,
     rehab,
+    rehab_benefits,
     rehab_candidates,
     rehab_programmes,
     rehab_schemes,
@@ -376,3 +378,93 @@ def test_programme_completion_needs_terminal_schemes(store: Store, catchments: N
     completed = rehab_programmes.set_programme_status(store, ACTOR, "PROG", "complete")
     assert completed["status"] == "complete"
     assert completed["partial"] is False
+
+
+def deliver_scheme(store: Store, code: str, pipe: str, grade: int | None = 4) -> Row:
+    if grade is not None:
+        network_events.create_inspection(
+            store, ACTOR, f"I-{pipe}", pipe, "2026-01-10", "cctv", grade, "sam"
+        )
+    seed_candidate(store, f"C-{pipe}", pipe)
+    rehab_schemes.create_scheme(store, ACTOR, code, f"C-{pipe}")
+    rehab_schemes.seed_options(store, ACTOR, code)
+    rehab_schemes.select_option(store, ACTOR, code, "lining")
+    rehab_schemes.set_scheme_status(store, ACTOR, code, "approved")
+    rehab_schemes.set_scheme_status(
+        store, ACTOR, code, "scheduled", planned_start_on="2026-04-01", planned_end_on="2026-05-01"
+    )
+    return rehab_schemes.set_scheme_status(
+        store, ACTOR, code, "delivered", delivered_on="2026-04-20", actual_cost="50000.00"
+    )
+
+
+def verify_scheme(store: Store, code: str) -> Row:
+    rehab_benefits.record_verification(store, ACTOR, f"V-{code}", code, "2026-05-02", "cctv", 2)
+    return rehab_schemes.set_scheme_status(store, ACTOR, code, "verified")
+
+
+def test_verification_refusals(store: Store, catchments: None) -> None:
+    seed_pipe(store, "PA", "SMALL", 375)
+    seed_candidate(store, "CA", "PA")
+    rehab_schemes.create_scheme(store, ACTOR, "SCH", "CA")
+    with pytest.raises(DomainError) as not_delivered:
+        rehab_benefits.record_verification(store, ACTOR, "V1", "SCH", "2026-05-02", "cctv", 2)
+    assert not_delivered.value.code == "conflict"
+    assert "only a delivered scheme" in str(not_delivered.value)
+    seed_pipe(store, "PB", "SMALL", 375)
+    deliver_scheme(store, "SCHB", "PB")
+    with pytest.raises(DomainError) as before_delivery:
+        rehab_benefits.record_verification(store, ACTOR, "V1", "SCHB", "2026-04-19", "cctv", 2)
+    assert before_delivery.value.code == "invalid_input"
+    assert "verified_on" in str(before_delivery.value)
+    recorded = rehab_benefits.record_verification(
+        store, ACTOR, "V1", "SCHB", "2026-04-20", "cctv", 2
+    )
+    assert recorded["passed"] is True
+    assert recorded["grade_improvement"] == 2
+    with pytest.raises(DomainError) as duplicate_code:
+        rehab_benefits.record_verification(store, ACTOR, "V1", "SCHB", "2026-04-21", "cctv", 1)
+    assert duplicate_code.value.code == "duplicate"
+
+
+def test_benefit_refusals_and_caller_basis(store: Store, catchments: None) -> None:
+    seed_pipe(store, "PA", "SMALL", 375)
+    deliver_scheme(store, "SCH", "PA")
+    verify_scheme(store, "SCH")
+    with pytest.raises(DomainError) as horizon:
+        rehab_benefits.record_benefit(
+            store, ACTOR, "B1", "SCH", "2026-06-01", 4.0, 1.0, horizon_years=100.1
+        )
+    assert horizon.value.code == "invalid_input"
+    assert "horizon_years" in str(horizon.value)
+    with pytest.raises(DomainError) as before_verified:
+        rehab_benefits.record_benefit(store, ACTOR, "B1", "SCH", "2026-05-01", 4.0, 1.0)
+    assert before_verified.value.code == "invalid_input"
+    assert "measured_on" in str(before_verified.value)
+    benefit = rehab_benefits.record_benefit(
+        store, ACTOR, "B1", "SCH", "2026-06-01", 4.0, 1.0, basis="flow survey June 2026"
+    )
+    # Caller basis is appended to the stated hazard basis.
+    assert benefit["basis"].startswith("hazard grade 4 0.05/km-year")
+    assert benefit["basis"].endswith("; flow survey June 2026")
+    assert benefit["infiltration_reduction_l_s"] == 3.0
+    with pytest.raises(DomainError) as duplicate_code:
+        rehab_benefits.record_benefit(store, ACTOR, "B1", "SCH", "2026-07-01", 4.0, 0.5)
+    assert duplicate_code.value.code == "duplicate"
+
+
+def test_benefit_needs_pre_rehab_grade(store: Store, catchments: None) -> None:
+    seed_pipe(store, "PA", "SMALL", 375)
+    delivered = deliver_scheme(store, "SCH", "PA", grade=None)
+    assert delivered["pre_condition_grade"] is None
+    verification = rehab_benefits.record_verification(
+        store, ACTOR, "V1", "SCH", "2026-05-02", "cctv", 2
+    )
+    # No pre grade: a sound post grade passes, improvement unknown.
+    assert verification["passed"] is True
+    assert verification["grade_improvement"] is None
+    rehab_schemes.set_scheme_status(store, ACTOR, "SCH", "verified")
+    with pytest.raises(DomainError) as no_pre_grade:
+        rehab_benefits.record_benefit(store, ACTOR, "B1", "SCH", "2026-06-01", 4.0, 1.0)
+    assert no_pre_grade.value.code == "conflict"
+    assert "no pre-rehab grade" in str(no_pre_grade.value)
