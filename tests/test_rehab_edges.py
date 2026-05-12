@@ -468,3 +468,44 @@ def test_benefit_needs_pre_rehab_grade(store: Store, catchments: None) -> None:
         rehab_benefits.record_benefit(store, ACTOR, "B1", "SCH", "2026-06-01", 4.0, 1.0)
     assert no_pre_grade.value.code == "conflict"
     assert "no pre-rehab grade" in str(no_pre_grade.value)
+
+
+def test_watchlist_names_each_stuck_reason(store: Store, catchments: None) -> None:
+    for pipe in ("PA", "PB", "PC", "PD"):
+        seed_pipe(store, pipe, "SMALL", 375)
+    # Delivered but never verified.
+    deliver_scheme(store, "SCH-A", "PA")
+    # Proposed with no method option selected.
+    seed_candidate(store, "C-PB", "PB")
+    rehab_schemes.create_scheme(store, ACTOR, "SCH-B", "C-PB")
+    # Scheduled past its planned end.
+    seed_candidate(store, "C-PC", "PC")
+    rehab_schemes.create_scheme(store, ACTOR, "SCH-C", "C-PC")
+    rehab_schemes.seed_options(store, ACTOR, "SCH-C")
+    rehab_schemes.select_option(store, ACTOR, "SCH-C", "lining")
+    rehab_schemes.set_scheme_status(store, ACTOR, "SCH-C", "approved")
+    rehab_schemes.set_scheme_status(
+        store,
+        ACTOR,
+        "SCH-C",
+        "scheduled",
+        planned_start_on="2026-04-01",
+        planned_end_on="2026-05-01",
+    )
+    # Proposed with a selected option: nothing is stuck.
+    seed_candidate(store, "C-PD", "PD")
+    rehab_schemes.create_scheme(store, ACTOR, "SCH-D", "C-PD")
+    rehab_schemes.seed_options(store, ACTOR, "SCH-D")
+    rehab_schemes.select_option(store, ACTOR, "SCH-D", "lining")
+    watch = rehab_benefits.rehab_watchlist(store, "SMALL", as_of="2026-06-01")
+    reasons = {entry["scheme_code"]: entry["reasons"] for entry in watch["schemes"]}
+    assert reasons == {
+        "SCH-A": ["delivered_unverified"],
+        "SCH-B": ["no_selected_option"],
+        "SCH-C": ["past_planned_end"],
+    }
+    assert watch["partial"] is False
+    # Before the planned end, SCH-C is not yet stuck.
+    earlier = rehab_benefits.rehab_watchlist(store, "SMALL", as_of="2026-04-15")
+    earlier_codes = {entry["scheme_code"] for entry in earlier["schemes"]}
+    assert earlier_codes == {"SCH-A", "SCH-B"}
