@@ -82,6 +82,13 @@ def test_failed_migration_rolls_back_its_ddl(
     # The CREATE TABLE inside the failed migration did not survive.
     assert "probe" not in tables
     assert versions == []
+    # A migration that fails after its own COMMIT leaves no open
+    # transaction to roll back, and still surfaces the failure.
+    monkeypatch.setattr(
+        store_module, "MIGRATIONS", ((1, "COMMIT;\nINSERT INTO missing VALUES (1);"),)
+    )
+    with pytest.raises(sqlite3.OperationalError):
+        Store(tmp_path / "committed.db")
 
 
 def test_table_columns_after_table_dropped(store: Store) -> None:
@@ -107,6 +114,13 @@ def test_sidecars_tightened_and_memory_store_opens(tmp_path: Path) -> None:
         assert store.integrity_check() == "ok"
         for sidecar in sidecars:
             assert stat.S_IMODE(sidecar.stat().st_mode) == 0o600
+    # With only one sidecar present, the missing one is skipped and
+    # the present one is still tightened.
+    sidecars[0].unlink(missing_ok=True)
+    sidecars[1].write_bytes(b"x" * 64)
+    sidecars[1].chmod(0o644)
+    with Store(path):
+        assert stat.S_IMODE(sidecars[1].stat().st_mode) == 0o600
     with Store(":memory:") as memory:
         assert memory.schema_version() == SCHEMA_VERSION
 
