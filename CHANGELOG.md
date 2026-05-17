@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.11.1
+
+- Derived budget actuals now reconcile inside the write
+  transaction, so posted differences cannot come from a snapshot
+  another writer has moved. Opening a pre-existing database
+  tightens it (and its WAL sidecars) to owner-only permissions.
+  Edge-case test coverage for the outfall, rehabilitation,
+  permit-limit and hydraulic-calibration areas.
+
 ## 0.11.0
 
 - Structured logging now renders through structlog processors, with
