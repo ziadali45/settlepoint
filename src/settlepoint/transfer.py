@@ -26,11 +26,27 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
-from jsonschema import Draft202012Validator
-
 from settlepoint import __version__, specs
 from settlepoint.errors import DomainError, invalid
 from settlepoint.store import SCHEMA_VERSION, Store, require_actor
+from settlepoint.transfer_schema import (
+    EXPORT_BUNDLE_SCHEMA,
+    EXPORT_FORMAT,
+    EXPORT_VERSION,
+    validate_bundle_schema,
+)
+
+__all__ = [
+    "EXPORT_BUNDLE_SCHEMA",
+    "EXPORT_FORMAT",
+    "EXPORT_VERSION",
+    "backup_database",
+    "export_bundle",
+    "import_bundle",
+    "read_import",
+    "restore_database",
+    "write_export",
+]
 
 _TABLE_ORDER: tuple[str, ...] = (
     "plants",
@@ -287,58 +303,6 @@ _TABLE_ORDER: tuple[str, ...] = (
     "audit_log",
 )
 
-EXPORT_FORMAT = "settlepoint-export"
-EXPORT_VERSION = 1
-
-# Declared shape of an export bundle, checked with jsonschema before any
-# row is applied. Table and column names stay with the explicit checks in
-# ``import_bundle``/``_validate_row`` (they come from the live schema);
-# this schema pins the envelope and the table/row/cell structure. Cell
-# values are scalars only, matching what SQLite columns can hold.
-EXPORT_BUNDLE_SCHEMA: dict[str, Any] = {
-    "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "title": "Settlepoint export bundle",
-    "type": "object",
-    "additionalProperties": False,
-    "required": ["format", "format_version", "data"],
-    "properties": {
-        "format": {"const": EXPORT_FORMAT},
-        "format_version": {"type": "integer", "minimum": 1},
-        "app_version": {"type": "string"},
-        "schema_version": {"type": "integer", "minimum": 0},
-        "exported_at": {"type": "string"},
-        "data": {
-            "type": "object",
-            "additionalProperties": {
-                "type": "array",
-                "items": {
-                    "type": "object",
-                    "additionalProperties": {"type": ["string", "number", "boolean", "null"]},
-                },
-            },
-        },
-    },
-}
-Draft202012Validator.check_schema(EXPORT_BUNDLE_SCHEMA)
-_BUNDLE_VALIDATOR = Draft202012Validator(EXPORT_BUNDLE_SCHEMA)
-
-
-def _validate_bundle_schema(bundle: dict[str, Any]) -> None:
-    errors = sorted(
-        _BUNDLE_VALIDATOR.iter_errors(bundle),
-        key=lambda error: [str(part) for part in error.absolute_path],
-    )
-    if not errors:
-        return
-    first = errors[0]
-    location = ".".join(str(part) for part in first.absolute_path) or "bundle"
-    # Build the message from the location and failed check only; the
-    # library message embeds the offending value, which can be a whole
-    # table of operational data.
-    raise invalid(
-        "bundle", f"does not match export schema at {location}: failed {first.validator!r} check"
-    )
-
 
 def export_bundle(store: Store) -> dict[str, Any]:
     data: dict[str, Any] = {}
@@ -384,7 +348,7 @@ def import_bundle(store: Store, actor: str | None, bundle: Any) -> dict[str, Any
         raise invalid("format", f"must be {EXPORT_FORMAT!r}")
     if bundle.get("format_version") != EXPORT_VERSION:
         raise invalid("format_version", f"unsupported: {bundle.get('format_version')!r}")
-    _validate_bundle_schema(bundle)
+    validate_bundle_schema(bundle)
     data = bundle.get("data")
     if not isinstance(data, dict):
         raise invalid("data", "must be an object of table rows")
