@@ -6,83 +6,23 @@ from pathlib import Path
 
 from settlepoint import csv_export, transfer
 from settlepoint.store import Store
-from tests.conftest import CliRunner
-
-
-def _seed_network(cli_ok: CliRunner) -> None:
-    cli_ok("catchment", "add", "NE", "--plant", "NORTH", "North East", "--area-ha", "100")
-    cli_ok(
-        "manhole",
-        "add",
-        "MH1",
-        "--catchment",
-        "NE",
-        "--depth-m",
-        "3",
-        "--cover-level-m",
-        "55",
-        "--invert-level-m",
-        "52",
-    )
-    cli_ok(
-        "manhole",
-        "add",
-        "MH2",
-        "--catchment",
-        "NE",
-        "--depth-m",
-        "3",
-        "--cover-level-m",
-        "54",
-        "--invert-level-m",
-        "51",
-    )
-    cli_ok(
-        "pipe",
-        "add",
-        "P1",
-        "--upstream",
-        "MH1",
-        "--downstream",
-        "MH2",
-        "--diameter-mm",
-        "300",
-        "--length-m",
-        "100",
-        "--material",
-        "clay",
-    )
+from tests.conftest import CliRunner, seed_commands, seed_network_cli
+from tests.conftest import cli_command as _run
+from tests.conftest import cli_ok_command as _ok
 
 
 def test_cctv_cli(cli_ok: CliRunner, cli: CliRunner) -> None:
-    _seed_network(cli_ok)
+    seed_network_cli(cli_ok, pipe_length_m="100")
     codes = cli_ok("cctv", "codes")
     assert isinstance(codes, list) and len(codes) == 16
-    cli_ok(
-        "cctv",
-        "survey-add",
-        "S1",
-        "--pipe",
-        "P1",
-        "--surveyed-on",
-        "2026-01-10",
-        "--surveyed-length-m",
-        "100",
-        "--crew",
-        "crew-a",
+    _ok(
+        cli_ok,
+        "cctv survey-add S1 --pipe P1 --surveyed-on 2026-01-10"
+        " --surveyed-length-m 100 --crew crew-a",
     )
-    code, defect = cli(
-        "cctv",
-        "defect-add",
-        "D1",
-        "--survey",
-        "S1",
-        "--defect-code",
-        "BRK",
-        "--chainage-m",
-        "12.5",
-        "--clock-position",
-        "12",
+    code, defect = _run(
+        cli,
+        "cctv defect-add D1 --survey S1 --defect-code BRK --chainage-m 12.5 --clock-position 12",
     )
     assert code == 1  # severity 4
     assert isinstance(defect, dict) and defect["category"] == "structural"
@@ -91,46 +31,24 @@ def test_cctv_cli(cli_ok: CliRunner, cli: CliRunner) -> None:
     assert isinstance(grade, dict)
     assert grade["structural_grade"] == 4
     assert grade["recommendation"]["action"] == "lining"
-    code, coverage = cli(
-        "cctv", "coverage", "--plant", "NORTH", "--since", "2026-01-01", "--until", "2026-12-31"
-    )
+    code, coverage = _run(cli, "cctv coverage --plant NORTH --since 2026-01-01 --until 2026-12-31")
     assert code == 0
     assert isinstance(coverage, dict) and coverage["coverage_pct"] == 100.0
-    code, payload = cli(
-        "cctv", "defect-add", "D2", "--survey", "S1", "--defect-code", "ZZZ", "--chainage-m", "1"
-    )
+    code, payload = _run(cli, "cctv defect-add D2 --survey S1 --defect-code ZZZ --chainage-m 1")
     assert code == 2
     assert isinstance(payload, dict) and payload["error"] == "invalid_input"
 
 
 def test_transfer_and_csv_round_trip(cli_ok: CliRunner, db: str, tmp_path: Path) -> None:
-    _seed_network(cli_ok)
-    cli_ok(
-        "resilience",
-        "assess-add",
-        "RA1",
-        "--plant",
-        "NORTH",
-        "--assessed-on",
-        "2026-01-10",
-        "--consequence",
-        "2",
-        "--likelihood",
-        "2",
-    )
-    cli_ok(
-        "cctv",
-        "survey-add",
-        "S1",
-        "--pipe",
-        "P1",
-        "--surveyed-on",
-        "2026-01-10",
-        "--surveyed-length-m",
-        "100",
-    )
-    cli_ok(
-        "cctv", "defect-add", "D1", "--survey", "S1", "--defect-code", "DEP", "--chainage-m", "5"
+    seed_network_cli(cli_ok, pipe_length_m="100")
+    seed_commands(
+        cli_ok,
+        (
+            "resilience assess-add RA1 --plant NORTH --assessed-on 2026-01-10"
+            " --consequence 2 --likelihood 2",
+            "cctv survey-add S1 --pipe P1 --surveyed-on 2026-01-10 --surveyed-length-m 100",
+            "cctv defect-add D1 --survey S1 --defect-code DEP --chainage-m 5",
+        ),
     )
     with Store(db) as store:
         bundle = transfer.export_bundle(store)

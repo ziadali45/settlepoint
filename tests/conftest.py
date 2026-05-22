@@ -119,13 +119,71 @@ CliRunner = Callable[..., tuple[int, object]]
 
 
 def cli_ok_command(cli_ok: CliRunner, command: str) -> Any:
-    """Run one whitespace-split CLI command string, asserting success."""
-    return cli_ok(*command.split())
+    """Run one shell-split CLI command string, asserting success."""
+    return cli_ok(*shlex.split(command))
 
 
 def cli_command(cli: CliRunner, command: str) -> tuple[int, Any]:
-    """Run one whitespace-split CLI command string; return its exit."""
-    return cli(*command.split())
+    """Run one shell-split CLI command string; return its exit."""
+    return cli(*shlex.split(command))
+
+
+def seed_commands(cli_ok: CliRunner, commands: tuple[str, ...]) -> None:
+    """Run a declared table of seed commands, each asserting success."""
+    for command in commands:
+        cli_ok_command(cli_ok, command)
+
+
+def seed_network_cli(
+    cli_ok: CliRunner,
+    area_ha: str = "100",
+    manholes: tuple[tuple[str, str, str, str], ...] = (
+        ("MH1", "3", "55", "52"),
+        ("MH2", "3", "54", "51"),
+    ),
+    pipe_length_m: str | None = None,
+) -> None:
+    """Catchment NE with two manholes, plus pipe P1 when asked."""
+    seed_commands(
+        cli_ok,
+        (
+            f"catchment add NE --plant NORTH 'North East' --area-ha {area_ha}",
+            *(
+                f"manhole add {code} --catchment NE --depth-m {depth}"
+                f" --cover-level-m {cover} --invert-level-m {invert}"
+                for code, depth, cover, invert in manholes
+            ),
+        ),
+    )
+    if pipe_length_m is not None:
+        cli_ok_command(
+            cli_ok,
+            "pipe add P1 --upstream MH1 --downstream MH2 --diameter-mm 300"
+            f" --length-m {pipe_length_m} --material clay",
+        )
+
+
+def seed_sludge_route_cli(cli_ok: CliRunner) -> None:
+    """Two outlets and one dewatered batch, for route planning."""
+    outlet = (
+        "--plant NORTH {name} {route} --distance-km {km}"
+        " --weekly-capacity-wet-tonnes {cap} --gate-fee {fee} --haul-rate 0.50"
+        " --min-dry-solids-pct 15 --max-dry-solids-pct 40"
+    )
+    seed_commands(
+        cli_ok,
+        (
+            "sludge-route outlet-add LAND "
+            + outlet.format(
+                name="'Land site'", route="land_application", km=10, cap=30, fee="40.00"
+            ),
+            "sludge-route outlet-add COMP "
+            + outlet.format(name="'Compost site'", route="composting", km=40, cap=100, fee="30.00"),
+            "sludge add B1 --plant NORTH --produced-on 2026-03-02"
+            " --wet-tonnes 40 --dry-solids-pct 25",
+            "sludge transition B1 dewatered",
+        ),
+    )
 
 
 @pytest.fixture()
