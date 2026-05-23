@@ -9,7 +9,8 @@ import pytest
 from settlepoint import screenings
 from settlepoint.errors import DomainError
 from settlepoint.store import Store
-from tests.conftest import ACTOR, CliRunner, seed_flow_days
+from tests.conftest import ACTOR, CliRunner, assert_trend_cli, seed_flow_days
+from tests.conftest import cli_ok_command as _ok
 
 
 @pytest.fixture()
@@ -65,34 +66,13 @@ def test_screenings_summary(store: Store, seeded: None) -> None:
     assert empty["kg_per_megalitre"] is None
 
 
+_RECORD = "S1 --plant NORTH --kind grit --on-date 2026-03-01 --wet-tonnes 6 --washed --cost 300.00"
+
+
 def test_screenings_cli(cli_ok: Callable[..., object], cli: CliRunner) -> None:
     cli_ok("flow", "record", "--plant", "NORTH", "2026-03-01", "20000")
-    cli_ok(
-        "screenings",
-        "record",
-        "S1",
-        "--plant",
-        "NORTH",
-        "--kind",
-        "grit",
-        "--on-date",
-        "2026-03-01",
-        "--wet-tonnes",
-        "6",
-        "--washed",
-        "--cost",
-        "300.00",
-    )
-    summary = cli_ok(
-        "screenings",
-        "summary",
-        "--plant",
-        "NORTH",
-        "--since",
-        "2026-03-01",
-        "--until",
-        "2026-03-31",
-    )
+    _ok(cli_ok, f"screenings record {_RECORD}")
+    summary = _ok(cli_ok, "screenings summary --plant NORTH --since 2026-03-01 --until 2026-03-31")
     assert summary["kg_per_megalitre"] == 300.0  # type: ignore[index]
     loads = cli_ok("screenings", "list", "--plant", "NORTH")
     assert len(loads) == 1  # type: ignore[arg-type]
@@ -111,22 +91,11 @@ def test_screenings_trend(store: Store, seeded: None) -> None:
 
 
 def test_screenings_trend_cli(cli_ok: Callable[..., object], cli: CliRunner) -> None:
-    cli_ok(
+    assert_trend_cli(
+        cli_ok,
         "screenings",
-        "record",
-        "S1",
-        "--plant",
-        "NORTH",
-        "--kind",
-        "grit",
-        "--on-date",
-        "2026-03-01",
-        "--wet-tonnes",
-        "6",
-        "--washed",
-        "--cost",
-        "300.00",
+        _RECORD,
+        best_key="heaviest_month",
+        month_key="wet_tonnes",
+        month_value=6.0,
     )
-    trend = cli_ok("screenings", "trend", "--plant", "NORTH")
-    assert trend["heaviest_month"] == "2026-03"  # type: ignore[index]
-    assert trend["months"][0]["wet_tonnes"] == 6.0  # type: ignore[index]

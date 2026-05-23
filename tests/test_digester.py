@@ -9,7 +9,8 @@ import pytest
 from settlepoint import digester
 from settlepoint.errors import DomainError
 from settlepoint.store import Store
-from tests.conftest import ACTOR, CliRunner
+from tests.conftest import ACTOR, CliRunner, assert_trend_cli
+from tests.conftest import cli_ok_command as _ok
 
 
 @pytest.fixture()
@@ -81,23 +82,14 @@ def test_digester_summary(store: Store, seeded: None) -> None:
     assert digester.digester_summary(store, "NORTH", "2027-01-01")["partial"] is True
 
 
+_RECORD = (
+    "--plant NORTH --on-date 2026-03-01 --feed-vs-kg 2000 --gas-m3 1600"
+    " --methane-pct 62 --temperature-c 37"
+)
+
+
 def test_digester_cli(cli_ok: Callable[..., object], cli: CliRunner) -> None:
-    recorded = cli_ok(
-        "digester",
-        "record",
-        "--plant",
-        "NORTH",
-        "--on-date",
-        "2026-03-01",
-        "--feed-vs-kg",
-        "2000",
-        "--gas-m3",
-        "1600",
-        "--methane-pct",
-        "62",
-        "--temperature-c",
-        "37",
-    )
+    recorded = _ok(cli_ok, f"digester record {_RECORD}")
     assert recorded["stable"] is True  # type: ignore[index]
     summary = cli_ok("digester", "summary", "--plant", "NORTH")
     assert summary["gas_m3"] == 1600.0  # type: ignore[index]
@@ -116,22 +108,11 @@ def test_digester_trend(store: Store, seeded: None) -> None:
 
 
 def test_digester_trend_cli(cli_ok: Callable[..., object], cli: CliRunner) -> None:
-    cli_ok(
+    assert_trend_cli(
+        cli_ok,
         "digester",
-        "record",
-        "--plant",
-        "NORTH",
-        "--on-date",
-        "2026-03-01",
-        "--feed-vs-kg",
-        "2000",
-        "--gas-m3",
-        "1600",
-        "--methane-pct",
-        "62",
-        "--temperature-c",
-        "37",
+        _RECORD,
+        best_key="best_month",
+        month_key="specific_gas_yield_m3_per_kg_vs",
+        month_value=0.8,
     )
-    trend = cli_ok("digester", "trend", "--plant", "NORTH")
-    assert trend["best_month"] == "2026-03"  # type: ignore[index]
-    assert trend["months"][0]["specific_gas_yield_m3_per_kg_vs"] == 0.8  # type: ignore[index]

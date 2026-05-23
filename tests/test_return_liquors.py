@@ -6,7 +6,7 @@ import pytest
 
 from settlepoint import plants, return_liquors
 from settlepoint.store import Store
-from tests.conftest import ACTOR, CliRunner
+from tests.conftest import ACTOR, CliRunner, assert_daily_plan_cli
 
 
 @pytest.fixture()
@@ -71,36 +71,16 @@ def test_balancing_plan_and_compare(seeded: Store) -> None:
 
 
 def test_return_liquors_cli(cli_ok: CliRunner, cli: CliRunner) -> None:
-    day = cli_ok(
+    assert_daily_plan_cli(
+        cli,
+        cli_ok,
         "return-liquors",
-        "record",
-        "--plant",
-        "NORTH",
-        "--on-date",
-        "2026-03-01",
-        "--centrate-flow-m3d",
-        "200",
-        "--centrate-ammonia-mg-l",
-        "800",
-        "--influent-flow-m3d",
-        "20000",
-        "--influent-ammonia-mg-l",
-        "40",
-        "--balance-tank-level-pct",
-        "50",
+        "--plant NORTH --on-date 2026-03-01 --centrate-flow-m3d 200"
+        " --centrate-ammonia-mg-l 800 --influent-flow-m3d 20000"
+        " --influent-ammonia-mg-l 40 --balance-tank-level-pct 50",
+        day_key="return_share_pct",
+        day_value=20.0,
+        plan="balancing-plan --plant NORTH --balance-tank-volume-m3 600",
+        plan_key="metering_rate_m3h",
+        best_key="lowest_return_share",
     )
-    assert day["return_share_pct"] == 20.0
-    assert cli_ok("return-liquors", "readings", "--plant", "NORTH")
-    code, summary = cli("return-liquors", "summary", "--plant", "NORTH")
-    assert code == 0
-    assert summary["days"] == 1
-    assert cli_ok("return-liquors", "trend", "--plant", "NORTH")["months"]
-    plan = cli_ok(
-        "return-liquors", "balancing-plan", "--plant", "NORTH", "--balance-tank-volume-m3", "600"
-    )
-    assert plan["metering_rate_m3h"] > 0
-    code, compared = cli(
-        "return-liquors", "compare", "--since", "2026-03-01", "--until", "2026-03-31"
-    )
-    assert code == 0
-    assert compared["lowest_return_share"] == "NORTH"
