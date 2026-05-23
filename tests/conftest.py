@@ -281,3 +281,51 @@ def assert_asset_cli(
         assert assessed[capacity_key] == capacity_value  # type: ignore[index]
         assert assessed["covers_peak"] is True  # type: ignore[index]
     assert cli_ok(group, "status", code, "standby")["status"] == "standby"  # type: ignore[index]
+
+
+def assert_daily_plan_cli(
+    cli: CliRunner,
+    cli_ok: Callable[..., object],
+    group: str,
+    record: str,
+    *,
+    day_key: str,
+    day_value: object,
+    plan: str,
+    plan_key: str,
+    best_key: str,
+) -> None:
+    """The daily-reading-plus-plan CLI scenario two groups repeat.
+
+    Record one day with the stated derived value, then readings,
+    summary, trend, the group's plan command and the March plant
+    comparison all answer for the seeded plant. ``record`` and
+    ``plan`` are argument strings split with shlex.
+    """
+    day = cli_ok(group, "record", *shlex.split(record))
+    assert day[day_key] == day_value  # type: ignore[index]
+    assert cli_ok(group, "readings", "--plant", "NORTH")
+    code, summary = cli(group, "summary", "--plant", "NORTH")
+    assert code == 0
+    assert summary["days"] == 1  # type: ignore[index]
+    assert cli_ok(group, "trend", "--plant", "NORTH")["months"]  # type: ignore[index]
+    assert cli_ok(group, *shlex.split(plan))[plan_key] > 0  # type: ignore[index]
+    code, compared = cli(group, "compare", "--since", "2026-03-01", "--until", "2026-03-31")
+    assert code == 0
+    assert compared[best_key] == "NORTH"  # type: ignore[index]
+
+
+def assert_trend_cli(
+    cli_ok: Callable[..., object],
+    group: str,
+    record: str,
+    *,
+    best_key: str,
+    month_key: str,
+    month_value: object,
+) -> None:
+    """Record one March entry; the trend names March and its value."""
+    cli_ok(group, "record", *shlex.split(record))
+    trend = cli_ok(group, "trend", "--plant", "NORTH")
+    assert trend[best_key] == "2026-03"  # type: ignore[index]
+    assert trend["months"][0][month_key] == month_value  # type: ignore[index]
