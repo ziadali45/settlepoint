@@ -65,13 +65,16 @@ def get_programme(store: Store, code: str) -> Row:
 def list_programmes(
     store: Store, catchment_code: str | None = None, status: str | None = None
 ) -> list[Row]:
-    catchment = specs.optional_code(catchment_code, "catchment")
-    wanted = specs.optional_choice(status, PROGRAMME_STATUSES, "status")
-    rows = store.query_all(
+    rows = queries.code_choice_rows(
+        store,
         _PROGRAMME_SELECT
         + " WHERE (? IS NULL OR pr.catchment_code = ?) AND (? IS NULL OR pr.status = ?)"
         " ORDER BY pr.budget_year, pr.catchment_code, pr.code",
-        (catchment, catchment, wanted, wanted),
+        catchment_code,
+        "catchment",
+        status,
+        PROGRAMME_STATUSES,
+        "status",
     )
     return [_dress_programme(row) for row in rows]
 
