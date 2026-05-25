@@ -13,7 +13,7 @@ from __future__ import annotations
 from datetime import timedelta
 from typing import Any
 
-from settlepoint import entities, lab_capacity, lab_qa, specs
+from settlepoint import entities, lab_capacity, lab_qa, queries, specs
 from settlepoint.errors import conflict, duplicate, invalid
 from settlepoint.store import Store, require_actor
 
@@ -118,21 +118,18 @@ def get_method(store: Store, code: str) -> Row:
     }
 
 
+_METHOD_LIST = queries.ChoiceList(
+    "lab_methods", "plant_code, parameter, code", METHOD_STATUSES, "parameter", specs.PARAMETERS
+)
+
+
 def list_methods(
     store: Store,
     plant_code: str | None = None,
     status: str | None = None,
     parameter: str | None = None,
 ) -> list[Row]:
-    return store.list_rows(
-        "lab_methods",
-        "plant_code, parameter, code",
-        {
-            "plant_code": specs.optional_code(plant_code, "plant"),
-            "status": specs.optional_choice(status, METHOD_STATUSES, "status"),
-            "parameter": specs.optional_choice(parameter, specs.PARAMETERS, "parameter"),
-        },
-    )
+    return queries.plant_choice_rows(store, _METHOD_LIST, plant_code, status, parameter)
 
 
 def evaluate_study(kind: str, method: Row, values: Row) -> tuple[str, list[str]]:

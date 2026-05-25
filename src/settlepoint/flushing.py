@@ -14,7 +14,7 @@ from __future__ import annotations
 import math
 from typing import Any
 
-from settlepoint import entities, network, network_assets, ranking, specs
+from settlepoint import entities, network, network_assets, queries, ranking, specs
 from settlepoint.errors import conflict, duplicate, invalid, not_found
 from settlepoint.store import Store, require_actor
 
@@ -102,12 +102,15 @@ def get_route(store: Store, code: str) -> Row:
 def list_routes(
     store: Store, catchment_code: str | None = None, status: str | None = None
 ) -> list[Row]:
-    catchment = specs.optional_code(catchment_code, "catchment")
-    wanted = specs.optional_choice(status, specs.FLUSH_ROUTE_STATUSES, "status")
-    rows = store.query_all(
+    rows = queries.code_choice_rows(
+        store,
         _ROUTE_SELECT + " WHERE (? IS NULL OR r.catchment_code = ?) AND (? IS NULL OR r.status = ?)"
         " GROUP BY r.code ORDER BY r.catchment_code, r.code",
-        (catchment, catchment, wanted, wanted),
+        catchment_code,
+        "catchment",
+        status,
+        specs.FLUSH_ROUTE_STATUSES,
+        "status",
     )
     return [_dress_route(row) for row in rows]
 

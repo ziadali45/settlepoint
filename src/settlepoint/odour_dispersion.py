@@ -33,7 +33,7 @@ from __future__ import annotations
 import math
 from typing import Any
 
-from settlepoint import entities, specs
+from settlepoint import entities, queries, specs
 from settlepoint.errors import conflict, duplicate, invalid, not_found
 from settlepoint.store import Store, require_actor
 
@@ -167,15 +167,18 @@ def get_source(store: Store, code: str) -> Row:
     return {**source, **{key: int(stats[key]) for key in stats}}
 
 
+_SOURCE_LIST = queries.ChoiceList(
+    "odour_sources", "plant_code, code", SOURCE_STATUSES, "source_kind", SOURCE_KINDS
+)
+
+
 def list_sources(
     store: Store,
     plant_code: str | None = None,
     status: str | None = None,
     source_kind: str | None = None,
 ) -> list[Row]:
-    filters = specs.code_status_filters("plant_code", plant_code, "plant", status, SOURCE_STATUSES)
-    filters["source_kind"] = specs.optional_choice(source_kind, SOURCE_KINDS, "source_kind")
-    return store.list_rows("odour_sources", "plant_code, code", filters)
+    return queries.plant_choice_rows(store, _SOURCE_LIST, plant_code, status, source_kind)
 
 
 set_source_status = entities.status_setter(
@@ -232,17 +235,22 @@ def get_receptor(store: Store, code: str) -> Row:
     }
 
 
+_RECEPTOR_LIST = queries.ChoiceList(
+    "odour_receptors",
+    "plant_code, distance_m, code",
+    RECEPTOR_STATUSES,
+    "receptor_kind",
+    RECEPTOR_KINDS,
+)
+
+
 def list_receptors(
     store: Store,
     plant_code: str | None = None,
     status: str | None = None,
     receptor_kind: str | None = None,
 ) -> list[Row]:
-    filters = specs.code_status_filters(
-        "plant_code", plant_code, "plant", status, RECEPTOR_STATUSES
-    )
-    filters["receptor_kind"] = specs.optional_choice(receptor_kind, RECEPTOR_KINDS, "receptor_kind")
-    return store.list_rows("odour_receptors", "plant_code, distance_m, code", filters)
+    return queries.plant_choice_rows(store, _RECEPTOR_LIST, plant_code, status, receptor_kind)
 
 
 def create_scenario(
@@ -287,19 +295,18 @@ def get_scenario(store: Store, code: str) -> Row:
     return {**scenario, "runs": int(stats["runs"]), "exceeding_runs": int(stats["exceeding_runs"])}
 
 
+_SCENARIO_LIST = queries.ChoiceList(
+    "odour_scenarios", "plant_code, code", SCENARIO_STATUSES, "stability_class", STABILITY_CLASSES
+)
+
+
 def list_scenarios(
     store: Store,
     plant_code: str | None = None,
     status: str | None = None,
     stability_class: str | None = None,
 ) -> list[Row]:
-    filters = specs.code_status_filters(
-        "plant_code", plant_code, "plant", status, SCENARIO_STATUSES
-    )
-    filters["stability_class"] = specs.optional_choice(
-        stability_class, STABILITY_CLASSES, "stability_class"
-    )
-    return store.list_rows("odour_scenarios", "plant_code, code", filters)
+    return queries.plant_choice_rows(store, _SCENARIO_LIST, plant_code, status, stability_class)
 
 
 _RUN_SELECT = (
