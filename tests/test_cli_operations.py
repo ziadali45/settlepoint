@@ -8,44 +8,25 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
-from tests.conftest import CliRunner
+from tests.conftest import CliRunner, seed_commands
+from tests.conftest import cli_ok_command as _ok
 
 
 def test_unit_and_asset_cli(cli: CliRunner, cli_ok: Callable[..., object]) -> None:
-    payload = cli_ok(
-        "unit",
-        "add",
-        "AER1",
-        "--plant",
-        "NORTH",
-        "Aeration",
-        "--kind",
-        "aeration_basin",
-        "--capacity-m3d",
-        "30000",
+    payload = _ok(
+        cli_ok, "unit add AER1 --plant NORTH Aeration --kind aeration_basin --capacity-m3d 30000"
     )
-    assert payload["status"] == "in_service"  # type: ignore[index]
+    assert payload["status"] == "in_service"
     payload = cli_ok("unit", "list", "--plant", "NORTH")
     assert [row["code"] for row in payload] == ["AER1"]  # type: ignore[union-attr]
     payload = cli_ok("unit", "status", "AER1", "maintenance")
     assert payload["status"] == "maintenance"  # type: ignore[index]
     payload = cli_ok("plant", "capacity", "NORTH")
     assert payload["bottleneck_m3d"] == 0  # type: ignore[index]
-    cli_ok(
-        "asset",
-        "add",
-        "PMP1",
-        "--plant",
-        "NORTH",
-        "Feed pump",
-        "--kind",
-        "pump",
-        "--unit",
-        "AER1",
-        "--criticality",
-        "high",
-        "--next-service-on",
-        "2026-01-01",
+    _ok(
+        cli_ok,
+        "asset add PMP1 --plant NORTH 'Feed pump' --kind pump --unit AER1"
+        " --criticality high --next-service-on 2026-01-01",
     )
     payload = cli_ok("asset", "list", "--plant", "NORTH")
     assert [row["code"] for row in payload] == ["PMP1"]  # type: ignore[union-attr]
@@ -63,18 +44,10 @@ def test_unit_and_asset_cli(cli: CliRunner, cli_ok: Callable[..., object]) -> No
 
 
 def test_permit_sample_and_removal_cli(cli_ok: Callable[..., object]) -> None:
-    cli_ok(
-        "permit",
-        "add",
-        "PER1",
-        "--plant",
-        "NORTH",
-        "--authority",
-        "Agency",
-        "--issued-on",
-        "2026-01-01",
-        "--expires-on",
-        "2030-12-31",
+    _ok(
+        cli_ok,
+        "permit add PER1 --plant NORTH --authority Agency"
+        " --issued-on 2026-01-01 --expires-on 2030-12-31",
     )
     payload = cli_ok("permit", "list", "--plant", "NORTH")
     assert [row["code"] for row in payload] == ["PER1"]  # type: ignore[union-attr]
@@ -84,58 +57,31 @@ def test_permit_sample_and_removal_cli(cli_ok: Callable[..., object]) -> None:
     payload = cli_ok("permit", "status", "PER1", "suspended")
     assert payload["status"] == "suspended"  # type: ignore[index]
     cli_ok("permit", "status", "PER1", "active")
-    cli_ok(
-        "sample",
-        "add",
-        "S-IN",
-        "--plant",
-        "NORTH",
-        "--point",
-        "influent",
-        "--sampled-at",
-        "2026-03-01T08:00:00Z",
-        "--sampler",
-        "sam",
+    seed_commands(
+        cli_ok,
+        (
+            "sample add S-IN --plant NORTH --point influent"
+            " --sampled-at 2026-03-01T08:00:00Z --sampler sam",
+            "sample result-add S-IN bod5 200 mg/L",
+            "sample add S-OUT --plant NORTH --point effluent"
+            " --sampled-at 2026-03-01T09:00:00Z --sampler sam",
+            "sample result-add S-OUT bod5 10 mg/L",
+        ),
     )
-    cli_ok("sample", "result-add", "S-IN", "bod5", "200", "mg/L")
-    cli_ok(
-        "sample",
-        "add",
-        "S-OUT",
-        "--plant",
-        "NORTH",
-        "--point",
-        "effluent",
-        "--sampled-at",
-        "2026-03-01T09:00:00Z",
-        "--sampler",
-        "sam",
-    )
-    cli_ok("sample", "result-add", "S-OUT", "bod5", "10", "mg/L")
     payload = cli_ok("sample", "list", "--plant", "NORTH")
     assert len(payload) == 2  # type: ignore[arg-type]
     payload = cli_ok("sample", "results", "S-OUT")
     assert payload[0]["value"] == 10  # type: ignore[index]
-    payload = cli_ok(
-        "removal", "--plant", "NORTH", "--parameter", "bod5", "--on-date", "2026-03-01"
-    )
-    assert payload["removal_pct"] == 95.0  # type: ignore[index]
+    payload = _ok(cli_ok, "removal --plant NORTH --parameter bod5 --on-date 2026-03-01")
+    assert payload["removal_pct"] == 95.0
 
 
 def test_chemical_and_stock_cli(cli: CliRunner, cli_ok: Callable[..., object]) -> None:
-    payload = cli_ok(
-        "chemical",
-        "add",
-        "FECL3",
-        "Ferric chloride",
-        "--unit",
-        "kg",
-        "--reorder-level",
-        "100",
-        "--unit-cost",
-        "0.80",
+    payload = _ok(
+        cli_ok,
+        "chemical add FECL3 'Ferric chloride' --unit kg --reorder-level 100 --unit-cost 0.80",
     )
-    assert payload["unit_cost_cents"] == 80  # type: ignore[index]
+    assert payload["unit_cost_cents"] == 80
     payload = cli_ok("chemical", "list")
     assert [row["code"] for row in payload] == ["FECL3"]  # type: ignore[union-attr]
     cli_ok("stock", "receive", "--plant", "NORTH", "--chemical", "FECL3", "500")
@@ -146,55 +92,33 @@ def test_chemical_and_stock_cli(cli: CliRunner, cli_ok: Callable[..., object]) -
     code, payload = cli("stock", "reorder", "--plant", "NORTH")
     assert code == 1
     assert [row["chemical_code"] for row in payload] == ["FECL3"]  # type: ignore[union-attr]
-    payload = cli_ok(
-        "stock", "adjust", "--plant", "NORTH", "--chemical", "FECL3", "10", "--reason", "adjustment"
-    )
-    assert payload["quantity"] == 60  # type: ignore[index]
+    payload = _ok(cli_ok, "stock adjust --plant NORTH --chemical FECL3 10 --reason adjustment")
+    assert payload["quantity"] == 60
     payload = cli_ok("stock", "movements", "--plant", "NORTH")
     assert len(payload) == 3  # type: ignore[arg-type]
 
 
 def test_schedule_and_custody_cli(cli: CliRunner, cli_ok: Callable[..., object]) -> None:
-    payload = cli_ok(
-        "schedule",
-        "add",
-        "SCH1",
-        "--plant",
-        "NORTH",
-        "--point",
-        "effluent",
-        "--parameter",
-        "bod5",
-        "--frequency-days",
-        "7",
-        "--starts-on",
-        "2026-03-01",
+    payload = _ok(
+        cli_ok,
+        "schedule add SCH1 --plant NORTH --point effluent --parameter bod5"
+        " --frequency-days 7 --starts-on 2026-03-01",
     )
-    assert payload["next_due_on"] == "2026-03-01"  # type: ignore[index]
+    assert payload["next_due_on"] == "2026-03-01"
     code, payload = cli("schedule", "due", "--as-of", "2026-03-03")
     assert code == 1
     assert payload[0]["days_overdue"] == 2  # type: ignore[index]
-    cli_ok(
-        "sample",
-        "add",
-        "S1",
-        "--plant",
-        "NORTH",
-        "--point",
-        "effluent",
-        "--sampled-at",
-        "2026-03-03T08:00:00Z",
-        "--sampler",
-        "sam",
+    _ok(
+        cli_ok,
+        "sample add S1 --plant NORTH --point effluent"
+        " --sampled-at 2026-03-03T08:00:00Z --sampler sam",
     )
     code, payload = cli("schedule", "complete", "SCH1", "--sample", "S1")
     assert code == 1  # sampled two days late
     assert payload["next_due_on"] == "2026-03-10"  # type: ignore[index]
     payload = cli_ok("schedule", "list", "--plant", "NORTH", "--active-only")
     assert payload[0]["code"] == "SCH1"  # type: ignore[index]
-    cli_ok(
-        "sample", "custody", "S1", "--from", "sam", "--to", "lab", "--at", "2026-03-03T12:00:00Z"
-    )
+    _ok(cli_ok, "sample custody S1 --from sam --to lab --at 2026-03-03T12:00:00Z")
     payload = cli_ok("sample", "custody-chain", "S1")
     assert payload["current_holder"] == "lab"  # type: ignore[index]
     payload = cli_ok("schedule", "deactivate", "SCH1")
