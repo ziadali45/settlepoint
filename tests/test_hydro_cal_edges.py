@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from typing import Any
-
 import pytest
 
 from settlepoint import (
@@ -15,9 +13,8 @@ from settlepoint import (
 )
 from settlepoint.errors import DomainError
 from settlepoint.store import Store
-from tests.conftest import ACTOR
+from tests.conftest import ACTOR, Row
 
-Row = dict[str, Any]
 GOOD = ((10.0, 11.0), (30.0, 29.0), (50.0, 52.0), (30.0, 28.0), (12.0, 13.0))
 BAD = ((10.0, 20.0), (30.0, 60.0), (50.0, 100.0), (30.0, 60.0), (12.0, 24.0))
 
