@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from typing import Any
-
 import pytest
 
 from settlepoint import (
@@ -20,9 +18,7 @@ from settlepoint import (
 )
 from settlepoint.errors import DomainError
 from settlepoint.store import Store
-from tests.conftest import ACTOR
-
-Row = dict[str, Any]
+from tests.conftest import ACTOR, Row
 
 
 def seed_catchment(store: Store, code: str, population: int) -> Row:

@@ -9,9 +9,7 @@ import pytest
 from settlepoint import outfall
 from settlepoint.errors import DomainError
 from settlepoint.store import Store
-from tests.conftest import ACTOR
-
-Row = dict[str, Any]
+from tests.conftest import ACTOR, Row
 
 
 def seed_outfall(store: Store, code: str = "OF1", plant_code: str = "NORTH") -> Row:

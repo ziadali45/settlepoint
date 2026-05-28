@@ -17,6 +17,7 @@ from settlepoint.store import Store
 
 ACTOR = "alice"
 PERMIT_DAY = date(2026, 1, 1)
+Row = dict[str, Any]
 
 
 def seed_bod_pair(store: Store, plant_code: str = "NORTH", on_date: str = "2026-03-01") -> None:
