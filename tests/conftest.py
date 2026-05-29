@@ -11,7 +11,7 @@ from typing import Any
 
 import pytest
 
-from settlepoint import billing, compliance, network, permit_terms, plants
+from settlepoint import billing, compliance, hydro_cal, network, permit_terms, plants
 from settlepoint.cli import main
 from settlepoint.store import Store
 
@@ -42,6 +42,59 @@ def seed_catchments(store: Store, plant_code: str = "NORTH") -> None:
     """North-east and south-west catchments of the seeded plant."""
     network.create_catchment(store, ACTOR, "NE", plant_code, "North East", 100.0, 10000)
     network.create_catchment(store, ACTOR, "SW", plant_code, "South West", 50.0, 4000)
+
+
+# A clean hydrograph shape the calibration model tracks closely.
+HYDRO_GOOD_SERIES = ((10.0, 11.0), (30.0, 29.0), (50.0, 52.0), (30.0, 28.0), (12.0, 13.0))
+
+
+def seed_hydro_event(
+    store: Store,
+    code: str = "CAL1",
+    model: str = "M1",
+    kind: str = "calibration",
+    series: tuple[tuple[float, float], ...] = HYDRO_GOOD_SERIES,
+    monitor: str = "MON1",
+    started: str = "2026-02-01",
+    accept: bool = True,
+    *,
+    monitor_kind: str = "flow_depth",
+    rainfall_mm: float = 18.5,
+    antecedent_dry_days: int = 3,
+    depths: bool = True,
+) -> Row:
+    """One hydro-cal event with its points, accepted unless told not to.
+
+    Defaults are the flow-and-depth event the register tests seed;
+    the edge tests ask for the plainer flow-only event instead.
+    """
+    event = hydro_cal.create_event(
+        store,
+        ACTOR,
+        code,
+        model,
+        kind,
+        monitor,
+        monitor_kind,
+        started,
+        started,
+        event_rainfall_mm=rainfall_mm,
+        event_antecedent_dry_days=antecedent_dry_days,
+    )
+    for index, (observed, modelled) in enumerate(series):
+        hydro_cal.add_point(
+            store,
+            ACTOR,
+            code,
+            f"{started}T{index:02d}:00:00Z",
+            observed,
+            modelled,
+            point_observed_depth_m=observed / 50.0 if depths else None,
+            point_modelled_depth_m=modelled / 50.0 if depths else None,
+        )
+    if accept:
+        event = hydro_cal.accept_event(store, ACTOR, code)
+    return event
 
 
 def seed_weekly_effluent(
