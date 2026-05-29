@@ -13,9 +13,8 @@ from settlepoint import (
 )
 from settlepoint.errors import DomainError
 from settlepoint.store import Store
-from tests.conftest import ACTOR, Row
+from tests.conftest import ACTOR, HYDRO_GOOD_SERIES, Row, seed_hydro_event
 
-GOOD = ((10.0, 11.0), (30.0, 29.0), (50.0, 52.0), (30.0, 28.0), (12.0, 13.0))
 BAD = ((10.0, 20.0), (30.0, 60.0), (50.0, 100.0), (30.0, 60.0), (12.0, 24.0))
 
 
@@ -52,18 +51,25 @@ def seed_event(
     code: str = "CAL1",
     model: str = "M1",
     kind: str = "calibration",
-    series: tuple[tuple[float, float], ...] = GOOD,
+    series: tuple[tuple[float, float], ...] = HYDRO_GOOD_SERIES,
     started: str = "2026-02-01",
     accept: bool = True,
 ) -> Row:
-    event = hydro_cal.create_event(
-        store, ACTOR, code, model, kind, "MON1", "flow", started, started
+    """The plainer flow-only event the edge refusals start from."""
+    return seed_hydro_event(
+        store,
+        code,
+        model,
+        kind,
+        series,
+        "MON1",
+        started,
+        accept,
+        monitor_kind="flow",
+        rainfall_mm=0.0,
+        antecedent_dry_days=0,
+        depths=False,
     )
-    for index, (observed, modelled) in enumerate(series):
-        hydro_cal.add_point(store, ACTOR, code, f"{started}T{index:02d}:00:00Z", observed, modelled)
-    if accept:
-        event = hydro_cal.accept_event(store, ACTOR, code)
-    return event
 
 
 @pytest.fixture()

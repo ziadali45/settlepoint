@@ -8,9 +8,7 @@ from settlepoint import hydro_cal, hydro_cal_adjustments, hydro_cal_reports, net
 from settlepoint.errors import DomainError
 from settlepoint.store import Store
 from tests.conftest import ACTOR, Row
-
-# A clean hydrograph shape the model tracks closely.
-GOOD_SERIES = ((10.0, 11.0), (30.0, 29.0), (50.0, 52.0), (30.0, 28.0), (12.0, 13.0))
+from tests.conftest import seed_hydro_event as seed_event
 
 
 def seed_model(store: Store, code: str = "M1", version: str = "v1", catchment: str = "NE") -> Row:
@@ -29,45 +27,6 @@ def seed_model(store: Store, code: str = "M1", version: str = "v1", catchment: s
         "2026-01-15",
         model_recal_interval_days=365,
     )
-
-
-def seed_event(
-    store: Store,
-    code: str = "CAL1",
-    model: str = "M1",
-    kind: str = "calibration",
-    series: tuple[tuple[float, float], ...] = GOOD_SERIES,
-    monitor: str = "MON1",
-    started: str = "2026-02-01",
-    accept: bool = True,
-) -> Row:
-    event = hydro_cal.create_event(
-        store,
-        ACTOR,
-        code,
-        model,
-        kind,
-        monitor,
-        "flow_depth",
-        started,
-        started,
-        event_rainfall_mm=18.5,
-        event_antecedent_dry_days=3,
-    )
-    for index, (observed, modelled) in enumerate(series):
-        hydro_cal.add_point(
-            store,
-            ACTOR,
-            code,
-            f"{started}T{index:02d}:00:00Z",
-            observed,
-            modelled,
-            point_observed_depth_m=observed / 50.0,
-            point_modelled_depth_m=modelled / 50.0,
-        )
-    if accept:
-        event = hydro_cal.accept_event(store, ACTOR, code)
-    return event
 
 
 @pytest.fixture()
