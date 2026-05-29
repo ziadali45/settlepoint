@@ -12,9 +12,7 @@ from settlepoint import (
     network_assets,
     network_overflows,
 )
-from settlepoint.errors import DomainError
-from settlepoint.store import Store
-from tests.conftest import ACTOR, seed_catchments
+from tests.conftest import ACTOR, DomainError, Store, seed_catchments
 
 
 def seed_network(store: Store) -> None:

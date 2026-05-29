@@ -13,6 +13,10 @@ import pytest
 
 from settlepoint import billing, compliance, hydro_cal, network, permit_terms, plants
 from settlepoint.cli import main
+
+# Re-exported with Store below: the edge modules take the imports
+# they all share from here, alongside ACTOR, Row and the seeders.
+from settlepoint.errors import DomainError as DomainError
 from settlepoint.store import Store
 
 ACTOR = "alice"

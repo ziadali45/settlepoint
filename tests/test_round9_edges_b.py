@@ -20,9 +20,7 @@ from settlepoint import (
     trade,
     trade_risk,
 )
-from settlepoint.errors import DomainError
-from settlepoint.store import Store
-from tests.conftest import ACTOR, seed_catchments
+from tests.conftest import ACTOR, DomainError, Store, seed_catchments
 
 
 def _seed_odour(store: Store) -> None:

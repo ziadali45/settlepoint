@@ -11,9 +11,7 @@ from settlepoint import (
     hydro_cal_reports,
     network,
 )
-from settlepoint.errors import DomainError
-from settlepoint.store import Store
-from tests.conftest import ACTOR, HYDRO_GOOD_SERIES, Row, seed_hydro_event
+from tests.conftest import ACTOR, HYDRO_GOOD_SERIES, DomainError, Row, Store, seed_hydro_event
 
 BAD = ((10.0, 20.0), (30.0, 60.0), (50.0, 100.0), (30.0, 60.0), (12.0, 24.0))
 

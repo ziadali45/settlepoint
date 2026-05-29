@@ -16,9 +16,7 @@ from settlepoint import (
     rehab_programmes,
     rehab_schemes,
 )
-from settlepoint.errors import DomainError
-from settlepoint.store import Store
-from tests.conftest import ACTOR, Row
+from tests.conftest import ACTOR, DomainError, Row, Store
 
 
 def seed_catchment(store: Store, code: str, population: int) -> Row:
