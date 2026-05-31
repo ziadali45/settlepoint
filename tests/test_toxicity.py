@@ -5,9 +5,7 @@ from __future__ import annotations
 import pytest
 
 from settlepoint import toxicity, toxicity_evaluation
-from settlepoint.errors import DomainError
-from settlepoint.store import Store
-from tests.conftest import ACTOR, Row
+from tests.conftest import ACTOR, DomainError, Row, Store
 
 ACUTE_SERIES = ((0.0, 100.0), (6.25, 95.0), (12.5, 90.0), (25.0, 80.0), (50.0, 60.0), (100.0, 20.0))
 
