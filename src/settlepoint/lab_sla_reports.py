@@ -55,6 +55,10 @@ def sla_summary(
     ]
 
     def breaches_by(column: str) -> dict[str, int]:
+        # Identifier allowlist: the column name is interpolated, so
+        # only these two literal groupings may ever reach the SQL.
+        if column not in ("priority", "parameter"):
+            raise ValueError(f"unsupported breach grouping: {column}")
         rows = store.query_all(
             f"SELECT {column} AS key, COUNT(*) AS n FROM lab_jobs WHERE {where}"
             f" AND status = 'reported' AND reported_at > due_at GROUP BY {column}",
