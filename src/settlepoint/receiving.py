@@ -28,12 +28,37 @@ def _check_ph(parameter: str, value: float, field: str) -> None:
         raise invalid(field, "pH must be between 0 and 14")
 
 
-def _insert(store: Store, table: str, columns: str, values: tuple[Any, ...]) -> None:
-    """Insert one row; table/columns come only from literal call sites."""
+_INSERT_COLUMNS: dict[str, tuple[str, ...]] = {
+    "receiving_limits": (
+        "code",
+        "site_code",
+        "parameter",
+        "limit_value",
+        "direction",
+        "effective_from",
+    ),
+    "receiving_readings": (
+        "code",
+        "site_code",
+        "sampled_at",
+        "parameter",
+        "value",
+        "unit",
+        "method",
+    ),
+}
+
+
+def _insert(store: Store, table: str, values: tuple[Any, ...]) -> None:
+    """Insert one row; identifiers come only from the allowlist above."""
+    columns = _INSERT_COLUMNS[table]
+    if len(values) != len(columns):
+        raise invalid(table, "value count does not match the insert columns")
     marks = ", ".join("?" for _ in values)
     now = specs.format_datetime(specs.now_utc())
     store.execute(
-        f"INSERT INTO {table} ({columns}, created_at) VALUES ({marks}, ?)", (*values, now)
+        f"INSERT INTO {table} ({', '.join(columns)}, created_at) VALUES ({marks}, ?)",
+        (*values, now),
     )
 
 
@@ -122,10 +147,7 @@ def set_limit(
         if store.exists("receiving_limits", code):
             raise duplicate("receiving limit", code)
         _insert(
-            store,
-            "receiving_limits",
-            "code, site_code, parameter, limit_value, direction, effective_from",
-            (code, site["code"], parameter, limit_value, direction, day),
+            store, "receiving_limits", (code, site["code"], parameter, limit_value, direction, day)
         )
         store.audit(actor, "create", "receiving_limit", code, str(site["code"]))
     return store.fetch_code("receiving_limits", "receiving limit", code)
@@ -201,7 +223,6 @@ def record_reading(
         _insert(
             store,
             "receiving_readings",
-            "code, site_code, sampled_at, parameter, value, unit, method",
             (code, site["code"], sampled, parameter, value, unit, method),
         )
         store.audit(actor, "record", "receiving_site", str(site["code"]), code)
