@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.11.2
+
+- Shared test seeding and scenario helpers in conftest, shared
+  list-query shapes for odour, lab and catchment lists, and the
+  export-bundle schema split into its own module. No behaviour
+  change.
+
 ## 0.11.1
 
 - Derived budget actuals now reconcile inside the write
