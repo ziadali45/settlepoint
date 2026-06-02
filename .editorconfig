@@ -1,0 +1,24 @@
+# Editor settings matching the enforced toolchain: ruff format owns
+# Python layout (4-space indent, 100-column lines), YAML and Markdown
+# use 2-space indent. Editors that honour EditorConfig apply these
+# on save so files arrive already conforming.
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+
+[*.py]
+indent_style = space
+indent_size = 4
+max_line_length = 100
+
+[*.{yml,yaml,toml,md,json}]
+indent_style = space
+indent_size = 2
+
+[*.md]
+# Trailing double spaces are a Markdown line break, not noise.
+trim_trailing_whitespace = false
