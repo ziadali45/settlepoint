@@ -26,6 +26,10 @@ docker build -t settlepoint .   # if Docker is available; CI always builds it
 Duplication ceilings ratchet down only. If a change needs a higher ceiling,
 that is a design discussion, not a number edit.
 
+`.editorconfig` mirrors the enforced formatting (4-space Python indent,
+100-column lines, LF endings); an editor that honours it keeps files
+conforming before ruff format ever runs.
+
 ## Conventions
 
 - One logical change per commit, conventional-commit prefixes, tests green
