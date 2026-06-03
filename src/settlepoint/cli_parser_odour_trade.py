@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import odour_dispersion, odour_mitigations, trade_risk
+from settlepoint import odour_dispersion, odour_mitigations, odour_receptors, trade_risk
 from settlepoint.cli_parser_ops import Group, Leaf, code_leaf, plant_arg, status_arg, status_filter
 
 
@@ -48,14 +48,14 @@ def register_dispersion(sub: Any, leaf: Leaf, group: Group) -> None:
     cmd = code_leaf(leaf, g, "receptor-add", "dispersion_receptor_add", "register a receptor")
     plant_arg(cmd, required=True)
     cmd.add_argument("--name", required=True)
-    cmd.add_argument("--kind", required=True, choices=odour_dispersion.RECEPTOR_KINDS)
+    cmd.add_argument("--kind", required=True, choices=odour_receptors.RECEPTOR_KINDS)
     cmd.add_argument("--distance-m", type=float, required=True)
     cmd.add_argument("--bearing-deg", type=float, required=True)
     cmd.add_argument("--threshold-ou-m3", type=float, required=True)
     cmd = leaf(g, "receptor-list", "dispersion_receptor_list", "list receptors")
     plant_arg(cmd)
-    status_filter(cmd, odour_dispersion.RECEPTOR_STATUSES)
-    cmd.add_argument("--kind", choices=odour_dispersion.RECEPTOR_KINDS)
+    status_filter(cmd, odour_receptors.RECEPTOR_STATUSES)
+    cmd.add_argument("--kind", choices=odour_receptors.RECEPTOR_KINDS)
     code_leaf(leaf, g, "receptor-show", "dispersion_receptor_show", "show a receptor")
     cmd = code_leaf(leaf, g, "scenario-add", "dispersion_scenario_add", "register weather")
     plant_arg(cmd, required=True)
