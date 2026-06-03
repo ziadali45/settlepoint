@@ -15,6 +15,7 @@ from settlepoint import (
     network_assets,
     odour_dispersion,
     odour_mitigations,
+    odour_receptors,
     plants,
     sampling,
     trade,
@@ -38,10 +39,10 @@ def _seed_odour(store: Store) -> None:
     odour_dispersion.create_source(
         store, ACTOR, "SLUDGE", "NORTH", "Sludge pad", "sludge_handling", 5000.0, 100.0
     )
-    odour_dispersion.create_receptor(
+    odour_receptors.create_receptor(
         store, ACTOR, "HOUSES", "NORTH", "Houses", "residential", 500.0, 90.0, 0.5
     )
-    odour_dispersion.create_receptor(
+    odour_receptors.create_receptor(
         store, ACTOR, "SCHOOL", "NORTH", "School", "school", 300.0, 90.0, 1.0
     )
     odour_dispersion.create_scenario(
@@ -58,11 +59,11 @@ def test_odour_lists_frequency_and_run_guards(store: Store, plant: dict[str, obj
     assert [row["code"] for row in sources] == ["INLET"]
     assert sources[0]["emission_rate_ou_s"] == 10000.0
     assert [row["code"] for row in odour_dispersion.list_sources(store)] == ["INLET", "SLUDGE"]
-    receptors = odour_dispersion.list_receptors(store, "NORTH", "active", "school")
+    receptors = odour_receptors.list_receptors(store, "NORTH", "active", "school")
     assert [row["code"] for row in receptors] == ["SCHOOL"]
     assert receptors[0]["distance_m"] == 300.0
     # Receptors order by distance, so the school precedes the houses.
-    assert [row["code"] for row in odour_dispersion.list_receptors(store, "NORTH")] == [
+    assert [row["code"] for row in odour_receptors.list_receptors(store, "NORTH")] == [
         "SCHOOL",
         "HOUSES",
     ]
