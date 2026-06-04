@@ -243,8 +243,9 @@ and `requirements-build.lock`.
      `chem_supply_risk`, reporting in `chem_supply_reports`),
      odour dispersion screening
      with a Gaussian plume over sources, receptors and weather
-     scenarios (`odour_dispersion`, mitigations in
-     `odour_mitigations`, reporting in `odour_reports`), and
+     scenarios (`odour_dispersion`, receptors in
+     `odour_receptors`, mitigations in `odour_mitigations`,
+     reporting in `odour_reports`), and
      trade-effluent discharger risk scoring from load
      variability, substances, compliance and spills
      (`trade_risk`, reporting in `trade_risk_reports`),
