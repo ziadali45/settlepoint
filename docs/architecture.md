@@ -287,7 +287,8 @@ and `requirements-build.lock`.
      due/watchlist reporting (`outfall_reports`); sewer
      rehabilitation candidate scoring from condition,
      criticality, consequence and hydraulic deficiency
-     (`rehab_candidates`), budget-envelope programme generation
+     (`rehab_candidates`, scoring model in `rehab_scoring`),
+     budget-envelope programme generation
      (`rehab_programmes`), scheme method selection and lifecycle
      (`rehab_schemes`), and post-rehab verification with
      infiltration and collapses-avoided benefit tracking
