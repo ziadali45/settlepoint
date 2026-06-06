@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import rehab_benefits, rehab_candidates, rehab_programmes, rehab_schemes
+from settlepoint import rehab_benefits, rehab_programmes, rehab_schemes, rehab_scoring
 from settlepoint.cli_parser_ops import Group, Leaf, code_leaf, status_filter
 
 
@@ -58,7 +58,7 @@ def register_rehab(sub: Any, leaf: Leaf, group: Group) -> None:
     cmd = code_leaf(leaf, g, "scheme-add", "rehab_scheme_add", "raise a scheme")
     cmd.add_argument("--candidate", required=True)
     cmd.add_argument("--programme")
-    cmd.add_argument("--method", choices=rehab_candidates.METHODS)
+    cmd.add_argument("--method", choices=rehab_scoring.METHODS)
     cmd.add_argument("--rationale", default="")
     cmd = leaf(g, "scheme-list", "rehab_scheme_list", "list schemes")
     cmd.add_argument("--programme")
@@ -75,7 +75,7 @@ def register_rehab(sub: Any, leaf: Leaf, group: Group) -> None:
     cmd.add_argument("--scheme", required=True)
     cmd = leaf(g, "option-add", "rehab_option_add", "record a method option")
     cmd.add_argument("--scheme", required=True)
-    cmd.add_argument("--method", required=True, choices=rehab_candidates.METHODS)
+    cmd.add_argument("--method", required=True, choices=rehab_scoring.METHODS)
     cmd.add_argument("--estimated-cost", required=True)
     cmd.add_argument("--design-life-years", type=int, required=True)
     cmd.add_argument("--capacity-change-pct", type=float, default=0.0)
@@ -83,7 +83,7 @@ def register_rehab(sub: Any, leaf: Leaf, group: Group) -> None:
     cmd.add_argument("--rationale", default="")
     cmd = leaf(g, "option-select", "rehab_option_select", "select the method")
     cmd.add_argument("--scheme", required=True)
-    cmd.add_argument("--method", required=True, choices=rehab_candidates.METHODS)
+    cmd.add_argument("--method", required=True, choices=rehab_scoring.METHODS)
     cmd = leaf(g, "options", "rehab_options", "method options by whole-life cost")
     cmd.add_argument("--scheme", required=True)
     cmd = code_leaf(leaf, g, "verify-add", "rehab_verify_add", "record post-rehab condition")

@@ -15,6 +15,7 @@ from settlepoint import (
     rehab_candidates,
     rehab_programmes,
     rehab_schemes,
+    rehab_scoring,
 )
 from tests.conftest import ACTOR, DomainError, Row, Store
 
@@ -87,12 +88,12 @@ def test_score_pipe_beyond_cost_bands_and_budget_type(store: Store, catchments: 
 
 
 def test_candidate_cost_beyond_diameter_bands() -> None:
-    assert rehab_candidates.cost_per_metre_cents("patch", 12000) == 65_000
-    assert rehab_candidates.cost_per_metre_cents("lining", 12000) == 220_000
-    assert rehab_candidates.cost_per_metre_cents("replacement", 12000) == 480_000
+    assert rehab_scoring.cost_per_metre_cents("patch", 12000) == 65_000
+    assert rehab_scoring.cost_per_metre_cents("lining", 12000) == 220_000
+    assert rehab_scoring.cost_per_metre_cents("replacement", 12000) == 480_000
     # Band edges themselves still price in their own band.
-    assert rehab_candidates.cost_per_metre_cents("lining", 900) == 120_000
-    assert rehab_candidates.cost_per_metre_cents("lining", 901) == 220_000
+    assert rehab_scoring.cost_per_metre_cents("lining", 900) == 120_000
+    assert rehab_scoring.cost_per_metre_cents("lining", 901) == 220_000
 
 
 def test_derived_criticality_and_consequence_bands(store: Store, catchments: None) -> None:

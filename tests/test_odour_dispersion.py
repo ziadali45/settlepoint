@@ -4,7 +4,14 @@ from __future__ import annotations
 
 import pytest
 
-from settlepoint import odour, odour_dispersion, odour_mitigations, odour_reports, plants
+from settlepoint import (
+    odour,
+    odour_dispersion,
+    odour_mitigations,
+    odour_receptors,
+    odour_reports,
+    plants,
+)
 from settlepoint.errors import DomainError
 from settlepoint.store import Store
 from tests.conftest import ACTOR
@@ -22,7 +29,7 @@ def _seed(store: Store) -> None:
         200.0,
         source_h2s_mg_s=50.0,
     )
-    odour_dispersion.create_receptor(
+    odour_receptors.create_receptor(
         store, ACTOR, "HOUSES", "NORTH", "Houses", "residential", 500.0, 90.0, 0.5
     )
     odour_dispersion.create_scenario(
@@ -74,14 +81,14 @@ def test_run_and_mitigation_compare(store: Store, plant: dict[str, object]) -> N
     source = odour_dispersion.get_source(store, "INLET")
     assert source["runs"] == 1
     assert source["exceeding_runs"] == 1
-    receptor = odour_dispersion.get_receptor(store, "HOUSES")
+    receptor = odour_receptors.get_receptor(store, "HOUSES")
     assert receptor["worst_predicted_ou_m3"] == 0.6631
 
 
 def test_run_refusals(store: Store, plant: dict[str, object]) -> None:
     _seed(store)
     plants.create_plant(store, ACTOR, "SOUTH", "South Works", 10000.0)
-    odour_dispersion.create_receptor(store, ACTOR, "FAR", "SOUTH", "Far", "school", 300.0, 0.0, 1.0)
+    odour_receptors.create_receptor(store, ACTOR, "FAR", "SOUTH", "Far", "school", 300.0, 0.0, 1.0)
     with pytest.raises(DomainError) as exc:
         odour_dispersion.run_dispersion(store, ACTOR, "R2", "INLET", "FAR", "WEST", "2026-03-01")
     assert exc.value.code == "invalid_input"
@@ -92,7 +99,7 @@ def test_run_refusals(store: Store, plant: dict[str, object]) -> None:
     with pytest.raises(DomainError):
         odour_dispersion.create_source(store, ACTOR, "BAD", "NORTH", "Bad", "unknown", 1.0, 1.0)
     with pytest.raises(DomainError):
-        odour_dispersion.create_receptor(
+        odour_receptors.create_receptor(
             store, ACTOR, "BAD2", "NORTH", "Bad", "school", 10.0, 360.0, 1.0
         )
     with pytest.raises(DomainError):
