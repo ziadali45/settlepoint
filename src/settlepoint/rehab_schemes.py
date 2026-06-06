@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import queries, ranking, rehab_candidates, specs
+from settlepoint import queries, ranking, rehab_candidates, rehab_scoring, specs
 from settlepoint.errors import conflict, duplicate, invalid
 from settlepoint.store import Store, require_actor
 
@@ -140,7 +140,7 @@ def create_scheme(
     """
     actor = require_actor(actor)
     code = specs.require_code(code)
-    chosen = specs.require_choice(method, rehab_candidates.METHODS, "method") if method else None
+    chosen = specs.require_choice(method, rehab_scoring.METHODS, "method") if method else None
     with store.transaction():
         candidate = rehab_candidates.get_candidate(store, candidate_code)
         programme = None
@@ -167,7 +167,7 @@ def create_scheme(
                 "method": used_method,
                 "status": "proposed",
                 "priority_score": candidate["score"],
-                "estimated_cost_cents": rehab_candidates.estimate_cost_cents(
+                "estimated_cost_cents": rehab_scoring.estimate_cost_cents(
                     used_method, int(candidate["diameter_mm"]), float(candidate["length_m"])
                 ),
                 "pre_condition_grade": candidate["condition_grade"],
@@ -219,13 +219,13 @@ def seed_options(store: Store, actor: str | None, scheme_code: str) -> list[Row]
             raise conflict(f"scheme {scheme['code']} is {scheme['status']}")
         if list_options(store, str(scheme["code"])):
             raise conflict(f"scheme {scheme['code']} already has method options")
-        for method in rehab_candidates.METHODS:
-            profile = rehab_candidates.METHOD_PROFILES[method]
+        for method in rehab_scoring.METHODS:
+            profile = rehab_scoring.METHOD_PROFILES[method]
             _insert_option(
                 store,
                 scheme,
                 method,
-                rehab_candidates.estimate_cost_cents(
+                rehab_scoring.estimate_cost_cents(
                     method, int(scheme["diameter_mm"]), float(scheme["length_m"])
                 ),
                 int(profile["design_life_years"]),
@@ -251,7 +251,7 @@ def add_option(
 ) -> list[Row]:
     """Record one priced method option; one row per method."""
     actor = require_actor(actor)
-    chosen = specs.require_choice(method, rehab_candidates.METHODS, "method")
+    chosen = specs.require_choice(method, rehab_scoring.METHODS, "method")
     cost_cents = specs.parse_money_cents(estimated_cost, "estimated_cost")
     life = specs.require_whole(design_life_years, "design_life_years", 1, 200)
     capacity = specs.require_finite(capacity_change_pct, "capacity_change_pct")
@@ -286,7 +286,7 @@ def select_option(store: Store, actor: str | None, scheme_code: str, method: str
     against, so changing either needs a new scheme.
     """
     actor = require_actor(actor)
-    chosen = specs.require_choice(method, rehab_candidates.METHODS, "method")
+    chosen = specs.require_choice(method, rehab_scoring.METHODS, "method")
     with store.transaction():
         scheme = get_scheme(store, scheme_code)
         if scheme["status"] != "proposed":

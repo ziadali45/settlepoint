@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from settlepoint import odour_dispersion as disp
 from settlepoint import odour_mitigations as mit
+from settlepoint import odour_receptors as receptors
 from settlepoint import odour_reports, trade_risk, trade_risk_reports
 from settlepoint.cli_support import Handler, call, call_negative
 
@@ -28,7 +29,7 @@ ODOUR_TRADE_HANDLERS: dict[str, Handler] = {
         disp.set_source_status, lambda r: r["status"] == "retired", "actor", "code", "status"
     ),
     "dispersion_receptor_add": call(
-        disp.create_receptor,
+        receptors.create_receptor,
         "actor",
         "code",
         "plant",
@@ -38,8 +39,8 @@ ODOUR_TRADE_HANDLERS: dict[str, Handler] = {
         "bearing_deg",
         "threshold_ou_m3",
     ),
-    "dispersion_receptor_list": call(disp.list_receptors, "plant", "status", "kind"),
-    "dispersion_receptor_show": call(disp.get_receptor, "code"),
+    "dispersion_receptor_list": call(receptors.list_receptors, "plant", "status", "kind"),
+    "dispersion_receptor_show": call(receptors.get_receptor, "code"),
     "dispersion_scenario_add": call(
         disp.create_scenario,
         "actor",
