@@ -28,6 +28,7 @@ from settlepoint import (
     sludge,
     trade,
     transfer,
+    transfer_backup,
 )
 from settlepoint.errors import DomainError
 from settlepoint.store import Store
@@ -136,10 +137,10 @@ def test_backup_and_restore(tmp_path: Path) -> None:
     restored = tmp_path / "restored.db"
     with Store(tmp_path / "a.db") as source:
         _seed(source)
-        result = transfer.backup_database(source, backup)
+        result = transfer_backup.backup_database(source, backup)
     assert result["integrity"] == "ok"
     assert stat.S_IMODE(backup.stat().st_mode) == 0o600
-    outcome = transfer.restore_database(backup, restored)
+    outcome = transfer_backup.restore_database(backup, restored)
     assert outcome["counts"]["plants"] == 1
     with Store(restored) as store:
         assert plants.get_plant(store, "NORTH")["design_flow_m3d"] == 42000.0
@@ -206,9 +207,9 @@ def test_restore_rejects_non_settlepoint_file(tmp_path: Path) -> None:
     junk = tmp_path / "junk.db"
     junk.write_text("not a database")
     with pytest.raises(DomainError):
-        transfer.restore_database(junk, tmp_path / "out.db")
+        transfer_backup.restore_database(junk, tmp_path / "out.db")
     with pytest.raises(DomainError):
-        transfer.restore_database(tmp_path / "missing.db", tmp_path / "out.db")
+        transfer_backup.restore_database(tmp_path / "missing.db", tmp_path / "out.db")
 
 
 def test_trade_consent_export_import_round_trip(tmp_path: Path) -> None:
@@ -362,7 +363,7 @@ def test_restore_replaces_atomically_without_temp_files(tmp_path: Path) -> None:
         plants.create_plant(store, ACTOR, "NORTH", "North Works", 42000.0)
     with Store(dest) as store:
         plants.create_plant(store, ACTOR, "SOUTH", "South Works", 30000.0)
-    result = transfer.restore_database(source, dest)
+    result = transfer_backup.restore_database(source, dest)
     assert result["counts"]["plants"] == 1
     assert [p.name for p in tmp_path.iterdir() if p.name.startswith(".restore-")] == []
     with Store(dest) as restored:
