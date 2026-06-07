@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import cleansing_packages, dbp, sediment_mgmt
+from settlepoint import cleansing_packages, dbp, dbp_investigations, sediment_mgmt
 from settlepoint.cli_parser_ops import Group, Leaf, code_leaf, plant_arg, status_filter
 
 
@@ -120,15 +120,15 @@ def register_dbp(sub: Any, leaf: Leaf, group: Group) -> None:
     )
     cmd.add_argument("--location", required=True)
     cmd.add_argument("--opened-on", required=True)
-    cmd.add_argument("--trigger", required=True, choices=dbp.INVESTIGATION_TRIGGERS)
+    cmd.add_argument("--trigger", required=True, choices=dbp_investigations.INVESTIGATION_TRIGGERS)
     cmd.add_argument("--owner", required=True)
     cmd = leaf(g, "investigation-list", "dbp_investigation_list", "list investigations")
     plant_arg(cmd)
-    status_filter(cmd, dbp.INVESTIGATION_STATUSES)
+    status_filter(cmd, dbp_investigations.INVESTIGATION_STATUSES)
     cmd = code_leaf(
         leaf, g, "investigation-status", "dbp_investigation_status", "move an investigation"
     )
-    cmd.add_argument("status", choices=dbp.INVESTIGATION_STATUSES)
+    cmd.add_argument("status", choices=dbp_investigations.INVESTIGATION_STATUSES)
     cmd.add_argument("--resolution", default="")
     cmd.add_argument("--closed-on")
     cmd = leaf(g, "summary", "dbp_summary", "DBP levels and exceedances")

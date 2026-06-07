@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from settlepoint import dbp, plants, sediment_dbp_reports
+from settlepoint import dbp, dbp_investigations, plants, sediment_dbp_reports
 from settlepoint.store import Store
 from tests.conftest import ACTOR
 from tests.test_flushing import expect
@@ -138,7 +138,9 @@ def test_investigation_lifecycle(monitored: Store) -> None:
         investigation_closed_on="2025-10-01",
     )
     assert closed["closed_on"] == "2025-10-01"
-    assert [i["code"] for i in dbp.list_investigations(monitored, "NORTH", "closed")] == ["INV1"]
+    assert [
+        i["code"] for i in dbp_investigations.list_investigations(monitored, "NORTH", "closed")
+    ] == ["INV1"]
     expect(
         "invalid_transition",
         lambda: dbp.set_investigation_status(monitored, ACTOR, "INV1", "investigating"),
