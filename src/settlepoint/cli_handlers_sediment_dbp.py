@@ -2,7 +2,13 @@
 
 from __future__ import annotations
 
-from settlepoint import cleansing_packages, dbp, sediment_dbp_reports, sediment_mgmt
+from settlepoint import (
+    cleansing_packages,
+    dbp,
+    dbp_investigations,
+    sediment_dbp_reports,
+    sediment_mgmt,
+)
 from settlepoint.cli_support import Handler, call, call_negative
 
 SEDIMENT_DBP_HANDLERS: dict[str, Handler] = {
@@ -158,7 +164,7 @@ SEDIMENT_DBP_HANDLERS.update(
             investigation_trigger="trigger",
             investigation_owner="owner",
         ),
-        "dbp_investigation_list": call(dbp.list_investigations, "plant", "status"),
+        "dbp_investigation_list": call(dbp_investigations.list_investigations, "plant", "status"),
         "dbp_investigation_status": call(
             dbp.set_investigation_status,
             "actor",

@@ -16,6 +16,13 @@ from __future__ import annotations
 from typing import Any
 
 from settlepoint import entities, entity_shapes, plants, queries, ranking, specs
+from settlepoint.dbp_investigations import (
+    INVESTIGATION_REGISTRY,
+    INVESTIGATION_STATUSES,
+    INVESTIGATION_TRANSITIONS,
+    INVESTIGATION_TRIGGERS,
+    get_investigation,
+)
 from settlepoint.errors import conflict, duplicate, invalid
 from settlepoint.store import Store, require_actor
 
@@ -348,29 +355,6 @@ def formation(store: Store, plant_code: str, since: str, until: str) -> Row:
     }
 
 
-INVESTIGATION_TRIGGERS = ("lraa_exceedance", "result_exceedance", "rising_trend", "watchlist")
-INVESTIGATION_STATUSES = ("open", "investigating", "action_planned", "closed")
-INVESTIGATION_TRANSITIONS: dict[str, tuple[str, ...]] = {
-    "open": ("investigating", "closed"),
-    "investigating": ("action_planned", "closed"),
-    "action_planned": ("closed",),
-    "closed": (),
-}
-INVESTIGATION_REGISTRY = entities.Registry(
-    "dbp_investigations", "DBP investigation", "dbp_investigation"
-)
-
-
-def get_investigation(store: Store, code: str) -> Row:
-    return queries.code_row(
-        store,
-        "SELECT i.*, l.plant_code FROM dbp_investigations i"
-        " JOIN dbp_locations l ON l.code = i.location_code WHERE i.code = ?",
-        "DBP investigation",
-        code,
-    )
-
-
 def create_investigation(
     store: Store,
     actor: str | None,
@@ -402,21 +386,6 @@ def create_investigation(
         values,
         get_investigation,
         audit_prefix="location",
-    )
-
-
-def list_investigations(
-    store: Store, plant_code: str | None = None, status: str | None = None
-) -> list[Row]:
-    return queries.plant_status_rows(
-        store,
-        "SELECT i.*, l.plant_code FROM dbp_investigations i"
-        " JOIN dbp_locations l ON l.code = i.location_code"
-        " WHERE (? IS NULL OR l.plant_code = ?) AND (? IS NULL OR i.status = ?)"
-        " ORDER BY i.opened_on, i.code",
-        plant_code,
-        status,
-        INVESTIGATION_STATUSES,
     )
 
 
