@@ -2,7 +2,13 @@
 
 from __future__ import annotations
 
-from settlepoint import cleansing_packages, dbp, sediment_dbp_reports, sediment_mgmt
+from settlepoint import (
+    cleansing_packages,
+    dbp,
+    dbp_investigations,
+    sediment_dbp_reports,
+    sediment_mgmt,
+)
 from settlepoint.store import Store
 from tests.conftest import ACTOR
 from tests.test_dbp import seed_results, species
@@ -77,7 +83,9 @@ def test_dbp_edge_paths(store: Store, plant: dict[str, object]) -> None:
     assert average["problems"] == ["tthm_lraa_above_limit", "haa5_lraa_above_limit"]
     assert average["compliant"] is False
     dbp.create_location(store, ACTOR, "LOC2", "NORTH", "New tap", "distribution", 90)
-    dbp.create_investigation(store, ACTOR, "INV2", "LOC2", "2026-01-15", "watchlist", "sam")
+    dbp_investigations.create_investigation(
+        store, ACTOR, "INV2", "LOC2", "2026-01-15", "watchlist", "sam"
+    )
     watch = sediment_dbp_reports.dbp_watchlist(store, "2026-02-01")
     entry = next(loc for loc in watch["locations"] if loc["location_code"] == "LOC2")
     assert entry["reasons"] == ["no_results", "open_investigation"]

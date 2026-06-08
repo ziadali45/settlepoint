@@ -20,7 +20,7 @@ import time
 from collections.abc import Sequence
 from pathlib import Path
 
-from settlepoint import permissions, transfer
+from settlepoint import permissions, transfer_backup
 from settlepoint.cli_handlers_admin import ADMIN_HANDLERS
 from settlepoint.cli_handlers_air import AIR_HANDLERS
 from settlepoint.cli_handlers_analytics import ANALYTICS_HANDLERS
@@ -141,7 +141,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                     permissions.authorize(store, "restore", args.actor)
             else:
                 permissions.authorize_restore_source(args.path, args.actor)
-            payload, code = ok(transfer.restore_database(args.path, db_path))
+            payload, code = ok(transfer_backup.restore_database(args.path, db_path))
         else:
             with Store(db_path) as store:
                 permissions.authorize(store, str(args.handler), args.actor)
