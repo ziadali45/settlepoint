@@ -16,13 +16,6 @@ from __future__ import annotations
 from typing import Any
 
 from settlepoint import entities, entity_shapes, plants, queries, ranking, specs
-from settlepoint.dbp_investigations import (
-    INVESTIGATION_REGISTRY,
-    INVESTIGATION_STATUSES,
-    INVESTIGATION_TRANSITIONS,
-    INVESTIGATION_TRIGGERS,
-    get_investigation,
-)
 from settlepoint.errors import conflict, duplicate, invalid
 from settlepoint.store import Store, require_actor
 
@@ -353,79 +346,3 @@ def formation(store: Store, plant_code: str, since: str, until: str) -> Row:
         "strongest_tthm_driver": strongest,
         "partial": len(results) < 3,
     }
-
-
-def create_investigation(
-    store: Store,
-    actor: str | None,
-    code: str,
-    location_code: str,
-    investigation_opened_on: str,
-    investigation_trigger: str,
-    investigation_owner: str,
-) -> Row:
-    """Open an exceedance investigation at one location."""
-    values = {
-        "opened_on": specs.parse_date(investigation_opened_on, "opened_on").isoformat(),
-        "trigger_kind": specs.require_choice(
-            investigation_trigger, INVESTIGATION_TRIGGERS, "trigger"
-        ),
-        "owner": specs.require_text(investigation_owner, "owner"),
-        "status": "open",
-        "resolution": "",
-        "closed_on": None,
-    }
-    return entities.create_child_entity(
-        store,
-        require_actor(actor),
-        INVESTIGATION_REGISTRY,
-        specs.require_code(code),
-        get_location,
-        location_code,
-        "location_code",
-        values,
-        get_investigation,
-        audit_prefix="location",
-    )
-
-
-def set_investigation_status(
-    store: Store,
-    actor: str | None,
-    code: str,
-    status: str,
-    *,
-    investigation_resolution: str = "",
-    investigation_closed_on: str | None = None,
-) -> Row:
-    """Move an investigation; closing demands a stated resolution."""
-    actor = require_actor(actor)
-    target = specs.require_choice(status, INVESTIGATION_STATUSES, "status")
-    resolution = specs.optional_text(investigation_resolution, "resolution")
-    with store.transaction():
-        investigation = get_investigation(store, code)
-        specs.require_transition(
-            "DBP investigation", INVESTIGATION_TRANSITIONS, str(investigation["status"]), target
-        )
-        if target == "closed":
-            if not resolution:
-                raise invalid("resolution", "closing an investigation requires a resolution")
-            closed = (
-                specs.parse_date(investigation_closed_on, "closed_on")
-                if investigation_closed_on
-                else specs.as_of_day(None)
-            )
-            if closed.isoformat() < str(investigation["opened_on"]):
-                raise invalid("closed_on", "must not precede opened_on")
-            store.execute(
-                "UPDATE dbp_investigations SET status = ?, resolution = ?, closed_on = ?"
-                " WHERE code = ?",
-                (target, resolution, closed.isoformat(), investigation["code"]),
-            )
-        else:
-            store.execute(
-                "UPDATE dbp_investigations SET status = ? WHERE code = ?",
-                (target, investigation["code"]),
-            )
-        store.audit(actor, "status", "dbp_investigation", str(investigation["code"]), target)
-    return get_investigation(store, str(investigation["code"]))

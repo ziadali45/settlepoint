@@ -156,7 +156,7 @@ SEDIMENT_DBP_HANDLERS.update(
         ),
         "dbp_formation": call_negative(dbp.formation, "partial", "plant", "since", "until"),
         "dbp_investigation_add": call(
-            dbp.create_investigation,
+            dbp_investigations.create_investigation,
             "actor",
             "code",
             "location",
@@ -166,7 +166,7 @@ SEDIMENT_DBP_HANDLERS.update(
         ),
         "dbp_investigation_list": call(dbp_investigations.list_investigations, "plant", "status"),
         "dbp_investigation_status": call(
-            dbp.set_investigation_status,
+            dbp_investigations.set_investigation_status,
             "actor",
             "code",
             "status",
