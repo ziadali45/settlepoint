@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from settlepoint import plants, transfer
+from settlepoint import plants, transfer, transfer_backup
 from settlepoint.errors import DomainError
 from settlepoint.store import Store
 from tests.conftest import ACTOR
@@ -70,11 +70,11 @@ def test_read_import_missing_and_malformed_file(tmp_path: Path) -> None:
 def test_backup_refuses_memory_and_live_destination(tmp_path: Path) -> None:
     with Store(":memory:") as memory:
         with pytest.raises(DomainError) as exc:
-            transfer.backup_database(memory, tmp_path / "backup.db")
+            transfer_backup.backup_database(memory, tmp_path / "backup.db")
         assert exc.value.message == "db: cannot back up an in-memory database"
     with Store(tmp_path / "a.db") as source:
         with pytest.raises(DomainError) as exc:
-            transfer.backup_database(source, tmp_path / "a.db")
+            transfer_backup.backup_database(source, tmp_path / "a.db")
         assert exc.value.code == "invalid_input"
         assert exc.value.message == "destination: must differ from the live database"
 
@@ -92,7 +92,7 @@ def test_backup_integrity_failure_is_reported(
 
         monkeypatch.setattr(source, "backup_to", corrupting_backup)
         with pytest.raises(DomainError) as exc:
-            transfer.backup_database(source, tmp_path / "backup.db")
+            transfer_backup.backup_database(source, tmp_path / "backup.db")
         assert exc.value.code == "backup_failed"
         assert exc.value.message.startswith("backup integrity check:")
 
@@ -104,16 +104,16 @@ def test_restore_rejects_foreign_and_damaged_databases(tmp_path: Path) -> None:
     conn.commit()
     conn.close()
     with pytest.raises(DomainError) as exc:
-        transfer.restore_database(foreign, tmp_path / "out.db")
+        transfer_backup.restore_database(foreign, tmp_path / "out.db")
     assert exc.value.code == "invalid_input"
     assert exc.value.message == "source: not a Settlepoint database"
     backup = tmp_path / "backup.db"
     with Store(tmp_path / "a.db") as source:
         plants.create_plant(source, ACTOR, "NORTH", "North Works", 42000.0)
-        transfer.backup_database(source, backup)
+        transfer_backup.backup_database(source, backup)
     _corrupt_freelist_header(backup)
     with pytest.raises(DomainError) as exc:
-        transfer.restore_database(backup, tmp_path / "out.db")
+        transfer_backup.restore_database(backup, tmp_path / "out.db")
     assert exc.value.code == "invalid_input"
     assert exc.value.message.startswith("source: integrity check failed:")
 
@@ -122,11 +122,11 @@ def test_restore_onto_directory_cleans_up_temp_file(tmp_path: Path) -> None:
     backup = tmp_path / "backup.db"
     with Store(tmp_path / "a.db") as source:
         plants.create_plant(source, ACTOR, "NORTH", "North Works", 42000.0)
-        transfer.backup_database(source, backup)
+        transfer_backup.backup_database(source, backup)
     destination = tmp_path / "occupied"
     destination.mkdir()
     with pytest.raises(IsADirectoryError):
-        transfer.restore_database(backup, destination)
+        transfer_backup.restore_database(backup, destination)
     # The beside-the-destination temp copy must not be left behind.
     assert list(tmp_path.glob(".restore-*.tmp")) == []
     assert destination.is_dir()

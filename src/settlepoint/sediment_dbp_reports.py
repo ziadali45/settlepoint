@@ -11,7 +11,16 @@ from __future__ import annotations
 from datetime import timedelta
 from typing import Any
 
-from settlepoint import cleansing_packages, dbp, network, plants, ranking, sediment_mgmt, specs
+from settlepoint import (
+    cleansing_packages,
+    dbp,
+    dbp_investigations,
+    network,
+    plants,
+    ranking,
+    sediment_mgmt,
+    specs,
+)
 from settlepoint.store import Store
 
 Row = dict[str, Any]
@@ -161,7 +170,7 @@ def dbp_summary(store: Store, plant_code: str, since: str, until: str) -> Row:
     start, end = specs.require_date_range(since, until)
     plant = plants.get_plant(store, plant_code)
     results = dbp.list_results(store, None, str(plant["code"]), start, end)
-    investigations = dbp.list_investigations(store, str(plant["code"]))
+    investigations = dbp_investigations.list_investigations(store, str(plant["code"]))
     return {
         "plant_code": plant["code"],
         "since": start,
@@ -266,7 +275,7 @@ def dbp_watchlist(store: Store, as_of: str | None = None) -> Row:
             reasons.append("result_overdue")
         open_cases = [
             i
-            for i in dbp.list_investigations(store, str(location["plant_code"]))
+            for i in dbp_investigations.list_investigations(store, str(location["plant_code"]))
             if i["location_code"] == location["code"] and i["status"] != "closed"
         ]
         if open_cases:

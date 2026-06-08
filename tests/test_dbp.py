@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from settlepoint import dbp, plants, sediment_dbp_reports
+from settlepoint import dbp, dbp_investigations, plants, sediment_dbp_reports
 from settlepoint.store import Store
 from tests.conftest import ACTOR
 from tests.test_flushing import expect
@@ -116,20 +116,23 @@ def test_dbp_reports_and_watchlist(monitored: Store) -> None:
 
 
 def test_investigation_lifecycle(monitored: Store) -> None:
-    case = dbp.create_investigation(
+    case = dbp_investigations.create_investigation(
         monitored, ACTOR, "INV1", "LOC1", "2025-09-01", "result_exceedance", "sam"
     )
     assert case["status"] == "open"
     assert case["plant_code"] == "NORTH"
     assert (
-        dbp.set_investigation_status(monitored, ACTOR, "INV1", "investigating")["status"]
+        dbp_investigations.set_investigation_status(monitored, ACTOR, "INV1", "investigating")[
+            "status"
+        ]
         == "investigating"
     )
     expect(
-        "invalid_input", lambda: dbp.set_investigation_status(monitored, ACTOR, "INV1", "closed")
+        "invalid_input",
+        lambda: dbp_investigations.set_investigation_status(monitored, ACTOR, "INV1", "closed"),
     )
-    dbp.set_investigation_status(monitored, ACTOR, "INV1", "action_planned")
-    closed = dbp.set_investigation_status(
+    dbp_investigations.set_investigation_status(monitored, ACTOR, "INV1", "action_planned")
+    closed = dbp_investigations.set_investigation_status(
         monitored,
         ACTOR,
         "INV1",
@@ -138,10 +141,14 @@ def test_investigation_lifecycle(monitored: Store) -> None:
         investigation_closed_on="2025-10-01",
     )
     assert closed["closed_on"] == "2025-10-01"
-    assert [i["code"] for i in dbp.list_investigations(monitored, "NORTH", "closed")] == ["INV1"]
+    assert [
+        i["code"] for i in dbp_investigations.list_investigations(monitored, "NORTH", "closed")
+    ] == ["INV1"]
     expect(
         "invalid_transition",
-        lambda: dbp.set_investigation_status(monitored, ACTOR, "INV1", "investigating"),
+        lambda: dbp_investigations.set_investigation_status(
+            monitored, ACTOR, "INV1", "investigating"
+        ),
     )
     summary = sediment_dbp_reports.dbp_summary(monitored, "NORTH", "2025-01-01", "2025-12-31")
     assert summary["open_investigations"] == 0
@@ -212,10 +219,12 @@ def test_dbp_refusals(monitored: Store) -> None:
     )
     watch = sediment_dbp_reports.dbp_watchlist(monitored, "2026-03-01")
     assert "LOC2" not in [loc["location_code"] for loc in watch["locations"]]
-    dbp.create_investigation(monitored, ACTOR, "INV9", "LOC1", "2026-01-10", "watchlist", "sam")
+    dbp_investigations.create_investigation(
+        monitored, ACTOR, "INV9", "LOC1", "2026-01-10", "watchlist", "sam"
+    )
     expect(
         "invalid_input",
-        lambda: dbp.set_investigation_status(
+        lambda: dbp_investigations.set_investigation_status(
             monitored,
             ACTOR,
             "INV9",
