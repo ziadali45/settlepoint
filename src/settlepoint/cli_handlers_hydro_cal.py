@@ -2,7 +2,13 @@
 
 from __future__ import annotations
 
-from settlepoint import hydro_cal, hydro_cal_adjustments, hydro_cal_metrics, hydro_cal_reports
+from settlepoint import (
+    hydro_cal,
+    hydro_cal_adjustments,
+    hydro_cal_metrics,
+    hydro_cal_points,
+    hydro_cal_reports,
+)
 from settlepoint.cli_support import Handler, call, call_negative
 
 
@@ -59,7 +65,7 @@ HYDRO_CAL_HANDLERS: dict[str, Handler] = {
         event_void_reason="reason",
     ),
     "hydro_cal_point_add": call(
-        hydro_cal.add_point,
+        hydro_cal_points.add_point,
         "actor",
         "event",
         point_observed_at="observed_at",
@@ -69,7 +75,7 @@ HYDRO_CAL_HANDLERS: dict[str, Handler] = {
         point_modelled_depth_m="modelled_depth_m",
         point_quality="quality",
     ),
-    "hydro_cal_point_list": call(hydro_cal.list_points, "event"),
+    "hydro_cal_point_list": call(hydro_cal_points.list_points, "event"),
     "hydro_cal_evaluate": call_negative(
         hydro_cal_metrics.evaluate_event,
         lambda r: r["partial"] or r["grade"] in ("D", "E", "ungraded"),
