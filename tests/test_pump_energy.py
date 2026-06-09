@@ -4,7 +4,14 @@ from __future__ import annotations
 
 import pytest
 
-from settlepoint import assets, plants, pump_energy, pump_energy_reports, pump_optimisation
+from settlepoint import (
+    assets,
+    plants,
+    pump_energy,
+    pump_energy_reports,
+    pump_optimisation,
+    pump_tariffs,
+)
 from settlepoint.errors import DomainError
 from settlepoint.store import Store
 from tests.conftest import ACTOR
@@ -31,8 +38,8 @@ def seed_station(store: Store) -> None:
         )
         for flow in (200.0, 400.0):
             pump_energy.add_curve_point(store, ACTOR, code, flow, 20.0, efficiency)
-    pump_energy.create_tariff_window(store, ACTOR, "NIGHT", "PS1", "Night", 22, 6, "0.10")
-    pump_energy.create_tariff_window(store, ACTOR, "DAY", "PS1", "Day", 6, 22, "0.20")
+    pump_tariffs.create_tariff_window(store, ACTOR, "NIGHT", "PS1", "Night", 22, 6, "0.10")
+    pump_tariffs.create_tariff_window(store, ACTOR, "DAY", "PS1", "Day", 6, 22, "0.20")
 
 
 def test_station_duty_curve_and_tariff(store: Store, plant: dict[str, object]) -> None:
@@ -52,13 +59,13 @@ def test_station_duty_curve_and_tariff(store: Store, plant: dict[str, object]) -
     assert points[0]["measured_deviation_pct"] is None
     pump_energy.add_curve_point(store, ACTOR, "D1", 200.0, 20.0, 80.0, measured_power_kw=15.0)
     assert pump_energy.list_curve_points(store, "D1")[0]["measured_deviation_pct"] == 10.09
-    tariffs = pump_energy.list_tariff_windows(store, "PS1")
+    tariffs = pump_tariffs.list_tariff_windows(store, "PS1")
     assert [(row["code"], row["price_per_kwh"], row["overnight"]) for row in tariffs] == [
         ("DAY", "0.2", False),
         ("NIGHT", "0.1", True),
     ]
-    assert pump_energy.tariff_covers(tariffs[1], 23) is True
-    assert pump_energy.tariff_covers(tariffs[1], 12) is False
+    assert pump_tariffs.tariff_covers(tariffs[1], 23) is True
+    assert pump_tariffs.tariff_covers(tariffs[1], 12) is False
     assert (
         pump_energy.efficiency_at(
             [
@@ -167,10 +174,10 @@ def test_duty_point_validation(store: Store, plant: dict[str, object]) -> None:
         )
     assert exc.value.code == "duplicate"
     with pytest.raises(DomainError) as exc:
-        pump_energy.create_tariff_window(store, ACTOR, "BAD", "PS1", "Bad", 6, 6, "0.10")
+        pump_tariffs.create_tariff_window(store, ACTOR, "BAD", "PS1", "Bad", 6, 6, "0.10")
     assert exc.value.code == "invalid_input"
     with pytest.raises(DomainError) as exc:
-        pump_energy.create_tariff_window(store, ACTOR, "BAD2", "PS1", "Bad", 6, 7, "0.123456")
+        pump_tariffs.create_tariff_window(store, ACTOR, "BAD2", "PS1", "Bad", 6, 7, "0.123456")
     assert exc.value.code == "invalid_input"
     suspended = pump_energy.set_station_status(store, ACTOR, "PS1", "suspended")
     assert suspended["status"] == "suspended"

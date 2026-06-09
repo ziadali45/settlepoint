@@ -9,6 +9,7 @@ from settlepoint import (
     pump_energy,
     pump_energy_reports,
     pump_optimisation,
+    pump_tariffs,
 )
 from settlepoint.cli_support import Handler, call, call_negative, report_handlers
 
@@ -59,7 +60,7 @@ PUMP_HANDLERS: dict[str, Handler] = {
     ),
     "pump_opt_curve_list": call(pump_energy.list_curve_points, "duty"),
     "pump_opt_tariff_add": call(
-        pump_energy.create_tariff_window,
+        pump_tariffs.create_tariff_window,
         "actor",
         "code",
         "station",
@@ -68,7 +69,7 @@ PUMP_HANDLERS: dict[str, Handler] = {
         "end_hour",
         "price_per_kwh",
     ),
-    "pump_opt_tariff_list": call(pump_energy.list_tariff_windows, "station"),
+    "pump_opt_tariff_list": call(pump_tariffs.list_tariff_windows, "station"),
     "pump_opt_optimise": call(
         pump_optimisation.run_optimisation,
         "actor",

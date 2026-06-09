@@ -11,6 +11,7 @@ from settlepoint import (
     chemicals,
     plants,
     pump_energy,
+    pump_tariffs,
     resilience,
     resilience_plans,
 )
@@ -297,7 +298,7 @@ def test_station_and_duty_point_refusals(store: Store, plant: dict[str, object])
             store, ACTOR, "D2", "PS1", "PUMP3", "assist", 400.0, 20.0, 40.0
         )
     with raises_code("conflict"):
-        pump_energy.create_tariff_window(store, ACTOR, "LATE", "PS1", "Late", 6, 22, "0.20")
+        pump_tariffs.create_tariff_window(store, ACTOR, "LATE", "PS1", "Late", 6, 22, "0.20")
 
 
 def test_tariff_selection_refusals_and_covering_window(
@@ -306,22 +307,22 @@ def test_tariff_selection_refusals_and_covering_window(
     seed_station(store)
     seed_station(store, "PS2")
     seed_station(store, "PS3")
-    day = pump_energy.create_tariff_window(store, ACTOR, "DAY", "PS1", "Day", 6, 22, "0.20")
+    day = pump_tariffs.create_tariff_window(store, ACTOR, "DAY", "PS1", "Day", 6, 22, "0.20")
     assert (day["price_per_kwh"], day["overnight"]) == ("0.2", False)
-    pump_energy.create_tariff_window(store, ACTOR, "NIGHT", "PS2", "Night", 22, 6, "0.10")
+    pump_tariffs.create_tariff_window(store, ACTOR, "NIGHT", "PS2", "Night", 22, 6, "0.10")
     with raises_code("duplicate"):
-        pump_energy.create_tariff_window(store, ACTOR, "DAY", "PS1", "Again", 6, 22, "0.20")
+        pump_tariffs.create_tariff_window(store, ACTOR, "DAY", "PS1", "Again", 6, 22, "0.20")
     with raises_code("invalid_input"):
-        pump_energy.select_tariff(store, "PS1", "NIGHT", 23)
+        pump_tariffs.select_tariff(store, "PS1", "NIGHT", 23)
     with raises_code("conflict"):
-        pump_energy.select_tariff(store, "PS1", "DAY", 23)
-    chosen = pump_energy.select_tariff(store, "PS1", "DAY", 12)
+        pump_tariffs.select_tariff(store, "PS1", "DAY", 23)
+    chosen = pump_tariffs.select_tariff(store, "PS1", "DAY", 12)
     assert (chosen["code"], chosen["price_millicents_per_kwh"]) == ("DAY", 20000)
     with raises_code("conflict"):
-        pump_energy.select_tariff(store, "PS3", None, 12)
+        pump_tariffs.select_tariff(store, "PS3", None, 12)
     with raises_code("conflict"):
-        pump_energy.select_tariff(store, "PS2", None, 12)
-    cheapest = pump_energy.select_tariff(store, "PS2", None, 23)
+        pump_tariffs.select_tariff(store, "PS2", None, 12)
+    cheapest = pump_tariffs.select_tariff(store, "PS2", None, 23)
     assert (cheapest["code"], cheapest["overnight"]) == ("NIGHT", True)
 
 
