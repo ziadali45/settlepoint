@@ -119,11 +119,11 @@ def test_event_creation_and_freeze_refusals(store: Store, catchment: Row) -> Non
         hydro_cal_points.accept_event(store, ACTOR, "CAL1")
     assert reaccept.value.code == "conflict"
     assert "is accepted" in str(reaccept.value)
-    voided = hydro_cal.void_event(store, ACTOR, "CAL1", "logger drift")
+    voided = hydro_cal_points.void_event(store, ACTOR, "CAL1", "logger drift")
     assert voided["status"] == "voided"
     assert voided["void_reason"] == "logger drift"
     with pytest.raises(DomainError) as revoid:
-        hydro_cal.void_event(store, ACTOR, "CAL1", "again")
+        hydro_cal_points.void_event(store, ACTOR, "CAL1", "again")
     assert revoid.value.code == "conflict"
     assert "already voided" in str(revoid.value)
     seed_model(store, code="M2", version="v2")

@@ -14,6 +14,7 @@ from settlepoint.errors import conflict, duplicate, invalid
 from settlepoint.store import Store, require_actor
 
 Row = dict[str, Any]
+POINT_QUALITIES = ("good", "suspect", "bad")
 
 
 def add_point(
@@ -52,7 +53,7 @@ def add_point(
             point_modelled_flow_l_s, "modelled_flow_l_s"
         ),
         **depths,
-        "quality": specs.require_choice(point_quality, hydro_cal.POINT_QUALITIES, "quality"),
+        "quality": specs.require_choice(point_quality, POINT_QUALITIES, "quality"),
     }
     with store.transaction():
         event = hydro_cal.get_event(store, event_code)
@@ -126,4 +127,20 @@ def accept_event(store: Store, actor: str | None, code: str) -> Row:
             "UPDATE hydro_cal_events SET status = 'accepted' WHERE code = ?", (event["code"],)
         )
         store.audit(actor, "accept", "hydro_cal_event", str(event["code"]), str(event["kind"]))
+    return hydro_cal.get_event(store, str(event["code"]))
+
+
+def void_event(store: Store, actor: str | None, code: str, event_void_reason: str) -> Row:
+    """Void an event with a stated reason; the series is kept."""
+    actor = require_actor(actor)
+    reason = specs.require_text(event_void_reason, "void_reason")
+    with store.transaction():
+        event = hydro_cal.get_event(store, code)
+        if event["status"] == "voided":
+            raise conflict(f"hydro calibration event {event['code']} is already voided")
+        store.execute(
+            "UPDATE hydro_cal_events SET status = 'voided', void_reason = ? WHERE code = ?",
+            (reason, event["code"]),
+        )
+        store.audit(actor, "void", "hydro_cal_event", str(event["code"]), reason)
     return hydro_cal.get_event(store, str(event["code"]))

@@ -103,7 +103,7 @@ def test_event_refusals(store: Store, catchment: Row) -> None:
     with pytest.raises(DomainError) as thin:
         hydro_cal_points.accept_event(store, ACTOR, "THIN")
     assert thin.value.code == "conflict"
-    voided = hydro_cal.void_event(store, ACTOR, "THIN", "logger failed")
+    voided = hydro_cal_points.void_event(store, ACTOR, "THIN", "logger failed")
     assert voided["status"] == "voided"
     assert [e["code"] for e in hydro_cal.list_events(store, kind="calibration")] == ["CAL1"]
 

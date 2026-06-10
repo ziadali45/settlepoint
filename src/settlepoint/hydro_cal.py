@@ -34,7 +34,6 @@ MODEL_TRANSITIONS: dict[str, tuple[str, ...]] = {
 EVENT_KINDS = ("calibration", "verification")
 MONITOR_KINDS = ("flow", "depth", "flow_depth")
 EVENT_STATUSES = ("recorded", "accepted", "voided")
-POINT_QUALITIES = ("good", "suspect", "bad")
 # Stated physical bounds: Manning n for sewers in service sits well
 # inside this band, and a runoff coefficient is a fraction by
 # definition. Values outside are entry errors, refused not clamped.
@@ -324,19 +323,3 @@ def list_events(
         ),
     )
     return [{**row, "duration_days": _duration_days(row)} for row in rows]
-
-
-def void_event(store: Store, actor: str | None, code: str, event_void_reason: str) -> Row:
-    """Void an event with a stated reason; the series is kept."""
-    actor = require_actor(actor)
-    reason = specs.require_text(event_void_reason, "void_reason")
-    with store.transaction():
-        event = get_event(store, code)
-        if event["status"] == "voided":
-            raise conflict(f"hydro calibration event {event['code']} is already voided")
-        store.execute(
-            "UPDATE hydro_cal_events SET status = 'voided', void_reason = ? WHERE code = ?",
-            (reason, event["code"]),
-        )
-        store.audit(actor, "void", "hydro_cal_event", str(event["code"]), reason)
-    return get_event(store, str(event["code"]))
