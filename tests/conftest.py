@@ -105,7 +105,7 @@ def seed_hydro_event(
             point_modelled_depth_m=modelled / 50.0 if depths else None,
         )
     if accept:
-        event = hydro_cal.accept_event(store, ACTOR, code)
+        event = hydro_cal_points.accept_event(store, ACTOR, code)
     return event
 
 

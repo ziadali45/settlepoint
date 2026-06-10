@@ -73,7 +73,7 @@ def test_event_points_freeze_on_accept(store: Store, catchment: Row) -> None:
     assert shown["good_points"] == 5
     assert shown["depth_points"] == 5
     assert shown["duration_days"] == 1
-    hydro_cal.accept_event(store, ACTOR, "CAL1")
+    hydro_cal_points.accept_event(store, ACTOR, "CAL1")
     with pytest.raises(DomainError) as frozen:
         hydro_cal_points.add_point(store, ACTOR, "CAL1", "2026-02-01T09:00:00Z", 10.0, 10.0)
     assert frozen.value.code == "conflict"
@@ -101,7 +101,7 @@ def test_event_refusals(store: Store, catchment: Row) -> None:
     )
     hydro_cal_points.add_point(store, ACTOR, "THIN", "2026-03-01T00:00:00Z", 10.0, 10.0)
     with pytest.raises(DomainError) as thin:
-        hydro_cal.accept_event(store, ACTOR, "THIN")
+        hydro_cal_points.accept_event(store, ACTOR, "THIN")
     assert thin.value.code == "conflict"
     voided = hydro_cal.void_event(store, ACTOR, "THIN", "logger failed")
     assert voided["status"] == "voided"

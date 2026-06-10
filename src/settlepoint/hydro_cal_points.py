@@ -104,3 +104,26 @@ def list_points(store: Store, event_code: str) -> list[Row]:
         }
         for row in rows
     ]
+
+
+def accept_event(store: Store, actor: str | None, code: str) -> Row:
+    """Accept an event as evidence, freezing its point series.
+
+    At least three good points are required: Nash-Sutcliffe over
+    one or two points is arithmetic theatre, not calibration.
+    """
+    actor = require_actor(actor)
+    with store.transaction():
+        event = hydro_cal.get_event(store, code)
+        if event["status"] != "recorded":
+            raise conflict(f"hydro calibration event {event['code']} is {event['status']}")
+        if int(event["good_points"]) < 3:
+            raise conflict(
+                f"hydro calibration event {event['code']} has {event['good_points']}"
+                " good points; 3 are required before acceptance"
+            )
+        store.execute(
+            "UPDATE hydro_cal_events SET status = 'accepted' WHERE code = ?", (event["code"],)
+        )
+        store.audit(actor, "accept", "hydro_cal_event", str(event["code"]), str(event["kind"]))
+    return hydro_cal.get_event(store, str(event["code"]))
