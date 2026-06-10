@@ -56,7 +56,7 @@ HYDRO_CAL_HANDLERS: dict[str, Handler] = {
     "hydro_cal_event_show": call_negative(
         hydro_cal.get_event, lambda r: r["status"] == "voided", "code"
     ),
-    "hydro_cal_event_accept": call(hydro_cal.accept_event, "actor", "code"),
+    "hydro_cal_event_accept": call(hydro_cal_points.accept_event, "actor", "code"),
     "hydro_cal_event_void": call_negative(
         hydro_cal.void_event,
         lambda r: r["status"] == "voided",
