@@ -5,7 +5,7 @@ from __future__ import annotations
 from itertools import combinations
 from typing import Any
 
-from settlepoint import pump_energy, specs
+from settlepoint import pump_energy, pump_tariffs, specs
 from settlepoint.errors import conflict, duplicate, invalid, not_found
 from settlepoint.store import Store, require_actor
 
@@ -64,7 +64,7 @@ def run_optimisation(
             )
         if store.exists("pump_optimisation_runs", code):
             raise duplicate("pump optimisation run", code)
-        tariff = pump_energy.select_tariff(store, str(station["code"]), tariff_code, checked_hour)
+        tariff = pump_tariffs.select_tariff(store, str(station["code"]), tariff_code, checked_hour)
         candidates = pump_energy.duty_candidates(store, str(station["code"]))
         combos = [(duty,) for duty in candidates] + list(combinations(candidates, 2))
         feasible = [

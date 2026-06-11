@@ -4,7 +4,13 @@ from __future__ import annotations
 
 import pytest
 
-from settlepoint import hydro_cal, hydro_cal_adjustments, hydro_cal_reports, network
+from settlepoint import (
+    hydro_cal,
+    hydro_cal_adjustments,
+    hydro_cal_points,
+    hydro_cal_reports,
+    network,
+)
 from tests.conftest import ACTOR, DomainError, Row, Store
 from tests.conftest import seed_hydro_event as seed_event
 
@@ -67,11 +73,11 @@ def test_event_points_freeze_on_accept(store: Store, catchment: Row) -> None:
     assert shown["good_points"] == 5
     assert shown["depth_points"] == 5
     assert shown["duration_days"] == 1
-    hydro_cal.accept_event(store, ACTOR, "CAL1")
+    hydro_cal_points.accept_event(store, ACTOR, "CAL1")
     with pytest.raises(DomainError) as frozen:
-        hydro_cal.add_point(store, ACTOR, "CAL1", "2026-02-01T09:00:00Z", 10.0, 10.0)
+        hydro_cal_points.add_point(store, ACTOR, "CAL1", "2026-02-01T09:00:00Z", 10.0, 10.0)
     assert frozen.value.code == "conflict"
-    points = hydro_cal.list_points(store, "CAL1")
+    points = hydro_cal_points.list_points(store, "CAL1")
     assert points[0]["flow_error_l_s"] == 1.0
     assert points[0]["depth_error_m"] == 0.02
 
@@ -80,24 +86,24 @@ def test_event_refusals(store: Store, catchment: Row) -> None:
     seed_model(store)
     seed_event(store, code="CAL1", accept=False)
     with pytest.raises(DomainError) as outside:
-        hydro_cal.add_point(store, ACTOR, "CAL1", "2026-02-03T00:00:00Z", 10.0, 10.0)
+        hydro_cal_points.add_point(store, ACTOR, "CAL1", "2026-02-03T00:00:00Z", 10.0, 10.0)
     assert outside.value.code == "invalid_input"
     with pytest.raises(DomainError) as half_depth:
-        hydro_cal.add_point(
+        hydro_cal_points.add_point(
             store, ACTOR, "CAL1", "2026-02-01T08:00:00Z", 10.0, 10.0, point_observed_depth_m=0.5
         )
     assert half_depth.value.code == "invalid_input"
     with pytest.raises(DomainError) as dup_point:
-        hydro_cal.add_point(store, ACTOR, "CAL1", "2026-02-01T00:00:00Z", 10.0, 10.0)
+        hydro_cal_points.add_point(store, ACTOR, "CAL1", "2026-02-01T00:00:00Z", 10.0, 10.0)
     assert dup_point.value.code == "duplicate"
     hydro_cal.create_event(
         store, ACTOR, "THIN", "M1", "verification", "MON1", "flow", "2026-03-01", "2026-03-01"
     )
-    hydro_cal.add_point(store, ACTOR, "THIN", "2026-03-01T00:00:00Z", 10.0, 10.0)
+    hydro_cal_points.add_point(store, ACTOR, "THIN", "2026-03-01T00:00:00Z", 10.0, 10.0)
     with pytest.raises(DomainError) as thin:
-        hydro_cal.accept_event(store, ACTOR, "THIN")
+        hydro_cal_points.accept_event(store, ACTOR, "THIN")
     assert thin.value.code == "conflict"
-    voided = hydro_cal.void_event(store, ACTOR, "THIN", "logger failed")
+    voided = hydro_cal_points.void_event(store, ACTOR, "THIN", "logger failed")
     assert voided["status"] == "voided"
     assert [e["code"] for e in hydro_cal.list_events(store, kind="calibration")] == ["CAL1"]
 

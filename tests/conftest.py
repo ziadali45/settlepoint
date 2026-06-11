@@ -11,7 +11,15 @@ from typing import Any
 
 import pytest
 
-from settlepoint import billing, compliance, hydro_cal, network, permit_terms, plants
+from settlepoint import (
+    billing,
+    compliance,
+    hydro_cal,
+    hydro_cal_points,
+    network,
+    permit_terms,
+    plants,
+)
 from settlepoint.cli import main
 
 # Re-exported with Store below: the edge modules take the imports
@@ -86,7 +94,7 @@ def seed_hydro_event(
         event_antecedent_dry_days=antecedent_dry_days,
     )
     for index, (observed, modelled) in enumerate(series):
-        hydro_cal.add_point(
+        hydro_cal_points.add_point(
             store,
             ACTOR,
             code,
@@ -97,7 +105,7 @@ def seed_hydro_event(
             point_modelled_depth_m=modelled / 50.0 if depths else None,
         )
     if accept:
-        event = hydro_cal.accept_event(store, ACTOR, code)
+        event = hydro_cal_points.accept_event(store, ACTOR, code)
     return event
 
 
