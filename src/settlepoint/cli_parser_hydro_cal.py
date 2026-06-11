@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import hydro_cal, hydro_cal_adjustments
+from settlepoint import hydro_cal, hydro_cal_adjustments, hydro_cal_points
 from settlepoint.cli_parser_ops import Group, Leaf
 from settlepoint.cli_parser_spec import CODE, Arg, CommandGroup, command, register_group
 
@@ -70,7 +70,7 @@ _HYDRO_CAL = CommandGroup(
         Arg("--modelled-flow-l-s", float, True),
         Arg("--observed-depth-m", float),
         Arg("--modelled-depth-m", float),
-        Arg("--quality", hydro_cal.POINT_QUALITIES, "good"),
+        Arg("--quality", hydro_cal_points.POINT_QUALITIES, "good"),
     ),
     command("point-list", "list event points", Arg("--event", True)),
     command("evaluate", "metrics and grade for an event", CODE),
