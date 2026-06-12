@@ -50,8 +50,8 @@ STORM_COMPLIANCE_HANDLERS: dict[str, Handler] = {
         note="note",
         supersedes="supersedes",
     ),
-    "storm_period_list": call(storm_compliance.list_periods, "plant", "status", "kind"),
-    "storm_period_show": call_negative(storm_compliance.get_period, "partial", "code"),
+    "storm_period_list": call(storm_periods.list_periods, "plant", "status", "kind"),
+    "storm_period_show": call_negative(storm_periods.get_period, "partial", "code"),
     "storm_period_freeze": call_negative(
         storm_compliance_workflow.freeze_period, "partial", "actor", "code"
     ),

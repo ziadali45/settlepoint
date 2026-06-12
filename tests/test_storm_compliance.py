@@ -171,7 +171,7 @@ def test_return_workflow_freeze_checks_signoff_submit(
         store, "bob", "RET26-02", submitted_on="2026-04-02"
     )
     assert submitted["submitted_late"] is True
-    listed = storm_compliance.list_periods(store, "NORTH", status="submitted")
+    listed = storm_periods.list_periods(store, "NORTH", status="submitted")
     assert [row["code"] for row in listed] == ["RET26-02"]
 
 
@@ -188,7 +188,7 @@ def test_supersede_and_replace_period(store: Store, plant: dict[str, object]) ->
         store, ACTOR, "RET2", "NORTH", "monthly", *FEB, "2026-03-31", supersedes="RET1"
     )
     assert replacement["status"] == "draft"
-    assert storm_compliance.get_period(store, "RET1")["superseded_by"] == "RET2"
+    assert storm_periods.get_period(store, "RET1")["superseded_by"] == "RET2"
     with pytest.raises(DomainError) as exc:
         storm_compliance_workflow.supersede_period(store, ACTOR, "RET1")
     assert exc.value.code == "conflict"
