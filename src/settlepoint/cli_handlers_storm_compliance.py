@@ -7,6 +7,7 @@ from settlepoint import (
     storm_compliance_reports,
     storm_compliance_workflow,
     storm_investigations,
+    storm_periods,
 )
 from settlepoint.cli_support import Handler, call, call_negative, report_handlers
 
@@ -38,7 +39,7 @@ STORM_COMPLIANCE_HANDLERS: dict[str, Handler] = {
         storm_compliance.list_monitor_days, "catchment", "plant", "since", "until"
     ),
     "storm_period_add": call(
-        storm_compliance.create_period,
+        storm_periods.create_period,
         "actor",
         "code",
         "plant",
@@ -49,8 +50,8 @@ STORM_COMPLIANCE_HANDLERS: dict[str, Handler] = {
         note="note",
         supersedes="supersedes",
     ),
-    "storm_period_list": call(storm_compliance.list_periods, "plant", "status", "kind"),
-    "storm_period_show": call_negative(storm_compliance.get_period, "partial", "code"),
+    "storm_period_list": call(storm_periods.list_periods, "plant", "status", "kind"),
+    "storm_period_show": call_negative(storm_periods.get_period, "partial", "code"),
     "storm_period_freeze": call_negative(
         storm_compliance_workflow.freeze_period, "partial", "actor", "code"
     ),

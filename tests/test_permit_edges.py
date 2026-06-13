@@ -9,6 +9,7 @@ import pytest
 from settlepoint import (
     compliance,
     permit_accuracy,
+    permit_alerts,
     permit_forecast,
     permit_percentile,
     permit_terms,
@@ -92,7 +93,7 @@ def test_verify_duplicate_code_and_supersede_verified(
     permit_percentile.create_run(store, ACTOR, "R1", "T1", as_of="2026-02-19", alert_code="A1")
     permit_percentile.create_run(store, ACTOR, "R2", "T1", as_of="2026-02-19", alert_code="A2")
     # Two open alerts: the summary keeps the first as oldest open.
-    summary = permit_accuracy.alert_summary(store)
+    summary = permit_alerts.alert_summary(store)
     assert summary["open"] == 2
     assert summary["by_level"] == {"watch": 2, "warning": 0, "critical": 0}
     assert summary["oldest_open"] == {"code": "A1", "raised_on": "2026-02-19"}

@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import specs, storm_compliance
+from settlepoint import specs, storm_compliance, storm_periods
 from settlepoint.errors import conflict, invalid
 from settlepoint.store import Store, require_actor
 
@@ -34,7 +34,7 @@ def freeze_period(store: Store, actor: str | None, code: str) -> Row:
     """
     actor = require_actor(actor)
     with store.transaction():
-        period = storm_compliance.get_period(store, code)
+        period = storm_periods.get_period(store, code)
         if period["status"] != "draft":
             raise conflict(f"return period is {period['status']}; only a draft can freeze")
         catchments = store.query_all(
@@ -105,7 +105,7 @@ def freeze_period(store: Store, actor: str | None, code: str) -> Row:
         store.audit(
             actor, "freeze", "storm_return_period", str(period["code"]), str(len(catchments))
         )
-    return storm_compliance.get_period(store, code)
+    return storm_periods.get_period(store, code)
 
 
 def set_check(
@@ -127,7 +127,7 @@ def set_check(
     if wanted == "waived" and not note_text:
         raise invalid("note", "a waived check must state its reason")
     with store.transaction():
-        period = storm_compliance.get_period(store, code)
+        period = storm_periods.get_period(store, code)
         if period["status"] != "prepared":
             raise conflict(f"return period is {period['status']}; checks need a prepared return")
         if day is not None and day.isoformat() < str(period["period_end"]):
@@ -148,7 +148,7 @@ def set_check(
             ),
         )
         store.audit(actor, "check", "storm_return_period", str(period["code"]), f"{key}={wanted}")
-    return storm_compliance.get_period(store, code)
+    return storm_periods.get_period(store, code)
 
 
 def sign_off_period(
@@ -163,7 +163,7 @@ def sign_off_period(
     actor = require_actor(actor)
     day = specs.parse_date(signed_off_on, "signed_off_on") if signed_off_on else None
     with store.transaction():
-        period = storm_compliance.get_period(store, code)
+        period = storm_periods.get_period(store, code)
         if period["status"] != "prepared":
             raise conflict(f"return period is {period['status']}; only a prepared return signs off")
         if actor == period["prepared_by"]:
@@ -184,7 +184,7 @@ def sign_off_period(
             (actor, day.isoformat() if day else now[:10], now, period["code"]),
         )
         store.audit(actor, "sign_off", "storm_return_period", str(period["code"]), actor)
-    return storm_compliance.get_period(store, code)
+    return storm_periods.get_period(store, code)
 
 
 def submit_period(
@@ -194,7 +194,7 @@ def submit_period(
     actor = require_actor(actor)
     day = specs.parse_date(submitted_on, "submitted_on") if submitted_on else None
     with store.transaction():
-        period = storm_compliance.get_period(store, code)
+        period = storm_periods.get_period(store, code)
         if period["status"] != "signed_off":
             raise conflict(f"return period is {period['status']}; only a signed-off return submits")
         if day is not None and day.isoformat() < str(period["signed_off_on"]):
@@ -208,7 +208,7 @@ def submit_period(
         store.audit(
             actor, "submit", "storm_return_period", str(period["code"]), str(period["due_on"])
         )
-    return storm_compliance.get_period(store, code)
+    return storm_periods.get_period(store, code)
 
 
 def supersede_period(store: Store, actor: str | None, code: str, *, note: str = "") -> Row:
@@ -220,7 +220,7 @@ def supersede_period(store: Store, actor: str | None, code: str, *, note: str = 
     actor = require_actor(actor)
     note_text = specs.optional_text(note, "note")
     with store.transaction():
-        period = storm_compliance.get_period(store, code)
+        period = storm_periods.get_period(store, code)
         if period["status"] == "superseded":
             raise conflict("return period is already superseded")
         now = specs.format_datetime(specs.now_utc())
@@ -231,4 +231,4 @@ def supersede_period(store: Store, actor: str | None, code: str, *, note: str = 
             (note_text, note_text, now, period["code"]),
         )
         store.audit(actor, "supersede", "storm_return_period", str(period["code"]), note_text)
-    return storm_compliance.get_period(store, code)
+    return storm_periods.get_period(store, code)
