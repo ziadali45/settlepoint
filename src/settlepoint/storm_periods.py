@@ -20,6 +20,11 @@ from settlepoint.errors import conflict, invalid
 from settlepoint.store import Store, require_actor
 
 Row = dict[str, Any]
+PERIOD_KINDS = ("monthly", "annual")
+PERIOD_STATUSES = ("draft", "prepared", "signed_off", "submitted", "superseded")
+PERIOD_REGISTRY = entities.Registry(
+    "storm_return_periods", "storm return period", "storm_return_period"
+)
 
 
 def _validate_period_dates(kind: str, start: date, end: date) -> None:
@@ -54,7 +59,7 @@ def create_period(
     """Open a draft return period, optionally replacing a superseded one."""
     actor = require_actor(actor)
     code = specs.require_code(code)
-    period_kind = specs.require_choice(kind, storm_compliance.PERIOD_KINDS, "kind")
+    period_kind = specs.require_choice(kind, PERIOD_KINDS, "kind")
     start = specs.parse_date(period_start, "period_start")
     end = specs.parse_date(period_end, "period_end")
     due = specs.parse_date(due_on, "due_on")
@@ -87,7 +92,7 @@ def create_period(
     period = entities.create_plant_entity(
         store,
         actor,
-        storm_compliance.PERIOD_REGISTRY,
+        PERIOD_REGISTRY,
         code,
         plant_code,
         {
@@ -158,8 +163,8 @@ def list_periods(
     store: Store, plant_code: str | None = None, status: str | None = None, kind: str | None = None
 ) -> list[Row]:
     plant = specs.optional_code(plant_code, "plant")
-    wanted = specs.optional_choice(status, storm_compliance.PERIOD_STATUSES, "status")
-    period_kind = specs.optional_choice(kind, storm_compliance.PERIOD_KINDS, "kind")
+    wanted = specs.optional_choice(status, PERIOD_STATUSES, "status")
+    period_kind = specs.optional_choice(kind, PERIOD_KINDS, "kind")
     rows = store.query_all(
         "SELECT code FROM storm_return_periods"
         " WHERE (? IS NULL OR plant_code = ?) AND (? IS NULL OR status = ?)"

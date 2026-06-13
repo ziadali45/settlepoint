@@ -4,7 +4,12 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import storm_compliance, storm_compliance_workflow, storm_investigations
+from settlepoint import (
+    storm_compliance,
+    storm_compliance_workflow,
+    storm_investigations,
+    storm_periods,
+)
 from settlepoint.cli_parser_ops import Group, Leaf
 from settlepoint.cli_parser_spec import (
     AS_OF,
@@ -54,7 +59,7 @@ _STORM_COMPLIANCE = CommandGroup(
         "open a return period",
         CODE,
         PLANT_REQUIRED,
-        Arg("--kind", storm_compliance.PERIOD_KINDS, True),
+        Arg("--kind", storm_periods.PERIOD_KINDS, True),
         Arg("--period-start", True),
         Arg("--period-end", True),
         Arg("--due-on", True),
@@ -65,8 +70,8 @@ _STORM_COMPLIANCE = CommandGroup(
         "period-list",
         "list return periods",
         PLANT,
-        Arg("--status", storm_compliance.PERIOD_STATUSES),
-        Arg("--kind", storm_compliance.PERIOD_KINDS),
+        Arg("--status", storm_periods.PERIOD_STATUSES),
+        Arg("--kind", storm_periods.PERIOD_KINDS),
     ),
     command("period-show", "show a return period", CODE),
     command("period-freeze", "freeze return snapshots", CODE),
