@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from settlepoint import permit_accuracy, permit_percentile, permit_terms, specs
+from settlepoint import permit_accuracy, permit_alerts, permit_percentile, permit_terms, specs
 from settlepoint.cli_parser_ops import Group, Leaf
 from settlepoint.cli_parser_spec import Arg, CommandGroup, command, register_group
 
@@ -87,14 +87,14 @@ PERMIT_LIMIT_GROUP = CommandGroup(
         "alert-list",
         "list threshold alerts",
         Arg("--term"),
-        Arg("--status", permit_accuracy.ALERT_STATUSES),
-        Arg("--level", permit_accuracy.ALERT_LEVELS),
+        Arg("--status", permit_alerts.ALERT_STATUSES),
+        Arg("--level", permit_alerts.ALERT_LEVELS),
     ),
     command(
         "alert-status",
         "acknowledge or resolve an alert",
         "code",
-        Arg("status", permit_accuracy.ALERT_STATUSES),
+        Arg("status", permit_alerts.ALERT_STATUSES),
         Arg("--on-date"),
         Arg("--note", ""),
     ),

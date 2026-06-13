@@ -1,7 +1,7 @@
 """Storm compliance reporting across catchments and periods.
 
 Live reports recompute from overflow events and monitor days; the
-frozen return in ``storm_compliance`` is the submitted record.
+frozen return in ``storm_periods`` is the submitted record.
 Rainfall adjustment divides spills by the rain that actually fell
 on the catchment, so a wet year is not judged like a dry one, and
 completeness scoring states how much of a return rests on measured
@@ -19,6 +19,7 @@ from settlepoint import (
     spill_compliance,
     storm_compliance,
     storm_compliance_workflow,
+    storm_periods,
 )
 from settlepoint.plants import get_plant
 from settlepoint.store import Store
@@ -108,7 +109,7 @@ def completeness_report(store: Store, period_code: str) -> Row:
     resolved checks. An unfrozen period scores ``None`` and is
     partial rather than zero, which would claim measured failure.
     """
-    period = storm_compliance.get_period(store, period_code)
+    period = storm_periods.get_period(store, period_code)
     snapshots = period["snapshots"]
     checks = period["checks"]
     resolved = sum(1 for check in checks if check["status"] in ("pass", "waived"))

@@ -14,6 +14,7 @@ from settlepoint import (
     storm_compliance_reports,
     storm_compliance_workflow,
     storm_investigations,
+    storm_periods,
 )
 from settlepoint.errors import DomainError
 from settlepoint.store import Store
@@ -117,17 +118,17 @@ def test_return_workflow_freeze_checks_signoff_submit(
 ) -> None:
     _seed(store)
     with pytest.raises(DomainError) as exc:
-        storm_compliance.create_period(
+        storm_periods.create_period(
             store, ACTOR, "BAD", "NORTH", "monthly", "2026-02-02", "2026-02-28", "2026-03-31"
         )
     assert exc.value.code == "invalid_input"
-    period = storm_compliance.create_period(
+    period = storm_periods.create_period(
         store, ACTOR, "RET26-02", "NORTH", "monthly", *FEB, "2026-03-31"
     )
     assert period["status"] == "draft"
     assert period["partial"] is True
     with pytest.raises(DomainError) as exc:
-        storm_compliance.create_period(
+        storm_periods.create_period(
             store, ACTOR, "RET26-02B", "NORTH", "monthly", *FEB, "2026-03-31"
         )
     assert exc.value.code == "conflict"
@@ -170,28 +171,28 @@ def test_return_workflow_freeze_checks_signoff_submit(
         store, "bob", "RET26-02", submitted_on="2026-04-02"
     )
     assert submitted["submitted_late"] is True
-    listed = storm_compliance.list_periods(store, "NORTH", status="submitted")
+    listed = storm_periods.list_periods(store, "NORTH", status="submitted")
     assert [row["code"] for row in listed] == ["RET26-02"]
 
 
 def test_supersede_and_replace_period(store: Store, plant: dict[str, object]) -> None:
     _seed(store)
-    storm_compliance.create_period(store, ACTOR, "RET1", "NORTH", "monthly", *FEB, "2026-03-31")
+    storm_periods.create_period(store, ACTOR, "RET1", "NORTH", "monthly", *FEB, "2026-03-31")
     storm_compliance_workflow.freeze_period(store, ACTOR, "RET1")
     superseded = storm_compliance_workflow.supersede_period(
         store, ACTOR, "RET1", note="late event found"
     )
     assert superseded["status"] == "superseded"
     assert len(superseded["snapshots"]) == 2
-    replacement = storm_compliance.create_period(
+    replacement = storm_periods.create_period(
         store, ACTOR, "RET2", "NORTH", "monthly", *FEB, "2026-03-31", supersedes="RET1"
     )
     assert replacement["status"] == "draft"
-    assert storm_compliance.get_period(store, "RET1")["superseded_by"] == "RET2"
+    assert storm_periods.get_period(store, "RET1")["superseded_by"] == "RET2"
     with pytest.raises(DomainError) as exc:
         storm_compliance_workflow.supersede_period(store, ACTOR, "RET1")
     assert exc.value.code == "conflict"
-    annual = storm_compliance.create_period(
+    annual = storm_periods.create_period(
         store, ACTOR, "RET26", "NORTH", "annual", "2026-01-01", "2026-12-31", "2027-01-31"
     )
     assert annual["kind"] == "annual"
@@ -302,7 +303,7 @@ def test_unclassified_and_empty_reports(store: Store, plant: dict[str, object]) 
     assert report["classification"] == "unclassified"
     assert report["spills_per_100mm"] is None
     assert report["partial"] is True
-    period = storm_compliance.create_period(
+    period = storm_periods.create_period(
         store, ACTOR, "RET1", "NORTH", "monthly", *FEB, "2026-03-31"
     )
     score = storm_compliance_reports.completeness_report(store, "RET1")
@@ -321,7 +322,7 @@ def test_storm_csv_datasets_export(
     store: Store, plant: dict[str, object], tmp_path: pathlib.Path
 ) -> None:
     _seed(store)
-    storm_compliance.create_period(store, ACTOR, "RET1", "NORTH", "monthly", *FEB, "2026-03-31")
+    storm_periods.create_period(store, ACTOR, "RET1", "NORTH", "monthly", *FEB, "2026-03-31")
     storm_compliance_workflow.freeze_period(store, ACTOR, "RET1")
     storm_investigations.open_investigation(
         store, ACTOR, "INV1", "OV4", "2026-02-10", "2026-02-20", owner="sam"
@@ -355,16 +356,16 @@ def test_validation_edges(store: Store, plant: dict[str, object]) -> None:
     assert corrected["rainfall_mm"] == 3.0
     assert len(storm_compliance.list_monitor_days(store, plant_code="NORTH")) == 1
     with pytest.raises(DomainError) as exc:
-        storm_compliance.create_period(store, ACTOR, "R1", "NORTH", "monthly", *FEB, "2026-02-27")
+        storm_periods.create_period(store, ACTOR, "R1", "NORTH", "monthly", *FEB, "2026-02-27")
     assert exc.value.code == "invalid_input"
     with pytest.raises(DomainError) as exc:
-        storm_compliance.create_period(
+        storm_periods.create_period(
             store, ACTOR, "R1", "NORTH", "annual", "2026-02-01", "2026-12-31", "2027-01-31"
         )
     assert exc.value.code == "invalid_input"
-    storm_compliance.create_period(store, ACTOR, "R1", "NORTH", "monthly", *FEB, "2026-03-31")
+    storm_periods.create_period(store, ACTOR, "R1", "NORTH", "monthly", *FEB, "2026-03-31")
     with pytest.raises(DomainError) as exc:
-        storm_compliance.create_period(
+        storm_periods.create_period(
             store,
             ACTOR,
             "R2",
@@ -398,7 +399,7 @@ def test_validation_edges(store: Store, plant: dict[str, object]) -> None:
 def test_freeze_without_catchments_and_default_dates(
     store: Store, plant: dict[str, object]
 ) -> None:
-    storm_compliance.create_period(store, ACTOR, "R1", "NORTH", "monthly", *FEB, "2026-03-31")
+    storm_periods.create_period(store, ACTOR, "R1", "NORTH", "monthly", *FEB, "2026-03-31")
     with pytest.raises(DomainError) as exc:
         storm_compliance_workflow.freeze_period(store, ACTOR, "R1")
     assert exc.value.code == "conflict"
@@ -434,7 +435,7 @@ def test_investigation_escalation_and_overdue_watchlist(
     )
     assert escalated["owner"] == "lee"
     storm_investigations.transition_investigation(store, ACTOR, "INV1", "investigating")
-    storm_compliance.create_period(store, ACTOR, "R1", "NORTH", "monthly", *FEB, "2026-03-31")
+    storm_periods.create_period(store, ACTOR, "R1", "NORTH", "monthly", *FEB, "2026-03-31")
     watch = storm_compliance_reports.watchlist(store, "NORTH", *FEB, as_of="2026-04-15")
     kinds = [item["kind"] for item in watch["items"]]
     assert "overdue_investigation" in kinds
@@ -488,23 +489,23 @@ def test_empty_plant_reports(store: Store, plant: dict[str, object]) -> None:
 def test_replacement_and_investigation_date_edges(store: Store, plant: dict[str, object]) -> None:
     _seed(store)
     with pytest.raises(DomainError) as exc:
-        storm_compliance.create_period(
+        storm_periods.create_period(
             store, ACTOR, "RX", "NORTH", "monthly", "2026-02-28", "2026-02-01", "2026-03-31"
         )
     assert exc.value.code == "invalid_input"
-    storm_compliance.create_period(
+    storm_periods.create_period(
         store, ACTOR, "RANN", "NORTH", "annual", "2026-01-01", "2026-12-31", "2027-01-31"
     )
     storm_compliance_workflow.supersede_period(store, ACTOR, "RANN")
     with pytest.raises(DomainError) as exc:
-        storm_compliance.create_period(
+        storm_periods.create_period(
             store, ACTOR, "RFEB", "NORTH", "monthly", *FEB, "2026-03-31", supersedes="RANN"
         )
     assert exc.value.code == "conflict"
-    storm_compliance.create_period(store, ACTOR, "RFEB", "NORTH", "monthly", *FEB, "2026-03-31")
+    storm_periods.create_period(store, ACTOR, "RFEB", "NORTH", "monthly", *FEB, "2026-03-31")
     storm_compliance_workflow.supersede_period(store, ACTOR, "RFEB")
     with pytest.raises(DomainError) as exc:
-        storm_compliance.create_period(
+        storm_periods.create_period(
             store,
             ACTOR,
             "RMAR",

@@ -6,7 +6,7 @@ from datetime import date
 
 import pytest
 
-from settlepoint import permit_accuracy, permit_percentile, permit_terms
+from settlepoint import permit_accuracy, permit_alerts, permit_percentile, permit_terms
 from settlepoint.errors import DomainError
 from settlepoint.store import Store
 from tests.conftest import ACTOR, seed_active_permit_term, seed_weekly_effluent
@@ -132,27 +132,27 @@ def test_headroom_without_run_is_partial(store: Store, plant: dict[str, object])
 def test_alert_acknowledge_resolve(store: Store, plant: dict[str, object]) -> None:
     _setup_run(store, limit=25.0, level=22.5)
     permit_percentile.create_run(store, ACTOR, "R2", "T1", as_of="2026-02-19", alert_code="A1")
-    open_alerts = permit_accuracy.list_alerts(store, status="open")
+    open_alerts = permit_alerts.list_alerts(store, status="open")
     assert [row["code"] for row in open_alerts] == ["A1"]
-    acknowledged = permit_accuracy.set_alert_status(
+    acknowledged = permit_alerts.set_alert_status(
         store, ACTOR, "A1", "acknowledged", "2026-02-20", "investigating"
     )
     assert acknowledged["acknowledged_by"] == ACTOR
     assert acknowledged["acknowledged_on"] == "2026-02-20"
-    resolved = permit_accuracy.set_alert_status(store, ACTOR, "A1", "resolved", "2026-02-25")
+    resolved = permit_alerts.set_alert_status(store, ACTOR, "A1", "resolved", "2026-02-25")
     assert resolved["resolved_on"] == "2026-02-25"
     with pytest.raises(DomainError):
-        permit_accuracy.set_alert_status(store, ACTOR, "A1", "acknowledged", "2026-02-26")
-    assert permit_accuracy.list_alerts(store, level="watch")[0]["code"] == "A1"
+        permit_alerts.set_alert_status(store, ACTOR, "A1", "acknowledged", "2026-02-26")
+    assert permit_alerts.list_alerts(store, level="watch")[0]["code"] == "A1"
 
 
 def test_alert_summary_counts(store: Store, plant: dict[str, object]) -> None:
     _setup_run(store, limit=25.0, level=22.5)
     permit_percentile.create_run(store, ACTOR, "R2", "T1", as_of="2026-02-19", alert_code="A1")
-    summary = permit_accuracy.alert_summary(store)
+    summary = permit_alerts.alert_summary(store)
     assert summary["alerts"] == 1
     assert summary["open"] == 1
     assert summary["by_level"] == {"watch": 1, "warning": 0, "critical": 0}
     assert summary["by_status"] == {"open": 1, "acknowledged": 0, "resolved": 0}
     assert summary["oldest_open"] == {"code": "A1", "raised_on": "2026-02-19"}
-    assert permit_accuracy.alert_summary(store, "SOUTH")["partial"] is True
+    assert permit_alerts.alert_summary(store, "SOUTH")["partial"] is True
