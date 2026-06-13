@@ -1,7 +1,7 @@
 """Storm compliance reporting across catchments and periods.
 
 Live reports recompute from overflow events and monitor days; the
-frozen return in ``storm_compliance`` is the submitted record.
+frozen return in ``storm_periods`` is the submitted record.
 Rainfall adjustment divides spills by the rain that actually fell
 on the catchment, so a wet year is not judged like a dry one, and
 completeness scoring states how much of a return rests on measured

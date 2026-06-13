@@ -1,15 +1,14 @@
-"""Storm overflow compliance returns: targets, periods, snapshots.
+"""Storm overflow compliance: targets, monitor days, measurement.
 
 ``spill_compliance`` answers a live question over overflow events;
-this module owns the return that is actually submitted. A target
-states, per catchment and effective period, the spill count,
-duration and dry-weather spill count a return is judged against.
-Freezing a return period snapshots every catchment of the plant
-exactly as measured then, so later event edits cannot move a
-prepared or submitted return. Monitor days carry the rainfall and
-event-duration uptime behind each snapshot: a completeness score
-below the stated floor makes the snapshot partial, never silently
-complete. Checklist, sign-off and dry-spill investigations live in
+this module owns what a return is judged against and how a
+catchment window is measured. A target states, per catchment and
+effective period, the spill count, duration and dry-weather spill
+count a return is judged against. Monitor days carry the rainfall
+and event-duration uptime behind each snapshot: a completeness
+score below the stated floor makes the snapshot partial, never
+silently complete. Return periods live in ``storm_periods``;
+checklist, sign-off and dry-spill investigations in
 ``storm_compliance_workflow``; cross-catchment reporting in
 ``storm_compliance_reports``.
 """
@@ -25,8 +24,6 @@ from settlepoint.network import get_catchment
 from settlepoint.store import Store, require_actor
 
 Row = dict[str, Any]
-PERIOD_KINDS = ("monthly", "annual")
-PERIOD_STATUSES = ("draft", "prepared", "signed_off", "submitted", "superseded")
 CLASSIFICATIONS = ("compliant", "at_risk", "breach", "unclassified")
 GAUGE_STATUSES = ("ok", "degraded", "offline")
 # A return whose monitors covered less than this share of the period
@@ -36,9 +33,6 @@ COMPLETENESS_FLOOR_PCT = 90.0
 # though it has not breached yet.
 AT_RISK_SHARE = 0.8
 TARGET_REGISTRY = entities.Registry("storm_targets", "storm target", "storm_target")
-PERIOD_REGISTRY = entities.Registry(
-    "storm_return_periods", "storm return period", "storm_return_period"
-)
 
 
 def classify(spills: int, duration_hours: float, dry_spills: int, target: Row | None) -> str:
