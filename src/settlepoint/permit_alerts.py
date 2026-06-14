@@ -48,7 +48,7 @@ def set_alert_status(
     code: str,
     status: str,
     on_date: str | None = None,
-    note: str = "",
+    alert_note: str = "",
 ) -> Row:
     """Acknowledge or resolve an alert, stamping who and when."""
     actor = require_actor(actor)
@@ -63,13 +63,13 @@ def set_alert_status(
             store.execute(
                 "UPDATE permit_forecast_alerts SET status = ?, acknowledged_by = ?,"
                 " acknowledged_on = ?, note = ? WHERE code = ?",
-                (status, actor, day.isoformat(), specs.optional_text(note, "note"), code),
+                (status, actor, day.isoformat(), specs.optional_text(alert_note, "note"), code),
             )
         else:
             store.execute(
                 "UPDATE permit_forecast_alerts SET status = ?, resolved_on = ?,"
                 " note = ? WHERE code = ?",
-                (status, day.isoformat(), specs.optional_text(note, "note"), code),
+                (status, day.isoformat(), specs.optional_text(alert_note, "note"), code),
             )
         store.audit(actor, "status", "permit_forecast_alert", code, f"{alert['status']}->{status}")
     return store.fetch_code("permit_forecast_alerts", "permit forecast alert", code)
