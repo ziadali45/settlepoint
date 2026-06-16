@@ -4,15 +4,9 @@ from __future__ import annotations
 
 import pytest
 
-from settlepoint import (
-    odour,
-    odour_dispersion,
-    odour_mitigations,
-    odour_receptors,
-    odour_reports,
-    plants,
-)
+from settlepoint import odour, odour_dispersion, odour_mitigations, odour_receptors, odour_reports
 from settlepoint.errors import DomainError
+from settlepoint.plants import create_plant
 from settlepoint.store import Store
 from tests.conftest import ACTOR
 
@@ -87,7 +81,7 @@ def test_run_and_mitigation_compare(store: Store, plant: dict[str, object]) -> N
 
 def test_run_refusals(store: Store, plant: dict[str, object]) -> None:
     _seed(store)
-    plants.create_plant(store, ACTOR, "SOUTH", "South Works", 10000.0)
+    create_plant(store, ACTOR, "SOUTH", "South Works", 10000.0)
     odour_receptors.create_receptor(store, ACTOR, "FAR", "SOUTH", "Far", "school", 300.0, 0.0, 1.0)
     with pytest.raises(DomainError) as exc:
         odour_dispersion.run_dispersion(store, ACTOR, "R2", "INLET", "FAR", "WEST", "2026-03-01")

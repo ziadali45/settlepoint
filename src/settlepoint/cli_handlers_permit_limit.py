@@ -97,6 +97,6 @@ PERMIT_LIMIT_HANDLERS: dict[str, Handler] = {
         "code",
         "status",
         on_date="on_date",
-        note="note",
+        alert_note="note",
     ),
 }
