@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.11.3
+
+- SQL identifiers in receiving-water inserts and lab SLA breach
+  grouping now come from closed allowlists. Oversized modules
+  split at their seams with no behaviour change: transfer backup,
+  DBP investigations, pump tariffs, hydro-calibration points,
+  permit alerts, storm return periods, odour receptors and the
+  rehabilitation scoring model each live in their own module.
+  An EditorConfig mirrors the enforced formatting, and the
+  coverage floor rises to 98.0 after a full-suite measurement
+  of 98.08%.
+
 ## 0.11.2
 
 - Shared test seeding and scenario helpers in conftest, shared
