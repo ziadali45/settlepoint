@@ -118,7 +118,8 @@ and `requirements-build.lock`.
      modelling (`hydraulics`), hydraulic model calibration against
      field observations (`calibration`, reporting in
      `calibration_report`), whole-model hydraulic calibration
-     register, events and points (`hydro_cal`), Nash-Sutcliffe/
+     register and events (`hydro_cal`, points and accept/void in
+     `hydro_cal_points`), Nash-Sutcliffe/
      RMSE/bias metrics and confidence grading
      (`hydro_cal_metrics`), parameter adjustments and
      recalibration tasks (`hydro_cal_adjustments`), confidence,
@@ -237,8 +238,9 @@ and `requirements-build.lock`.
      quality tiers and supply schemes (`reuse_tiers`, assessments
      in `reuse_quality`, incidents in `reuse_incidents`,
      reporting in `reuse_reports`), pump-station energy
-     optimisation (`pump_energy`, runs in `pump_optimisation`,
-     reporting in `pump_energy_reports`), chemical supply
+     optimisation (`pump_energy`, tariff windows in
+     `pump_tariffs`, runs in `pump_optimisation`, reporting in
+     `pump_energy_reports`), chemical supply
      resilience (`chem_supply`, cover/reorder/risk in
      `chem_supply_risk`, reporting in `chem_supply_reports`),
      odour dispersion screening
@@ -258,8 +260,9 @@ and `requirements-build.lock`.
      `lab_uncertainty`, reporting in `lab_method_reports`),
      storm overflow compliance returns with effective-dated
      catchment targets, monitor days and frozen snapshots
-     (`storm_compliance`, preparation checklist, sign-off and
-     submission in `storm_compliance_workflow`, dry-spill cases
+     (`storm_compliance`, return periods in `storm_periods`,
+     preparation checklist, sign-off and submission in
+     `storm_compliance_workflow`, dry-spill cases
      in `storm_investigations`, reporting in
      `storm_compliance_reports`), carbon accounting depth:
      versioned emission factors (`carbon_factors`), annual
@@ -272,7 +275,8 @@ and `requirements-build.lock`.
      before/after verification in `cleansing_packages`), and
      disinfection byproduct species results, locational running
      annual averages, formation correlation and exceedance
-     investigations (`dbp`), with summary/trend/compare/watchlist
+     investigations (`dbp`, investigations in
+     `dbp_investigations`), with summary/trend/compare/watchlist
      reporting for both in `sediment_dbp_reports`, and
      whole-effluent toxicity programmes, tests and dilution
      series (`toxicity`), LC50/EC50 interpolation, NOEC/LOEC
@@ -296,7 +300,8 @@ and `requirements-build.lock`.
      (`permit_terms`), log-trend percentile forecasting with
      breach-risk bands (`permit_percentile`), and
      forecast-versus-actual accuracy, headroom and risk-register
-     reporting with threshold alerts (`permit_accuracy`).
+     reporting (`permit_accuracy`, threshold alerts in
+     `permit_alerts`).
      Shared summary, monthly-trend and
      plant-ranking shapes for the daily-reading modules live in
      `ranking`, so league-table rules (unmeasured plants last,
@@ -314,8 +319,9 @@ and `requirements-build.lock`.
      classification tables in `permissions_handlers` and
      `permissions_handlers_programmes`).
    - Cross-entity reports and the operations digest (`reports`),
-     JSON export/import and backup/restore (`transfer`, bundle
-     schema in `transfer_schema`), CSV dataset
+     JSON export/import (`transfer`, bundle schema in
+     `transfer_schema`, backup/restore in `transfer_backup`),
+     CSV dataset
      exports (`csv_export`, datasets in `csv_datasets_process`,
      `csv_datasets_network`, `csv_datasets_operations`,
      `csv_datasets_resilience`, `csv_datasets_trade_charging`,
