@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from settlepoint import csv_export, transfer
+from settlepoint import csv_export, transfer, transfer_import
 from settlepoint.cli import main
 from settlepoint.store import SCHEMA_VERSION, Store
 from tests.conftest import ACTOR, CliRunner
@@ -187,7 +187,7 @@ def test_sediment_dbp_export_import_csv(
     assert len(bundle["data"]["dbp_locations"]) == 1
     assert len(bundle["data"]["dbp_results"]) == 4
     with Store(tmp_path / "imported.db") as other:
-        result = transfer.import_bundle(other, ACTOR, bundle)
+        result = transfer_import.import_bundle(other, ACTOR, bundle)
         assert result["failure_count"] == 0
         assert result["imported"]["sediment_surveys"] == 4
         assert result["imported"]["dbp_results"] == 4

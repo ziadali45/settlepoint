@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from settlepoint import csv_export, transfer
+from settlepoint import csv_export, transfer, transfer_import
 from settlepoint.cli import main
 from settlepoint.permissions import required_role
 from settlepoint.store import Store
@@ -156,7 +156,7 @@ def test_toxicity_csv_and_transfer(store: Store, plant: dict[str, object], tmp_p
     assert len(bundle["data"]["toxicity_dilutions"]) == 16
     assert len(bundle["data"]["toxicity_retests"]) == 1
     with Store(tmp_path / "imported.db") as imported:
-        result = transfer.import_bundle(imported, ACTOR, bundle)
+        result = transfer_import.import_bundle(imported, ACTOR, bundle)
         assert result["failure_count"] == 0
         assert result["imported"]["toxicity_tests"] == 3
         assert result["imported"]["toxicity_dilutions"] == 16

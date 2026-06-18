@@ -4,7 +4,14 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from settlepoint import csv_export, lab_capacity, lab_methods, lab_uncertainty, transfer
+from settlepoint import (
+    csv_export,
+    lab_capacity,
+    lab_methods,
+    lab_uncertainty,
+    transfer,
+    transfer_import,
+)
 from settlepoint.store import Store
 from tests.conftest import ACTOR, CliRunner
 from tests.conftest import cli_command as _run
@@ -145,7 +152,7 @@ def test_lab_export_import_csv_round_trip(
     assert bundle["data"]["lab_resources"][0]["code"] == "BENCH1"
     assert bundle["data"]["lab_methods"][0]["code"] == "M1"
     with Store(tmp_path / "imported.db") as other:
-        result = transfer.import_bundle(other, ACTOR, bundle)
+        result = transfer_import.import_bundle(other, ACTOR, bundle)
         assert result["failure_count"] == 0
         assert result["imported"]["lab_capacity_days"] == 1
         assert result["imported"]["lab_validation_studies"] == 1
