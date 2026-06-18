@@ -319,8 +319,9 @@ and `requirements-build.lock`.
      classification tables in `permissions_handlers` and
      `permissions_handlers_programmes`).
    - Cross-entity reports and the operations digest (`reports`),
-     JSON export/import (`transfer`, bundle schema in
-     `transfer_schema`, backup/restore in `transfer_backup`),
+     JSON export/import (`transfer`, import in `transfer_import`,
+     bundle schema in `transfer_schema`, backup/restore in
+     `transfer_backup`),
      CSV dataset
      exports (`csv_export`, datasets in `csv_datasets_process`,
      `csv_datasets_network`, `csv_datasets_operations`,

@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from settlepoint import plants, transfer, transfer_backup
+from settlepoint import plants, transfer_backup, transfer_import
 from settlepoint.errors import DomainError
 from settlepoint.store import Store
 from tests.conftest import ACTOR
@@ -27,12 +27,12 @@ def _corrupt_freelist_header(path: Path) -> None:
 def test_import_bundle_must_be_object_and_rows_complete(tmp_path: Path) -> None:
     with Store(tmp_path / "b.db") as target:
         with pytest.raises(DomainError) as exc:
-            transfer.import_bundle(target, ACTOR, ["not", "a", "bundle"])
+            transfer_import.import_bundle(target, ACTOR, ["not", "a", "bundle"])
         assert exc.value.code == "invalid_input"
         assert exc.value.message == "bundle: must be a JSON object"
         # A row missing columns is a reported partial failure, and
         # the missing fields are named in schema order.
-        result = transfer.import_bundle(
+        result = transfer_import.import_bundle(
             target,
             ACTOR,
             {
@@ -56,13 +56,13 @@ def test_import_bundle_must_be_object_and_rows_complete(tmp_path: Path) -> None:
 def test_read_import_missing_and_malformed_file(tmp_path: Path) -> None:
     with Store(tmp_path / "b.db") as target:
         with pytest.raises(DomainError) as exc:
-            transfer.read_import(target, ACTOR, tmp_path / "missing.json")
+            transfer_import.read_import(target, ACTOR, tmp_path / "missing.json")
         assert exc.value.code == "not_found"
         assert exc.value.message == f"import file {tmp_path / 'missing.json'} does not exist"
         broken = tmp_path / "broken.json"
         broken.write_text("{not json", encoding="utf-8")
         with pytest.raises(DomainError) as exc:
-            transfer.read_import(target, ACTOR, broken)
+            transfer_import.read_import(target, ACTOR, broken)
         assert exc.value.code == "invalid_input"
         assert exc.value.message.startswith("bundle: not valid JSON:")
 
