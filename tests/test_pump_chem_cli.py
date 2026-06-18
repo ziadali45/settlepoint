@@ -9,7 +9,7 @@ from typing import Any
 
 import pytest
 
-from settlepoint import csv_export, pump_optimisation, transfer
+from settlepoint import csv_export, pump_optimisation, transfer, transfer_import
 from settlepoint.cli import main
 from settlepoint.store import Store
 from tests.conftest import ACTOR
@@ -277,7 +277,7 @@ def test_transfer_round_trip_and_csv(
     assert len(bundle["data"]["chem_supply_contracts"]) == 3
     assert len(bundle["data"]["chem_supply_deliveries"]) == 3
     with Store(tmp_path / "imported.db") as imported:
-        result = transfer.import_bundle(imported, ACTOR, bundle)
+        result = transfer_import.import_bundle(imported, ACTOR, bundle)
         assert result["failure_count"] == 0
         assert result["imported"]["pump_optimisation_runs"] == 1
         assert result["imported"]["chem_suppliers"] == 2
