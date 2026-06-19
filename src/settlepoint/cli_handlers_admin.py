@@ -21,6 +21,7 @@ from settlepoint import (
     specs,
     transfer,
     transfer_backup,
+    transfer_import,
 )
 from settlepoint.cli_support import (
     Handler,
@@ -253,7 +254,7 @@ ADMIN_HANDLERS: dict[str, Handler] = {
     "export_csv": call(
         csv_export.export_csv, "dataset", "path", plant_code="plant", since="since", until="until"
     ),
-    "import": call_negative(transfer.read_import, "partial", "actor", "path"),
+    "import": call_negative(transfer_import.read_import, "partial", "actor", "path"),
     "backup": call(transfer_backup.backup_database, "path"),
     "restore": restore,
 }
