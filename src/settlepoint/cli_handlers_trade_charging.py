@@ -2,7 +2,12 @@
 
 from __future__ import annotations
 
-from settlepoint import trade_adjustments, trade_charging, trade_charging_reports
+from settlepoint import (
+    trade_adjustments,
+    trade_charging,
+    trade_charging_reports,
+    trade_charging_strength,
+)
 from settlepoint.cli_support import Handler, call, call_negative, money
 from settlepoint.trade_charging_forecast import forecast_charge, tariff_what_if
 
@@ -49,7 +54,7 @@ TRADE_CHARGING_HANDLERS: dict[str, Handler] = {
         trade_charging.campaign_progress, "partial", "code"
     ),
     "trade_charging_strength_profile": call_negative(
-        trade_charging.strength_profile, "partial", "consent", "period_start", "period_end"
+        trade_charging_strength.strength_profile, "partial", "consent", "period_start", "period_end"
     ),
     "trade_charging_adjustment_add": call(
         trade_adjustments.create_adjustment,
