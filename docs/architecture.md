@@ -148,7 +148,8 @@ and `requirements-build.lock`.
      `cli_handlers_resilience`.
    - Trade-effluent consents, strength limits and discharge compliance
      (`trade`), strength-based consent charging (`charging`),
-     sampling campaigns and charging summary (`trade_charging`),
+     sampling campaigns (`trade_charging`), strength profiles and
+     charging summary (`trade_charging_strength`),
      adjustment notes and reconciliations (`trade_adjustments`),
      forecasts and tariff what-ifs (`trade_charging_forecast`),
      tariff comparisons, arrears, trend, watchlist and
