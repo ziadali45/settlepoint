@@ -156,7 +156,11 @@ TRADE_CHARGING_HANDLERS.update(
             "customer",
         ),
         "trade_charging_summary": call_negative(
-            trade_charging.charging_summary, "partial", "plant", "period_start", "period_end"
+            trade_charging_strength.charging_summary,
+            "partial",
+            "plant",
+            "period_start",
+            "period_end",
         ),
     }
 )
