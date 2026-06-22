@@ -90,14 +90,14 @@ SLUDGE_LOGISTICS_HANDLERS: dict[str, Handler] = {
         "status",
     ),
     f"{P}_availability_set": call(
-        sludge_logistics.set_availability,
+        sludge_vehicles.set_availability,
         "actor",
         "code",
         "vehicle",
         "available_on",
         "loads_available",
     ),
-    f"{P}_availability_list": call(sludge_logistics.list_availability, "vehicle", "since", "until"),
+    f"{P}_availability_list": call(sludge_vehicles.list_availability, "vehicle", "since", "until"),
     f"{P}_run_create": call(
         sludge_logistics_runs.create_run,
         "actor",

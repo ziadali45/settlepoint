@@ -118,7 +118,7 @@ def fleet_schedule(store: Store, week_start: str, vehicle_code: str | None = Non
     if vehicle_code:
         wanted = sludge_vehicles.get_vehicle(store, vehicle_code)
         vehicles = [v for v in vehicles if v["code"] == wanted["code"]]
-    slots = sludge_logistics.availability_by_day(store, vehicles, days)
+    slots = sludge_vehicles.availability_by_day(store, vehicles, days)
     rows = store.query_all(
         "SELECT a.vehicle_code, a.scheduled_on, a.load_code, a.wet_tonnes,"
         " a.cost_cents, b.plant_code AS batch_plant_code"
