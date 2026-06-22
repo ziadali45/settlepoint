@@ -4,7 +4,14 @@ from __future__ import annotations
 
 import pytest
 
-from settlepoint import billing, charging, trade, trade_adjustments, trade_charging
+from settlepoint import (
+    billing,
+    charging,
+    trade,
+    trade_adjustments,
+    trade_charging,
+    trade_charging_strength,
+)
 from settlepoint.errors import DomainError
 from settlepoint.store import Store
 from tests.conftest import ACTOR
@@ -158,14 +165,14 @@ def test_grab_campaign_and_strength_profile(store: Store, consent: dict[str, obj
         sample_bod_mg_l=260.0,
         sample_ss_mg_l=340.0,
     )
-    profile = trade_charging.strength_profile(store, "TE1", "2026-03-01", "2026-03-31")
+    profile = trade_charging_strength.strength_profile(store, "TE1", "2026-03-01", "2026-03-31")
     assert profile["campaign_samples"] == 1
     assert profile["campaign_mean_bod_mg_l"] == 260.0
     assert profile["result_mean_bod_mg_l"] == 350.0
     assert profile["result_mean_ss_mg_l"] == 300.0
     assert profile["latest_strength_on"] == "2026-03-03"
     assert profile["partial"] is False
-    empty = trade_charging.strength_profile(store, "TE1", "2026-06-01", "2026-06-30")
+    empty = trade_charging_strength.strength_profile(store, "TE1", "2026-06-01", "2026-06-30")
     assert empty["latest_strength_on"] is None
     assert empty["partial"] is True
 

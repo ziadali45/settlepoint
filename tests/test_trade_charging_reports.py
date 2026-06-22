@@ -4,7 +4,15 @@ from __future__ import annotations
 
 import pytest
 
-from settlepoint import billing, charging, payments, trade, trade_charging, trade_charging_reports
+from settlepoint import (
+    billing,
+    charging,
+    payments,
+    trade,
+    trade_charging,
+    trade_charging_reports,
+    trade_charging_strength,
+)
 from settlepoint.errors import DomainError
 from settlepoint.store import Store
 from settlepoint.trade_charging_forecast import forecast_charge, tariff_what_if
@@ -182,7 +190,7 @@ def test_charging_summary(seeded: Store) -> None:
     trade_charging.record_sample(
         seeded, ACTOR, "S1", "CAMP1", "2026-03-05", 4, 24.0, sample_bod_mg_l=300.0
     )
-    summary = trade_charging.charging_summary(seeded, "NORTH", "2026-03-01", "2026-04-30")
+    summary = trade_charging_strength.charging_summary(seeded, "NORTH", "2026-03-01", "2026-04-30")
     assert summary["invoiced_cents"] == 181250
     assert summary["draft_cents"] == 30000
     assert summary["surcharge_cents"] == 34250
@@ -192,7 +200,7 @@ def test_charging_summary(seeded: Store) -> None:
     assert summary["missing_samples"] == 1
     assert summary["reconciliations"] == 0
     assert summary["partial"] is True
-    empty = trade_charging.charging_summary(seeded, None, "2026-06-01", "2026-06-30")
+    empty = trade_charging_strength.charging_summary(seeded, None, "2026-06-01", "2026-06-30")
     assert empty["draft_cents"] == 0
     assert empty["partial"] is False
 

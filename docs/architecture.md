@@ -148,7 +148,8 @@ and `requirements-build.lock`.
      `cli_handlers_resilience`.
    - Trade-effluent consents, strength limits and discharge compliance
      (`trade`), strength-based consent charging (`charging`),
-     sampling campaigns and charging summary (`trade_charging`),
+     sampling campaigns (`trade_charging`), strength profiles and
+     charging summary (`trade_charging_strength`),
      adjustment notes and reconciliations (`trade_adjustments`),
      forecasts and tariff what-ifs (`trade_charging_forecast`),
      tariff comparisons, arrears, trend, watchlist and
@@ -319,8 +320,9 @@ and `requirements-build.lock`.
      classification tables in `permissions_handlers` and
      `permissions_handlers_programmes`).
    - Cross-entity reports and the operations digest (`reports`),
-     JSON export/import (`transfer`, bundle schema in
-     `transfer_schema`, backup/restore in `transfer_backup`),
+     JSON export/import (`transfer`, import in `transfer_import`,
+     bundle schema in `transfer_schema`, backup/restore in
+     `transfer_backup`),
      CSV dataset
      exports (`csv_export`, datasets in `csv_datasets_process`,
      `csv_datasets_network`, `csv_datasets_operations`,

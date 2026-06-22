@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from settlepoint import csv_export, transfer
+from settlepoint import csv_export, transfer, transfer_import
 from settlepoint.store import Store
 from tests.conftest import CliRunner, seed_commands, seed_network_cli
 from tests.conftest import cli_command as _run
@@ -62,7 +62,7 @@ def test_transfer_and_csv_round_trip(cli_ok: CliRunner, db: str, tmp_path: Path)
         result = csv_export.export_csv(store, "resilience_assessments", assessments)
         assert result["rows"] == 1
     with Store(tmp_path / "imported.db") as imported:
-        outcome = transfer.import_bundle(imported, "alice", bundle)
+        outcome = transfer_import.import_bundle(imported, "alice", bundle)
         assert outcome["partial"] is False
         assert imported.exists("resilience_assessments", "RA1")
         assert imported.exists("cctv_surveys", "S1")

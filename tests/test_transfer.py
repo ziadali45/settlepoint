@@ -29,6 +29,7 @@ from settlepoint import (
     trade,
     transfer,
     transfer_backup,
+    transfer_import,
 )
 from settlepoint.errors import DomainError
 from settlepoint.store import Store
@@ -51,7 +52,7 @@ def test_export_import_round_trip(tmp_path: Path) -> None:
         bundle = transfer.export_bundle(source)
     assert bundle["format"] == "settlepoint-export"
     with Store(tmp_path / "b.db") as target:
-        result = transfer.import_bundle(target, ACTOR, bundle)
+        result = transfer_import.import_bundle(target, ACTOR, bundle)
         assert result["partial"] is False
         assert result["failure_count"] == 0
         assert plants.get_plant(target, "NORTH")["name"] == "North Works"
@@ -74,7 +75,7 @@ def test_import_partial_reports_bad_rows(tmp_path: Path) -> None:
     )
     bundle["data"]["customers"].append({"code": "BAD", "surprise": True})
     with Store(tmp_path / "b.db") as target:
-        result = transfer.import_bundle(target, ACTOR, bundle)
+        result = transfer_import.import_bundle(target, ACTOR, bundle)
         assert result["partial"] is True
         assert result["failure_count"] == 2
         # Good rows still landed.
@@ -84,15 +85,15 @@ def test_import_partial_reports_bad_rows(tmp_path: Path) -> None:
 def test_import_rejects_wrong_format_and_unknown_tables(tmp_path: Path) -> None:
     with Store(tmp_path / "b.db") as target:
         with pytest.raises(DomainError):
-            transfer.import_bundle(target, ACTOR, {"format": "other"})
+            transfer_import.import_bundle(target, ACTOR, {"format": "other"})
         with pytest.raises(DomainError):
-            transfer.import_bundle(
+            transfer_import.import_bundle(
                 target,
                 ACTOR,
                 {"format": "settlepoint-export", "format_version": 1, "data": {"secrets": []}},
             )
         with pytest.raises(DomainError):
-            transfer.import_bundle(
+            transfer_import.import_bundle(
                 target, None, {"format": "settlepoint-export", "format_version": 1, "data": {}}
             )
 
@@ -100,7 +101,7 @@ def test_import_rejects_wrong_format_and_unknown_tables(tmp_path: Path) -> None:
 def test_import_validates_bundle_against_export_schema(tmp_path: Path) -> None:
     base = {"format": "settlepoint-export", "format_version": 1, "data": {}}
     with Store(tmp_path / "b.db") as target:
-        assert transfer.import_bundle(target, ACTOR, dict(base))["imported_rows"] == 0
+        assert transfer_import.import_bundle(target, ACTOR, dict(base))["imported_rows"] == 0
         invalid_bundles = [
             {**base, "format_version": "1"},
             {**base, "app_version": 3},
@@ -112,11 +113,11 @@ def test_import_validates_bundle_against_export_schema(tmp_path: Path) -> None:
         ]
         for bundle in invalid_bundles:
             with pytest.raises(DomainError) as excinfo:
-                transfer.import_bundle(target, ACTOR, bundle)
+                transfer_import.import_bundle(target, ACTOR, bundle)
             assert excinfo.value.code == "invalid_input"
         # The explicit version refusal still fires before schema checks.
         with pytest.raises(DomainError, match="unsupported"):
-            transfer.import_bundle(target, ACTOR, {**base, "format_version": 2})
+            transfer_import.import_bundle(target, ACTOR, {**base, "format_version": 2})
 
 
 def test_write_and_read_export_file(tmp_path: Path) -> None:
@@ -128,7 +129,7 @@ def test_write_and_read_export_file(tmp_path: Path) -> None:
     assert stat.S_IMODE(path.stat().st_mode) == 0o600
     assert json.loads(path.read_text())["format"] == "settlepoint-export"
     with Store(tmp_path / "b.db") as target:
-        result = transfer.read_import(target, ACTOR, path)
+        result = transfer_import.read_import(target, ACTOR, path)
         assert result["partial"] is False
 
 
@@ -167,7 +168,7 @@ def test_network_export_import_round_trip(tmp_path: Path) -> None:
         bundle = transfer.export_bundle(source)
     assert bundle["data"]["catchments"][0]["code"] == "NE"
     with Store(tmp_path / "b.db") as target:
-        result = transfer.import_bundle(target, ACTOR, bundle)
+        result = transfer_import.import_bundle(target, ACTOR, bundle)
         assert result["partial"] is False
         assert result["imported"]["pipe_segments"] == 1
         assert result["imported"]["overflow_events"] == 1
@@ -194,7 +195,7 @@ def test_sludge_energy_export_import_round_trip(tmp_path: Path) -> None:
         energy.record_reading(source, ACTOR, "ELEC1", "2026-03-01", 12000.0)
         bundle = transfer.export_bundle(source)
     with Store(tmp_path / "b.db") as target:
-        result = transfer.import_bundle(target, ACTOR, bundle)
+        result = transfer_import.import_bundle(target, ACTOR, bundle)
         assert result["partial"] is False
         assert result["imported"]["sludge_batches"] == 1
         assert result["imported"]["energy_readings"] == 1
@@ -224,7 +225,7 @@ def test_trade_consent_export_import_round_trip(tmp_path: Path) -> None:
         trade.add_discharge_result(source, ACTOR, "TE1", "2026-03-01", "cod", 800.0, "mg/L")
         bundle = transfer.export_bundle(source)
     with Store(tmp_path / "b.db") as target:
-        result = transfer.import_bundle(target, ACTOR, bundle)
+        result = transfer_import.import_bundle(target, ACTOR, bundle)
         assert result["partial"] is False
         assert result["imported"]["trade_consents"] == 1
         assert result["imported"]["consent_results"] == 1
@@ -245,7 +246,7 @@ def test_sampling_export_import_round_trip(tmp_path: Path) -> None:
         sampling.record_custody(source, ACTOR, "S1", "sam", "lab", "2026-03-01T12:00:00Z")
         bundle = transfer.export_bundle(source)
     with Store(tmp_path / "b.db") as target:
-        result = transfer.import_bundle(target, ACTOR, bundle)
+        result = transfer_import.import_bundle(target, ACTOR, bundle)
         assert result["partial"] is False
         assert result["imported"]["sampling_schedules"] == 1
         assert result["imported"]["custody_events"] == 1
@@ -265,7 +266,7 @@ def test_renewal_certification_export_import_round_trip(tmp_path: Path) -> None:
         )
         bundle = transfer.export_bundle(source)
     with Store(tmp_path / "b.db") as target:
-        result = transfer.import_bundle(target, ACTOR, bundle)
+        result = transfer_import.import_bundle(target, ACTOR, bundle)
         assert result["partial"] is False
         assert result["imported"]["permit_renewals"] == 1
         assert result["imported"]["operator_certifications"] == 1
@@ -279,7 +280,7 @@ def test_manifest_export_import_round_trip(tmp_path: Path) -> None:
         manifests.create_manifest(source, ACTOR, "MAN1", "SB1", "Haul Co", "Landfill")
         bundle = transfer.export_bundle(source)
     with Store(tmp_path / "b.db") as target:
-        result = transfer.import_bundle(target, ACTOR, bundle)
+        result = transfer_import.import_bundle(target, ACTOR, bundle)
         assert result["partial"] is False
         assert result["imported"]["sludge_manifests"] == 1
         assert manifests.get_manifest(target, "MAN1")["carrier"] == "Haul Co"
@@ -294,7 +295,7 @@ def test_tariff_period_export_import_round_trip(tmp_path: Path) -> None:
         )
         bundle = transfer.export_bundle(source)
     with Store(tmp_path / "b.db") as target:
-        result = transfer.import_bundle(target, ACTOR, bundle)
+        result = transfer_import.import_bundle(target, ACTOR, bundle)
         assert result["partial"] is False
         assert result["imported"]["energy_tariff_periods"] == 1
         assert energy.list_tariff_periods(target, "ELEC1")[0]["code"] == "TP1"
@@ -306,7 +307,7 @@ def test_actor_roles_export_import_round_trip(tmp_path: Path) -> None:
         permissions.set_role(source, ACTOR, "bob", "viewer")
         bundle = transfer.export_bundle(source)
     with Store(tmp_path / "b.db") as target:
-        result = transfer.import_bundle(target, ACTOR, bundle)
+        result = transfer_import.import_bundle(target, ACTOR, bundle)
         assert result["partial"] is False
         assert result["imported"]["actor_roles"] == 2
         assert permissions.role_of(target, "bob") == "viewer"
@@ -319,7 +320,7 @@ def test_dosing_targets_export_import_round_trip(tmp_path: Path) -> None:
         dosing.set_dosing_target(source, ACTOR, "NORTH", "FECL3", 10.0)
         bundle = transfer.export_bundle(source)
     with Store(tmp_path / "b.db") as target:
-        result = transfer.import_bundle(target, ACTOR, bundle)
+        result = transfer_import.import_bundle(target, ACTOR, bundle)
         assert result["partial"] is False
         assert result["imported"]["dosing_targets"] == 1
         assert dosing.get_dosing_target(target, "NORTH", "FECL3")["target_mg_per_l"] == 10.0
@@ -332,13 +333,13 @@ def test_import_roles_requires_admin_once_roles_exist(tmp_path: Path) -> None:
     with Store(tmp_path / "b.db") as target:
         permissions.set_role(target, "root", "root", "admin")
         permissions.set_role(target, "root", ACTOR, "supervisor")
-        result = transfer.import_bundle(target, ACTOR, bundle)
+        result = transfer_import.import_bundle(target, ACTOR, bundle)
         assert result["imported"]["actor_roles"] == 0
         assert result["failure_count"] == 1
         assert "only an admin" in result["failures"][0]["error"]
         assert permissions.role_of(target, "mallory") is None
         # An admin importing the same bundle succeeds.
-        result = transfer.import_bundle(target, "root", bundle)
+        result = transfer_import.import_bundle(target, "root", bundle)
         assert result["imported"]["actor_roles"] == 1
         assert permissions.role_of(target, "mallory") == "admin"
 
