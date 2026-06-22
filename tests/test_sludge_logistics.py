@@ -150,10 +150,10 @@ def test_vehicle_pricing_availability_and_status(store: Store, plant: dict[str, 
     vehicle = sludge_vehicles.get_vehicle(store, "V1")
     assert vehicle["fixed_cents_per_load"] == 1000
     assert vehicle["cost_per_km"] == "1.50"
-    assert sludge_logistics.vehicle_load_cost_cents(vehicle, 10.0) == 4000
-    assert sludge_logistics.vehicle_load_co2_kg(vehicle, 10.0) == 16.0
-    assert sludge_logistics.vehicle_ds_reasons(vehicle, 5.0) == ["cake_too_wet_for_vehicle"]
-    assert sludge_logistics.vehicle_ds_reasons(vehicle, 25.0) == []
+    assert sludge_vehicles.vehicle_load_cost_cents(vehicle, 10.0) == 4000
+    assert sludge_vehicles.vehicle_load_co2_kg(vehicle, 10.0) == 16.0
+    assert sludge_vehicles.vehicle_ds_reasons(vehicle, 5.0) == ["cake_too_wet_for_vehicle"]
+    assert sludge_vehicles.vehicle_ds_reasons(vehicle, 25.0) == []
     with pytest.raises(DomainError):
         add_vehicle(store, "VBAD", low=41.0, high=40.0)
     stated = sludge_vehicles.set_availability(store, ACTOR, "A1", "V1", WEEK, 1)
@@ -171,7 +171,7 @@ def test_vehicle_pricing_availability_and_status(store: Store, plant: dict[str, 
     assert slots[("V1", "2026-03-03")] == 2
     down = sludge_vehicles.set_vehicle_status(store, ACTOR, "V1", "maintenance")
     assert down["status"] == "maintenance"
-    assert sludge_logistics.vehicle_ds_reasons(down, 25.0) == ["vehicle_maintenance"]
+    assert sludge_vehicles.vehicle_ds_reasons(down, 25.0) == ["vehicle_maintenance"]
     assert [row["code"] for row in sludge_vehicles.list_vehicles(store, "NORTH")] == ["V1"]
 
 

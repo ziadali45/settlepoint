@@ -100,6 +100,28 @@ set_vehicle_status = entities.status_setter(
 )
 
 
+def vehicle_load_cost_cents(vehicle: Row, distance_km: float) -> int:
+    """Exact cents for one load: fixed fee plus round-trip kilometres."""
+    distance_cents = int(vehicle["cost_cents_per_km"]) * 2.0 * distance_km
+    return int(vehicle["fixed_cents_per_load"]) + int(distance_cents + 0.5)
+
+
+def vehicle_load_co2_kg(vehicle: Row, distance_km: float) -> float:
+    """Fleet emissions for one load on the round trip, kilograms."""
+    return round(float(vehicle["co2_kg_per_km"]) * 2.0 * distance_km, 2)
+
+
+def vehicle_ds_reasons(vehicle: Row, dry_solids_pct: float) -> list[str]:
+    """Why a vehicle cannot carry cake of this dryness; empty is fine."""
+    if vehicle["status"] != "available":
+        return [f"vehicle_{vehicle['status']}"]
+    if dry_solids_pct < float(vehicle["min_dry_solids_pct"]):
+        return ["cake_too_wet_for_vehicle"]
+    if dry_solids_pct > float(vehicle["max_dry_solids_pct"]):
+        return ["cake_too_dry_for_vehicle"]
+    return []
+
+
 def set_availability(
     store: Store,
     actor: str | None,

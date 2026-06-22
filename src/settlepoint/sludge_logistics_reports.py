@@ -15,7 +15,6 @@ from typing import Any
 from settlepoint import (
     ranking,
     sludge,
-    sludge_logistics,
     sludge_logistics_runs,
     sludge_routes,
     sludge_vehicles,
@@ -257,13 +256,13 @@ def backhaul_scan(store: Store, run_code: str) -> Row:
         for batch in candidates:
             if str(batch["plant_code"]) in load["plants"]:
                 continue
-            if sludge_logistics.vehicle_ds_reasons(vehicle, float(batch["dry_solids_pct"])):
+            if sludge_vehicles.vehicle_ds_reasons(vehicle, float(batch["dry_solids_pct"])):
                 continue
             feasible = [o for o in outlets if not sludge_routes.feasibility(batch, o)]
             if not feasible:
                 continue
             outlet = min(feasible, key=lambda o: (sludge_routes.unit_cost_cents(o), str(o["code"])))
-            separate = sludge_logistics.vehicle_load_cost_cents(
+            separate = sludge_vehicles.vehicle_load_cost_cents(
                 vehicle, float(outlet["distance_km"])
             )
             detour = int(separate * BACKHAUL_DETOUR_PCT / 100 + 0.5)

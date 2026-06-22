@@ -224,7 +224,7 @@ def _unassigned_reasons(
     if not vehicles:
         return ["no_available_vehicles"]
     if all(
-        sludge_logistics.vehicle_ds_reasons(vehicle, float(batch["dry_solids_pct"]))
+        sludge_vehicles.vehicle_ds_reasons(vehicle, float(batch["dry_solids_pct"]))
         for vehicle in vehicles
     ):
         return ["vehicle_ds_band"]
