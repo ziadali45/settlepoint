@@ -33,6 +33,7 @@ from settlepoint import (
     sludge_logistics,
     sludge_logistics_optimise,
     sludge_routes,
+    sludge_vehicles,
     specs,
 )
 from settlepoint.errors import conflict, duplicate, invalid
@@ -255,7 +256,7 @@ def build_run(store: Store, actor: str | None, code: str) -> Row:
             )
             for outlet in outlets
         }
-        vehicles = sludge_logistics.list_vehicles(store, status="available")
+        vehicles = sludge_vehicles.list_vehicles(store, status="available")
         slots = sludge_logistics.availability_by_day(store, vehicles, days)
         urgent = _urgent_plants(store)
         frozen = frozen_batch_codes(store, str(run["code"]))

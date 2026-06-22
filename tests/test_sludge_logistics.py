@@ -16,6 +16,7 @@ from settlepoint import (
     sludge_route_delivery,
     sludge_route_plans,
     sludge_routes,
+    sludge_vehicles,
     transfer,
 )
 from settlepoint.errors import DomainError
@@ -80,7 +81,7 @@ def add_vehicle(
     co2: float = 0.8,
     loads: int = 2,
 ) -> None:
-    sludge_logistics.create_vehicle(
+    sludge_vehicles.create_vehicle(
         store,
         ACTOR,
         code,
@@ -146,7 +147,7 @@ def test_storage_levels_status_and_forecast(store: Store, plant: dict[str, objec
 
 def test_vehicle_pricing_availability_and_status(store: Store, plant: dict[str, object]) -> None:
     add_vehicle(store)
-    vehicle = sludge_logistics.get_vehicle(store, "V1")
+    vehicle = sludge_vehicles.get_vehicle(store, "V1")
     assert vehicle["fixed_cents_per_load"] == 1000
     assert vehicle["cost_per_km"] == "1.50"
     assert sludge_logistics.vehicle_load_cost_cents(vehicle, 10.0) == 4000
@@ -168,10 +169,10 @@ def test_vehicle_pricing_availability_and_status(store: Store, plant: dict[str, 
     slots = sludge_logistics.availability_by_day(store, [vehicle], [WEEK, "2026-03-03"])
     assert slots[("V1", WEEK)] == 1
     assert slots[("V1", "2026-03-03")] == 2
-    down = sludge_logistics.set_vehicle_status(store, ACTOR, "V1", "maintenance")
+    down = sludge_vehicles.set_vehicle_status(store, ACTOR, "V1", "maintenance")
     assert down["status"] == "maintenance"
     assert sludge_logistics.vehicle_ds_reasons(down, 25.0) == ["vehicle_maintenance"]
-    assert [row["code"] for row in sludge_logistics.list_vehicles(store, "NORTH")] == ["V1"]
+    assert [row["code"] for row in sludge_vehicles.list_vehicles(store, "NORTH")] == ["V1"]
 
 
 def test_run_build_consolidates_and_prices_exactly(store: Store, plant: dict[str, object]) -> None:
@@ -392,7 +393,7 @@ def test_logistics_edge_cases(store: Store, plant: dict[str, object]) -> None:
         sludge_logistics.record_level(store, ACTOR, "L1", "SILO1", "2026-03-02", 10.0)
     assert dup_level.value.code == "duplicate"
     add_vehicle(store)
-    sludge_logistics.set_vehicle_status(store, ACTOR, "V1", "retired")
+    sludge_vehicles.set_vehicle_status(store, ACTOR, "V1", "retired")
     with pytest.raises(DomainError) as retired:
         sludge_logistics.set_availability(store, ACTOR, "A1", "V1", WEEK, 1)
     assert retired.value.code == "conflict"

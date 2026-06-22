@@ -18,6 +18,7 @@ from settlepoint import (
     sludge_logistics,
     sludge_logistics_runs,
     sludge_routes,
+    sludge_vehicles,
     specs,
 )
 from settlepoint.errors import invalid
@@ -113,9 +114,9 @@ def fleet_schedule(store: Store, week_start: str, vehicle_code: str | None = Non
     if monday.weekday() != 0:
         raise invalid("week_start", "must be a Monday")
     days = [(monday + timedelta(days=offset)).isoformat() for offset in range(7)]
-    vehicles = sludge_logistics.list_vehicles(store)
+    vehicles = sludge_vehicles.list_vehicles(store)
     if vehicle_code:
-        wanted = sludge_logistics.get_vehicle(store, vehicle_code)
+        wanted = sludge_vehicles.get_vehicle(store, vehicle_code)
         vehicles = [v for v in vehicles if v["code"] == wanted["code"]]
     slots = sludge_logistics.availability_by_day(store, vehicles, days)
     rows = store.query_all(
@@ -175,7 +176,7 @@ def consolidation(store: Store, run_code: str) -> Row:
     """How full each vehicle load in a run is, and what shares a load."""
     run = sludge_logistics_runs.get_run(store, run_code)
     rows = [row for row in run["assignment_rows"] if row["status"] == "assigned"]
-    vehicles = {str(v["code"]): v for v in sludge_logistics.list_vehicles(store)}
+    vehicles = {str(v["code"]): v for v in sludge_vehicles.list_vehicles(store)}
     grouped: dict[str, list[Row]] = {}
     for row in rows:
         grouped.setdefault(str(row["load_code"]), []).append(row)
@@ -231,7 +232,7 @@ def backhaul_scan(store: Store, run_code: str) -> Row:
     run = sludge_logistics_runs.get_run(store, run_code)
     rows = [row for row in run["assignment_rows"] if row["status"] == "assigned"]
     assigned_batches = {str(row["batch_code"]) for row in rows}
-    vehicles = {str(v["code"]): v for v in sludge_logistics.list_vehicles(store)}
+    vehicles = {str(v["code"]): v for v in sludge_vehicles.list_vehicles(store)}
     outlets = sludge_routes.list_outlets(store, status="active")
     candidates = [
         batch

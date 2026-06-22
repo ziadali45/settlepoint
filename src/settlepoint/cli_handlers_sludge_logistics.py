@@ -9,6 +9,7 @@ from settlepoint import (
     sludge_logistics_reports,
     sludge_logistics_runs,
     sludge_logistics_summary,
+    sludge_vehicles,
 )
 from settlepoint.cli_support import Handler, call, call_negative, money, negative_if
 from settlepoint.store import Store
@@ -66,7 +67,7 @@ SLUDGE_LOGISTICS_HANDLERS: dict[str, Handler] = {
         "lookback_days",
     ),
     f"{P}_vehicle_add": call(
-        sludge_logistics.create_vehicle,
+        sludge_vehicles.create_vehicle,
         "actor",
         "code",
         "plant",
@@ -79,10 +80,10 @@ SLUDGE_LOGISTICS_HANDLERS: dict[str, Handler] = {
         co2_kg_per_km="co2_kg_per_km",
         max_loads_per_day="max_loads_per_day",
     ),
-    f"{P}_vehicle_list": call(sludge_logistics.list_vehicles, "plant", "status"),
-    f"{P}_vehicle_show": call(sludge_logistics.get_vehicle, "code"),
+    f"{P}_vehicle_list": call(sludge_vehicles.list_vehicles, "plant", "status"),
+    f"{P}_vehicle_show": call(sludge_vehicles.get_vehicle, "code"),
     f"{P}_vehicle_status": call_negative(
-        sludge_logistics.set_vehicle_status,
+        sludge_vehicles.set_vehicle_status,
         lambda r: r["status"] != "available",
         "actor",
         "code",
