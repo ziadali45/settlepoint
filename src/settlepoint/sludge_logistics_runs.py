@@ -257,7 +257,7 @@ def build_run(store: Store, actor: str | None, code: str) -> Row:
             for outlet in outlets
         }
         vehicles = sludge_vehicles.list_vehicles(store, status="available")
-        slots = sludge_logistics.availability_by_day(store, vehicles, days)
+        slots = sludge_vehicles.availability_by_day(store, vehicles, days)
         urgent = _urgent_plants(store)
         frozen = frozen_batch_codes(store, str(run["code"]))
         batches = [
