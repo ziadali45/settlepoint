@@ -139,9 +139,9 @@ and `requirements-build.lock`.
      standby fuel tanks and readings (`fuel`, autonomy and
      resilience in `fuel_resilience`, reorder and resilience
      reporting in `fuel_reports`), asset criticality scoring,
-     climate hazard exposure and adaptation options (`resilience`,
-     plans and prioritised actions in `resilience_plans`, reporting
-     in `resilience_reports`), sewer CCTV surveys with coded defect
+     climate hazard exposure (`resilience`, adaptation options in
+     `resilience_options`, plans/actions in `resilience_plans`,
+     reporting in `resilience_reports`), sewer CCTV surveys with coded defect
      observations and segment grading (`cctv`, coverage and
      reporting in `cctv_reports`). Resilience and CCTV commands are
      defined in `cli_parser_resilience` with handlers in
