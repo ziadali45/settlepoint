@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import sludge_logistics, sludge_routes
+from settlepoint import sludge_routes, sludge_vehicles
 
 Row = dict[str, Any]
 
@@ -20,8 +20,8 @@ Row = dict[str, Any]
 def score(run: Row, outlet: Row, vehicle: Row, load_wet: float, marginal: bool) -> float:
     """Objective score per wet tonne for one placement option."""
     distance = float(outlet["distance_km"])
-    load_cost = sludge_logistics.vehicle_load_cost_cents(vehicle, distance) if marginal else 0
-    load_co2 = sludge_logistics.vehicle_load_co2_kg(vehicle, distance) if marginal else 0.0
+    load_cost = sludge_vehicles.vehicle_load_cost_cents(vehicle, distance) if marginal else 0
+    load_co2 = sludge_vehicles.vehicle_load_co2_kg(vehicle, distance) if marginal else 0.0
     # The score only ranks options; billed cents stay exact in price().
     cost_score = float(sludge_routes.unit_cost_cents(outlet)) + load_cost / load_wet
     co2_score = load_co2 / load_wet
@@ -50,7 +50,7 @@ def best_option(
         if room_outlet <= 0:
             continue
         for vehicle in vehicles:
-            if sludge_logistics.vehicle_ds_reasons(vehicle, float(batch["dry_solids_pct"])):
+            if sludge_vehicles.vehicle_ds_reasons(vehicle, float(batch["dry_solids_pct"])):
                 continue
             capacity = float(vehicle["capacity_wet_tonnes"])
             options: list[Row] = []
@@ -136,8 +136,8 @@ def share_load_costs(loads: list[Row]) -> None:
     for load in loads:
         vehicle, outlet = load["vehicle"], load["outlet"]
         distance = float(outlet["distance_km"])
-        total_cents = sludge_logistics.vehicle_load_cost_cents(vehicle, distance)
-        total_co2 = sludge_logistics.vehicle_load_co2_kg(vehicle, distance)
+        total_cents = sludge_vehicles.vehicle_load_cost_cents(vehicle, distance)
+        total_co2 = sludge_vehicles.vehicle_load_co2_kg(vehicle, distance)
         rows = load["rows"]
         wet_total = sum(float(row["wet_tonnes"]) for row in rows)
         shared = 0
