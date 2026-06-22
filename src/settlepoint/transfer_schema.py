@@ -2,7 +2,7 @@
 
 Checked with jsonschema before any row is applied. Table and
 column names stay with the explicit checks in
-``transfer.import_bundle`` (they come from the live schema); this
+``transfer_import.import_bundle`` (they come from the live schema); this
 schema pins the envelope and the table/row/cell structure. Cell
 values are scalars only, matching what SQLite columns can hold.
 """

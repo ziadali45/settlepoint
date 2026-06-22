@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from settlepoint import csv_export, transfer
+from settlepoint import csv_export, transfer, transfer_import
 from settlepoint.store import SCHEMA_VERSION, Store
 from tests.conftest import CliRunner
 
@@ -141,6 +141,6 @@ def test_rehab_csv_and_transfer(cli_ok: CliRunner, cli: CliRunner, db: str, tmp_
         assert len(bundle["data"]["rehab_candidates"]) == 2
         assert len(bundle["data"]["rehab_method_options"]) == 4
     with Store(tmp_path / "imported.db") as imported:
-        result = transfer.import_bundle(imported, "alice", bundle)
+        result = transfer_import.import_bundle(imported, "alice", bundle)
         assert result["partial"] is False
         assert imported.schema_version() == SCHEMA_VERSION
