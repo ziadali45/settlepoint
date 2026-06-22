@@ -161,8 +161,9 @@ and `requirements-build.lock`.
      outlet pricing and feasibility (`sludge_routes`), weekly
      cheapest-feasible route plans (`sludge_route_plans`), plan
      delivery, variance, schedule and outlet utilisation
-     (`sludge_route_delivery`), sludge storage units, levels and the
-     haul fleet (`sludge_logistics`), logistics optimisation runs
+     (`sludge_route_delivery`), sludge storage units and levels
+     (`sludge_logistics`), the haul fleet (`sludge_vehicles`),
+     logistics optimisation runs
      (`sludge_logistics_runs`, placement engine in
      `sludge_logistics_optimise`, variance/fleet/backhaul reporting in
      `sludge_logistics_reports`, summary/trend/compare/watchlist in
