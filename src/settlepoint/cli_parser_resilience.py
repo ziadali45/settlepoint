@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import cctv, resilience, resilience_plans
+from settlepoint import cctv, resilience, resilience_options, resilience_plans
 from settlepoint.cli_parser_ops import (
     Group,
     Leaf,
@@ -51,16 +51,16 @@ def register_resilience(sub: Any, leaf: Leaf, group: Group) -> None:
     cmd = code_leaf(leaf, g, "option-add", "resilience_option_add", "propose an adaptation option")
     cmd.add_argument("--assessment", required=True)
     cmd.add_argument("--name", required=True)
-    cmd.add_argument("--kind", required=True, choices=resilience.OPTION_KINDS)
+    cmd.add_argument("--kind", required=True, choices=resilience_options.OPTION_KINDS)
     cmd.add_argument("--cost", required=True)
     cmd.add_argument("--risk-reduction-pct", type=float, required=True)
     cmd = leaf(g, "option-list", "resilience_option_list", "list adaptation options")
     plant_arg(cmd)
     cmd.add_argument("--assessment")
-    status_filter(cmd, resilience.OPTION_STATUSES)
-    cmd.add_argument("--kind", choices=resilience.OPTION_KINDS)
+    status_filter(cmd, resilience_options.OPTION_STATUSES)
+    cmd.add_argument("--kind", choices=resilience_options.OPTION_KINDS)
     cmd = code_leaf(leaf, g, "option-status", "resilience_option_status", "change option status")
-    status_arg(cmd, resilience.OPTION_STATUSES)
+    status_arg(cmd, resilience_options.OPTION_STATUSES)
     cmd.add_argument("--implemented-on")
     cmd = code_leaf(leaf, g, "plan-add", "resilience_plan_add", "open a resilience plan")
     plant_arg(cmd, required=True)

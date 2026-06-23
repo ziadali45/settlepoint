@@ -7,22 +7,66 @@ exposures live in ``resilience``, plans in ``resilience_plans``.
 
 from __future__ import annotations
 
+from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
 from settlepoint import entities, specs
 from settlepoint.errors import conflict, invalid, not_found
-from settlepoint.resilience import (
-    _OPTION_SELECT,
-    OPTION_KINDS,
-    OPTION_REGISTRY,
-    OPTION_STATUSES,
-    OPTION_TRANSITIONS,
-    _option_payload,
-    get_assessment,
-)
+from settlepoint.resilience import get_assessment, residual_score, risk_band
 from settlepoint.store import Store, require_actor
 
 Row = dict[str, Any]
+OPTION_KINDS = (
+    "barrier",
+    "raise",
+    "relocate",
+    "cooling",
+    "backup_power",
+    "drainage",
+    "redundancy",
+    "other",
+)
+OPTION_STATUSES = ("proposed", "approved", "funded", "implemented", "rejected")
+OPTION_TRANSITIONS = {
+    "proposed": ("approved", "rejected"),
+    "approved": ("funded", "rejected"),
+    "funded": ("implemented", "rejected"),
+    "implemented": (),
+    "rejected": (),
+}
+OPTION_REGISTRY = entities.Registry("adaptation_options", "adaptation option", "adaptation_option")
+
+_OPTION_SELECT = (
+    "SELECT o.*, a.risk_score AS assessment_score, a.risk_band AS assessment_band,"
+    " a.asset_code AS asset_code FROM adaptation_options o"
+    " JOIN resilience_assessments a ON a.code = o.assessment_code"
+)
+
+
+def _option_payload(row: Row) -> Row:
+    score = int(row["assessment_score"])
+    reduction = float(row["risk_reduction_pct"])
+    residual = residual_score(score, reduction)
+    points = Decimal(score) * Decimal(str(reduction)) / Decimal(100)
+    per_point = (
+        int(
+            (Decimal(int(row["cost_cents"])) / points).quantize(
+                Decimal("1"), rounding=ROUND_HALF_UP
+            )
+        )
+        if points > 0
+        else None
+    )
+    return {
+        **row,
+        "cost": specs.format_money(int(row["cost_cents"])),
+        "residual_score": residual,
+        "residual_band": risk_band(int(residual))
+        if residual == int(residual)
+        else risk_band(int(residual) + 1),
+        "risk_points_reduced": float(points),
+        "cost_cents_per_point": per_point,
+    }
 
 
 def create_option(
@@ -73,6 +117,45 @@ def get_option(store: Store, code: str) -> Row:
     if row is None:
         raise not_found("adaptation option", specs.require_code(code))
     return _option_payload(row)
+
+
+def list_options(
+    store: Store,
+    plant_code: str | None = None,
+    assessment_code: str | None = None,
+    status: str | None = None,
+    kind: str | None = None,
+) -> list[Row]:
+    """Options cheapest per risk point first, unpriced reductions last."""
+    plant = specs.optional_code(plant_code, "plant")
+    assessment = specs.optional_code(assessment_code, "assessment")
+    checked_status = specs.optional_choice(status, OPTION_STATUSES, "status")
+    checked_kind = specs.optional_choice(kind, OPTION_KINDS, "kind")
+    rows = store.query_all(
+        _OPTION_SELECT + " WHERE (? IS NULL OR o.plant_code = ?)"
+        " AND (? IS NULL OR o.assessment_code = ?)"
+        " AND (? IS NULL OR o.status = ?) AND (? IS NULL OR o.kind = ?)"
+        " ORDER BY o.plant_code, o.code",
+        (
+            plant,
+            plant,
+            assessment,
+            assessment,
+            checked_status,
+            checked_status,
+            checked_kind,
+            checked_kind,
+        ),
+    )
+    payloads = [_option_payload(row) for row in rows]
+    return sorted(
+        payloads,
+        key=lambda item: (
+            item["cost_cents_per_point"] is None,
+            item["cost_cents_per_point"] or 0,
+            str(item["code"]),
+        ),
+    )
 
 
 def set_option_status(

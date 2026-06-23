@@ -403,12 +403,12 @@ def test_assessment_asset_scope_and_option_refusals(store: Store, plant: dict[st
     )
     assert (unpriced["residual_score"], unpriced["residual_band"]) == (16.0, "high")
     assert unpriced["cost_cents_per_point"] is None
-    listed = resilience.list_options(store, "NORTH", "RA2", status="proposed")
+    listed = resilience_options.list_options(store, "NORTH", "RA2", status="proposed")
     assert [(row["code"], row["cost_cents_per_point"]) for row in listed] == [
         ("OP1", 125000),
         ("OP2", None),
     ]
-    assert [row["code"] for row in resilience.list_options(store, kind="other")] == ["OP2"]
+    assert [row["code"] for row in resilience_options.list_options(store, kind="other")] == ["OP2"]
     with raises_code("invalid_input"):
         resilience_options.set_option_status(
             store, ACTOR, "OP1", "approved", implemented_on="2026-09-01"
