@@ -53,7 +53,7 @@ RESILIENCE_HANDLERS: dict[str, Handler] = {
         "risk_reduction_pct",
     ),
     "resilience_option_list": call(
-        resilience.list_options, "plant", "assessment", "status", "kind"
+        resilience_options.list_options, "plant", "assessment", "status", "kind"
     ),
     "resilience_option_status": call(
         resilience_options.set_option_status,
