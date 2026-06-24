@@ -16,6 +16,7 @@ from settlepoint import (
     sludge_route_delivery,
     sludge_route_plans,
     sludge_routes,
+    sludge_vehicles,
     transfer,
 )
 from settlepoint.errors import DomainError
@@ -80,7 +81,7 @@ def add_vehicle(
     co2: float = 0.8,
     loads: int = 2,
 ) -> None:
-    sludge_logistics.create_vehicle(
+    sludge_vehicles.create_vehicle(
         store,
         ACTOR,
         code,
@@ -146,32 +147,32 @@ def test_storage_levels_status_and_forecast(store: Store, plant: dict[str, objec
 
 def test_vehicle_pricing_availability_and_status(store: Store, plant: dict[str, object]) -> None:
     add_vehicle(store)
-    vehicle = sludge_logistics.get_vehicle(store, "V1")
+    vehicle = sludge_vehicles.get_vehicle(store, "V1")
     assert vehicle["fixed_cents_per_load"] == 1000
     assert vehicle["cost_per_km"] == "1.50"
-    assert sludge_logistics.vehicle_load_cost_cents(vehicle, 10.0) == 4000
-    assert sludge_logistics.vehicle_load_co2_kg(vehicle, 10.0) == 16.0
-    assert sludge_logistics.vehicle_ds_reasons(vehicle, 5.0) == ["cake_too_wet_for_vehicle"]
-    assert sludge_logistics.vehicle_ds_reasons(vehicle, 25.0) == []
+    assert sludge_vehicles.vehicle_load_cost_cents(vehicle, 10.0) == 4000
+    assert sludge_vehicles.vehicle_load_co2_kg(vehicle, 10.0) == 16.0
+    assert sludge_vehicles.vehicle_ds_reasons(vehicle, 5.0) == ["cake_too_wet_for_vehicle"]
+    assert sludge_vehicles.vehicle_ds_reasons(vehicle, 25.0) == []
     with pytest.raises(DomainError):
         add_vehicle(store, "VBAD", low=41.0, high=40.0)
-    stated = sludge_logistics.set_availability(store, ACTOR, "A1", "V1", WEEK, 1)
+    stated = sludge_vehicles.set_availability(store, ACTOR, "A1", "V1", WEEK, 1)
     assert stated["loads_available"] == 1
     with pytest.raises(DomainError) as over:
-        sludge_logistics.set_availability(store, ACTOR, "A2", "V1", "2026-03-03", 3)
+        sludge_vehicles.set_availability(store, ACTOR, "A2", "V1", "2026-03-03", 3)
     assert over.value.code == "invalid_input"
     with pytest.raises(DomainError) as dup:
-        sludge_logistics.set_availability(store, ACTOR, "A3", "V1", WEEK, 0)
+        sludge_vehicles.set_availability(store, ACTOR, "A3", "V1", WEEK, 0)
     assert dup.value.code == "conflict"
-    rows = sludge_logistics.list_availability(store, "V1", WEEK, "2026-03-08")
+    rows = sludge_vehicles.list_availability(store, "V1", WEEK, "2026-03-08")
     assert [row["code"] for row in rows] == ["A1"]
-    slots = sludge_logistics.availability_by_day(store, [vehicle], [WEEK, "2026-03-03"])
+    slots = sludge_vehicles.availability_by_day(store, [vehicle], [WEEK, "2026-03-03"])
     assert slots[("V1", WEEK)] == 1
     assert slots[("V1", "2026-03-03")] == 2
-    down = sludge_logistics.set_vehicle_status(store, ACTOR, "V1", "maintenance")
+    down = sludge_vehicles.set_vehicle_status(store, ACTOR, "V1", "maintenance")
     assert down["status"] == "maintenance"
-    assert sludge_logistics.vehicle_ds_reasons(down, 25.0) == ["vehicle_maintenance"]
-    assert [row["code"] for row in sludge_logistics.list_vehicles(store, "NORTH")] == ["V1"]
+    assert sludge_vehicles.vehicle_ds_reasons(down, 25.0) == ["vehicle_maintenance"]
+    assert [row["code"] for row in sludge_vehicles.list_vehicles(store, "NORTH")] == ["V1"]
 
 
 def test_run_build_consolidates_and_prices_exactly(store: Store, plant: dict[str, object]) -> None:
@@ -278,8 +279,8 @@ def test_urgent_storage_window(store: Store, plant: dict[str, object]) -> None:
     sludge_logistics.record_level(store, ACTOR, "L1", "SILO1", "2026-03-01", 95.0)
     add_outlet(store, "LAND")
     add_vehicle(store)
-    sludge_logistics.set_availability(store, ACTOR, "A1", "V1", WEEK, 0)
-    sludge_logistics.set_availability(store, ACTOR, "A2", "V1", "2026-03-03", 0)
+    sludge_vehicles.set_availability(store, ACTOR, "A1", "V1", WEEK, 0)
+    sludge_vehicles.set_availability(store, ACTOR, "A2", "V1", "2026-03-03", 0)
     add_batch(store, "B1", 10.0)
     sludge_logistics_runs.create_run(store, ACTOR, "RUN1", WEEK, plant_code="NORTH")
     built = sludge_logistics_runs.build_run(store, ACTOR, "RUN1")
@@ -392,11 +393,11 @@ def test_logistics_edge_cases(store: Store, plant: dict[str, object]) -> None:
         sludge_logistics.record_level(store, ACTOR, "L1", "SILO1", "2026-03-02", 10.0)
     assert dup_level.value.code == "duplicate"
     add_vehicle(store)
-    sludge_logistics.set_vehicle_status(store, ACTOR, "V1", "retired")
+    sludge_vehicles.set_vehicle_status(store, ACTOR, "V1", "retired")
     with pytest.raises(DomainError) as retired:
-        sludge_logistics.set_availability(store, ACTOR, "A1", "V1", WEEK, 1)
+        sludge_vehicles.set_availability(store, ACTOR, "A1", "V1", WEEK, 1)
     assert retired.value.code == "conflict"
-    assert sludge_logistics.availability_by_day(store, [], []) == {}
+    assert sludge_vehicles.availability_by_day(store, [], []) == {}
     with pytest.raises(DomainError) as long_code:
         sludge_logistics_runs.create_run(store, ACTOR, "R" * 57, WEEK)
     assert long_code.value.code == "invalid_input"
@@ -419,7 +420,7 @@ def test_no_vehicle_and_no_slot_reasons(store: Store, plant: dict[str, object]) 
     for offset, day in enumerate(
         ["2026-03-02", "2026-03-03", "2026-03-04", "2026-03-05", "2026-03-06"]
     ):
-        sludge_logistics.set_availability(store, ACTOR, f"A{offset}", "V1", day, 0)
+        sludge_vehicles.set_availability(store, ACTOR, f"A{offset}", "V1", day, 0)
     sludge_logistics_runs.create_run(store, ACTOR, "RUN2", WEEK, plant_code="NORTH")
     built2 = sludge_logistics_runs.build_run(store, ACTOR, "RUN2")
     rows2 = built2["assignment_rows"]
@@ -503,9 +504,9 @@ def test_remaining_logistics_edges(store: Store, plant: dict[str, object]) -> No
     retired = sludge_logistics.set_storage_status(store, ACTOR, "SILO1", "retired")
     assert retired["status"] == "retired"
     add_vehicle(store, "V9")
-    sludge_logistics.set_availability(store, ACTOR, "A1", "V9", WEEK, 1)
+    sludge_vehicles.set_availability(store, ACTOR, "A1", "V9", WEEK, 1)
     with pytest.raises(DomainError) as dup:
-        sludge_logistics.set_availability(store, ACTOR, "A1", "V9", "2026-03-03", 1)
+        sludge_vehicles.set_availability(store, ACTOR, "A1", "V9", "2026-03-03", 1)
     assert dup.value.code == "duplicate"
     seed_run(store)
     add_batch(store, "LATE", 5.0, produced="2026-03-20")

@@ -139,9 +139,9 @@ and `requirements-build.lock`.
      standby fuel tanks and readings (`fuel`, autonomy and
      resilience in `fuel_resilience`, reorder and resilience
      reporting in `fuel_reports`), asset criticality scoring,
-     climate hazard exposure and adaptation options (`resilience`,
-     plans and prioritised actions in `resilience_plans`, reporting
-     in `resilience_reports`), sewer CCTV surveys with coded defect
+     climate hazard exposure (`resilience`, adaptation options in
+     `resilience_options`, plans/actions in `resilience_plans`,
+     reporting in `resilience_reports`), sewer CCTV surveys with coded defect
      observations and segment grading (`cctv`, coverage and
      reporting in `cctv_reports`). Resilience and CCTV commands are
      defined in `cli_parser_resilience` with handlers in
@@ -162,8 +162,9 @@ and `requirements-build.lock`.
      outlet pricing and feasibility (`sludge_routes`), weekly
      cheapest-feasible route plans (`sludge_route_plans`), plan
      delivery, variance, schedule and outlet utilisation
-     (`sludge_route_delivery`), sludge storage units, levels and the
-     haul fleet (`sludge_logistics`), logistics optimisation runs
+     (`sludge_route_delivery`), sludge storage units and levels
+     (`sludge_logistics`), the haul fleet (`sludge_vehicles`),
+     logistics optimisation runs
      (`sludge_logistics_runs`, placement engine in
      `sludge_logistics_optimise`, variance/fleet/backhaul reporting in
      `sludge_logistics_reports`, summary/trend/compare/watchlist in

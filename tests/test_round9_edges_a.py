@@ -13,6 +13,7 @@ from settlepoint import (
     pump_energy,
     pump_tariffs,
     resilience,
+    resilience_options,
     resilience_plans,
 )
 from settlepoint.store import Store
@@ -384,24 +385,34 @@ def test_assessment_asset_scope_and_option_refusals(store: Store, plant: dict[st
     current = resilience.create_assessment(store, ACTOR, "RA2", "NORTH", "2026-06-10", 4, 4)
     assert (current["risk_score"], current["risk_band"]) == (16, "high")
     with raises_code("conflict"):
-        resilience.create_option(store, ACTOR, "BAD3", "RA1", "Wall", "barrier", "10000", 50.0)
+        resilience_options.create_option(
+            store, ACTOR, "BAD3", "RA1", "Wall", "barrier", "10000", 50.0
+        )
     with raises_code("invalid_input"):
-        resilience.create_option(store, ACTOR, "BAD4", "RA2", "Wall", "barrier", "10000", 101.0)
+        resilience_options.create_option(
+            store, ACTOR, "BAD4", "RA2", "Wall", "barrier", "10000", 101.0
+        )
     with raises_code("not_found"):
-        resilience.get_option(store, "GHOST")
-    priced = resilience.create_option(store, ACTOR, "OP1", "RA2", "Wall", "barrier", "10000", 50.0)
+        resilience_options.get_option(store, "GHOST")
+    priced = resilience_options.create_option(
+        store, ACTOR, "OP1", "RA2", "Wall", "barrier", "10000", 50.0
+    )
     assert (priced["residual_score"], priced["cost_cents_per_point"]) == (8.0, 125000)
-    unpriced = resilience.create_option(store, ACTOR, "OP2", "RA2", "Study", "other", "5000", 0.0)
+    unpriced = resilience_options.create_option(
+        store, ACTOR, "OP2", "RA2", "Study", "other", "5000", 0.0
+    )
     assert (unpriced["residual_score"], unpriced["residual_band"]) == (16.0, "high")
     assert unpriced["cost_cents_per_point"] is None
-    listed = resilience.list_options(store, "NORTH", "RA2", status="proposed")
+    listed = resilience_options.list_options(store, "NORTH", "RA2", status="proposed")
     assert [(row["code"], row["cost_cents_per_point"]) for row in listed] == [
         ("OP1", 125000),
         ("OP2", None),
     ]
-    assert [row["code"] for row in resilience.list_options(store, kind="other")] == ["OP2"]
+    assert [row["code"] for row in resilience_options.list_options(store, kind="other")] == ["OP2"]
     with raises_code("invalid_input"):
-        resilience.set_option_status(store, ACTOR, "OP1", "approved", implemented_on="2026-09-01")
+        resilience_options.set_option_status(
+            store, ACTOR, "OP1", "approved", implemented_on="2026-09-01"
+        )
 
 
 def test_plan_listing_and_action_refusals(store: Store, plant: dict[str, object]) -> None:
@@ -434,14 +445,14 @@ def test_plan_listing_and_action_refusals(store: Store, plant: dict[str, object]
         )
     plants.create_plant(store, ACTOR, "SOUTH", "South Works", 10000.0)
     resilience.create_assessment(store, ACTOR, "RAS", "SOUTH", "2026-01-10", 3, 3)
-    resilience.create_option(store, ACTOR, "OPS", "RAS", "Wall", "barrier", "10000", 50.0)
+    resilience_options.create_option(store, ACTOR, "OPS", "RAS", "Wall", "barrier", "10000", 50.0)
     with raises_code("conflict"):
         resilience_plans.add_action(
             store, ACTOR, "AC2", "PL1", "Wall", 1, "2027-01-01", option_code="OPS"
         )
     resilience.create_assessment(store, ACTOR, "RAN", "NORTH", "2026-01-10", 3, 3)
-    resilience.create_option(store, ACTOR, "OPR", "RAN", "Wall", "barrier", "10000", 50.0)
-    resilience.set_option_status(store, ACTOR, "OPR", "rejected")
+    resilience_options.create_option(store, ACTOR, "OPR", "RAN", "Wall", "barrier", "10000", 50.0)
+    resilience_options.set_option_status(store, ACTOR, "OPR", "rejected")
     with raises_code("conflict"):
         resilience_plans.add_action(
             store, ACTOR, "AC3", "PL1", "Wall", 1, "2027-01-01", option_code="OPR"

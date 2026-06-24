@@ -15,9 +15,9 @@ from typing import Any
 from settlepoint import (
     ranking,
     sludge,
-    sludge_logistics,
     sludge_logistics_runs,
     sludge_routes,
+    sludge_vehicles,
     specs,
 )
 from settlepoint.errors import invalid
@@ -113,11 +113,11 @@ def fleet_schedule(store: Store, week_start: str, vehicle_code: str | None = Non
     if monday.weekday() != 0:
         raise invalid("week_start", "must be a Monday")
     days = [(monday + timedelta(days=offset)).isoformat() for offset in range(7)]
-    vehicles = sludge_logistics.list_vehicles(store)
+    vehicles = sludge_vehicles.list_vehicles(store)
     if vehicle_code:
-        wanted = sludge_logistics.get_vehicle(store, vehicle_code)
+        wanted = sludge_vehicles.get_vehicle(store, vehicle_code)
         vehicles = [v for v in vehicles if v["code"] == wanted["code"]]
-    slots = sludge_logistics.availability_by_day(store, vehicles, days)
+    slots = sludge_vehicles.availability_by_day(store, vehicles, days)
     rows = store.query_all(
         "SELECT a.vehicle_code, a.scheduled_on, a.load_code, a.wet_tonnes,"
         " a.cost_cents, b.plant_code AS batch_plant_code"
@@ -175,7 +175,7 @@ def consolidation(store: Store, run_code: str) -> Row:
     """How full each vehicle load in a run is, and what shares a load."""
     run = sludge_logistics_runs.get_run(store, run_code)
     rows = [row for row in run["assignment_rows"] if row["status"] == "assigned"]
-    vehicles = {str(v["code"]): v for v in sludge_logistics.list_vehicles(store)}
+    vehicles = {str(v["code"]): v for v in sludge_vehicles.list_vehicles(store)}
     grouped: dict[str, list[Row]] = {}
     for row in rows:
         grouped.setdefault(str(row["load_code"]), []).append(row)
@@ -231,7 +231,7 @@ def backhaul_scan(store: Store, run_code: str) -> Row:
     run = sludge_logistics_runs.get_run(store, run_code)
     rows = [row for row in run["assignment_rows"] if row["status"] == "assigned"]
     assigned_batches = {str(row["batch_code"]) for row in rows}
-    vehicles = {str(v["code"]): v for v in sludge_logistics.list_vehicles(store)}
+    vehicles = {str(v["code"]): v for v in sludge_vehicles.list_vehicles(store)}
     outlets = sludge_routes.list_outlets(store, status="active")
     candidates = [
         batch
@@ -256,13 +256,13 @@ def backhaul_scan(store: Store, run_code: str) -> Row:
         for batch in candidates:
             if str(batch["plant_code"]) in load["plants"]:
                 continue
-            if sludge_logistics.vehicle_ds_reasons(vehicle, float(batch["dry_solids_pct"])):
+            if sludge_vehicles.vehicle_ds_reasons(vehicle, float(batch["dry_solids_pct"])):
                 continue
             feasible = [o for o in outlets if not sludge_routes.feasibility(batch, o)]
             if not feasible:
                 continue
             outlet = min(feasible, key=lambda o: (sludge_routes.unit_cost_cents(o), str(o["code"])))
-            separate = sludge_logistics.vehicle_load_cost_cents(
+            separate = sludge_vehicles.vehicle_load_cost_cents(
                 vehicle, float(outlet["distance_km"])
             )
             detour = int(separate * BACKHAUL_DETOUR_PCT / 100 + 0.5)
