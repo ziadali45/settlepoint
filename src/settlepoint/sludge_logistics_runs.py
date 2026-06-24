@@ -33,6 +33,7 @@ from settlepoint import (
     sludge_logistics,
     sludge_logistics_optimise,
     sludge_routes,
+    sludge_vehicles,
     specs,
 )
 from settlepoint.errors import conflict, duplicate, invalid
@@ -223,7 +224,7 @@ def _unassigned_reasons(
     if not vehicles:
         return ["no_available_vehicles"]
     if all(
-        sludge_logistics.vehicle_ds_reasons(vehicle, float(batch["dry_solids_pct"]))
+        sludge_vehicles.vehicle_ds_reasons(vehicle, float(batch["dry_solids_pct"]))
         for vehicle in vehicles
     ):
         return ["vehicle_ds_band"]
@@ -255,8 +256,8 @@ def build_run(store: Store, actor: str | None, code: str) -> Row:
             )
             for outlet in outlets
         }
-        vehicles = sludge_logistics.list_vehicles(store, status="available")
-        slots = sludge_logistics.availability_by_day(store, vehicles, days)
+        vehicles = sludge_vehicles.list_vehicles(store, status="available")
+        slots = sludge_vehicles.availability_by_day(store, vehicles, days)
         urgent = _urgent_plants(store)
         frozen = frozen_batch_codes(store, str(run["code"]))
         batches = [

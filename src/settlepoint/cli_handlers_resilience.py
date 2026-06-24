@@ -2,7 +2,14 @@
 
 from __future__ import annotations
 
-from settlepoint import cctv, cctv_reports, resilience, resilience_plans, resilience_reports
+from settlepoint import (
+    cctv,
+    cctv_reports,
+    resilience,
+    resilience_options,
+    resilience_plans,
+    resilience_reports,
+)
 from settlepoint.cli_support import Handler, call, call_negative
 
 RESILIENCE_HANDLERS: dict[str, Handler] = {
@@ -36,7 +43,7 @@ RESILIENCE_HANDLERS: dict[str, Handler] = {
         resilience.list_exposures, "plant", "hazard", "scenario", "min_level"
     ),
     "resilience_option_add": call(
-        resilience.create_option,
+        resilience_options.create_option,
         "actor",
         "code",
         "assessment",
@@ -46,10 +53,14 @@ RESILIENCE_HANDLERS: dict[str, Handler] = {
         "risk_reduction_pct",
     ),
     "resilience_option_list": call(
-        resilience.list_options, "plant", "assessment", "status", "kind"
+        resilience_options.list_options, "plant", "assessment", "status", "kind"
     ),
     "resilience_option_status": call(
-        resilience.set_option_status, "actor", "code", "status", implemented_on="implemented_on"
+        resilience_options.set_option_status,
+        "actor",
+        "code",
+        "status",
+        implemented_on="implemented_on",
     ),
     "resilience_plan_add": call(
         resilience_plans.create_plan,

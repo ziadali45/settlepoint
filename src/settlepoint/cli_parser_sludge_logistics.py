@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import sludge_logistics, sludge_logistics_runs
+from settlepoint import sludge_logistics, sludge_logistics_runs, sludge_vehicles
 from settlepoint.cli_parser_ops import Group, Leaf
 from settlepoint.cli_parser_spec import (
     AS_OF,
@@ -86,7 +86,7 @@ _STORAGE_AND_FLEET = (
         "sludge_logistics_vehicle_list",
         "list haul vehicles",
         PLANT,
-        Arg("--status", sludge_logistics.VEHICLE_STATUSES),
+        Arg("--status", sludge_vehicles.VEHICLE_STATUSES),
     ),
     Command("vehicle-show", "sludge_logistics_vehicle_show", "show a haul vehicle", CODE),
     Command(
@@ -94,7 +94,7 @@ _STORAGE_AND_FLEET = (
         "sludge_logistics_vehicle_status",
         "change vehicle status",
         CODE,
-        Arg("status", sludge_logistics.VEHICLE_STATUSES),
+        Arg("status", sludge_vehicles.VEHICLE_STATUSES),
     ),
     Command(
         "availability-set",

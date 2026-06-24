@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from settlepoint import assets, resilience, resilience_plans
+from settlepoint import assets, resilience, resilience_options, resilience_plans
 from settlepoint.errors import DomainError
 from settlepoint.store import Store
 
@@ -89,7 +89,7 @@ def test_option_residual_costing_and_lifecycle(seeded: Store) -> None:
     resilience.create_assessment(
         seeded, ACTOR, "RA1", "NORTH", "2026-01-10", 5, 4, asset_code="PUMP1"
     )
-    option = resilience.create_option(
+    option = resilience_options.create_option(
         seeded, ACTOR, "OP1", "RA1", "Flood wall", "barrier", "120000.00", 60.0
     )
     assert option["cost_cents"] == 12_000_000
@@ -98,15 +98,15 @@ def test_option_residual_costing_and_lifecycle(seeded: Store) -> None:
     assert option["risk_points_reduced"] == 12.0
     assert option["cost_cents_per_point"] == 1_000_000
     with pytest.raises(DomainError) as exc:
-        resilience.set_option_status(
+        resilience_options.set_option_status(
             seeded, ACTOR, "OP1", "implemented", implemented_on="2026-09-01"
         )
     assert exc.value.code == "invalid_transition"
-    resilience.set_option_status(seeded, ACTOR, "OP1", "approved")
-    resilience.set_option_status(seeded, ACTOR, "OP1", "funded")
+    resilience_options.set_option_status(seeded, ACTOR, "OP1", "approved")
+    resilience_options.set_option_status(seeded, ACTOR, "OP1", "funded")
     with pytest.raises(DomainError):
-        resilience.set_option_status(seeded, ACTOR, "OP1", "implemented")
-    done = resilience.set_option_status(
+        resilience_options.set_option_status(seeded, ACTOR, "OP1", "implemented")
+    done = resilience_options.set_option_status(
         seeded, ACTOR, "OP1", "implemented", implemented_on="2026-09-01"
     )
     assert done["implemented_on"] == "2026-09-01"
@@ -115,7 +115,9 @@ def test_option_residual_costing_and_lifecycle(seeded: Store) -> None:
 
 def test_plan_actions_budget_and_overdue(seeded: Store) -> None:
     resilience.create_assessment(seeded, ACTOR, "RA1", "NORTH", "2026-01-10", 4, 4)
-    resilience.create_option(seeded, ACTOR, "OP1", "RA1", "Raise MCC", "raise", "50000", 50.0)
+    resilience_options.create_option(
+        seeded, ACTOR, "OP1", "RA1", "Raise MCC", "raise", "50000", 50.0
+    )
     plan = resilience_plans.create_plan(
         seeded, ACTOR, "PL1", "NORTH", "Climate plan", 2030, budget="80000"
     )
@@ -153,10 +155,10 @@ def test_summary_trend_compare(seeded: Store) -> None:
     resilience.set_exposure(seeded, ACTOR, "EX1", "NORTH", "flood", "2050", 5, "2026-01-15")
     resilience.set_exposure(seeded, ACTOR, "EX2", "NORTH", "heat", "2050", 3, "2026-01-15")
     for code, pct, cost in (("OP1", 50.0, "10000"), ("OP2", 20.0, "4000")):
-        resilience.create_option(seeded, ACTOR, code, "RA1", code, "barrier", cost, pct)
-        resilience.set_option_status(seeded, ACTOR, code, "approved")
-        resilience.set_option_status(seeded, ACTOR, code, "funded")
-        resilience.set_option_status(
+        resilience_options.create_option(seeded, ACTOR, code, "RA1", code, "barrier", cost, pct)
+        resilience_options.set_option_status(seeded, ACTOR, code, "approved")
+        resilience_options.set_option_status(seeded, ACTOR, code, "funded")
+        resilience_options.set_option_status(
             seeded, ACTOR, code, "implemented", implemented_on="2026-03-01"
         )
     summary = resilience_reports.resilience_summary(seeded, "NORTH", "2026-01-01", "2026-12-31")
