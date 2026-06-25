@@ -163,7 +163,8 @@ and `requirements-build.lock`.
      delivery, variance, schedule and outlet utilisation
      (`sludge_route_delivery`), sludge storage units, levels and the
      haul fleet (`sludge_logistics`), logistics optimisation runs
-     (`sludge_logistics_runs`, placement engine in
+     (`sludge_logistics_runs`, run-planning inputs in
+     `sludge_run_planning`, placement engine in
      `sludge_logistics_optimise`, variance/fleet/backhaul reporting in
      `sludge_logistics_reports`, summary/trend/compare/watchlist in
      `sludge_logistics_summary`); energy
