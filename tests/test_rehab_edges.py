@@ -14,6 +14,7 @@ from settlepoint import (
     rehab_benefits,
     rehab_candidates,
     rehab_programmes,
+    rehab_scheme_options,
     rehab_schemes,
     rehab_scoring,
 )
@@ -245,19 +246,19 @@ def test_scheme_option_refusals(store: Store, catchments: None) -> None:
     seed_candidate(store, "CA", "PA")
     rehab_schemes.create_scheme(store, ACTOR, "SCH", "CA")
     with pytest.raises(DomainError) as capacity:
-        rehab_schemes.add_option(
+        rehab_scheme_options.add_option(
             store, ACTOR, "SCH", "lining", "50000.00", 50, capacity_change_pct=501.0
         )
     assert capacity.value.code == "invalid_input"
     assert "between -90 and 500" in str(capacity.value)
-    options = rehab_schemes.add_option(store, ACTOR, "SCH", "lining", "50000.00", 50)
+    options = rehab_scheme_options.add_option(store, ACTOR, "SCH", "lining", "50000.00", 50)
     assert [row["method"] for row in options] == ["lining"]
     with pytest.raises(DomainError) as duplicate_method:
-        rehab_schemes.add_option(store, ACTOR, "SCH", "lining", "51000.00", 50)
+        rehab_scheme_options.add_option(store, ACTOR, "SCH", "lining", "51000.00", 50)
     assert duplicate_method.value.code == "conflict"
     assert "already has a lining option" in str(duplicate_method.value)
     with pytest.raises(DomainError) as missing:
-        rehab_schemes.select_option(store, ACTOR, "SCH", "patch")
+        rehab_scheme_options.select_option(store, ACTOR, "SCH", "patch")
     assert missing.value.code == "conflict"
     assert "no patch option" in str(missing.value)
     rehab_schemes.set_scheme_status(store, ACTOR, "SCH", "cancelled")
@@ -266,7 +267,7 @@ def test_scheme_option_refusals(store: Store, catchments: None) -> None:
     assert seed_terminal.value.code == "conflict"
     assert "SCH is cancelled" in str(seed_terminal.value)
     with pytest.raises(DomainError) as add_terminal:
-        rehab_schemes.add_option(store, ACTOR, "SCH", "patch", "10000.00", 25)
+        rehab_scheme_options.add_option(store, ACTOR, "SCH", "patch", "10000.00", 25)
     assert add_terminal.value.code == "conflict"
     assert "SCH is cancelled" in str(add_terminal.value)
 
@@ -277,7 +278,7 @@ def test_scheme_schedule_and_delivery_gates(store: Store, catchments: None) -> N
     # No programme: scheduling answers to its own dates only.
     rehab_schemes.create_scheme(store, ACTOR, "SCH", "CA")
     rehab_schemes.seed_options(store, ACTOR, "SCH")
-    rehab_schemes.select_option(store, ACTOR, "SCH", "lining")
+    rehab_scheme_options.select_option(store, ACTOR, "SCH", "lining")
     rehab_schemes.set_scheme_status(store, ACTOR, "SCH", "approved")
     with pytest.raises(DomainError) as backwards:
         rehab_schemes.set_scheme_status(
@@ -383,7 +384,7 @@ def deliver_scheme(store: Store, code: str, pipe: str, grade: int | None = 4) ->
     seed_candidate(store, f"C-{pipe}", pipe)
     rehab_schemes.create_scheme(store, ACTOR, code, f"C-{pipe}")
     rehab_schemes.seed_options(store, ACTOR, code)
-    rehab_schemes.select_option(store, ACTOR, code, "lining")
+    rehab_scheme_options.select_option(store, ACTOR, code, "lining")
     rehab_schemes.set_scheme_status(store, ACTOR, code, "approved")
     rehab_schemes.set_scheme_status(
         store, ACTOR, code, "scheduled", planned_start_on="2026-04-01", planned_end_on="2026-05-01"
@@ -477,7 +478,7 @@ def test_watchlist_names_each_stuck_reason(store: Store, catchments: None) -> No
     seed_candidate(store, "C-PC", "PC")
     rehab_schemes.create_scheme(store, ACTOR, "SCH-C", "C-PC")
     rehab_schemes.seed_options(store, ACTOR, "SCH-C")
-    rehab_schemes.select_option(store, ACTOR, "SCH-C", "lining")
+    rehab_scheme_options.select_option(store, ACTOR, "SCH-C", "lining")
     rehab_schemes.set_scheme_status(store, ACTOR, "SCH-C", "approved")
     rehab_schemes.set_scheme_status(
         store,
@@ -491,7 +492,7 @@ def test_watchlist_names_each_stuck_reason(store: Store, catchments: None) -> No
     seed_candidate(store, "C-PD", "PD")
     rehab_schemes.create_scheme(store, ACTOR, "SCH-D", "C-PD")
     rehab_schemes.seed_options(store, ACTOR, "SCH-D")
-    rehab_schemes.select_option(store, ACTOR, "SCH-D", "lining")
+    rehab_scheme_options.select_option(store, ACTOR, "SCH-D", "lining")
     watch = rehab_benefits.rehab_watchlist(store, "SMALL", as_of="2026-06-01")
     reasons = {entry["scheme_code"]: entry["reasons"] for entry in watch["schemes"]}
     assert reasons == {
