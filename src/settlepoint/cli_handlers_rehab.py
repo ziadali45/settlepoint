@@ -85,7 +85,7 @@ REHAB_HANDLERS: dict[str, Handler] = {
         delivered_on="delivered_on",
         actual_cost="actual_cost",
     ),
-    "rehab_option_seed": call(rehab_schemes.seed_options, "actor", "scheme"),
+    "rehab_option_seed": call(rehab_scheme_options.seed_options, "actor", "scheme"),
     "rehab_option_add": call(
         rehab_scheme_options.add_option,
         "actor",
@@ -98,7 +98,7 @@ REHAB_HANDLERS: dict[str, Handler] = {
         rationale="rationale",
     ),
     "rehab_option_select": call(rehab_scheme_options.select_option, "actor", "scheme", "method"),
-    "rehab_options": call(rehab_schemes.list_options, "scheme"),
+    "rehab_options": call(rehab_scheme_options.list_options, "scheme"),
     "rehab_verify_add": call_negative(
         rehab_benefits.record_verification,
         lambda r: not r["passed"],
