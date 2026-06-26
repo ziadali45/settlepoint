@@ -191,7 +191,7 @@ def generate_programme(store: Store, actor: str | None, code: str, generated_on:
                 programme_code=str(programme["code"]),
                 rationale=f"generated at score {candidate['score']}",
             )
-            rehab_schemes.seed_options(store, actor, scheme_code)
+            rehab_scheme_options.seed_options(store, actor, scheme_code)
             rehab_scheme_options.select_option(
                 store, actor, scheme_code, str(candidate["recommended_method"])
             )

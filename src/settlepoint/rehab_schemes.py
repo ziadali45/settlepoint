@@ -49,28 +49,12 @@ _SCHEME_SELECT = (
 )
 
 
-def list_options(store: Store, scheme_code: str) -> list[Row]:
-    """Method options for a scheme, cheapest whole-life first."""
-    scheme = store.fetch_code("rehab_schemes", "rehab scheme", scheme_code)
-    rows = store.query_all(
-        "SELECT * FROM rehab_method_options WHERE scheme_code = ? ORDER BY method",
-        (scheme["code"],),
-    )
-    for row in rows:
-        row["selected"] = bool(row["selected"])
-        row["estimated_cost"] = specs.format_money(int(row["estimated_cost_cents"]))
-        # Whole-life comparison: cost spread over design life, so a
-        # cheap short-lived patch is not compared like-for-like
-        # with a century of replacement.
-        row["cost_per_life_year_cents"] = round(
-            int(row["estimated_cost_cents"]) / int(row["design_life_years"])
-        )
-    rows.sort(key=lambda r: (int(r["cost_per_life_year_cents"]), str(r["method"])))
-    return rows
-
-
 def _dress_scheme(store: Store, row: Row) -> Row:
-    options = list_options(store, str(row["code"]))
+    # Option count and selected method only; the dressed option
+    # rows themselves live in rehab_scheme_options.
+    options = store.query_all(
+        "SELECT method, selected FROM rehab_method_options WHERE scheme_code = ?", (row["code"],)
+    )
     row["options"] = len(options)
     row["selected_method"] = next(
         (str(option["method"]) for option in options if option["selected"]), None
@@ -178,63 +162,6 @@ def create_scheme(
         )
         store.audit(actor, "create", "rehab_scheme", code, f"candidate={candidate['code']}")
     return get_scheme(store, code)
-
-
-def _insert_option(
-    store: Store,
-    scheme: Row,
-    method: str,
-    estimated_cost_cents: int,
-    design_life_years: int,
-    capacity_change_pct: float,
-    disruption: int,
-    rationale: str,
-) -> None:
-    store.insert_reading(
-        "rehab_method_options",
-        {
-            "scheme_code": scheme["code"],
-            "method": method,
-            "estimated_cost_cents": estimated_cost_cents,
-            "design_life_years": design_life_years,
-            "capacity_change_pct": capacity_change_pct,
-            "disruption": disruption,
-            "selected": 0,
-            "rationale": rationale,
-            "created_at": specs.format_datetime(specs.now_utc()),
-        },
-    )
-
-
-def seed_options(store: Store, actor: str | None, scheme_code: str) -> list[Row]:
-    """Cost all three methods for a scheme from stated profiles.
-
-    Seeding is refused once any option exists, so a refresh can
-    never silently overwrite an engineer's priced options.
-    """
-    actor = require_actor(actor)
-    with store.transaction():
-        scheme = get_scheme(store, scheme_code)
-        if scheme["status"] in TERMINAL_STATUSES:
-            raise conflict(f"scheme {scheme['code']} is {scheme['status']}")
-        if list_options(store, str(scheme["code"])):
-            raise conflict(f"scheme {scheme['code']} already has method options")
-        for method in rehab_scoring.METHODS:
-            profile = rehab_scoring.METHOD_PROFILES[method]
-            _insert_option(
-                store,
-                scheme,
-                method,
-                rehab_scoring.estimate_cost_cents(
-                    method, int(scheme["diameter_mm"]), float(scheme["length_m"])
-                ),
-                int(profile["design_life_years"]),
-                float(profile["capacity_change_pct"]),
-                int(profile["disruption"]),
-                "seeded from stated method profile",
-            )
-        store.audit(actor, "options", "rehab_scheme", str(scheme["code"]), "seeded")
-    return list_options(store, str(scheme["code"]))
 
 
 def set_scheme_status(

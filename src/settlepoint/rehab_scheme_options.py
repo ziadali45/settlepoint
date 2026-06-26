@@ -20,6 +20,83 @@ from settlepoint.store import Store, require_actor
 Row = dict[str, Any]
 
 
+def list_options(store: Store, scheme_code: str) -> list[Row]:
+    """Method options for a scheme, cheapest whole-life first."""
+    scheme = store.fetch_code("rehab_schemes", "rehab scheme", scheme_code)
+    rows = store.query_all(
+        "SELECT * FROM rehab_method_options WHERE scheme_code = ? ORDER BY method",
+        (scheme["code"],),
+    )
+    for row in rows:
+        row["selected"] = bool(row["selected"])
+        row["estimated_cost"] = specs.format_money(int(row["estimated_cost_cents"]))
+        # Whole-life comparison: cost spread over design life, so a
+        # cheap short-lived patch is not compared like-for-like
+        # with a century of replacement.
+        row["cost_per_life_year_cents"] = round(
+            int(row["estimated_cost_cents"]) / int(row["design_life_years"])
+        )
+    rows.sort(key=lambda r: (int(r["cost_per_life_year_cents"]), str(r["method"])))
+    return rows
+
+
+def _insert_option(
+    store: Store,
+    scheme: Row,
+    method: str,
+    estimated_cost_cents: int,
+    design_life_years: int,
+    capacity_change_pct: float,
+    disruption: int,
+    rationale: str,
+) -> None:
+    store.insert_reading(
+        "rehab_method_options",
+        {
+            "scheme_code": scheme["code"],
+            "method": method,
+            "estimated_cost_cents": estimated_cost_cents,
+            "design_life_years": design_life_years,
+            "capacity_change_pct": capacity_change_pct,
+            "disruption": disruption,
+            "selected": 0,
+            "rationale": rationale,
+            "created_at": specs.format_datetime(specs.now_utc()),
+        },
+    )
+
+
+def seed_options(store: Store, actor: str | None, scheme_code: str) -> list[Row]:
+    """Cost all three methods for a scheme from stated profiles.
+
+    Seeding is refused once any option exists, so a refresh can
+    never silently overwrite an engineer's priced options.
+    """
+    actor = require_actor(actor)
+    with store.transaction():
+        scheme = rehab_schemes.get_scheme(store, scheme_code)
+        if scheme["status"] in rehab_schemes.TERMINAL_STATUSES:
+            raise conflict(f"scheme {scheme['code']} is {scheme['status']}")
+        if list_options(store, str(scheme["code"])):
+            raise conflict(f"scheme {scheme['code']} already has method options")
+        for method in rehab_scoring.METHODS:
+            profile = rehab_scoring.METHOD_PROFILES[method]
+            _insert_option(
+                store,
+                scheme,
+                method,
+                rehab_scoring.estimate_cost_cents(
+                    method, int(scheme["diameter_mm"]), float(scheme["length_m"])
+                ),
+                int(profile["design_life_years"]),
+                float(profile["capacity_change_pct"]),
+                int(profile["disruption"]),
+                "seeded from stated method profile",
+            )
+        store.audit(actor, "options", "rehab_scheme", str(scheme["code"]), "seeded")
+    return list_options(store, str(scheme["code"]))
+
+
 def add_option(
     store: Store,
     actor: str | None,
@@ -45,12 +122,9 @@ def add_option(
         scheme = rehab_schemes.get_scheme(store, scheme_code)
         if scheme["status"] in rehab_schemes.TERMINAL_STATUSES:
             raise conflict(f"scheme {scheme['code']} is {scheme['status']}")
-        if any(
-            option["method"] == chosen
-            for option in rehab_schemes.list_options(store, str(scheme["code"]))
-        ):
+        if any(option["method"] == chosen for option in list_options(store, str(scheme["code"]))):
             raise conflict(f"scheme {scheme['code']} already has a {chosen} option")
-        rehab_schemes._insert_option(
+        _insert_option(
             store,
             scheme,
             chosen,
@@ -61,7 +135,7 @@ def add_option(
             specs.optional_text(rationale, "rationale"),
         )
         store.audit(actor, "option", "rehab_scheme", str(scheme["code"]), chosen)
-    return rehab_schemes.list_options(store, str(scheme["code"]))
+    return list_options(store, str(scheme["code"]))
 
 
 def select_option(store: Store, actor: str | None, scheme_code: str, method: str) -> Row:
@@ -77,7 +151,7 @@ def select_option(store: Store, actor: str | None, scheme_code: str, method: str
         scheme = rehab_schemes.get_scheme(store, scheme_code)
         if scheme["status"] != "proposed":
             raise conflict("method can only be selected while the scheme is proposed")
-        options = rehab_schemes.list_options(store, str(scheme["code"]))
+        options = list_options(store, str(scheme["code"]))
         selected = next((o for o in options if o["method"] == chosen), None)
         if selected is None:
             raise conflict(f"scheme {scheme['code']} has no {chosen} option to select")

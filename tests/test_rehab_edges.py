@@ -263,7 +263,7 @@ def test_scheme_option_refusals(store: Store, catchments: None) -> None:
     assert "no patch option" in str(missing.value)
     rehab_schemes.set_scheme_status(store, ACTOR, "SCH", "cancelled")
     with pytest.raises(DomainError) as seed_terminal:
-        rehab_schemes.seed_options(store, ACTOR, "SCH")
+        rehab_scheme_options.seed_options(store, ACTOR, "SCH")
     assert seed_terminal.value.code == "conflict"
     assert "SCH is cancelled" in str(seed_terminal.value)
     with pytest.raises(DomainError) as add_terminal:
@@ -277,7 +277,7 @@ def test_scheme_schedule_and_delivery_gates(store: Store, catchments: None) -> N
     seed_candidate(store, "CA", "PA")
     # No programme: scheduling answers to its own dates only.
     rehab_schemes.create_scheme(store, ACTOR, "SCH", "CA")
-    rehab_schemes.seed_options(store, ACTOR, "SCH")
+    rehab_scheme_options.seed_options(store, ACTOR, "SCH")
     rehab_scheme_options.select_option(store, ACTOR, "SCH", "lining")
     rehab_schemes.set_scheme_status(store, ACTOR, "SCH", "approved")
     with pytest.raises(DomainError) as backwards:
@@ -383,7 +383,7 @@ def deliver_scheme(store: Store, code: str, pipe: str, grade: int | None = 4) ->
         )
     seed_candidate(store, f"C-{pipe}", pipe)
     rehab_schemes.create_scheme(store, ACTOR, code, f"C-{pipe}")
-    rehab_schemes.seed_options(store, ACTOR, code)
+    rehab_scheme_options.seed_options(store, ACTOR, code)
     rehab_scheme_options.select_option(store, ACTOR, code, "lining")
     rehab_schemes.set_scheme_status(store, ACTOR, code, "approved")
     rehab_schemes.set_scheme_status(
@@ -477,7 +477,7 @@ def test_watchlist_names_each_stuck_reason(store: Store, catchments: None) -> No
     # Scheduled past its planned end.
     seed_candidate(store, "C-PC", "PC")
     rehab_schemes.create_scheme(store, ACTOR, "SCH-C", "C-PC")
-    rehab_schemes.seed_options(store, ACTOR, "SCH-C")
+    rehab_scheme_options.seed_options(store, ACTOR, "SCH-C")
     rehab_scheme_options.select_option(store, ACTOR, "SCH-C", "lining")
     rehab_schemes.set_scheme_status(store, ACTOR, "SCH-C", "approved")
     rehab_schemes.set_scheme_status(
@@ -491,7 +491,7 @@ def test_watchlist_names_each_stuck_reason(store: Store, catchments: None) -> No
     # Proposed with a selected option: nothing is stuck.
     seed_candidate(store, "C-PD", "PD")
     rehab_schemes.create_scheme(store, ACTOR, "SCH-D", "C-PD")
-    rehab_schemes.seed_options(store, ACTOR, "SCH-D")
+    rehab_scheme_options.seed_options(store, ACTOR, "SCH-D")
     rehab_scheme_options.select_option(store, ACTOR, "SCH-D", "lining")
     watch = rehab_benefits.rehab_watchlist(store, "SMALL", as_of="2026-06-01")
     reasons = {entry["scheme_code"]: entry["reasons"] for entry in watch["schemes"]}
