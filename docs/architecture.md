@@ -294,8 +294,9 @@ and `requirements-build.lock`.
      criticality, consequence and hydraulic deficiency
      (`rehab_candidates`, scoring model in `rehab_scoring`),
      budget-envelope programme generation
-     (`rehab_programmes`), scheme method selection and lifecycle
-     (`rehab_schemes`), and post-rehab verification with
+     (`rehab_programmes`), scheme lifecycle (`rehab_schemes`)
+     with method options in `rehab_scheme_options`, and
+     post-rehab verification with
      infiltration and collapses-avoided benefit tracking
      (`rehab_benefits`); the consent limit-term register
      (`permit_terms`), log-trend percentile forecasting with
