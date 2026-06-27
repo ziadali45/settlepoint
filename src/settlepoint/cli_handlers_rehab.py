@@ -2,7 +2,13 @@
 
 from __future__ import annotations
 
-from settlepoint import rehab_benefits, rehab_candidates, rehab_programmes, rehab_schemes
+from settlepoint import (
+    rehab_benefits,
+    rehab_candidates,
+    rehab_programmes,
+    rehab_scheme_options,
+    rehab_schemes,
+)
 from settlepoint.cli_support import Handler, call, call_negative
 
 REHAB_HANDLERS: dict[str, Handler] = {
@@ -79,9 +85,9 @@ REHAB_HANDLERS: dict[str, Handler] = {
         delivered_on="delivered_on",
         actual_cost="actual_cost",
     ),
-    "rehab_option_seed": call(rehab_schemes.seed_options, "actor", "scheme"),
+    "rehab_option_seed": call(rehab_scheme_options.seed_options, "actor", "scheme"),
     "rehab_option_add": call(
-        rehab_schemes.add_option,
+        rehab_scheme_options.add_option,
         "actor",
         "scheme",
         "method",
@@ -91,8 +97,8 @@ REHAB_HANDLERS: dict[str, Handler] = {
         disruption="disruption",
         rationale="rationale",
     ),
-    "rehab_option_select": call(rehab_schemes.select_option, "actor", "scheme", "method"),
-    "rehab_options": call(rehab_schemes.list_options, "scheme"),
+    "rehab_option_select": call(rehab_scheme_options.select_option, "actor", "scheme", "method"),
+    "rehab_options": call(rehab_scheme_options.list_options, "scheme"),
     "rehab_verify_add": call_negative(
         rehab_benefits.record_verification,
         lambda r: not r["passed"],

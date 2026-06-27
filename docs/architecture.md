@@ -165,7 +165,8 @@ and `requirements-build.lock`.
      (`sludge_route_delivery`), sludge storage units and levels
      (`sludge_logistics`), the haul fleet (`sludge_vehicles`),
      logistics optimisation runs
-     (`sludge_logistics_runs`, placement engine in
+     (`sludge_logistics_runs`, run-planning inputs in
+     `sludge_run_planning`, placement engine in
      `sludge_logistics_optimise`, variance/fleet/backhaul reporting in
      `sludge_logistics_reports`, summary/trend/compare/watchlist in
      `sludge_logistics_summary`); energy
@@ -295,8 +296,9 @@ and `requirements-build.lock`.
      criticality, consequence and hydraulic deficiency
      (`rehab_candidates`, scoring model in `rehab_scoring`),
      budget-envelope programme generation
-     (`rehab_programmes`), scheme method selection and lifecycle
-     (`rehab_schemes`), and post-rehab verification with
+     (`rehab_programmes`), scheme lifecycle (`rehab_schemes`)
+     with method options in `rehab_scheme_options`, and
+     post-rehab verification with
      infiltration and collapses-avoided benefit tracking
      (`rehab_benefits`); the consent limit-term register
      (`permit_terms`), log-trend percentile forecasting with

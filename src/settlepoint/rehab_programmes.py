@@ -17,7 +17,16 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import entities, network, queries, ranking, rehab_candidates, rehab_schemes, specs
+from settlepoint import (
+    entities,
+    network,
+    queries,
+    ranking,
+    rehab_candidates,
+    rehab_scheme_options,
+    rehab_schemes,
+    specs,
+)
 from settlepoint.errors import conflict, invalid
 from settlepoint.store import Store, require_actor
 
@@ -182,8 +191,8 @@ def generate_programme(store: Store, actor: str | None, code: str, generated_on:
                 programme_code=str(programme["code"]),
                 rationale=f"generated at score {candidate['score']}",
             )
-            rehab_schemes.seed_options(store, actor, scheme_code)
-            rehab_schemes.select_option(
+            rehab_scheme_options.seed_options(store, actor, scheme_code)
+            rehab_scheme_options.select_option(
                 store, actor, scheme_code, str(candidate["recommended_method"])
             )
             remaining -= int(scheme["estimated_cost_cents"])
