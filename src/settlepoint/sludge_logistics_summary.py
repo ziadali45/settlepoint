@@ -10,8 +10,8 @@ from settlepoint import (
     ranking,
     sludge,
     sludge_logistics,
-    sludge_logistics_runs,
     sludge_routes,
+    sludge_run_planning,
     specs,
 )
 from settlepoint.store import Store
@@ -136,7 +136,7 @@ def watchlist(store: Store, as_of: str | None = None) -> Row:
                     "severity": "high" if float(fill) >= 95 else "watch",
                 }
             )
-    frozen_codes = sludge_logistics_runs.frozen_batch_codes(store)
+    frozen_codes = sludge_run_planning.frozen_batch_codes(store)
     eligible_by_plant: dict[str, float] = {}
     for batch in sludge.list_sludge_batches(store):
         if batch["status"] not in sludge_routes.ELIGIBLE_BATCH_STATUSES:

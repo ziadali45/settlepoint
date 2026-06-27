@@ -30,9 +30,9 @@ from settlepoint import (
     plants,
     ranking,
     sludge,
-    sludge_logistics,
     sludge_logistics_optimise,
     sludge_routes,
+    sludge_run_planning,
     sludge_vehicles,
     specs,
 )
@@ -43,7 +43,6 @@ Row = dict[str, Any]
 OBJECTIVES = ("cost", "emissions", "balanced")
 RUN_STATUSES = ("draft", "frozen", "cancelled")
 RUN_TRANSITIONS = {"draft": ("frozen", "cancelled"), "frozen": ("cancelled",), "cancelled": ()}
-URGENT_FILL_PCT = 90.0
 
 
 def create_run(
@@ -146,93 +145,6 @@ def list_runs(
     return [get_run(store, str(row["code"])) for row in rows]
 
 
-def _committed_outlet_wet(store: Store, week_start: str, exclude_run: str) -> dict[str, float]:
-    """Wet tonnes already promised to outlets that week.
-
-    Frozen logistics runs and confirmed or completed weekly route
-    plans both hold capacity, so the optimiser never double-books an
-    outlet against either system.
-    """
-    frozen = store.query_all(
-        "SELECT a.outlet_code, SUM(a.wet_tonnes) AS wet"
-        " FROM sludge_logistics_assignments a"
-        " JOIN sludge_logistics_runs r ON r.code = a.run_code"
-        " WHERE r.week_start = ? AND r.code != ? AND r.status = 'frozen'"
-        " AND a.status = 'assigned' GROUP BY a.outlet_code",
-        (week_start, exclude_run),
-    )
-    planned = store.query_all(
-        "SELECT a.outlet_code, SUM(a.wet_tonnes) AS wet"
-        " FROM sludge_route_allocations a"
-        " JOIN sludge_route_plans p ON p.code = a.plan_code"
-        " WHERE p.week_start = ? AND p.status IN ('confirmed', 'completed')"
-        " GROUP BY a.outlet_code",
-        (week_start,),
-    )
-    committed: dict[str, float] = {}
-    for row in [*frozen, *planned]:
-        code = str(row["outlet_code"])
-        committed[code] = committed.get(code, 0.0) + float(row["wet"])
-    return committed
-
-
-def frozen_batch_codes(store: Store, exclude_run: str | None = None) -> set[str]:
-    """Batches held by undelivered frozen assignments."""
-    rows = store.query_all(
-        "SELECT DISTINCT a.batch_code FROM sludge_logistics_assignments a"
-        " JOIN sludge_logistics_runs r ON r.code = a.run_code"
-        " WHERE (? IS NULL OR r.code != ?) AND r.status = 'frozen'"
-        " AND a.status = 'assigned' AND a.actual_wet_tonnes IS NULL",
-        (exclude_run, exclude_run),
-    )
-    return {str(row["batch_code"]) for row in rows}
-
-
-def _urgent_plants(store: Store) -> set[str]:
-    """Plants whose measured storage is at least 90% full."""
-    levels = sludge_logistics.latest_levels(store)
-    capacity: dict[str, float] = {}
-    held: dict[str, float] = {}
-    for unit in sludge_logistics.list_storage(store, status="active"):
-        plant = str(unit["plant_code"])
-        capacity[plant] = capacity.get(plant, 0.0) + float(unit["capacity_wet_tonnes"])
-        level = levels.get(str(unit["code"]))
-        if level is not None:
-            held[plant] = held.get(plant, 0.0) + float(level["level_wet_tonnes"])
-    return {
-        plant
-        for plant, total in capacity.items()
-        if total > 0 and 100.0 * held.get(plant, 0.0) / total >= URGENT_FILL_PCT
-    }
-
-
-def _unassigned_reasons(
-    batch: Row,
-    feasible: list[Row],
-    outlets: list[Row],
-    remaining: dict[str, float],
-    vehicles: list[Row],
-    urgent: bool,
-) -> list[str]:
-    if not feasible:
-        reasons = sorted(
-            {reason for outlet in outlets for reason in sludge_routes.feasibility(batch, outlet)}
-        )
-        return reasons or ["no_active_outlets"]
-    if sum(remaining.get(str(outlet["code"]), 0.0) for outlet in feasible) <= 0:
-        return ["outlet_capacity_exhausted"]
-    if not vehicles:
-        return ["no_available_vehicles"]
-    if all(
-        sludge_vehicles.vehicle_ds_reasons(vehicle, float(batch["dry_solids_pct"]))
-        for vehicle in vehicles
-    ):
-        return ["vehicle_ds_band"]
-    if urgent:
-        return ["storage_urgent_window"]
-    return ["no_vehicle_capacity"]
-
-
 def build_run(store: Store, actor: str | None, code: str) -> Row:
     """Run the greedy optimiser once over a draft run's candidates."""
     actor = require_actor(actor)
@@ -247,7 +159,9 @@ def build_run(store: Store, actor: str | None, code: str) -> Row:
         sunday = (monday + timedelta(days=6)).isoformat()
         scope = str(run["plant_code"]) if run["plant_code"] else None
         outlets = sludge_routes.list_outlets(store, scope, status="active")
-        committed = _committed_outlet_wet(store, str(run["week_start"]), str(run["code"]))
+        committed = sludge_run_planning._committed_outlet_wet(
+            store, str(run["week_start"]), str(run["code"])
+        )
         remaining = {
             str(outlet["code"]): max(
                 0.0,
@@ -258,8 +172,8 @@ def build_run(store: Store, actor: str | None, code: str) -> Row:
         }
         vehicles = sludge_vehicles.list_vehicles(store, status="available")
         slots = sludge_vehicles.availability_by_day(store, vehicles, days)
-        urgent = _urgent_plants(store)
-        frozen = frozen_batch_codes(store, str(run["code"]))
+        urgent = sludge_run_planning._urgent_plants(store)
+        frozen = sludge_run_planning.frozen_batch_codes(store, str(run["code"]))
         batches = [
             batch
             for batch in sludge.list_sludge_batches(store, scope)
@@ -293,7 +207,7 @@ def build_run(store: Store, actor: str | None, code: str) -> Row:
                 remaining[outlet_code] = round(remaining[outlet_code] - take, 6)
                 left = round(left - take, 6)
             if left > 0:
-                reasons = _unassigned_reasons(
+                reasons = sludge_run_planning._unassigned_reasons(
                     batch,
                     feasible,
                     outlets,

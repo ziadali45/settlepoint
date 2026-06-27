@@ -12,6 +12,7 @@ from settlepoint import (
     rehab_benefits,
     rehab_candidates,
     rehab_programmes,
+    rehab_scheme_options,
     rehab_schemes,
 )
 from settlepoint.errors import DomainError
@@ -194,7 +195,7 @@ def test_method_options_whole_life_and_selection(store: Store, seeded: None) -> 
     with pytest.raises(DomainError):
         # Approval is gated on a selected option.
         rehab_schemes.set_scheme_status(store, ACTOR, "SCH", "approved")
-    options = rehab_schemes.seed_options(store, ACTOR, "SCH")
+    options = rehab_scheme_options.seed_options(store, ACTOR, "SCH")
     by_method = {row["method"]: row for row in options}
     assert by_method["patch"]["estimated_cost_cents"] == 20 * 26_000
     assert by_method["lining"]["estimated_cost_cents"] == 80 * 70_000
@@ -203,13 +204,13 @@ def test_method_options_whole_life_and_selection(store: Store, seeded: None) -> 
     assert options[0]["method"] == "patch"
     assert options[0]["cost_per_life_year_cents"] == 20_800
     with pytest.raises(DomainError):
-        rehab_schemes.seed_options(store, ACTOR, "SCH")
-    selected = rehab_schemes.select_option(store, ACTOR, "SCH", "replacement")
+        rehab_scheme_options.seed_options(store, ACTOR, "SCH")
+    selected = rehab_scheme_options.select_option(store, ACTOR, "SCH", "replacement")
     assert selected["method"] == "replacement"
     assert selected["estimated_cost_cents"] == 80 * 150_000
     rehab_schemes.set_scheme_status(store, ACTOR, "SCH", "approved")
     with pytest.raises(DomainError):
-        rehab_schemes.select_option(store, ACTOR, "SCH", "patch")
+        rehab_scheme_options.select_option(store, ACTOR, "SCH", "patch")
 
 
 def test_scheme_lifecycle_gates(store: Store, seeded: None) -> None:
