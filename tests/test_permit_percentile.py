@@ -48,7 +48,7 @@ def test_exact_exponential_series_recovers_slope() -> None:
     assert fit["partial"] is False
     # Horizon 10 days past day 40: median 10*exp(0.5) = 16.4872, and
     # with zero spread the p95 equals the median.
-    projected = permit_percentile.project(fit, _term_row(), DAY + timedelta(days=40), 10)
+    projected = permit_percentile_model.project(fit, _term_row(), DAY + timedelta(days=40), 10)
     assert projected["projected_median"] == pytest.approx(16.487213, abs=1e-6)
     assert projected["projected_percentile"] == pytest.approx(16.487213, abs=1e-6)
     assert projected["projected_ratio"] == pytest.approx(16.487213 / 25.0, abs=1e-6)
@@ -65,7 +65,7 @@ def test_spread_series_projected_percentile() -> None:
     fit = permit_percentile_model.fit_log_trend(points)
     assert fit["slope_log_per_day"] == pytest.approx(0.0, abs=1e-12)
     assert fit["residual_log_sd"] == pytest.approx(0.816497, abs=1e-6)
-    projected = permit_percentile.project(
+    projected = permit_percentile_model.project(
         fit, _term_row(limit_value=10.0), DAY + timedelta(days=2), 30
     )
     # Median exp(1/3) = 1.395612; p95 exp(1/3 + 1.644854*0.816497).
@@ -81,7 +81,7 @@ def test_mean_term_projects_lognormal_mean() -> None:
     points = [(DAY, 1.0), (DAY + timedelta(days=1), math.e), (DAY + timedelta(days=2), 1.0)]
     fit = permit_percentile_model.fit_log_trend(points)
     term = _term_row(limit_kind="mean", percentile=None, limit_value=10.0)
-    projected = permit_percentile.project(fit, term, DAY + timedelta(days=2), 30)
+    projected = permit_percentile_model.project(fit, term, DAY + timedelta(days=2), 30)
     # exp(mu + sd^2/2) = exp(1/3 + 1/3) = exp(2/3) = 1.947734.
     assert projected["projected_value"] == pytest.approx(1.947734, abs=1e-6)
     assert projected["assessment_percentile"] == 50.0
@@ -126,7 +126,7 @@ def test_fit_excludes_non_positive_and_thin_data() -> None:
     assert fit["results_used"] == 1
     assert fit["results_excluded"] == 1
     assert fit["slope_log_per_day"] is None
-    projected = permit_percentile.project(fit, _term_row(), DAY, 90)
+    projected = permit_percentile_model.project(fit, _term_row(), DAY, 90)
     assert projected["projected_value"] is None
     assert projected["risk_band"] == "unknown"
     assert "fewer than three" in projected["basis"]
