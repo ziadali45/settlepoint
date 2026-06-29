@@ -298,7 +298,8 @@ and `requirements-build.lock`.
      infiltration and collapses-avoided benefit tracking
      (`rehab_benefits`); the consent limit-term register
      (`permit_terms`), log-trend percentile forecasting with
-     breach-risk bands (`permit_percentile`), and
+     breach-risk bands (`permit_percentile`, pure statistical
+     model in `permit_percentile_model`), and
      forecast-versus-actual accuracy, headroom and risk-register
      reporting (`permit_accuracy`, threshold alerts in
      `permit_alerts`).
