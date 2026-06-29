@@ -180,7 +180,7 @@ def evaluate_row(test: Row, dilutions: list[Row]) -> Row:
 def evaluate_test(store: Store, code: str) -> Row:
     """Evaluate one test with its dilution series."""
     test = toxicity_tests.get_test(store, code)
-    return evaluate_row(test, toxicity.list_dilutions(store, str(test["code"])))
+    return evaluate_row(test, toxicity_tests.list_dilutions(store, str(test["code"])))
 
 
 def evaluated_tests(
