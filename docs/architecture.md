@@ -278,8 +278,8 @@ and `requirements-build.lock`.
      investigations (`dbp`, investigations in
      `dbp_investigations`), with summary/trend/compare/watchlist
      reporting for both in `sediment_dbp_reports`, and
-     whole-effluent toxicity programmes, tests and dilution
-     series (`toxicity`), LC50/EC50 interpolation, NOEC/LOEC
+     whole-effluent toxicity programmes (`toxicity`), tests and
+     dilution series (`toxicity_tests`), LC50/EC50 interpolation, NOEC/LOEC
      significance, toxic-unit limits and quality invalidation
      (`toxicity_evaluation`), the repeat/retest workflow
      (`toxicity_retests`), and compliance/history/due/watchlist

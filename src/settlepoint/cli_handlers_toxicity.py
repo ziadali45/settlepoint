@@ -2,7 +2,13 @@
 
 from __future__ import annotations
 
-from settlepoint import toxicity, toxicity_evaluation, toxicity_reports, toxicity_retests
+from settlepoint import (
+    toxicity,
+    toxicity_evaluation,
+    toxicity_reports,
+    toxicity_retests,
+    toxicity_tests,
+)
 from settlepoint.cli_support import Handler, call, call_negative, ok
 
 TOXICITY_HANDLERS: dict[str, Handler] = {
@@ -46,13 +52,13 @@ TOXICITY_HANDLERS: dict[str, Handler] = {
         test_ph="ph",
     ),
     "toxicity_test_list": call(
-        toxicity.list_tests, "programme", "plant", "status", "since", "until"
+        toxicity_tests.list_tests, "programme", "plant", "status", "since", "until"
     ),
     "toxicity_test_show": call_negative(
-        toxicity.get_test, lambda r: r["status"] == "voided", "code"
+        toxicity_tests.get_test, lambda r: r["status"] == "voided", "code"
     ),
     "toxicity_test_void": call_negative(
-        toxicity.void_test,
+        toxicity_tests.void_test,
         lambda r: r["status"] == "voided",
         "actor",
         "code",

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import toxicity, toxicity_retests
+from settlepoint import toxicity, toxicity_retests, toxicity_tests
 from settlepoint.cli_parser_ops import Group, Leaf
 from settlepoint.cli_parser_spec import (
     AS_OF,
@@ -73,7 +73,7 @@ _TOXICITY = CommandGroup(
         "list WET tests",
         "--programme",
         PLANT,
-        Arg("--status", toxicity.TEST_STATUSES),
+        Arg("--status", toxicity_tests.TEST_STATUSES),
         SINCE,
         UNTIL,
     ),

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from settlepoint import toxicity, toxicity_evaluation
+from settlepoint import toxicity, toxicity_evaluation, toxicity_tests
 from tests.conftest import ACTOR, DomainError, Row, Store
 
 ACUTE_SERIES = ((0.0, 100.0), (6.25, 95.0), (12.5, 90.0), (25.0, 80.0), (50.0, 60.0), (100.0, 20.0))
@@ -131,7 +131,7 @@ def test_acute_evaluation_exact_values(store: Store, plant: dict[str, object]) -
     programme = toxicity.get_programme(store, "WET1")
     assert programme["tests"] == 1
     assert programme["latest_test_code"] == "T1"
-    assert toxicity.list_tests(store, "WET1", "NORTH", "recorded")[0]["code"] == "T1"
+    assert toxicity_tests.list_tests(store, "WET1", "NORTH", "recorded")[0]["code"] == "T1"
     assert [d["effluent_pct"] for d in toxicity.list_dilutions(store, "T1")] == [
         0.0,
         6.25,
@@ -263,14 +263,14 @@ def test_partial_and_voided_tests(store: Store, plant: dict[str, object]) -> Non
     assert thin["partial"] is True
     assert thin["problems"] == ["too_few_dilutions"]
     assert thin["lc50_pct"] == 62.5
-    voided = toxicity.void_test(store, ACTOR, "T1", "sample spilled")
+    voided = toxicity_tests.void_test(store, ACTOR, "T1", "sample spilled")
     assert voided["status"] == "voided"
     assert voided["void_reason"] == "sample spilled"
     result = toxicity_evaluation.evaluate_test(store, "T1")
     assert result["valid"] is False
     assert "test_voided" in result["problems"]
     with pytest.raises(DomainError) as exc:
-        toxicity.void_test(store, ACTOR, "T1", "again")
+        toxicity_tests.void_test(store, ACTOR, "T1", "again")
     assert exc.value.code == "conflict"
     with pytest.raises(DomainError) as exc:
         toxicity.add_dilution(store, ACTOR, "T1", 50.0, 4, 60.0, 5.0)

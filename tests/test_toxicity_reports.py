@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from settlepoint import plants, toxicity, toxicity_reports, toxicity_retests
+from settlepoint import plants, toxicity, toxicity_reports, toxicity_retests, toxicity_tests
 from settlepoint.errors import DomainError
 from settlepoint.store import Store
 from tests.conftest import ACTOR
@@ -73,7 +73,7 @@ def test_retest_workflow(store: Store, plant: dict[str, object]) -> None:
             store, ACTOR, "R3", "T2", "2026-03-01", "invalid_test", "sam"
         )
     assert exc.value.code == "invalid_input"
-    toxicity.void_test(store, ACTOR, "T2", "broken vial")
+    toxicity_tests.void_test(store, ACTOR, "T2", "broken vial")
     with pytest.raises(DomainError) as exc:
         toxicity_retests.create_retest(
             store, ACTOR, "R4", "T2", "2026-03-20", "invalid_test", "sam"
@@ -191,7 +191,7 @@ def test_retest_completion_refusals(store: Store, plant: dict[str, object]) -> N
     seed_test(store)
     seed_test(store, "T2", "WET2", sampled_on="2026-03-10")
     seed_test(store, "T3", sampled_on="2026-03-12")
-    toxicity.void_test(store, ACTOR, "T3", "broken vial")
+    toxicity_tests.void_test(store, ACTOR, "T3", "broken vial")
     with pytest.raises(DomainError) as exc:
         toxicity_retests.create_retest(
             store,

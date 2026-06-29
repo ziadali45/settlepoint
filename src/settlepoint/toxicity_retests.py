@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import entities, queries, specs, toxicity
+from settlepoint import entities, queries, specs, toxicity_tests
 from settlepoint.errors import conflict, invalid
 from settlepoint.store import Store, require_actor
 
@@ -75,7 +75,7 @@ def create_retest(
         require_actor(actor),
         RETEST_REGISTRY,
         specs.require_code(code),
-        toxicity.get_test,
+        toxicity_tests.get_test,
         test_code,
         "test_code",
         values,
@@ -137,7 +137,7 @@ def set_retest_status(
                 raise invalid(
                     "replacement_test_code", "completing a retest requires a replacement test"
                 )
-            replacement = toxicity.get_test(store, retest_replacement_test_code)
+            replacement = toxicity_tests.get_test(store, retest_replacement_test_code)
             if replacement["code"] == retest["test_code"]:
                 raise invalid("replacement_test_code", "must differ from the original test")
             if replacement["programme_code"] != retest["programme_code"]:
