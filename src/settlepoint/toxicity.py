@@ -1,11 +1,11 @@
-"""Whole-effluent toxicity (WET) testing programmes and results.
+"""Whole-effluent toxicity (WET) testing programmes.
 
 Each plant runs stated programmes: one test species, one kind
 (acute or chronic), one endpoint, a testing interval, and a
-permit-style limit in toxic units. A test records the sample and
-its bench conditions; its dilution series (effluent percentages
-with replicate mean/SD responses, the 0% row being the control)
-is judged here, never in the CLI.
+permit-style limit in toxic units. The tests run under a
+programme and their dilution series live in ``toxicity_tests``;
+evaluation is judged in ``toxicity_evaluation``, never in the
+CLI.
 
 Stated model, repeated in every evaluation payload: inhibition
 is the response shortfall against the control mean, in percent.
@@ -31,7 +31,7 @@ from __future__ import annotations
 from typing import Any
 
 from settlepoint import entities, entity_shapes, specs, toxicity_tests
-from settlepoint.errors import conflict, duplicate, invalid
+from settlepoint.errors import conflict, invalid
 from settlepoint.store import Store, require_actor
 
 Row = dict[str, Any]
@@ -284,70 +284,3 @@ def create_test(
         audit_prefix="programme",
         check=_active,
     )
-
-
-def list_dilutions(store: Store, test_code: str) -> list[Row]:
-    test = toxicity_tests.get_test(store, test_code)
-    return store.query_all(
-        "SELECT * FROM toxicity_dilutions WHERE test_code = ? ORDER BY effluent_pct",
-        (test["code"],),
-    )
-
-
-def add_dilution(
-    store: Store,
-    actor: str | None,
-    test_code: str,
-    dilution_effluent_pct: float,
-    dilution_replicates: int,
-    dilution_mean_response: float,
-    dilution_sd_response: float,
-) -> Row:
-    """Add one dilution row; 0% effluent is the control row.
-
-    Responses are in endpoint units (survival percent,
-    offspring per female, mg growth); a survival mean above
-    100% is impossible and refused, other endpoints are only
-    bounded below by zero.
-    """
-    actor = require_actor(actor)
-    effluent = toxicity_tests._bounded(dilution_effluent_pct, "effluent_pct", 100.0)
-    replicates = specs.require_whole(dilution_replicates, "replicates", 1, 100)
-    mean = specs.require_non_negative(dilution_mean_response, "mean_response")
-    sd = specs.require_non_negative(dilution_sd_response, "sd_response")
-    with store.transaction():
-        test = toxicity_tests.get_test(store, test_code)
-        if test["status"] == "voided":
-            raise conflict(f"toxicity test {test['code']} is voided")
-        if test["endpoint"] == "survival" and mean > 100.0:
-            raise invalid("mean_response", "survival response must be at most 100")
-        clash = store.query_one(
-            "SELECT effluent_pct FROM toxicity_dilutions WHERE test_code = ? AND effluent_pct = ?",
-            (test["code"], effluent),
-        )
-        if clash is not None:
-            raise duplicate("toxicity dilution", f"{test['code']}/{effluent:g}")
-        store.insert_reading(
-            "toxicity_dilutions",
-            {
-                "test_code": test["code"],
-                "effluent_pct": effluent,
-                "replicates": replicates,
-                "mean_response": mean,
-                "sd_response": sd,
-                "created_at": specs.format_datetime(specs.now_utc()),
-            },
-        )
-        store.audit(
-            actor, "dilution", "toxicity_test", str(test["code"]), f"effluent_pct={effluent:g}"
-        )
-    return {
-        "test_code": test["code"],
-        "programme_code": test["programme_code"],
-        "plant_code": test["plant_code"],
-        "effluent_pct": effluent,
-        "replicates": replicates,
-        "mean_response": mean,
-        "sd_response": sd,
-        "is_control": effluent == 0.0,
-    }

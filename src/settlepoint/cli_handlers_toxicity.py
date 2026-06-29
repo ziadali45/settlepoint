@@ -65,7 +65,7 @@ TOXICITY_HANDLERS: dict[str, Handler] = {
         test_void_reason="reason",
     ),
     "toxicity_dilution_add": call(
-        toxicity.add_dilution,
+        toxicity_tests.add_dilution,
         "actor",
         "test",
         dilution_effluent_pct="effluent_pct",
@@ -73,7 +73,7 @@ TOXICITY_HANDLERS: dict[str, Handler] = {
         dilution_mean_response="mean_response",
         dilution_sd_response="sd_response",
     ),
-    "toxicity_dilution_list": call(toxicity.list_dilutions, "test"),
+    "toxicity_dilution_list": call(toxicity_tests.list_dilutions, "test"),
     "toxicity_evaluate": call_negative(
         toxicity_evaluation.evaluate_test, lambda r: r["partial"] or not r["compliant"], "code"
     ),
