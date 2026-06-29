@@ -13,7 +13,7 @@ import json
 import math
 from typing import Any
 
-from settlepoint import entities, toxicity
+from settlepoint import entities, toxicity, toxicity_tests
 from settlepoint.store import Store
 
 Row = dict[str, Any]
@@ -179,7 +179,7 @@ def evaluate_row(test: Row, dilutions: list[Row]) -> Row:
 
 def evaluate_test(store: Store, code: str) -> Row:
     """Evaluate one test with its dilution series."""
-    test = toxicity.get_test(store, code)
+    test = toxicity_tests.get_test(store, code)
     return evaluate_row(test, toxicity.list_dilutions(store, str(test["code"])))
 
 
@@ -191,7 +191,7 @@ def evaluated_tests(
     until: str | None = None,
 ) -> list[Row]:
     """Recorded tests evaluated in batch: one dilution query total."""
-    tests = toxicity.list_tests(store, programme_code, plant_code, "recorded", since, until)
+    tests = toxicity_tests.list_tests(store, programme_code, plant_code, "recorded", since, until)
     if not tests:
         return []
     bound = json.dumps([str(t["code"]) for t in tests])

@@ -30,7 +30,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import entities, entity_shapes, queries, specs
+from settlepoint import entities, entity_shapes, specs, toxicity_tests
 from settlepoint.errors import conflict, duplicate, invalid
 from settlepoint.store import Store, require_actor
 
@@ -43,7 +43,6 @@ PROGRAMME_TRANSITIONS: dict[str, tuple[str, ...]] = {
     "suspended": ("active", "retired"),
     "retired": (),
 }
-TEST_STATUSES = ("recorded", "voided")
 # species -> {test kind: endpoints that species is run for}
 SPECIES: dict[str, dict[str, tuple[str, ...]]] = {
     "daphnia_magna": {"acute": ("survival",)},
@@ -72,7 +71,6 @@ MODEL = (
 PROGRAMME_REGISTRY = entities.Registry(
     "toxicity_programmes", "toxicity programme", "toxicity_programme"
 )
-TEST_REGISTRY = entities.Registry("toxicity_tests", "toxicity test", "toxicity_test")
 
 
 def species_catalogue() -> Row:
@@ -227,30 +225,6 @@ def set_programme_limit(
     return get_programme(store, str(programme["code"]))
 
 
-def _bounded(value: float, field: str, maximum: float) -> float:
-    """A measured percentage/scale value inside its physical range."""
-    checked = specs.require_non_negative(value, field)
-    if checked > maximum:
-        raise invalid(field, f"must be at most {maximum:g}")
-    return checked
-
-
-_TEST_SELECT = (
-    "SELECT t.*, p.plant_code, p.species, p.test_kind, p.endpoint,"
-    " p.tu_limit, p.control_min_survival_pct, p.interval_days"
-    " FROM toxicity_tests t"
-    " JOIN toxicity_programmes p ON p.code = t.programme_code"
-)
-
-
-def get_test(store: Store, code: str) -> Row:
-    test = queries.code_row(store, _TEST_SELECT + " WHERE t.code = ?", "toxicity test", code)
-    counts = store.query_one_required(
-        "SELECT COUNT(*) AS dilutions FROM toxicity_dilutions WHERE test_code = ?", (test["code"],)
-    )
-    return {**test, "dilutions": int(counts["dilutions"])}
-
-
 def create_test(
     store: Store,
     actor: str | None,
@@ -281,12 +255,14 @@ def create_test(
         "sampled_on": sampled.isoformat(),
         "started_on": started.isoformat(),
         "laboratory": specs.require_text(test_laboratory, "laboratory"),
-        "control_survival_pct": _bounded(test_control_survival_pct, "control_survival_pct", 100.0),
-        "temperature_c": _bounded(test_temperature_c, "temperature_c", 40.0),
+        "control_survival_pct": toxicity_tests._bounded(
+            test_control_survival_pct, "control_survival_pct", 100.0
+        ),
+        "temperature_c": toxicity_tests._bounded(test_temperature_c, "temperature_c", 40.0),
         "dissolved_oxygen_mg_l": specs.require_non_negative(
             test_dissolved_oxygen_mg_l, "dissolved_oxygen_mg_l"
         ),
-        "ph": _bounded(test_ph, "ph", 14.0),
+        "ph": toxicity_tests._bounded(test_ph, "ph", 14.0),
         "status": "recorded",
         "void_reason": "",
     }
@@ -298,60 +274,20 @@ def create_test(
     return entities.create_child_entity(
         store,
         actor,
-        TEST_REGISTRY,
+        toxicity_tests.TEST_REGISTRY,
         code,
         get_programme,
         programme_code,
         "programme_code",
         values,
-        get_test,
+        toxicity_tests.get_test,
         audit_prefix="programme",
         check=_active,
     )
 
 
-def list_tests(
-    store: Store,
-    programme_code: str | None = None,
-    plant_code: str | None = None,
-    status: str | None = None,
-    since: str | None = None,
-    until: str | None = None,
-) -> list[Row]:
-    programme = specs.optional_code(programme_code, "programme")
-    plant = specs.optional_code(plant_code, "plant")
-    wanted = specs.optional_choice(status, TEST_STATUSES, "status")
-    return queries.dated_rows(
-        store,
-        _TEST_SELECT
-        + " WHERE (? IS NULL OR t.programme_code = ?) AND (? IS NULL OR p.plant_code = ?)"
-        " AND (? IS NULL OR t.status = ?)"
-        " AND (? IS NULL OR t.sampled_on >= ?) AND (? IS NULL OR t.sampled_on <= ?)"
-        " ORDER BY t.sampled_on, t.programme_code, t.code",
-        [programme, plant, wanted],
-        since,
-        until,
-    )
-
-
-def void_test(store: Store, actor: str | None, code: str, test_void_reason: str) -> Row:
-    """Void a recorded test with a stated reason; history is kept."""
-    actor = require_actor(actor)
-    reason = specs.require_text(test_void_reason, "void_reason")
-    with store.transaction():
-        test = get_test(store, code)
-        if test["status"] == "voided":
-            raise conflict(f"toxicity test {test['code']} is already voided")
-        store.execute(
-            "UPDATE toxicity_tests SET status = 'voided', void_reason = ? WHERE code = ?",
-            (reason, test["code"]),
-        )
-        store.audit(actor, "void", "toxicity_test", str(test["code"]), reason)
-    return get_test(store, str(test["code"]))
-
-
 def list_dilutions(store: Store, test_code: str) -> list[Row]:
-    test = get_test(store, test_code)
+    test = toxicity_tests.get_test(store, test_code)
     return store.query_all(
         "SELECT * FROM toxicity_dilutions WHERE test_code = ? ORDER BY effluent_pct",
         (test["code"],),
@@ -375,12 +311,12 @@ def add_dilution(
     bounded below by zero.
     """
     actor = require_actor(actor)
-    effluent = _bounded(dilution_effluent_pct, "effluent_pct", 100.0)
+    effluent = toxicity_tests._bounded(dilution_effluent_pct, "effluent_pct", 100.0)
     replicates = specs.require_whole(dilution_replicates, "replicates", 1, 100)
     mean = specs.require_non_negative(dilution_mean_response, "mean_response")
     sd = specs.require_non_negative(dilution_sd_response, "sd_response")
     with store.transaction():
-        test = get_test(store, test_code)
+        test = toxicity_tests.get_test(store, test_code)
         if test["status"] == "voided":
             raise conflict(f"toxicity test {test['code']} is voided")
         if test["endpoint"] == "survival" and mean > 100.0:
