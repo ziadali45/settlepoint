@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import entities, queries, specs
+from settlepoint import entities, queries, specs, toxicity
 from settlepoint.errors import conflict, duplicate, invalid
 from settlepoint.store import Store, require_actor
 
@@ -85,6 +85,65 @@ def void_test(store: Store, actor: str | None, code: str, test_void_reason: str)
         )
         store.audit(actor, "void", "toxicity_test", str(test["code"]), reason)
     return get_test(store, str(test["code"]))
+
+
+def create_test(
+    store: Store,
+    actor: str | None,
+    code: str,
+    programme_code: str,
+    test_sampled_on: str,
+    test_started_on: str,
+    test_laboratory: str,
+    test_control_survival_pct: float,
+    *,
+    test_temperature_c: float = 23.0,
+    test_dissolved_oxygen_mg_l: float = 7.0,
+    test_ph: float = 7.5,
+) -> Row:
+    """Record one WET test under an active programme.
+
+    Bench conditions outside the quality criteria are recorded
+    as measured and invalidate the evaluation; only impossible
+    values (pH above 14, survival above 100%) are refused here.
+    """
+    actor = require_actor(actor)
+    code = specs.require_code(code)
+    sampled = specs.parse_date(test_sampled_on, "sampled_on")
+    started = specs.parse_date(test_started_on, "started_on")
+    if started < sampled:
+        raise invalid("started_on", "must not precede sampled_on")
+    values: dict[str, Any] = {
+        "sampled_on": sampled.isoformat(),
+        "started_on": started.isoformat(),
+        "laboratory": specs.require_text(test_laboratory, "laboratory"),
+        "control_survival_pct": _bounded(test_control_survival_pct, "control_survival_pct", 100.0),
+        "temperature_c": _bounded(test_temperature_c, "temperature_c", 40.0),
+        "dissolved_oxygen_mg_l": specs.require_non_negative(
+            test_dissolved_oxygen_mg_l, "dissolved_oxygen_mg_l"
+        ),
+        "ph": _bounded(test_ph, "ph", 14.0),
+        "status": "recorded",
+        "void_reason": "",
+    }
+
+    def _active(programme: Row) -> None:
+        if programme["status"] != "active":
+            raise conflict(f"toxicity programme {programme['code']} is {programme['status']}")
+
+    return entities.create_child_entity(
+        store,
+        actor,
+        TEST_REGISTRY,
+        code,
+        toxicity.get_programme,
+        programme_code,
+        "programme_code",
+        values,
+        get_test,
+        audit_prefix="programme",
+        check=_active,
+    )
 
 
 def list_dilutions(store: Store, test_code: str) -> list[Row]:

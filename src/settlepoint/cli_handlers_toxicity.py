@@ -39,7 +39,7 @@ TOXICITY_HANDLERS: dict[str, Handler] = {
     ),
     "toxicity_species": lambda store, args: ok(toxicity.species_catalogue()),
     "toxicity_test_add": call(
-        toxicity.create_test,
+        toxicity_tests.create_test,
         "actor",
         "code",
         "programme",
