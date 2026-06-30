@@ -17,7 +17,7 @@ from __future__ import annotations
 from datetime import timedelta
 from typing import Any
 
-from settlepoint import permit_percentile, permit_terms, queries, specs
+from settlepoint import permit_percentile, permit_percentile_model, permit_terms, queries, specs
 from settlepoint.errors import duplicate, invalid
 from settlepoint.spc import percentile
 from settlepoint.store import Store, require_actor
@@ -260,7 +260,7 @@ def risk_register(store: Store, plant_code: str | None = None, as_of: str | None
     by_permit: dict[str, list[Row]] = {}
     for entry in report["entries"]:
         by_permit.setdefault(str(entry["permit_code"]), []).append(entry)
-    band_rank = {band: index for index, band in enumerate(permit_percentile.RISK_BANDS)}
+    band_rank = {band: index for index, band in enumerate(permit_percentile_model.RISK_BANDS)}
     permits: list[Row] = []
     for permit_code, entries in by_permit.items():
         worst = min(
@@ -271,7 +271,7 @@ def risk_register(store: Store, plant_code: str | None = None, as_of: str | None
                 float(entry["headroom_pct"]) if entry["headroom_pct"] is not None else 0.0,
             ),
         )
-        counts = dict.fromkeys(permit_percentile.RISK_BANDS, 0)
+        counts = dict.fromkeys(permit_percentile_model.RISK_BANDS, 0)
         for entry in entries:
             counts[str(entry["risk_band"])] += 1
         permits.append(

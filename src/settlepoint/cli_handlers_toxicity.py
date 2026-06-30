@@ -2,7 +2,13 @@
 
 from __future__ import annotations
 
-from settlepoint import toxicity, toxicity_evaluation, toxicity_reports, toxicity_retests
+from settlepoint import (
+    toxicity,
+    toxicity_evaluation,
+    toxicity_reports,
+    toxicity_retests,
+    toxicity_tests,
+)
 from settlepoint.cli_support import Handler, call, call_negative, ok
 
 TOXICITY_HANDLERS: dict[str, Handler] = {
@@ -33,7 +39,7 @@ TOXICITY_HANDLERS: dict[str, Handler] = {
     ),
     "toxicity_species": lambda store, args: ok(toxicity.species_catalogue()),
     "toxicity_test_add": call(
-        toxicity.create_test,
+        toxicity_tests.create_test,
         "actor",
         "code",
         "programme",
@@ -46,20 +52,20 @@ TOXICITY_HANDLERS: dict[str, Handler] = {
         test_ph="ph",
     ),
     "toxicity_test_list": call(
-        toxicity.list_tests, "programme", "plant", "status", "since", "until"
+        toxicity_tests.list_tests, "programme", "plant", "status", "since", "until"
     ),
     "toxicity_test_show": call_negative(
-        toxicity.get_test, lambda r: r["status"] == "voided", "code"
+        toxicity_tests.get_test, lambda r: r["status"] == "voided", "code"
     ),
     "toxicity_test_void": call_negative(
-        toxicity.void_test,
+        toxicity_tests.void_test,
         lambda r: r["status"] == "voided",
         "actor",
         "code",
         test_void_reason="reason",
     ),
     "toxicity_dilution_add": call(
-        toxicity.add_dilution,
+        toxicity_tests.add_dilution,
         "actor",
         "test",
         dilution_effluent_pct="effluent_pct",
@@ -67,7 +73,7 @@ TOXICITY_HANDLERS: dict[str, Handler] = {
         dilution_mean_response="mean_response",
         dilution_sd_response="sd_response",
     ),
-    "toxicity_dilution_list": call(toxicity.list_dilutions, "test"),
+    "toxicity_dilution_list": call(toxicity_tests.list_dilutions, "test"),
     "toxicity_evaluate": call_negative(
         toxicity_evaluation.evaluate_test, lambda r: r["partial"] or not r["compliant"], "code"
     ),
