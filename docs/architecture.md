@@ -281,8 +281,8 @@ and `requirements-build.lock`.
      investigations (`dbp`, investigations in
      `dbp_investigations`), with summary/trend/compare/watchlist
      reporting for both in `sediment_dbp_reports`, and
-     whole-effluent toxicity programmes, tests and dilution
-     series (`toxicity`), LC50/EC50 interpolation, NOEC/LOEC
+     whole-effluent toxicity programmes (`toxicity`), tests and
+     dilution series (`toxicity_tests`), LC50/EC50 interpolation, NOEC/LOEC
      significance, toxic-unit limits and quality invalidation
      (`toxicity_evaluation`), the repeat/retest workflow
      (`toxicity_retests`), and compliance/history/due/watchlist
@@ -302,7 +302,8 @@ and `requirements-build.lock`.
      infiltration and collapses-avoided benefit tracking
      (`rehab_benefits`); the consent limit-term register
      (`permit_terms`), log-trend percentile forecasting with
-     breach-risk bands (`permit_percentile`), and
+     breach-risk bands (`permit_percentile`, pure statistical
+     model in `permit_percentile_model`), and
      forecast-versus-actual accuracy, headroom and risk-register
      reporting (`permit_accuracy`, threshold alerts in
      `permit_alerts`).

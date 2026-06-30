@@ -12,6 +12,7 @@ from settlepoint import (
     permit_alerts,
     permit_forecast,
     permit_percentile,
+    permit_percentile_model,
     permit_terms,
 )
 from settlepoint.errors import DomainError
@@ -22,7 +23,7 @@ from tests.conftest import ACTOR, seed_active_permit_term, seed_weekly_effluent
 def test_breach_probability_rejects_non_positive_limit() -> None:
     for limit in (0.0, -25.0):
         with pytest.raises(DomainError) as exc:
-            permit_percentile.breach_probability(3.0, 0.5, limit)
+            permit_percentile_model.breach_probability(3.0, 0.5, limit)
         assert exc.value.code == "invalid_input"
         assert exc.value.message == "limit_value: must be positive"
 
