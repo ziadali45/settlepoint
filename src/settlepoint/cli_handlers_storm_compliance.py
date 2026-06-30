@@ -5,6 +5,7 @@ from __future__ import annotations
 from settlepoint import (
     storm_compliance,
     storm_compliance_reports,
+    storm_compliance_trends,
     storm_compliance_workflow,
     storm_investigations,
     storm_periods,
@@ -138,14 +139,14 @@ STORM_COMPLIANCE_HANDLERS: dict[str, Handler] = {
     **report_handlers(
         "storm",
         storm_compliance_reports.summary,
-        storm_compliance_reports.trend,
-        storm_compliance_reports.compare,
+        storm_compliance_trends.trend,
+        storm_compliance_trends.compare,
         lambda r: bool(r["partial"]) or int(r["classifications"]["breach"]) > 0,
     ),
     "storm_catchment_compare": call_negative(
-        storm_compliance_reports.catchment_compare, "partial", "plant", "since", "until"
+        storm_compliance_trends.catchment_compare, "partial", "plant", "since", "until"
     ),
     "storm_year_on_year": call_negative(
-        storm_compliance_reports.year_on_year, "partial", "plant", "year"
+        storm_compliance_trends.year_on_year, "partial", "plant", "year"
     ),
 }

@@ -267,7 +267,8 @@ and `requirements-build.lock`.
      preparation checklist, sign-off and submission in
      `storm_compliance_workflow`, dry-spill cases
      in `storm_investigations`, reporting in
-     `storm_compliance_reports`), carbon accounting depth:
+     `storm_compliance_reports`, trends and comparisons in
+     `storm_compliance_trends`), carbon accounting depth:
      versioned emission factors (`carbon_factors`), annual
      budgets and abatement projects (`carbon_planning`),
      scope-split measurement and the frozen monthly ledger
