@@ -42,7 +42,7 @@ def seed_test(
     replicates: int = 4,
     **bench: float,
 ) -> Row:
-    test = toxicity.create_test(
+    test = toxicity_tests.create_test(
         store,
         ACTOR,
         code,
@@ -97,7 +97,9 @@ def test_species_catalogue_and_programme_register(store: Store, plant: dict[str,
         "suspended"
     )
     with pytest.raises(DomainError) as exc:
-        toxicity.create_test(store, ACTOR, "T9", "WET1", "2026-03-01", "2026-03-01", "Lab", 95.0)
+        toxicity_tests.create_test(
+            store, ACTOR, "T9", "WET1", "2026-03-01", "2026-03-01", "Lab", 95.0
+        )
     assert exc.value.code == "conflict"
     toxicity.set_programme_status(store, ACTOR, "WET1", "retired")
     with pytest.raises(DomainError) as exc:
@@ -252,7 +254,7 @@ def test_invalid_quality_criteria(store: Store, plant: dict[str, object]) -> Non
 
 def test_partial_and_voided_tests(store: Store, plant: dict[str, object]) -> None:
     seed_programme(store)
-    toxicity.create_test(store, ACTOR, "T1", "WET1", "2026-03-01", "2026-03-01", "Lab", 96.0)
+    toxicity_tests.create_test(store, ACTOR, "T1", "WET1", "2026-03-01", "2026-03-01", "Lab", 96.0)
     empty = toxicity_evaluation.evaluate_test(store, "T1")
     assert empty["partial"] is True
     assert empty["compliant"] is False
@@ -281,13 +283,19 @@ def test_partial_and_voided_tests(store: Store, plant: dict[str, object]) -> Non
 def test_test_and_dilution_input_refused(store: Store, plant: dict[str, object]) -> None:
     seed_programme(store)
     with pytest.raises(DomainError) as exc:
-        toxicity.create_test(store, ACTOR, "T1", "WET1", "2026-03-02", "2026-03-01", "Lab", 96.0)
+        toxicity_tests.create_test(
+            store, ACTOR, "T1", "WET1", "2026-03-02", "2026-03-01", "Lab", 96.0
+        )
     assert exc.value.code == "invalid_input"
     with pytest.raises(DomainError) as exc:
-        toxicity.create_test(store, ACTOR, "T1", "WET1", "2026-03-01", "2026-03-01", "Lab", 101.0)
+        toxicity_tests.create_test(
+            store, ACTOR, "T1", "WET1", "2026-03-01", "2026-03-01", "Lab", 101.0
+        )
     assert exc.value.code == "invalid_input"
     with pytest.raises(DomainError) as exc:
-        toxicity.create_test(store, ACTOR, "T1", "NOPE", "2026-03-01", "2026-03-01", "Lab", 96.0)
+        toxicity_tests.create_test(
+            store, ACTOR, "T1", "NOPE", "2026-03-01", "2026-03-01", "Lab", 96.0
+        )
     assert exc.value.code == "not_found"
     seed_test(store, series=())
     with pytest.raises(DomainError) as exc:
