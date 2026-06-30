@@ -12,6 +12,7 @@ from settlepoint import (
     network_overflows,
     storm_compliance,
     storm_compliance_reports,
+    storm_compliance_trends,
     storm_compliance_workflow,
     storm_investigations,
     storm_periods,
@@ -251,16 +252,16 @@ def test_watchlist_dry_spills_and_trend(store: Store, plant: dict[str, object]) 
         "monitor_coverage",
     ]
     assert watch["count"] == 4
-    trend = storm_compliance_reports.trend(store, "NORTH")
+    trend = storm_compliance_trends.trend(store, "NORTH")
     assert trend["total_spills"] == 6
     assert trend["months"][0]["month"] == "2026-02"
     assert trend["months"][0]["dry_spills"] == 1
     assert trend["months"][0]["mean_rainfall_mm"] == 42.0
     assert trend["months"][0]["spills_per_100mm"] == 14.2857
-    compared = storm_compliance_reports.catchment_compare(store, "NORTH", *FEB)
+    compared = storm_compliance_trends.catchment_compare(store, "NORTH", *FEB)
     assert compared["best_catchment"] == "NE"
     assert compared["worst_catchment"] == "SW"
-    plants = storm_compliance_reports.compare(store, *FEB)
+    plants = storm_compliance_trends.compare(store, *FEB)
     assert plants["best_rainfall_adjusted"] == "NORTH"
     assert plants["partial"] is True
 
@@ -280,7 +281,7 @@ def test_year_on_year_and_missing_duration(store: Store, plant: dict[str, object
     for day in range(1, 29):
         storm_compliance.record_monitor_day(store, ACTOR, "NE", f"2025-02-{day:02d}", 4.0, 100.0)
         storm_compliance.record_monitor_day(store, ACTOR, "SW", f"2025-02-{day:02d}", 4.0, 100.0)
-    report = storm_compliance_reports.year_on_year(store, "NORTH", 2026)
+    report = storm_compliance_trends.year_on_year(store, "NORTH", 2026)
     assert report["current"]["total_spills"] == 6
     assert report["previous"]["total_spills"] == 1
     assert report["spills_delta"] == 5
@@ -310,11 +311,11 @@ def test_unclassified_and_empty_reports(store: Store, plant: dict[str, object]) 
     assert score["score_pct"] is None
     assert score["partial"] is True
     assert period["mean_completeness_pct"] is None
-    trend = storm_compliance_reports.trend(store, "NORTH")
+    trend = storm_compliance_trends.trend(store, "NORTH")
     assert trend["months"] == []
     assert trend["partial"] is True
     with pytest.raises(DomainError) as exc:
-        storm_compliance_reports.year_on_year(store, "NORTH", 1999)
+        storm_compliance_trends.year_on_year(store, "NORTH", 1999)
     assert exc.value.code == "invalid_input"
 
 
@@ -472,13 +473,13 @@ def test_empty_plant_reports(store: Store, plant: dict[str, object]) -> None:
     assert adjusted["mean_rainfall_mm"] is None
     assert adjusted["spills_per_100mm"] is None
     assert adjusted["partial"] is True
-    compared = storm_compliance_reports.catchment_compare(store, "NORTH", *FEB)
+    compared = storm_compliance_trends.catchment_compare(store, "NORTH", *FEB)
     assert compared["best_catchment"] is None
     assert compared["worst_catchment"] is None
     summary = storm_compliance_reports.summary(store, "NORTH", *FEB)
     assert summary["return_periods"] == 0
     assert summary["mean_completeness_pct"] is None
-    report = storm_compliance_reports.year_on_year(store, "NORTH", 2026)
+    report = storm_compliance_trends.year_on_year(store, "NORTH", 2026)
     assert report["spills_per_100mm_delta"] is None
     assert report["improved"] is False
     dry = storm_compliance_reports.dry_spills(store, "NORTH", *FEB)
