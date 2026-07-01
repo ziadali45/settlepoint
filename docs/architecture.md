@@ -275,7 +275,8 @@ and `requirements-build.lock`.
      (`carbon_ledger`), variance, comparison and watchlist
      reporting (`carbon_reports`), sewer sediment survey
      campaigns, accumulation rates and weighted cleansing
-     prioritisation (`sediment_mgmt`, cleansing packages with
+     prioritisation (`sediment_mgmt`, surveys in
+     `sediment_surveys`, cleansing packages with
      before/after verification in `cleansing_packages`), and
      disinfection byproduct species results, locational running
      annual averages, formation correlation and exceedance
