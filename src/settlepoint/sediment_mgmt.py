@@ -26,10 +26,7 @@ from settlepoint import (
     specs,
 )
 from settlepoint.errors import conflict, invalid
-from settlepoint.sediment_surveys import list_surveys, record_survey
 from settlepoint.store import Store, require_actor
-
-__all__ = ["list_surveys", "record_survey"]
 
 Row = dict[str, Any]
 CAMPAIGN_METHODS = ("sonar", "cctv", "manual", "profiling")

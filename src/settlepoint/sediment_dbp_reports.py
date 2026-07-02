@@ -19,6 +19,7 @@ from settlepoint import (
     plants,
     ranking,
     sediment_mgmt,
+    sediment_surveys,
     specs,
 )
 from settlepoint.store import Store
@@ -53,7 +54,7 @@ def sediment_summary(store: Store, catchment_code: str, since: str, until: str) 
     """Survey depth, cleansing verification and removal in a window."""
     start, end = specs.require_date_range(since, until)
     catchment = network.get_catchment(store, catchment_code)
-    surveys = sediment_mgmt.list_surveys(store, None, str(catchment["code"]), start, end)
+    surveys = sediment_surveys.list_surveys(store, None, str(catchment["code"]), start, end)
     packages = [
         p
         for p in cleansing_packages.list_packages(store, str(catchment["code"]))
@@ -86,7 +87,7 @@ def sediment_summary(store: Store, catchment_code: str, since: str, until: str) 
 def sediment_trend(store: Store, catchment_code: str) -> Row:
     """Monthly survey count and mean bore loss for one catchment."""
     catchment = network.get_catchment(store, catchment_code)
-    surveys = sediment_mgmt.list_surveys(store, None, str(catchment["code"]))
+    surveys = sediment_surveys.list_surveys(store, None, str(catchment["code"]))
     months = []
     for month, rows in ranking.monthly_groups(surveys, "surveyed_on"):
         months.append(

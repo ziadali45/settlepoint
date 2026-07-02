@@ -8,6 +8,7 @@ from settlepoint import (
     dbp_investigations,
     sediment_dbp_reports,
     sediment_mgmt,
+    sediment_surveys,
 )
 from settlepoint.cli_support import Handler, call, call_negative
 
@@ -33,7 +34,7 @@ SEDIMENT_DBP_HANDLERS: dict[str, Handler] = {
         "status",
     ),
     "sediment_survey_add": call_negative(
-        sediment_mgmt.record_survey,
+        sediment_surveys.record_survey,
         lambda r: not r["acceptable"],
         "actor",
         "code",
