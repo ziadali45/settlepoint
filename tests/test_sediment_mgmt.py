@@ -10,6 +10,7 @@ from settlepoint import (
     network_overflows,
     sediment_dbp_reports,
     sediment_mgmt,
+    sediment_surveys,
 )
 from settlepoint.store import Store
 from tests.conftest import ACTOR
@@ -20,13 +21,13 @@ def seed_campaigns(store: Store) -> None:
     sediment_mgmt.create_campaign(
         store, ACTOR, "C1", "NE", "Winter 2025", "2025-01-01", "2025-01-31", "sonar", 2
     )
-    sediment_mgmt.record_survey(store, ACTOR, "S1", "C1", "P1", "2025-01-15", 30.0, 2, 100.0)
-    sediment_mgmt.record_survey(store, ACTOR, "S2", "C1", "P2", "2025-01-15", 60.0, 4, 50.0)
+    sediment_surveys.record_survey(store, ACTOR, "S1", "C1", "P1", "2025-01-15", 30.0, 2, 100.0)
+    sediment_surveys.record_survey(store, ACTOR, "S2", "C1", "P2", "2025-01-15", 60.0, 4, 50.0)
     sediment_mgmt.create_campaign(
         store, ACTOR, "C2", "NE", "Winter 2026", "2026-01-01", "2026-01-31", "cctv", 2
     )
-    sediment_mgmt.record_survey(store, ACTOR, "S3", "C2", "P1", "2026-01-15", 45.0, 3, 100.0)
-    sediment_mgmt.record_survey(store, ACTOR, "S4", "C2", "P2", "2026-01-15", 50.0, 3, 50.0)
+    sediment_surveys.record_survey(store, ACTOR, "S3", "C2", "P1", "2026-01-15", 45.0, 3, 100.0)
+    sediment_surveys.record_survey(store, ACTOR, "S4", "C2", "P2", "2026-01-15", 50.0, 3, 50.0)
     for code, manhole, started in (
         ("OV1", "MH2", "2025-06-01T08:00:00Z"),
         ("OV2", "MH2", "2025-07-01T08:00:00Z"),
@@ -51,7 +52,7 @@ def test_campaign_and_survey_values(surveyed: Store) -> None:
     assert campaign["mean_depth_pct"] == 20.0
     assert campaign["surveyed_length_m"] == 150.0
     assert [c["code"] for c in sediment_mgmt.list_campaigns(surveyed, "NE")] == ["C1", "C2"]
-    surveys = sediment_mgmt.list_surveys(surveyed, "C1")
+    surveys = sediment_surveys.list_surveys(surveyed, "C1")
     assert surveys[0]["depth_pct_of_diameter"] == 10.0
     assert surveys[0]["acceptable"] is True
     assert surveys[1]["band"] == "heavy"
@@ -193,7 +194,7 @@ def test_sediment_refusals(surveyed: Store) -> None:
         "conflict",
         lambda: create(surveyed, ACTOR, "C9", "OLD", "X", "2026-02-01", "2026-02-28", "sonar", 1),
     )
-    survey = sediment_mgmt.record_survey
+    survey = sediment_surveys.record_survey
     expect(
         "invalid_input", lambda: survey(surveyed, ACTOR, "S9", "C2", "P1", "2026-03-01", 10, 2, 10)
     )
