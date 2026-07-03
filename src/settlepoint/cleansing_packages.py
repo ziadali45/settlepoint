@@ -12,7 +12,16 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import entities, network, network_assets, queries, ranking, sediment_mgmt, specs
+from settlepoint import (
+    entities,
+    network,
+    network_assets,
+    queries,
+    ranking,
+    sediment_mgmt,
+    sediment_surveys,
+    specs,
+)
 from settlepoint.errors import conflict, invalid, not_found
 from settlepoint.store import Store, require_actor
 
@@ -158,7 +167,7 @@ def add_package_item(
             raise conflict("pipe belongs to a different catchment than the package")
         surveys = [
             s
-            for s in sediment_mgmt.list_surveys(store, None, str(package["catchment_code"]))
+            for s in sediment_surveys.list_surveys(store, None, str(package["catchment_code"]))
             if s["pipe_code"] == pipe["code"]
         ]
         if not surveys:
