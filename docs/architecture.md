@@ -267,14 +267,16 @@ and `requirements-build.lock`.
      preparation checklist, sign-off and submission in
      `storm_compliance_workflow`, dry-spill cases
      in `storm_investigations`, reporting in
-     `storm_compliance_reports`), carbon accounting depth:
+     `storm_compliance_reports`, trends and comparisons in
+     `storm_compliance_trends`), carbon accounting depth:
      versioned emission factors (`carbon_factors`), annual
      budgets and abatement projects (`carbon_planning`),
      scope-split measurement and the frozen monthly ledger
      (`carbon_ledger`), variance, comparison and watchlist
      reporting (`carbon_reports`), sewer sediment survey
      campaigns, accumulation rates and weighted cleansing
-     prioritisation (`sediment_mgmt`, cleansing packages with
+     prioritisation (`sediment_mgmt`, surveys in
+     `sediment_surveys`, cleansing packages with
      before/after verification in `cleansing_packages`), and
      disinfection byproduct species results, locational running
      annual averages, formation correlation and exceedance

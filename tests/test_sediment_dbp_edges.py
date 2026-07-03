@@ -8,6 +8,7 @@ from settlepoint import (
     dbp_investigations,
     sediment_dbp_reports,
     sediment_mgmt,
+    sediment_surveys,
 )
 from settlepoint.store import Store
 from tests.conftest import ACTOR
@@ -23,7 +24,7 @@ def test_sediment_edge_paths(store: Store, plant: dict[str, object]) -> None:
     sediment_mgmt.set_campaign_status(store, ACTOR, "C2", "complete")
     expect(
         "conflict",
-        lambda: sediment_mgmt.record_survey(
+        lambda: sediment_surveys.record_survey(
             store, ACTOR, "S9", "C2", "P1", "2026-01-20", 10.0, 2, 10.0
         ),
     )
@@ -32,11 +33,11 @@ def test_sediment_edge_paths(store: Store, plant: dict[str, object]) -> None:
     )
     expect(
         "duplicate",
-        lambda: sediment_mgmt.record_survey(
+        lambda: sediment_surveys.record_survey(
             store, ACTOR, "S1", "C3", "P1", "2026-06-15", 10.0, 2, 10.0
         ),
     )
-    sediment_mgmt.record_survey(store, ACTOR, "S5", "C3", "P2", "2026-06-15", 70.0, 4, 50.0)
+    sediment_surveys.record_survey(store, ACTOR, "S5", "C3", "P2", "2026-06-15", 70.0, 4, 50.0)
     accumulation = sediment_mgmt.accumulation(store, "NE", "2026-07-01")
     p2 = next(p for p in accumulation["pipes"] if p["pipe_code"] == "P2")
     assert p2["depth_pct_of_diameter"] == 35.0
