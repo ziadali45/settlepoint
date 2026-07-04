@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import entities, entity_shapes, ranking, specs
+from settlepoint import entities, entity_readings, entity_shapes, ranking, specs
 from settlepoint.store import Store, require_actor
 
 CLARIFIER_STATUSES = ("in_service", "standby", "out_of_service")
@@ -109,7 +109,7 @@ def _verdict(clarifier: dict[str, Any], row: dict[str, Any]) -> dict[str, Any]:
         "sor_m_h": round(sor, 3),
         "solids_loading_kg_m2_h": round(loading, 3),
         "ras_ratio_pct": ranking.pct(float(row["ras_flow_m3d"]), float(row["flow_m3d"])),
-        **entities.verdict_fields(problems, "performing"),
+        **entity_readings.verdict_fields(problems, "performing"),
     }
 
 
@@ -142,7 +142,7 @@ def record_reading(
             }
         )
     )
-    return entities.record_reading(
+    return entity_readings.record_reading(
         store,
         actor,
         entities.Registry("clarifiers", "clarifier", "clarifier"),
