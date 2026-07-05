@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import entities, entity_shapes, ranking, specs
+from settlepoint import entities, entity_readings, entity_shapes, ranking, specs
 from settlepoint.errors import duplicate, invalid
 from settlepoint.store import Store, require_actor
 
@@ -23,7 +23,7 @@ TRANSITIONS: dict[str, tuple[str, ...]] = {
     "out_of_service": ("standby",),
 }
 MAX_BACKWASH_WATER_PCT = 5.0
-_READING = entities.ReadingShape(
+_READING = entity_readings.ReadingShape(
     entities.Registry("tertiary_filters", "tertiary filter", "tertiary_filter"),
     "tertiary_filter_readings",
     "filter_code",
@@ -128,7 +128,7 @@ def _verdict(unit: dict[str, Any], row: dict[str, Any]) -> dict[str, Any]:
     return {
         "filtration_rate_m_h": round(rate, 3),
         "tss_removal_pct": removal,
-        **entities.verdict_fields(problems, "performing"),
+        **entity_readings.verdict_fields(problems, "performing"),
     }
 
 
@@ -147,7 +147,7 @@ def record_reading(
 ) -> dict[str, Any]:
     actor = require_actor(actor)
     day = specs.parse_date(read_on, "read_on").isoformat()
-    return entities.record_shaped_reading(
+    return entity_readings.record_shaped_reading(
         store,
         actor,
         _READING,

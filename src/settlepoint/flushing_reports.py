@@ -13,7 +13,7 @@ from __future__ import annotations
 from datetime import timedelta
 from typing import Any
 
-from settlepoint import entities, flushing, flushing_programme, network, ranking, specs
+from settlepoint import entity_readings, flushing, flushing_programme, network, ranking, specs
 from settlepoint.errors import conflict, duplicate
 from settlepoint.store import Store, require_actor
 
@@ -50,7 +50,7 @@ def _event_verdict(row: Row) -> Row:
             if float(row["sediment_removed_kg"]) > 0
             else None
         ),
-        **entities.verdict_fields(problems, "effective"),
+        **entity_readings.verdict_fields(problems, "effective"),
     }
 
 
