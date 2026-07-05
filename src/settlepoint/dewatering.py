@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import entities, plants, ranking, specs
+from settlepoint import entity_readings, plants, ranking, specs
 from settlepoint.errors import invalid
 from settlepoint.store import Store, require_actor
 
@@ -42,7 +42,7 @@ def _verdict(row: dict[str, Any]) -> dict[str, Any]:
         "wet_cake_tonnes": round(wet_cake, 2),
         "throughput_tds_per_hour": round(feed / float(row["run_hours"]), 3),
         "solids_returned_tonnes": round(feed - cake, 3),
-        **entities.verdict_fields(problems, "performing"),
+        **entity_readings.verdict_fields(problems, "performing"),
     }
 
 
