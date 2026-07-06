@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import entities, entity_shapes, ranking, specs
+from settlepoint import entities, entity_readings, entity_shapes, ranking, specs
 from settlepoint.store import Store, require_actor
 
 TANK_STATUSES = ("in_service", "standby", "out_of_service")
@@ -20,7 +20,7 @@ TRANSITIONS: dict[str, tuple[str, ...]] = {
     "out_of_service": ("standby",),
 }
 MIN_RETENTION_HOURS = 1.0
-_READING = entities.ReadingShape(
+_READING = entity_readings.ReadingShape(
     entities.Registry("primary_tanks", "primary tank", "primary_tank"),
     "primary_tank_readings",
     "tank_code",
@@ -140,7 +140,7 @@ def _verdict(tank: dict[str, Any], row: dict[str, Any]) -> dict[str, Any]:
         "bod_removal_pct": _removal(row["influent_bod_mg_l"], row["effluent_bod_mg_l"]),
         "solids_captured_kg": captured_kg,
         "solids_withdrawn_kg": withdrawn_kg,
-        **entities.verdict_fields(problems, "performing"),
+        **entity_readings.verdict_fields(problems, "performing"),
     }
 
 
@@ -161,7 +161,7 @@ def record_reading(
 ) -> dict[str, Any]:
     actor = require_actor(actor)
     day = specs.parse_date(read_on, "read_on").isoformat()
-    return entities.record_shaped_reading(
+    return entity_readings.record_shaped_reading(
         store,
         actor,
         _READING,
