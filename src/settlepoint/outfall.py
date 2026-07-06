@@ -19,7 +19,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import entities, entity_shapes, queries, specs
+from settlepoint import entities, entity_readings, entity_shapes, queries, specs
 from settlepoint.errors import conflict, invalid
 from settlepoint.store import Store, require_actor
 
@@ -218,7 +218,7 @@ def inspection_verdict(outfall: Row, inspection: Row) -> Row:
         "min_port_availability_pct": floor,
         "availability_margin_points": round(availability - floor, 2),
         "partial": coverage < 100.0,
-        **entities.verdict_fields(problems),
+        **entity_readings.verdict_fields(problems),
     }
 
 

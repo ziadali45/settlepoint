@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import entities, entity_shapes, plants, ranking, specs
+from settlepoint import entities, entity_readings, entity_shapes, plants, ranking, specs
 from settlepoint.errors import conflict, duplicate, invalid
 from settlepoint.store import Store, require_actor
 
@@ -85,7 +85,7 @@ def _verdict(unit: dict[str, Any], row: dict[str, Any]) -> dict[str, Any]:
         "inert_kg": round(captured * (100.0 - volatile) / 100.0, 2),
         "washwater_pct_of_flow": washwater_pct,
         "flow_vs_design_pct": ranking.pct(flow, float(unit["design_flow_m3d"])),
-        **entities.verdict_fields(problems, "performing"),
+        **entity_readings.verdict_fields(problems, "performing"),
     }
 
 
