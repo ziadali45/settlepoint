@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import entities, outfall, queries, specs
+from settlepoint import entities, entity_readings, outfall, queries, specs
 from settlepoint.errors import conflict
 from settlepoint.store import Store, require_actor
 
@@ -47,7 +47,7 @@ def plume_verdict(observation: Row) -> Row:
         "watch": floor <= measured < floor * DILUTION_WATCH_RATIO,
         "slack_water": observation["tide_state"] == "slack",
         "model": outfall.MODEL,
-        **entities.verdict_fields(problems),
+        **entity_readings.verdict_fields(problems),
     }
 
 
