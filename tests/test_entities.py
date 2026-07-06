@@ -6,7 +6,7 @@ from typing import Any
 
 import pytest
 
-from settlepoint import entities
+from settlepoint import entities, entity_readings
 from settlepoint.errors import DomainError
 from settlepoint.store import Store
 from tests.conftest import ACTOR
@@ -77,8 +77,8 @@ def test_insert_row_refuses_unknown_table_and_column(store: Store) -> None:
 
 
 def test_verdict_fields_pairs_problems_with_boolean() -> None:
-    assert entities.verdict_fields([]) == {"problems": [], "compliant": True}
-    assert entities.verdict_fields(["low dose"], "performing") == {
+    assert entity_readings.verdict_fields([]) == {"problems": [], "compliant": True}
+    assert entity_readings.verdict_fields(["low dose"], "performing") == {
         "problems": ["low dose"],
         "performing": False,
     }

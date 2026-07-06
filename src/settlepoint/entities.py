@@ -308,9 +308,3 @@ def list_child_entities(
         (parent, parent, wanted, wanted),
     )
     return [get_fn(store, str(row["code"])) for row in rows]
-
-
-from settlepoint.entity_readings import ReadingShape as ReadingShape  # noqa: E402
-from settlepoint.entity_readings import record_reading as record_reading  # noqa: E402
-from settlepoint.entity_readings import record_shaped_reading as record_shaped_reading  # noqa: E402
-from settlepoint.entity_readings import verdict_fields as verdict_fields  # noqa: E402

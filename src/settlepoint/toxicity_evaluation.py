@@ -13,7 +13,7 @@ import json
 import math
 from typing import Any
 
-from settlepoint import entities, toxicity, toxicity_tests
+from settlepoint import entity_readings, toxicity, toxicity_tests
 from settlepoint.store import Store
 
 Row = dict[str, Any]
@@ -173,7 +173,7 @@ def evaluate_row(test: Row, dilutions: list[Row]) -> Row:
         "tu_limit": limit,
         "tu_fraction_of_limit": round(units / limit, 4) if units is not None else None,
         "model": toxicity.MODEL,
-        **entities.verdict_fields(problems),
+        **entity_readings.verdict_fields(problems),
     }
 
 
