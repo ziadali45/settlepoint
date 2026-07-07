@@ -1,8 +1,9 @@
 """Chemical supply resilience: suppliers, contracts, deliveries.
 
 Catalogue, stock and dosing movements stay in ``chemicals``;
-stock-cover and shortage risk live in ``chem_supply_risk`` and
-read consumption from the movement ledger, not a copy of it.
+stock cover and reorder points live in ``chem_supply_risk``,
+dual-sourcing and shortage risk in ``chem_supply_shortage``,
+reading consumption from the movement ledger, not a copy of it.
 """
 
 from __future__ import annotations
