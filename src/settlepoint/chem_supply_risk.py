@@ -160,87 +160,6 @@ def reorder_point(
     }
 
 
-def _risk_payload(
-    cover: Row, dual: Row, has_primary: bool, primary_on_time_pct: float | None
-) -> Row:
-    """Score one chemical from fetched cover, sourcing and reliability.
-
-    ``cover`` carries the stock-cover fields the score reads; the
-    single-chemical and batched paths both build it, so their
-    payloads cannot drift apart.
-    """
-    factors: list[Row] = []
-
-    def add(name: str, points: float, detail: str) -> None:
-        if points:
-            factors.append({"factor": name, "points": round(points, 2), "detail": detail})
-
-    cover_days = cover["cover_days"]
-    lead = cover["lead_time_days"]
-    if cover_days is None:
-        add("no_consumption_history", 15, "cover cannot be measured")
-    elif lead is not None and cover_days < lead:
-        add("cover_below_lead_time", 40, f"{cover_days} days cover vs {lead} days lead")
-    elif lead is not None and cover_days < 2 * lead:
-        add("cover_below_twice_lead_time", 20, f"{cover_days} days cover vs {lead} days lead")
-    elif cover_days < 14:
-        add("cover_below_14_days", 10, f"{cover_days} days cover")
-    if not dual["dual_sourced"]:
-        add("not_dual_sourced", 25, ", ".join(dual["problems"]) or "single source")
-    if dual["expiring_contracts"]:
-        add("contract_expiring", 10, ", ".join(dual["expiring_contracts"]))
-    if has_primary:
-        on_time = primary_on_time_pct
-        if on_time is None:
-            add("no_delivery_history", 10, "primary supplier has no completed deliveries")
-        elif on_time < 80:
-            add("poor_on_time", 15, f"on-time {on_time}%")
-        elif on_time < 95:
-            add("mediocre_on_time", 7, f"on-time {on_time}%")
-    else:
-        add("no_primary_contract", 15, "no active primary contract")
-    score = min(100.0, sum(float(factor["points"]) for factor in factors))
-    band = (
-        "critical"
-        if score >= 70
-        else "high"
-        if score >= 45
-        else "moderate"
-        if score >= 20
-        else "low"
-    )
-    return {
-        "plant_code": cover["plant_code"],
-        "chemical_code": cover["chemical_code"],
-        "as_of": cover["as_of"],
-        "window_days": cover["window_days"],
-        "cover_days": cover_days,
-        "lead_time_days": lead,
-        "stock_quantity": cover["stock_quantity"],
-        "unit": cover["unit"],
-        "dual_sourced": dual["dual_sourced"],
-        "primary_on_time_pct": primary_on_time_pct if has_primary else None,
-        "risk_score": round(score, 2),
-        "risk_band": band,
-        "factors": factors,
-        "partial": bool(cover["partial"]),
-    }
-
-
-def shortage_risk(
-    store: Store, plant_code: str, chemical: str, *, as_of: str | None = None, window_days: int = 30
-) -> Row:
-    """Shortage risk score 0-100 from cover, sourcing and reliability."""
-    cover = stock_cover(store, plant_code, chemical, as_of=as_of, window_days=window_days)
-    dual = dual_sourcing_check(store, plant_code, chemical, as_of=cover["as_of"])
-    on_time_pct: float | None = None
-    if cover["primary_contract_code"]:
-        contract = chem_supply.get_contract(store, str(cover["primary_contract_code"]))
-        reliability = chem_supply.supplier_reliability(store, str(contract["supplier_code"]))
-        on_time_pct = reliability["on_time_pct"]
-    return _risk_payload(cover, dual, bool(cover["primary_contract_code"]), on_time_pct)
-
-
 def shortage_risks(
     store: Store,
     plant_code: str,
@@ -341,4 +260,6 @@ def shortage_risks(
 
 
 from settlepoint.chem_supply_shortage import _dual_payload as _dual_payload  # noqa: E402
+from settlepoint.chem_supply_shortage import _risk_payload as _risk_payload  # noqa: E402
 from settlepoint.chem_supply_shortage import dual_sourcing_check as dual_sourcing_check  # noqa: E402
+from settlepoint.chem_supply_shortage import shortage_risk as shortage_risk  # noqa: E402
