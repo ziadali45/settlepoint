@@ -1,18 +1,18 @@
-"""Stock cover, reorder points and shortage risk for chemicals.
+"""Consumption, stock cover and reorder points for chemicals.
 
 Consumption is the dosing ledger; safety stock is
 z * sigma_daily * sqrt(lead days), zero-use days included.
+Dual-sourcing and shortage risk live in ``chem_supply_shortage``.
 """
 
 from __future__ import annotations
 
-import json
 import math
 from datetime import timedelta
 from typing import Any
 
 from settlepoint import chem_supply, chemicals, plants, specs
-from settlepoint.errors import conflict, invalid, not_found
+from settlepoint.errors import conflict, invalid
 from settlepoint.store import Store
 
 Row = dict[str, Any]
@@ -160,106 +160,6 @@ def reorder_point(
     }
 
 
-def shortage_risks(
-    store: Store,
-    plant_code: str,
-    chemical_codes: list[str],
-    *,
-    as_of: str | None = None,
-    window_days: int = 30,
-) -> list[Row]:
-    """Shortage risk for many chemicals at one plant, batched.
-
-    The summary path: consumption, stock, contracts and supplier
-    reliability are each one set-based query grouped by chemical
-    or supplier, so the query count does not grow with the number
-    of chemicals. Rows match :func:`shortage_risk` exactly, in
-    the order the codes were given.
-    """
-    window = specs.require_int_between(window_days, "window_days", 1, 365)
-    reference = specs.as_of_day(as_of)
-    plant = plants.get_plant(store, plant_code)
-    codes = [specs.require_code(code) for code in chemical_codes]
-    if not codes:
-        return []
-    bound = json.dumps(codes)
-    units = {
-        str(row["code"]): row["unit"]
-        for row in store.query_all(
-            "SELECT code, unit FROM chemicals WHERE code IN (SELECT value FROM json_each(?))",
-            (bound,),
-        )
-    }
-    for code in codes:
-        if code not in units:
-            raise not_found("chemical", code)
-    start = reference - timedelta(days=window - 1)
-    daily: dict[str, list[float]] = {code: [] for code in codes}
-    for row in store.query_all(
-        "SELECT chemical_code, date(created_at) AS day, SUM(-delta) AS used"
-        " FROM chemical_movements WHERE plant_code = ?"
-        " AND chemical_code IN (SELECT value FROM json_each(?))"
-        " AND reason = 'dosing' AND delta < 0"
-        " AND date(created_at) BETWEEN ? AND ?"
-        " GROUP BY chemical_code, day ORDER BY chemical_code, day",
-        (plant["code"], bound, start.isoformat(), reference.isoformat()),
-    ):
-        daily[str(row["chemical_code"])].append(float(row["used"]))
-    stock = {
-        str(row["chemical_code"]): float(row["quantity"])
-        for row in store.query_all(
-            "SELECT chemical_code, quantity FROM chemical_stock WHERE plant_code = ?"
-            " AND chemical_code IN (SELECT value FROM json_each(?))",
-            (plant["code"], bound),
-        )
-    }
-    contracts_by_chemical: dict[str, list[Row]] = {code: [] for code in codes}
-    for contract in chem_supply.list_contracts(store, str(plant["code"]), None, "active"):
-        code = str(contract["chemical_code"])
-        if code in contracts_by_chemical and _in_force(contract, reference.isoformat()):
-            contracts_by_chemical[code].append(contract)
-    primaries = {code: _primary(contracts_by_chemical[code]) for code in codes}
-    suppliers = sorted({str(primary["supplier_code"]) for primary in primaries.values() if primary})
-    on_time_pct: dict[str, float | None] = {}
-    if suppliers:
-        for row in store.query_all(
-            "SELECT c.supplier_code,"
-            " COALESCE(SUM(d.status <> 'pending'), 0) AS completed,"
-            " COALESCE(SUM(d.delivered_on IS NOT NULL"
-            " AND d.delivered_on <= d.promised_on), 0) AS on_time"
-            " FROM chem_supply_deliveries d"
-            " JOIN chem_supply_contracts c ON c.code = d.contract_code"
-            " WHERE c.supplier_code IN (SELECT value FROM json_each(?))"
-            " GROUP BY c.supplier_code",
-            (json.dumps(suppliers),),
-        ):
-            completed = int(row["completed"])
-            on_time_pct[str(row["supplier_code"])] = (
-                round(100.0 * int(row["on_time"]) / completed, 2) if completed else None
-            )
-    risks = []
-    for code in codes:
-        mean = sum(daily[code]) / window
-        quantity = stock.get(code, 0.0)
-        primary = primaries[code]
-        cover = {
-            "plant_code": plant["code"],
-            "chemical_code": code,
-            "as_of": reference.isoformat(),
-            "window_days": window,
-            "cover_days": round(quantity / mean, 2) if mean else None,
-            "lead_time_days": float(primary["effective_lead_time_days"]) if primary else None,
-            "stock_quantity": quantity,
-            "unit": units[code],
-            "partial": mean == 0 or primary is None,
-        }
-        dual = _dual_payload(str(plant["code"]), code, reference, contracts_by_chemical[code])
-        pct = on_time_pct.get(str(primary["supplier_code"])) if primary else None
-        risks.append(_risk_payload(cover, dual, primary is not None, pct))
-    return risks
-
-
-from settlepoint.chem_supply_shortage import _dual_payload as _dual_payload  # noqa: E402
-from settlepoint.chem_supply_shortage import _risk_payload as _risk_payload  # noqa: E402
 from settlepoint.chem_supply_shortage import dual_sourcing_check as dual_sourcing_check  # noqa: E402
 from settlepoint.chem_supply_shortage import shortage_risk as shortage_risk  # noqa: E402
+from settlepoint.chem_supply_shortage import shortage_risks as shortage_risks  # noqa: E402
