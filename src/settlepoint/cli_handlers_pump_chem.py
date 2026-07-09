@@ -6,6 +6,7 @@ from settlepoint import (
     chem_supply,
     chem_supply_reports,
     chem_supply_risk,
+    chem_supply_shortage,
     pump_energy,
     pump_energy_reports,
     pump_optimisation,
@@ -167,7 +168,7 @@ CHEM_HANDLERS: dict[str, Handler] = {
         service_level="service_level",
     ),
     "chem_supply_risk": call_negative(
-        chem_supply_risk.shortage_risk,
+        chem_supply_shortage.shortage_risk,
         lambda r: r["risk_band"] in ("high", "critical") or bool(r["partial"]),
         "plant",
         "chemical",
@@ -175,7 +176,7 @@ CHEM_HANDLERS: dict[str, Handler] = {
         window_days="window_days",
     ),
     "chem_supply_dual_check": call_negative(
-        chem_supply_risk.dual_sourcing_check,
+        chem_supply_shortage.dual_sourcing_check,
         lambda r: not r["dual_sourced"],
         "plant",
         "chemical",

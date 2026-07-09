@@ -158,8 +158,3 @@ def reorder_point(
         "order_value_cents": specs.value_cents(order_qty, int(primary["unit_price_cents"])),
         "partial": False,
     }
-
-
-from settlepoint.chem_supply_shortage import dual_sourcing_check as dual_sourcing_check  # noqa: E402
-from settlepoint.chem_supply_shortage import shortage_risk as shortage_risk  # noqa: E402
-from settlepoint.chem_supply_shortage import shortage_risks as shortage_risks  # noqa: E402
