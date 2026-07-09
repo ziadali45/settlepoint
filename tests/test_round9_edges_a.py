@@ -8,6 +8,7 @@ from settlepoint import (
     assets,
     chem_supply,
     chem_supply_risk,
+    chem_supply_shortage,
     chemicals,
     plants,
     pump_energy,
@@ -118,7 +119,7 @@ def test_risk_without_consumption_or_primary(store: Store, plant: dict[str, obje
         chem_supply_risk.reorder_point(
             store, "NORTH", "LIME", as_of=TODAY.isoformat(), window_days=10
         )
-    risk = chem_supply_risk.shortage_risk(
+    risk = chem_supply_shortage.shortage_risk(
         store, "NORTH", "LIME", as_of=TODAY.isoformat(), window_days=10
     )
     assert risk["cover_days"] is None
@@ -131,7 +132,7 @@ def test_risk_without_consumption_or_primary(store: Store, plant: dict[str, obje
     ]
     seed_chemical(store, "ALUM", 0.0, dose=0.0)
     seed_contract(store, "CON2", "ALUM", "SUP1", role="alternate", ends_on=SOON)
-    dual = chem_supply_risk.dual_sourcing_check(store, "NORTH", "ALUM", as_of=TODAY.isoformat())
+    dual = chem_supply_shortage.dual_sourcing_check(store, "NORTH", "ALUM", as_of=TODAY.isoformat())
     assert dual["dual_sourced"] is False
     assert dual["primary_contracts"] == []
     assert dual["alternate_contracts"] == ["CON2"]
@@ -141,7 +142,7 @@ def test_risk_without_consumption_or_primary(store: Store, plant: dict[str, obje
         "single_supplier",
         "contract_expiring_within_30_days",
     ]
-    orphan = chem_supply_risk.shortage_risk(
+    orphan = chem_supply_shortage.shortage_risk(
         store, "NORTH", "ALUM", as_of=TODAY.isoformat(), window_days=10
     )
     assert (orphan["risk_score"], orphan["risk_band"]) == (60.0, "high")
@@ -152,7 +153,7 @@ def test_risk_without_consumption_or_primary(store: Store, plant: dict[str, obje
         ("no_delivery_history", 10.0),
     ]
     seed_chemical(store, "SODA", 0.0, dose=0.0)
-    bare = chem_supply_risk.shortage_risk(
+    bare = chem_supply_shortage.shortage_risk(
         store, "NORTH", "SODA", as_of=TODAY.isoformat(), window_days=10
     )
     assert (bare["risk_score"], bare["risk_band"]) == (55.0, "high")
@@ -173,7 +174,7 @@ def test_risk_cover_below_lead_and_below_fourteen_days(
     chem_supply.record_delivery(
         store, ACTOR, "DLV1", "CON1", "2026-03-01", "2026-03-05", 10.0, delivered_on="2026-03-04"
     )
-    low = chem_supply_risk.shortage_risk(
+    low = chem_supply_shortage.shortage_risk(
         store, "NORTH", "FERRIC", as_of=TODAY.isoformat(), window_days=10
     )
     assert (low["cover_days"], low["lead_time_days"], low["primary_on_time_pct"]) == (
@@ -189,7 +190,7 @@ def test_risk_cover_below_lead_and_below_fourteen_days(
     chem_supply.record_delivery(
         store, ACTOR, "DLV2", "CON2", "2026-03-01", "2026-03-05", 10.0, delivered_on="2026-03-04"
     )
-    thin = chem_supply_risk.shortage_risk(
+    thin = chem_supply_shortage.shortage_risk(
         store, "NORTH", "ALUM", as_of=TODAY.isoformat(), window_days=10
     )
     assert (thin["cover_days"], thin["lead_time_days"], thin["dual_sourced"]) == (10.0, 2.0, True)
@@ -217,10 +218,12 @@ def test_risk_expiring_contract_and_mediocre_on_time(
             10.0,
             delivered_on=delivered,
         )
-    dual = chem_supply_risk.dual_sourcing_check(store, "NORTH", "FERRIC", as_of=TODAY.isoformat())
+    dual = chem_supply_shortage.dual_sourcing_check(
+        store, "NORTH", "FERRIC", as_of=TODAY.isoformat()
+    )
     assert dual["dual_sourced"] is True
     assert dual["problems"] == ["contract_expiring_within_30_days"]
-    risk = chem_supply_risk.shortage_risk(
+    risk = chem_supply_shortage.shortage_risk(
         store, "NORTH", "FERRIC", as_of=TODAY.isoformat(), window_days=10
     )
     assert (risk["cover_days"], risk["primary_on_time_pct"]) == (100.0, 90.0)
