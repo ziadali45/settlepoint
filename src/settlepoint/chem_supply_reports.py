@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import chem_supply_risk, plants, queries, ranking, specs
+from settlepoint import chem_supply_shortage, plants, queries, ranking, specs
 from settlepoint.store import Store
 
 Row = dict[str, Any]
@@ -60,7 +60,7 @@ def chem_supply_summary(store: Store, plant_code: str, since: str, until: str) -
         " WHERE plant_code = ? AND status = 'active' ORDER BY chemical_code",
         (plant["code"],),
     )
-    risks = chem_supply_risk.shortage_risks(
+    risks = chem_supply_shortage.shortage_risks(
         store, str(plant["code"]), [str(row["chemical_code"]) for row in chemical_rows], as_of=end
     )
     at_risk = [risk for risk in risks if risk["risk_band"] in ("high", "critical")]

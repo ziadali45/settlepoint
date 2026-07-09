@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import entities, entity_shapes, ranking, specs
+from settlepoint import entities, entity_readings, entity_shapes, ranking, specs
 from settlepoint.store import Store, require_actor
 
 THICKENER_KINDS = ("gravity", "gravity_belt", "rotary_drum", "daf")
@@ -23,7 +23,7 @@ TRANSITIONS: dict[str, tuple[str, ...]] = {
 }
 MAX_SUPERNATANT_TSS_MG_L = 500.0
 MAX_POLYMER_KG_PER_TDS = 8.0
-_READING = entities.ReadingShape(
+_READING = entity_readings.ReadingShape(
     entities.Registry("thickeners", "thickener", "thickener"),
     "thickener_readings",
     "thickener_code",
@@ -133,7 +133,7 @@ def _verdict(unit: dict[str, Any], row: dict[str, Any]) -> dict[str, Any]:
         "capture_pct": capture,
         "polymer_kg_per_tds": polymer_rate,
         "solids_loading_kg_m2_d": loading,
-        **entities.verdict_fields(problems, "performing"),
+        **entity_readings.verdict_fields(problems, "performing"),
     }
 
 
@@ -153,7 +153,7 @@ def record_reading(
 ) -> dict[str, Any]:
     actor = require_actor(actor)
     day = specs.parse_date(read_on, "read_on").isoformat()
-    return entities.record_shaped_reading(
+    return entity_readings.record_shaped_reading(
         store,
         actor,
         _READING,

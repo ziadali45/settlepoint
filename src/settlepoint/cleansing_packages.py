@@ -14,6 +14,7 @@ from typing import Any
 
 from settlepoint import (
     entities,
+    entity_readings,
     network,
     network_assets,
     queries,
@@ -68,7 +69,7 @@ def _item_verdict(item: Row) -> Row:
         "before_pct_of_diameter": before_pct,
         "after_pct_of_diameter": after_pct,
         "reduction_pct": reduction,
-        **entities.verdict_fields(problems, "verified_ok"),
+        **entity_readings.verdict_fields(problems, "verified_ok"),
     }
 
 

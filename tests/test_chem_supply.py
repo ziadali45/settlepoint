@@ -6,7 +6,14 @@ from datetime import datetime, timezone
 
 import pytest
 
-from settlepoint import chem_supply, chem_supply_reports, chem_supply_risk, chemicals, plants
+from settlepoint import (
+    chem_supply,
+    chem_supply_reports,
+    chem_supply_risk,
+    chem_supply_shortage,
+    chemicals,
+    plants,
+)
 from settlepoint.errors import DomainError
 from settlepoint.store import Store
 from tests.conftest import ACTOR
@@ -131,17 +138,19 @@ def test_cover_reorder_dual_and_risk(store: Store, plant: dict[str, object]) -> 
     assert alum["needs_order"] is True
     assert alum["recommended_order_qty"] == 200.0
     assert alum["order_value_cents"] == 30000
-    dual = chem_supply_risk.dual_sourcing_check(store, "NORTH", "FERRIC", as_of=TODAY)
+    dual = chem_supply_shortage.dual_sourcing_check(store, "NORTH", "FERRIC", as_of=TODAY)
     assert dual["dual_sourced"] is True
     assert dual["suppliers"] == ["SUP1", "SUP2"]
     assert dual["problems"] == []
-    single = chem_supply_risk.dual_sourcing_check(store, "NORTH", "ALUM", as_of=TODAY)
+    single = chem_supply_shortage.dual_sourcing_check(store, "NORTH", "ALUM", as_of=TODAY)
     assert single["dual_sourced"] is False
     assert single["problems"] == ["no_alternate_contract", "single_supplier"]
-    risk = chem_supply_risk.shortage_risk(store, "NORTH", "FERRIC", as_of=TODAY, window_days=10)
+    risk = chem_supply_shortage.shortage_risk(store, "NORTH", "FERRIC", as_of=TODAY, window_days=10)
     assert risk["risk_score"] == 15.0
     assert risk["risk_band"] == "low"
-    alum_risk = chem_supply_risk.shortage_risk(store, "NORTH", "ALUM", as_of=TODAY, window_days=10)
+    alum_risk = chem_supply_shortage.shortage_risk(
+        store, "NORTH", "ALUM", as_of=TODAY, window_days=10
+    )
     assert alum_risk["risk_score"] == 60.0
     assert alum_risk["risk_band"] == "high"
     assert [factor["factor"] for factor in alum_risk["factors"]] == [

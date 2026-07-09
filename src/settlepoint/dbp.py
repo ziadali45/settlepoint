@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import entities, entity_shapes, plants, queries, ranking, specs
+from settlepoint import entities, entity_readings, entity_shapes, plants, queries, ranking, specs
 from settlepoint.errors import conflict, duplicate, invalid
 from settlepoint.store import Store, require_actor
 
@@ -62,7 +62,7 @@ def result_verdict(row: Row) -> Row:
         "tthm_headroom_pct": round(100.0 * (TTHM_LIMIT_UG_L - tthm) / TTHM_LIMIT_UG_L, 2),
         "haa5_headroom_pct": round(100.0 * (HAA5_LIMIT_UG_L - haa5) / HAA5_LIMIT_UG_L, 2),
         "brominated_thm_pct": ranking.pct(tthm - float(row["chloroform_ug_l"]), tthm, 2),
-        **entities.verdict_fields(problems),
+        **entity_readings.verdict_fields(problems),
     }
 
 
@@ -288,7 +288,7 @@ def lraa(store: Store, location_code: str, as_of: str | None = None) -> Row:
         "haa5_limit_ug_l": HAA5_LIMIT_UG_L,
         "tthm_fraction_of_limit": round(tthm / TTHM_LIMIT_UG_L, 4) if tthm is not None else None,
         "haa5_fraction_of_limit": round(haa5 / HAA5_LIMIT_UG_L, 4) if haa5 is not None else None,
-        **entities.verdict_fields(problems),
+        **entity_readings.verdict_fields(problems),
         "partial": len(entries) < 4,
     }
 

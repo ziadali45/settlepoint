@@ -244,8 +244,9 @@ and `requirements-build.lock`.
      optimisation (`pump_energy`, tariff windows in
      `pump_tariffs`, runs in `pump_optimisation`, reporting in
      `pump_energy_reports`), chemical supply
-     resilience (`chem_supply`, cover/reorder/risk in
-     `chem_supply_risk`, reporting in `chem_supply_reports`),
+     resilience (`chem_supply`, cover/reorder in
+     `chem_supply_risk`, dual-sourcing/shortage risk in
+     `chem_supply_shortage`, reporting in `chem_supply_reports`),
      odour dispersion screening
      with a Gaussian plume over sources, receptors and weather
      scenarios (`odour_dispersion`, receptors in
@@ -321,7 +322,10 @@ and `requirements-build.lock`.
      merging around each module's own SQL literal) live in
      `queries`; the shared registry-creation
      sequence (plant check, duplicate refusal, stamped insert,
-     audit) lives in `entities`.
+     audit) lives in `entities`, and the shared daily-reading
+     recording sequence (refused-status and duplicate-day guards,
+     stamped insert, audit, verdict fields) lives in
+     `entity_readings`.
    - Actor roles and write permissions (`permissions`, handler
      classification tables in `permissions_handlers` and
      `permissions_handlers_programmes`).

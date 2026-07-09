@@ -14,7 +14,7 @@ from __future__ import annotations
 from datetime import timedelta
 from typing import Any
 
-from settlepoint import entities, fuel, queries, ranking, specs
+from settlepoint import entity_readings, fuel, queries, ranking, specs
 from settlepoint.errors import invalid
 from settlepoint.store import Store, require_actor
 
@@ -35,7 +35,7 @@ def _consumption_verdict(tank: Row, row: Row) -> Row:
         "burn_litres_per_hour": round(float(row["litres"]) / hours, 2) if hours else None,
         "expected_litres": round(expected, 2) if expected is not None else None,
         "variance_pct": variance,
-        **entities.verdict_fields(problems, "expected_burn"),
+        **entity_readings.verdict_fields(problems, "expected_burn"),
     }
 
 
@@ -110,7 +110,7 @@ def quality_verdict(row: Row) -> Row:
     return {
         "polished": float(row["polished_litres"]) > 0,
         "next_due_on": due.isoformat(),
-        **entities.verdict_fields(problems, "passed"),
+        **entity_readings.verdict_fields(problems, "passed"),
     }
 
 
