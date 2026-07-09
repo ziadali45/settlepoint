@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import entities, plants, ranking, specs
+from settlepoint import entities, entity_readings, plants, ranking, specs
 from settlepoint.errors import conflict, duplicate, invalid
 from settlepoint.store import Store, require_actor
 
@@ -190,7 +190,7 @@ def _verdict(row: dict[str, Any], limit: dict[str, Any] | None) -> dict[str, Any
         "limit_value": float(limit["limit_value"]) if limit else None,
         "direction": limit["direction"] if limit else None,
         "exceedance": bool(problems),
-        **entities.verdict_fields(problems),
+        **entity_readings.verdict_fields(problems),
     }
 
 

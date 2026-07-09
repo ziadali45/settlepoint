@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import entities, plants, ranking, specs
+from settlepoint import entity_readings, plants, ranking, specs
 from settlepoint.errors import invalid
 from settlepoint.store import Store, require_actor
 
@@ -69,7 +69,7 @@ def _verdict(row: dict[str, Any]) -> dict[str, Any]:
         if mlvss is not None
         else None,
         "food_to_mass_ratio": round(fm, 3) if fm is not None else None,
-        **entities.verdict_fields(problems, "performing"),
+        **entity_readings.verdict_fields(problems, "performing"),
     }
 
 

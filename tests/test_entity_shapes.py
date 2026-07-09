@@ -11,7 +11,7 @@ import pytest
 from settlepoint import (
     chem_supply,
     chem_supply_reports,
-    chem_supply_risk,
+    chem_supply_shortage,
     chemicals,
     clarifier,
     fog,
@@ -124,5 +124,5 @@ def test_chem_supply_summary_batches_shortage_risk(
     assert first["chemicals"] == 3
     assert [risk["chemical_code"] for risk in summary["risks"]] == codes
     assert summary["risks"] == [
-        chem_supply_risk.shortage_risk(store, "NORTH", code, as_of=today) for code in codes
+        chem_supply_shortage.shortage_risk(store, "NORTH", code, as_of=today) for code in codes
     ]

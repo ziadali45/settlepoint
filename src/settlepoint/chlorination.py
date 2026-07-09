@@ -17,7 +17,7 @@ from __future__ import annotations
 import math
 from typing import Any
 
-from settlepoint import entities, plants, ranking, specs
+from settlepoint import entity_readings, plants, ranking, specs
 from settlepoint.errors import invalid
 from settlepoint.store import Store, require_actor
 
@@ -54,7 +54,7 @@ def _verdict(row: dict[str, Any]) -> dict[str, Any]:
         "ct_ratio": round(achieved / required, 3),
         "chlorine_demand_mg_l": round(float(row["dose_mg_l"]) - residual, 3),
         "chlorine_kg_per_day": round(float(row["dose_mg_l"]) * float(row["flow_m3d"]) / 1000.0, 2),
-        **entities.verdict_fields(problems),
+        **entity_readings.verdict_fields(problems),
     }
 
 

@@ -14,7 +14,7 @@ from __future__ import annotations
 import math
 from typing import Any
 
-from settlepoint import entities, network, network_assets, queries, ranking, specs
+from settlepoint import entities, entity_readings, network, network_assets, queries, ranking, specs
 from settlepoint.errors import conflict, duplicate, invalid, not_found
 from settlepoint.store import Store, require_actor
 
@@ -220,7 +220,7 @@ def sediment_verdict(row: Row) -> Row:
     return {
         "depth_pct_of_diameter": round(depth_pct, 2),
         "band": sediment_band(depth_pct),
-        **entities.verdict_fields(problems, "acceptable"),
+        **entity_readings.verdict_fields(problems, "acceptable"),
     }
 
 

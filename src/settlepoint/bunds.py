@@ -13,7 +13,7 @@ from __future__ import annotations
 from datetime import timedelta
 from typing import Any
 
-from settlepoint import chemicals, entities, specs
+from settlepoint import chemicals, entity_readings, specs
 from settlepoint.errors import duplicate, invalid
 from settlepoint.store import Store, require_actor
 
@@ -36,7 +36,7 @@ def _verdict(row: dict[str, Any]) -> dict[str, Any]:
     return {
         "required_capacity_litres": round(required, 1),
         "capacity_ratio": round(capacity / float(row["largest_container_litres"]), 3),
-        **entities.verdict_fields(problems, "passed"),
+        **entity_readings.verdict_fields(problems, "passed"),
     }
 
 

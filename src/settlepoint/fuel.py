@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import assets, entities, queries, ranking, specs
+from settlepoint import assets, entities, entity_readings, queries, ranking, specs
 from settlepoint.errors import conflict, duplicate, invalid, not_found
 from settlepoint.store import Store, require_actor
 
@@ -172,7 +172,7 @@ def _reading_verdict(row: Row) -> Row:
     return {
         "level_pct_of_capacity": ranking.pct(level, float(row["capacity_litres"]), 2),
         "headroom_litres": round(float(row["capacity_litres"]) - level, 2),
-        **entities.verdict_fields(problems, "healthy"),
+        **entity_readings.verdict_fields(problems, "healthy"),
     }
 
 
@@ -241,7 +241,7 @@ def delivery_verdict(row: Row) -> Row:
         "variance_litres": round(variance, 2),
         "variance_pct": variance_pct,
         "cost_cents": round(invoiced * int(row["unit_cost_cents_per_litre"])),
-        **entities.verdict_fields(problems, "reconciled"),
+        **entity_readings.verdict_fields(problems, "reconciled"),
     }
 
 

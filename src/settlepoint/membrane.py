@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import entities, entity_shapes, plants, ranking, specs
+from settlepoint import entities, entity_readings, entity_shapes, plants, ranking, specs
 from settlepoint.errors import duplicate, invalid
 from settlepoint.store import Store, require_actor
 
@@ -26,7 +26,7 @@ TRANSITIONS: dict[str, tuple[str, ...]] = {
     "cleaning": ("in_service", "standby", "out_of_service"),
     "out_of_service": ("standby", "cleaning"),
 }
-_READING = entities.ReadingShape(
+_READING = entity_readings.ReadingShape(
     entities.Registry("membrane_trains", "membrane train", "membrane"),
     "membrane_readings",
     "train_code",
@@ -122,7 +122,7 @@ def _verdict(train: dict[str, Any], row: dict[str, Any]) -> dict[str, Any]:
         "corrected_flux_lmh": round(corrected_flux, 2),
         "permeability_lmh_per_kpa": round(permeability, 4) if permeability is not None else None,
         "recovery_pct": ranking.pct(float(row["permeate_m3"]), feed),
-        **entities.verdict_fields(problems, "performing"),
+        **entity_readings.verdict_fields(problems, "performing"),
     }
 
 
@@ -157,7 +157,7 @@ def record_reading(
         if turbidity_ntu is None
         else specs.require_non_negative(turbidity_ntu, "turbidity_ntu")
     )
-    return entities.record_shaped_reading(
+    return entity_readings.record_shaped_reading(
         store,
         actor,
         _READING,
