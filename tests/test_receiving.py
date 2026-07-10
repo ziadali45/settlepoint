@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from settlepoint import receiving
+from settlepoint import receiving, receiving_reports
 from settlepoint.errors import DomainError
 from settlepoint.store import Store
 from tests.conftest import ACTOR, CliRunner
@@ -90,14 +90,14 @@ def test_impact_trend_and_compare(river: Store) -> None:
     assert impact["delta_pct"] == pytest.approx(66.7)
     assert impact["deterioration"] is True
     assert impact["partial"] is False
-    trend = receiving.trend(river, "DN1")
+    trend = receiving_reports.trend(river, "DN1")
     assert [(m["month"], m["readings"], m["exceedances"]) for m in trend["months"]] == [
         ("2026-02", 1, 0),
         ("2026-03", 2, 2),
         ("2026-04", 1, 1),
     ]
     assert trend["months"][0]["parameters"]["bod5"]["mean"] == pytest.approx(5.0)
-    compared = receiving.compare_sites(river, "bod5", "NORTH")
+    compared = receiving_reports.compare_sites(river, "bod5", "NORTH")
     assert [site["site_code"] for site in compared["sites"]] == ["DN2", "UP1", "DN1"]
     assert compared["best_site"] == "DN2"
     assert compared["partial"] is False
