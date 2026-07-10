@@ -209,7 +209,8 @@ and `requirements-build.lock`.
      (`grit`), return liquor ammonia load and balancing
      (`return_liquors`), receiving-water quality monitoring with
      dated site limits, exceedance verdicts and
-     upstream/downstream impact (`receiving`), wet-weather plant
+     upstream/downstream impact (`receiving`, reporting in
+     `receiving_reports`), wet-weather plant
      profiles, storm assessment and forecast verification
      (`wet_weather`), forecast accuracy, readiness watchlist,
      drawdown plans and plant summary (`wet_weather_reports`),
