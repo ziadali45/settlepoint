@@ -68,7 +68,7 @@ def test_limit_in_force_and_verdicts(river: Store) -> None:
 
 
 def test_site_summary_exact(river: Store) -> None:
-    summary = receiving.site_summary(river, "DN1")
+    summary = receiving_reports.site_summary(river, "DN1")
     assert summary["readings"] == 4
     assert summary["exceedances"] == 3
     assert summary["exceedance_pct"] == pytest.approx(75.0)
@@ -83,7 +83,7 @@ def test_site_summary_exact(river: Store) -> None:
 
 
 def test_impact_trend_and_compare(river: Store) -> None:
-    impact = receiving.impact(river, "NORTH", "bod5")
+    impact = receiving_reports.impact(river, "NORTH", "bod5")
     assert impact["upstream_mean"] == pytest.approx(3.0)
     assert impact["downstream_mean"] == pytest.approx(5.0)
     assert impact["delta"] == pytest.approx(2.0)
@@ -118,7 +118,7 @@ def test_validation_errors(river: Store) -> None:
         )
     with pytest.raises(DomainError):
         receiving.set_limit(river, ACTOR, "LIM9", "DN1", "bod5", 1.0, "sideways", "2026-01-01")
-    empty = receiving.site_summary(river, "DN2", since="2027-01-01T00:00:00Z")
+    empty = receiving_reports.site_summary(river, "DN2", since="2027-01-01T00:00:00Z")
     assert empty["partial"] is True
     assert empty["exceedance_pct"] is None
 

@@ -289,14 +289,14 @@ PROCESS_HANDLERS: dict[str, Handler] = {
     ),
     "receiving_readings": call(receiving.list_readings, "code", "parameter", "since", "until"),
     "receiving_summary": call_negative(
-        receiving.site_summary,
+        receiving_reports.site_summary,
         lambda r: r["partial"] or r["exceedances"] > 0,
         "code",
         "since",
         "until",
     ),
     "receiving_impact": call_negative(
-        receiving.impact,
+        receiving_reports.impact,
         lambda r: r["partial"] or r["deterioration"],
         "plant",
         "parameter",
