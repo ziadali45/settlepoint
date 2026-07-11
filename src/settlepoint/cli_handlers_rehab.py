@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from settlepoint import (
+    rehab_benefit_reports,
     rehab_benefits,
     rehab_candidates,
     rehab_programmes,
@@ -133,10 +134,12 @@ REHAB_HANDLERS: dict[str, Handler] = {
     "rehab_summary": call_negative(
         rehab_benefits.rehab_summary, "partial", "catchment", "since", "until"
     ),
-    "rehab_trend": call_negative(rehab_benefits.rehab_trend, "partial", "catchment"),
-    "rehab_compare": call_negative(rehab_benefits.rehab_compare, "partial", "since", "until"),
+    "rehab_trend": call_negative(rehab_benefit_reports.rehab_trend, "partial", "catchment"),
+    "rehab_compare": call_negative(
+        rehab_benefit_reports.rehab_compare, "partial", "since", "until"
+    ),
     "rehab_watchlist": call_negative(
-        rehab_benefits.rehab_watchlist,
+        rehab_benefit_reports.rehab_watchlist,
         lambda r: r["partial"] or bool(r["schemes"]),
         "catchment",
         "as_of",
