@@ -11,6 +11,7 @@ from settlepoint import (
     network_events,
     network_overflows,
     rehab,
+    rehab_benefit_reports,
     rehab_benefits,
     rehab_candidates,
     rehab_programmes,
@@ -493,7 +494,7 @@ def test_watchlist_names_each_stuck_reason(store: Store, catchments: None) -> No
     rehab_schemes.create_scheme(store, ACTOR, "SCH-D", "C-PD")
     rehab_scheme_options.seed_options(store, ACTOR, "SCH-D")
     rehab_scheme_options.select_option(store, ACTOR, "SCH-D", "lining")
-    watch = rehab_benefits.rehab_watchlist(store, "SMALL", as_of="2026-06-01")
+    watch = rehab_benefit_reports.rehab_watchlist(store, "SMALL", as_of="2026-06-01")
     reasons = {entry["scheme_code"]: entry["reasons"] for entry in watch["schemes"]}
     assert reasons == {
         "SCH-A": ["delivered_unverified"],
@@ -502,6 +503,6 @@ def test_watchlist_names_each_stuck_reason(store: Store, catchments: None) -> No
     }
     assert watch["partial"] is False
     # Before the planned end, SCH-C is not yet stuck.
-    earlier = rehab_benefits.rehab_watchlist(store, "SMALL", as_of="2026-04-15")
+    earlier = rehab_benefit_reports.rehab_watchlist(store, "SMALL", as_of="2026-04-15")
     earlier_codes = {entry["scheme_code"] for entry in earlier["schemes"]}
     assert earlier_codes == {"SCH-A", "SCH-B"}

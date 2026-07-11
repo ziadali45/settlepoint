@@ -301,7 +301,8 @@ and `requirements-build.lock`.
      with method options in `rehab_scheme_options`, and
      post-rehab verification with
      infiltration and collapses-avoided benefit tracking
-     (`rehab_benefits`); the consent limit-term register
+     (`rehab_benefits`, reporting in `rehab_benefit_reports`);
+     the consent limit-term register
      (`permit_terms`), log-trend percentile forecasting with
      breach-risk bands (`permit_percentile`, pure statistical
      model in `permit_percentile_model`), and
