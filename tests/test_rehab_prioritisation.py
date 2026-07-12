@@ -313,7 +313,7 @@ def test_benefit_tracking_with_stated_basis(store: Store, seeded: None) -> None:
     assert "hazard grade 4 0.05/km-year" in benefit["basis"]
     # A second measurement replaces, not adds to, the summary.
     rehab_benefits.record_benefit(store, ACTOR, "B2", "PROG-PMID", "2026-09-01", 4.0, 0.5)
-    summary = rehab_benefits.benefit_summary(store, catchment_code="NE")
+    summary = rehab_benefit_reports.benefit_summary(store, catchment_code="NE")
     assert summary["measurements"] == 2
     assert summary["schemes"] == 1
     assert summary["infiltration_reduction_l_s"] == 3.5
@@ -327,7 +327,7 @@ def test_rehab_reports(store: Store, seeded: None) -> None:
     rehab_benefits.record_verification(store, ACTOR, "V1", "PROG-PMID", "2026-05-02", "cctv", 1)
     rehab_schemes.set_scheme_status(store, ACTOR, "PROG-PMID", "verified")
     rehab_benefits.record_benefit(store, ACTOR, "B1", "PROG-PMID", "2026-06-01", 4.0, 1.0)
-    summary = rehab_benefits.rehab_summary(store, "NE", "2026-01-01", "2026-12-31")
+    summary = rehab_benefit_reports.rehab_summary(store, "NE", "2026-01-01", "2026-12-31")
     assert summary["by_status"] == {"verified": 1}
     assert summary["benefit_schemes_in_window"] == 1
     assert summary["infiltration_reduction_m3_year"] == 94672.8

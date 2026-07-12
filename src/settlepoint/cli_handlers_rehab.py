@@ -126,13 +126,13 @@ REHAB_HANDLERS: dict[str, Handler] = {
         basis="basis",
     ),
     "rehab_benefits": call_negative(
-        rehab_benefits.benefit_summary,
+        rehab_benefit_reports.benefit_summary,
         lambda r: r["partial"] or bool(r["schemes_without_reduction"]),
         "catchment",
         "programme",
     ),
     "rehab_summary": call_negative(
-        rehab_benefits.rehab_summary, "partial", "catchment", "since", "until"
+        rehab_benefit_reports.rehab_summary, "partial", "catchment", "since", "until"
     ),
     "rehab_trend": call_negative(rehab_benefit_reports.rehab_trend, "partial", "catchment"),
     "rehab_compare": call_negative(
