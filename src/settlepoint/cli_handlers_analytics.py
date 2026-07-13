@@ -17,6 +17,7 @@ from settlepoint import (
     hydraulics,
     infiltration,
     loads,
+    nutrient_dosing,
     nutrients,
     recycled,
     spc,
@@ -270,7 +271,7 @@ ANALYTICS_HANDLERS: dict[str, Handler] = {
     "nutrients_trend": call_negative(nutrients.nutrient_trend, "partial", "plant"),
     "nutrients_compare": call_negative(nutrients.compare_plants, "partial", "since", "until"),
     "nutrients_dosing_plan": call(
-        lambda _store, **kw: nutrients.dosing_plan(**kw),
+        lambda _store, **kw: nutrient_dosing.dosing_plan(**kw),
         flow_m3d="flow_m3d",
         influent_tn_mg_l="influent_tn_mg_l",
         target_tn_mg_l="target_tn_mg_l",
@@ -281,7 +282,7 @@ ANALYTICS_HANDLERS: dict[str, Handler] = {
         ammonia_mg_l="ammonia_mg_l",
     ),
     "nutrients_cold_outlook": call_negative(
-        nutrients.cold_weather_outlook, "partial", "plant", "forecast_temperature_c"
+        nutrient_dosing.cold_weather_outlook, "partial", "plant", "forecast_temperature_c"
     ),
     "telemetry_summary": call_negative(
         telemetry.telemetry_summary,
