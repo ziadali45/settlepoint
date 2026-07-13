@@ -205,7 +205,8 @@ and `requirements-build.lock`.
      primary settlement capture and withdrawal (`primary`),
      sludge thickening capture and polymer use (`thickening`),
      operator training records, pass expiry from course validity
-     and the competency matrix (`training`), grit
+     and the competency matrix (`training`, reporting in
+     `training_reports`), grit
      channel/classifier/washer capture and washing quality
      (`grit`), return liquor ammonia load and balancing
      (`return_liquors`), receiving-water quality monitoring with

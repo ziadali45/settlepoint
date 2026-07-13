@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from settlepoint import people, training
+from settlepoint import people, training, training_reports
 from settlepoint.errors import DomainError
 from settlepoint.store import Store
 from tests.conftest import ACTOR
@@ -103,7 +103,7 @@ def test_expiring_summary_transcript_forecast(seeded: Store) -> None:
     assert expiring["expired"] == 2
     assert expiring["expiring"][1]["days_left"] == -1
     assert expiring["expiring"][2]["days_left"] == 14
-    summary = training.training_summary(seeded, as_of="2026-03-01")
+    summary = training_reports.training_summary(seeded, as_of="2026-03-01")
     assert summary["courses"] == 3 and summary["enrolments"] == 5
     assert summary["by_status"] == {
         "booked": 0,
@@ -115,11 +115,11 @@ def test_expiring_summary_transcript_forecast(seeded: Store) -> None:
     assert summary["pass_rate_pct"] == 75.0
     assert summary["mean_score_pct"] == 76.2
     assert summary["coverage_pct"] == 50.0 and summary["gaps"] == 2
-    transcript = training.operator_transcript(seeded, "OP1", as_of="2026-03-01")
+    transcript = training_reports.operator_transcript(seeded, "OP1", as_of="2026-03-01")
     assert transcript["passed"] == 1
     assert transcript["hours_completed"] == 12.0
     assert transcript["gaps"] == 1
-    forecast = training.training_needs_forecast(seeded, within_days=365, as_of="2026-03-01")
+    forecast = training_reports.training_needs_forecast(seeded, within_days=365, as_of="2026-03-01")
     assert forecast["needs"] == [
         {"course_code": "PROC", "seats": 1, "duration_hours": 8.0, "total_hours": 8.0},
         {"course_code": "SAFE", "seats": 3, "duration_hours": 4.0, "total_hours": 12.0},
