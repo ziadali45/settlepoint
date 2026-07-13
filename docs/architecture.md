@@ -209,7 +209,8 @@ and `requirements-build.lock`.
      (`grit`), return liquor ammonia load and balancing
      (`return_liquors`), receiving-water quality monitoring with
      dated site limits, exceedance verdicts and
-     upstream/downstream impact (`receiving`), wet-weather plant
+     upstream/downstream impact (`receiving`, reporting in
+     `receiving_reports`), wet-weather plant
      profiles, storm assessment and forecast verification
      (`wet_weather`), forecast accuracy, readiness watchlist,
      drawdown plans and plant summary (`wet_weather_reports`),
@@ -303,7 +304,8 @@ and `requirements-build.lock`.
      with method options in `rehab_scheme_options`, and
      post-rehab verification with
      infiltration and collapses-avoided benefit tracking
-     (`rehab_benefits`); the consent limit-term register
+     (`rehab_benefits`, reporting in `rehab_benefit_reports`);
+     the consent limit-term register
      (`permit_terms`), log-trend percentile forecasting with
      breach-risk bands (`permit_percentile`, pure statistical
      model in `permit_percentile_model`), and

@@ -9,6 +9,7 @@ from settlepoint import (
     network,
     network_assets,
     network_events,
+    rehab_benefit_reports,
     rehab_benefits,
     rehab_candidates,
     rehab_programmes,
@@ -276,7 +277,7 @@ def _delivered(store: Store) -> None:
 
 def test_verification_pass_and_fail(store: Store, seeded: None) -> None:
     _delivered(store)
-    watch = rehab_benefits.rehab_watchlist(store, "NE", as_of="2026-04-21")
+    watch = rehab_benefit_reports.rehab_watchlist(store, "NE", as_of="2026-04-21")
     assert watch["schemes"][0]["reasons"] == ["delivered_unverified"]
     failing = rehab_benefits.record_verification(
         store, ACTOR, "V1", "PROG-PMID", "2026-04-25", "cctv", 3, inspector="sam"
@@ -312,7 +313,7 @@ def test_benefit_tracking_with_stated_basis(store: Store, seeded: None) -> None:
     assert "hazard grade 4 0.05/km-year" in benefit["basis"]
     # A second measurement replaces, not adds to, the summary.
     rehab_benefits.record_benefit(store, ACTOR, "B2", "PROG-PMID", "2026-09-01", 4.0, 0.5)
-    summary = rehab_benefits.benefit_summary(store, catchment_code="NE")
+    summary = rehab_benefit_reports.benefit_summary(store, catchment_code="NE")
     assert summary["measurements"] == 2
     assert summary["schemes"] == 1
     assert summary["infiltration_reduction_l_s"] == 3.5
@@ -326,18 +327,18 @@ def test_rehab_reports(store: Store, seeded: None) -> None:
     rehab_benefits.record_verification(store, ACTOR, "V1", "PROG-PMID", "2026-05-02", "cctv", 1)
     rehab_schemes.set_scheme_status(store, ACTOR, "PROG-PMID", "verified")
     rehab_benefits.record_benefit(store, ACTOR, "B1", "PROG-PMID", "2026-06-01", 4.0, 1.0)
-    summary = rehab_benefits.rehab_summary(store, "NE", "2026-01-01", "2026-12-31")
+    summary = rehab_benefit_reports.rehab_summary(store, "NE", "2026-01-01", "2026-12-31")
     assert summary["by_status"] == {"verified": 1}
     assert summary["benefit_schemes_in_window"] == 1
     assert summary["infiltration_reduction_m3_year"] == 94672.8
     assert summary["partial"] is False
-    trend = rehab_benefits.rehab_trend(store, "NE")
+    trend = rehab_benefit_reports.rehab_trend(store, "NE")
     assert trend["months"] == [
         {"month": "2026-06", "measurements": 1, "infiltration_reduction_m3_year": 94672.8}
     ]
-    compared = rehab_benefits.rehab_compare(store, "2026-01-01", "2026-12-31")
+    compared = rehab_benefit_reports.rehab_compare(store, "2026-01-01", "2026-12-31")
     assert compared["best_catchment"] == "NE"
     assert compared["catchments"][0]["plant_code"] == "NORTH"
-    empty = rehab_benefits.rehab_compare(store, "2025-01-01", "2025-12-31")
+    empty = rehab_benefit_reports.rehab_compare(store, "2025-01-01", "2025-12-31")
     assert empty["partial"] is True
     assert empty["best_catchment"] is None

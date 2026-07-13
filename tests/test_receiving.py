@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from settlepoint import receiving
+from settlepoint import receiving, receiving_reports
 from settlepoint.errors import DomainError
 from settlepoint.store import Store
 from tests.conftest import ACTOR, CliRunner
@@ -68,7 +68,7 @@ def test_limit_in_force_and_verdicts(river: Store) -> None:
 
 
 def test_site_summary_exact(river: Store) -> None:
-    summary = receiving.site_summary(river, "DN1")
+    summary = receiving_reports.site_summary(river, "DN1")
     assert summary["readings"] == 4
     assert summary["exceedances"] == 3
     assert summary["exceedance_pct"] == pytest.approx(75.0)
@@ -83,21 +83,21 @@ def test_site_summary_exact(river: Store) -> None:
 
 
 def test_impact_trend_and_compare(river: Store) -> None:
-    impact = receiving.impact(river, "NORTH", "bod5")
+    impact = receiving_reports.impact(river, "NORTH", "bod5")
     assert impact["upstream_mean"] == pytest.approx(3.0)
     assert impact["downstream_mean"] == pytest.approx(5.0)
     assert impact["delta"] == pytest.approx(2.0)
     assert impact["delta_pct"] == pytest.approx(66.7)
     assert impact["deterioration"] is True
     assert impact["partial"] is False
-    trend = receiving.trend(river, "DN1")
+    trend = receiving_reports.trend(river, "DN1")
     assert [(m["month"], m["readings"], m["exceedances"]) for m in trend["months"]] == [
         ("2026-02", 1, 0),
         ("2026-03", 2, 2),
         ("2026-04", 1, 1),
     ]
     assert trend["months"][0]["parameters"]["bod5"]["mean"] == pytest.approx(5.0)
-    compared = receiving.compare_sites(river, "bod5", "NORTH")
+    compared = receiving_reports.compare_sites(river, "bod5", "NORTH")
     assert [site["site_code"] for site in compared["sites"]] == ["DN2", "UP1", "DN1"]
     assert compared["best_site"] == "DN2"
     assert compared["partial"] is False
@@ -118,7 +118,7 @@ def test_validation_errors(river: Store) -> None:
         )
     with pytest.raises(DomainError):
         receiving.set_limit(river, ACTOR, "LIM9", "DN1", "bod5", 1.0, "sideways", "2026-01-01")
-    empty = receiving.site_summary(river, "DN2", since="2027-01-01T00:00:00Z")
+    empty = receiving_reports.site_summary(river, "DN2", since="2027-01-01T00:00:00Z")
     assert empty["partial"] is True
     assert empty["exceedance_pct"] is None
 

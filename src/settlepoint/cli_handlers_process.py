@@ -7,7 +7,16 @@ stated limits is a negative answer (exit 1), not an error.
 
 from __future__ import annotations
 
-from settlepoint import flow_meters, fog, lab_sla, lab_sla_reports, receiving, storm_tanks, training
+from settlepoint import (
+    flow_meters,
+    fog,
+    lab_sla,
+    lab_sla_reports,
+    receiving,
+    receiving_reports,
+    storm_tanks,
+    training,
+)
 from settlepoint.cli_support import Handler, call, call_negative
 
 PROCESS_HANDLERS: dict[str, Handler] = {
@@ -280,22 +289,22 @@ PROCESS_HANDLERS: dict[str, Handler] = {
     ),
     "receiving_readings": call(receiving.list_readings, "code", "parameter", "since", "until"),
     "receiving_summary": call_negative(
-        receiving.site_summary,
+        receiving_reports.site_summary,
         lambda r: r["partial"] or r["exceedances"] > 0,
         "code",
         "since",
         "until",
     ),
     "receiving_impact": call_negative(
-        receiving.impact,
+        receiving_reports.impact,
         lambda r: r["partial"] or r["deterioration"],
         "plant",
         "parameter",
         "since",
         "until",
     ),
-    "receiving_trend": call_negative(receiving.trend, "partial", "code", "parameter"),
+    "receiving_trend": call_negative(receiving_reports.trend, "partial", "code", "parameter"),
     "receiving_compare": call_negative(
-        receiving.compare_sites, "partial", "parameter", "plant", "since", "until"
+        receiving_reports.compare_sites, "partial", "parameter", "plant", "since", "until"
     ),
 }
