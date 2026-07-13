@@ -81,24 +81,24 @@ def test_cancel_and_invalid_records(seeded: Store) -> None:
 
 
 def test_matrix_gaps_by_role_and_plant(seeded: Store) -> None:
-    matrix = training.competency_matrix(seeded, as_of="2026-03-01")
+    matrix = training_reports.competency_matrix(seeded, as_of="2026-03-01")
     assert matrix["required_pairs"] == 4
     assert (matrix["current"], matrix["expired"], matrix["missing"]) == (2, 0, 2)
     assert matrix["gaps"] == 2
     assert matrix["coverage_pct"] == 50.0
     assert matrix["partial"] is False
-    senior = training.competency_matrix(seeded, role="senior", as_of="2026-03-01")
+    senior = training_reports.competency_matrix(seeded, role="senior", as_of="2026-03-01")
     assert [row["operator_code"] for row in senior["operators"]] == ["OP2"]
     assert senior["coverage_pct"] == 100.0 and senior["gaps"] == 0
-    north = training.competency_matrix(seeded, plant_code="NORTH", as_of="2026-03-01")
+    north = training_reports.competency_matrix(seeded, plant_code="NORTH", as_of="2026-03-01")
     assert [row["operator_code"] for row in north["operators"]] == ["OP1"]
     assert north["operators"][0]["gaps"] == 1
-    later = training.competency_matrix(seeded, as_of="2027-03-01")
+    later = training_reports.competency_matrix(seeded, as_of="2027-03-01")
     assert (later["current"], later["expired"], later["missing"]) == (0, 2, 2)
 
 
 def test_expiring_summary_transcript_forecast(seeded: Store) -> None:
-    expiring = training.expiring_soon(seeded, within_days=90, as_of="2027-02-01")
+    expiring = training_reports.expiring_soon(seeded, within_days=90, as_of="2027-02-01")
     assert [row["code"] for row in expiring["expiring"]] == ["E4", "E1", "E3"]
     assert expiring["expired"] == 2
     assert expiring["expiring"][1]["days_left"] == -1

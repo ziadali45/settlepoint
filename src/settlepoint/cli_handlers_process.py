@@ -231,14 +231,14 @@ PROCESS_HANDLERS: dict[str, Handler] = {
     ),
     "training_cancel": call(training.cancel_enrolment, "actor", "code"),
     "training_matrix": call_negative(
-        training.competency_matrix,
+        training_reports.competency_matrix,
         lambda r: r["partial"] or r["gaps"] > 0,
         "plant",
         "role",
         "as_of",
     ),
     "training_expiring": call_negative(
-        training.expiring_soon, lambda r: r["expired"] > 0, "within_days", "as_of"
+        training_reports.expiring_soon, lambda r: r["expired"] > 0, "within_days", "as_of"
     ),
     "training_summary": call_negative(
         training_reports.training_summary, lambda r: r["partial"] or r["gaps"] > 0, "as_of"
