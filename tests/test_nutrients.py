@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from settlepoint import nutrients, plants
+from settlepoint import nutrient_dosing, nutrients, plants
 from settlepoint.errors import DomainError
 from settlepoint.store import Store
 from tests.conftest import ACTOR
@@ -108,14 +108,14 @@ def test_trend_compare_and_cold_outlook(seeded: Store) -> None:
     compared = nutrients.compare_plants(seeded, "2026-03-01", "2026-03-31")
     assert compared["best_tn_removal"] == "NORTH"
     assert compared["partial"] is True
-    outlook = nutrients.cold_weather_outlook(seeded, "NORTH", 10.0)
+    outlook = nutrient_dosing.cold_weather_outlook(seeded, "NORTH", 10.0)
     assert outlook["similar_days"] == 1
     assert outlook["worst_effluent_ammonia_mg_l"] == pytest.approx(3.5)
-    assert nutrients.cold_weather_outlook(seeded, "NORTH", 30.0)["partial"] is True
+    assert nutrient_dosing.cold_weather_outlook(seeded, "NORTH", 30.0)["partial"] is True
 
 
 def test_dosing_plan_stoichiometry() -> None:
-    plan = nutrients.dosing_plan(
+    plan = nutrient_dosing.dosing_plan(
         20000.0, 45.0, 10.0, 100.0, 6.0, 0.5, alkalinity_mg_l=200.0, ammonia_mg_l=30.0
     )
     assert plan["nitrogen_to_remove_mg_l"] == pytest.approx(35.0)
@@ -125,4 +125,4 @@ def test_dosing_plan_stoichiometry() -> None:
     assert plan["ferric_iron_kg_per_day"] > 0
     assert plan["alkalinity_topup_mg_l"] >= 0
     with pytest.raises(DomainError):
-        nutrients.dosing_plan(20000.0, 10.0, 45.0, 100.0, 6.0, 0.5)
+        nutrient_dosing.dosing_plan(20000.0, 10.0, 45.0, 100.0, 6.0, 0.5)

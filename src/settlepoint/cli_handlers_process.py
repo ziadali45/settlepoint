@@ -16,6 +16,7 @@ from settlepoint import (
     receiving_reports,
     storm_tanks,
     training,
+    training_reports,
 )
 from settlepoint.cli_support import Handler, call, call_negative
 
@@ -231,23 +232,23 @@ PROCESS_HANDLERS: dict[str, Handler] = {
     ),
     "training_cancel": call(training.cancel_enrolment, "actor", "code"),
     "training_matrix": call_negative(
-        training.competency_matrix,
+        training_reports.competency_matrix,
         lambda r: r["partial"] or r["gaps"] > 0,
         "plant",
         "role",
         "as_of",
     ),
     "training_expiring": call_negative(
-        training.expiring_soon, lambda r: r["expired"] > 0, "within_days", "as_of"
+        training_reports.expiring_soon, lambda r: r["expired"] > 0, "within_days", "as_of"
     ),
     "training_summary": call_negative(
-        training.training_summary, lambda r: r["partial"] or r["gaps"] > 0, "as_of"
+        training_reports.training_summary, lambda r: r["partial"] or r["gaps"] > 0, "as_of"
     ),
     "training_transcript": call_negative(
-        training.operator_transcript, lambda r: r["gaps"] > 0, "code", "as_of"
+        training_reports.operator_transcript, lambda r: r["gaps"] > 0, "code", "as_of"
     ),
     "training_forecast": call_negative(
-        training.training_needs_forecast,
+        training_reports.training_needs_forecast,
         lambda r: r["partial"] or r["total_seats"] > 0,
         "within_days",
         "as_of",

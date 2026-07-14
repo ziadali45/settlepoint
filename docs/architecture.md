@@ -188,7 +188,8 @@ and `requirements-build.lock`.
      dewatering capture and polymer (`dewatering`), biogas CHP
      efficiency (`chp`), nutrient removal process control with
      dated effluent targets, alkalinity accounting and dosing
-     estimates (`nutrients`), storm-tank storage with level
+     estimates (`nutrients`, dosing plan and cold-weather
+     outlook in `nutrient_dosing`), storm-tank storage with level
      accounting, emptying deadlines and readiness (`storm_tanks`),
      flow-meter calibration, drift and correction (`flow_meters`),
      membrane flux, permeability and fouling (`membrane`),
@@ -204,7 +205,8 @@ and `requirements-build.lock`.
      primary settlement capture and withdrawal (`primary`),
      sludge thickening capture and polymer use (`thickening`),
      operator training records, pass expiry from course validity
-     and the competency matrix (`training`), grit
+     and the competency matrix (`training`, reporting in
+     `training_reports`), grit
      channel/classifier/washer capture and washing quality
      (`grit`), return liquor ammonia load and balancing
      (`return_liquors`), receiving-water quality monitoring with
