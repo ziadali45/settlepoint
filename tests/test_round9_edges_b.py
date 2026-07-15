@@ -7,6 +7,7 @@ import pytest
 from settlepoint import (
     billing,
     cctv,
+    lab_analysts,
     lab_capacity,
     lab_capacity_cost,
     lab_capacity_plan,
@@ -150,13 +151,13 @@ def test_trade_risk_single_day_partial_list_and_not_found(
 def _seed_lab(store: Store) -> None:
     lab_capacity.create_resource(store, ACTOR, "MET10", "NORTH", "ICP", "instrument", "metals", 10)
     lab_capacity.create_resource(store, ACTOR, "NUT5", "NORTH", "Bench", "bench", "nutrients", 5)
-    lab_capacity.create_analyst(store, ACTOR, "ANA1", "NORTH", "Ana", 10)
+    lab_analysts.create_analyst(store, ACTOR, "ANA1", "NORTH", "Ana", 10)
     lab_capacity.set_analyst_skill(store, ACTOR, "ANA1", "metals", 3, "2026-01-01")
-    lab_capacity.create_analyst(store, ACTOR, "ANA2", "NORTH", "Ben", 20)
+    lab_analysts.create_analyst(store, ACTOR, "ANA2", "NORTH", "Ben", 20)
     lab_capacity.set_analyst_skill(store, ACTOR, "ANA2", "nutrients", 2, "2026-01-01")
-    lab_capacity.create_analyst(store, ACTOR, "ANA3", "NORTH", "Cid", 7)
+    lab_analysts.create_analyst(store, ACTOR, "ANA3", "NORTH", "Cid", 7)
     lab_capacity.set_analyst_skill(store, ACTOR, "ANA3", "solids", 1, "2026-01-01")
-    lab_capacity.create_analyst(store, ACTOR, "NOSKILL", "NORTH", "Dee", 9)
+    lab_analysts.create_analyst(store, ACTOR, "NOSKILL", "NORTH", "Dee", 9)
 
 
 def test_lab_bottlenecks_forecast_projection_and_what_if(
@@ -171,7 +172,7 @@ def test_lab_bottlenecks_forecast_projection_and_what_if(
     assert capacities["solids"]["analyst_capacity"] == 7
     assert capacities["solids"]["effective_capacity"] == 0
     assert capacities["organics"]["bottleneck"] == "none"
-    analysts = {row["code"]: row for row in lab_capacity.list_analysts(store, "NORTH")}
+    analysts = {row["code"]: row for row in lab_analysts.list_analysts(store, "NORTH")}
     assert list(analysts) == ["ANA1", "ANA2", "ANA3", "NOSKILL"]
     assert analysts["NOSKILL"]["skills"] == []
     assert analysts["ANA1"]["skills"] == [
@@ -276,7 +277,7 @@ def test_cost_compare_outsource_and_either(store: Store, plant: dict[str, object
     lab_capacity.create_resource(
         store, ACTOR, "SNUT1", "SOUTH", "South bench", "bench", "nutrients", 1
     )
-    lab_capacity.create_analyst(store, ACTOR, "SANA1", "SOUTH", "Sue", 1)
+    lab_analysts.create_analyst(store, ACTOR, "SANA1", "SOUTH", "Sue", 1)
     lab_capacity.set_analyst_skill(store, ACTOR, "SANA1", "nutrients", 2, "2026-01-01")
     for code in ("SS1", "SS2", "SS3"):
         sampling.create_schedule(
