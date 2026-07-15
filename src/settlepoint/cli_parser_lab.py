@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import lab_capacity, lab_methods, lab_uncertainty, specs
+from settlepoint import lab_analysts, lab_capacity, lab_methods, lab_uncertainty, specs
 from settlepoint.cli_parser_ops import Group, Leaf, code_leaf, plant_arg, status_filter
 
 
@@ -52,7 +52,7 @@ def register_lab_capacity(sub: Any, leaf: Leaf, group: Group) -> None:
     cmd.add_argument("--overtime-per-hour", default="0")
     cmd = leaf(g, "analyst-list", "lab_capacity_analyst_list", "list analysts")
     plant_arg(cmd)
-    status_filter(cmd, lab_capacity.ANALYST_STATUSES)
+    status_filter(cmd, lab_analysts.ANALYST_STATUSES)
     cmd = leaf(g, "analyst-skill", "lab_capacity_analyst_skill", "certify an analyst skill")
     cmd.add_argument("--analyst", required=True)
     cmd.add_argument("--method-group", required=True, choices=lab_capacity.METHOD_GROUPS)

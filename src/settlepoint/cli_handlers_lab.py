@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from settlepoint import (
+    lab_analysts,
     lab_capacity,
     lab_capacity_cost,
     lab_capacity_plan,
@@ -35,7 +36,7 @@ LAB_HANDLERS: dict[str, Handler] = {
         "status",
     ),
     "lab_capacity_analyst_add": call(
-        lab_capacity.create_analyst,
+        lab_analysts.create_analyst,
         "actor",
         "code",
         "plant",
@@ -43,7 +44,7 @@ LAB_HANDLERS: dict[str, Handler] = {
         analyst_daily_capacity="daily_capacity",
         analyst_overtime_per_hour="overtime_per_hour",
     ),
-    "lab_capacity_analyst_list": call(lab_capacity.list_analysts, "plant", "status"),
+    "lab_capacity_analyst_list": call(lab_analysts.list_analysts, "plant", "status"),
     "lab_capacity_analyst_skill": call(
         lab_capacity.set_analyst_skill,
         "actor",
