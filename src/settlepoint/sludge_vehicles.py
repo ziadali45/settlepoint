@@ -13,7 +13,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import entities, specs
+from settlepoint import specs
+from settlepoint.entities import Registry, create_plant_entity, status_setter
 from settlepoint.errors import conflict, duplicate, invalid
 from settlepoint.store import Store, require_actor
 
@@ -24,7 +25,7 @@ VEHICLE_TRANSITIONS = {
     "maintenance": ("available", "retired"),
     "retired": (),
 }
-VEHICLE_REGISTRY = entities.Registry(
+VEHICLE_REGISTRY = Registry(
     "sludge_haul_vehicles", "sludge haul vehicle", "sludge_haul_vehicle"
 )
 
@@ -49,7 +50,7 @@ def create_vehicle(
     high = specs.require_non_negative(max_dry_solids_pct, "max_dry_solids_pct")
     if high > 100 or low > high:
         raise invalid("dry_solids_pct", "band must satisfy 0 <= min <= max <= 100")
-    return entities.create_plant_entity(
+    return create_plant_entity(
         store,
         require_actor(actor),
         VEHICLE_REGISTRY,
@@ -95,7 +96,7 @@ def list_vehicles(
     return [_dress_vehicle(row) for row in rows]
 
 
-set_vehicle_status = entities.status_setter(
+set_vehicle_status = status_setter(
     VEHICLE_REGISTRY, VEHICLE_TRANSITIONS, VEHICLE_STATUSES, get_vehicle
 )
 
