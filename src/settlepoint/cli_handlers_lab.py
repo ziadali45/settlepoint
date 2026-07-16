@@ -46,7 +46,7 @@ LAB_HANDLERS: dict[str, Handler] = {
     ),
     "lab_capacity_analyst_list": call(lab_analysts.list_analysts, "plant", "status"),
     "lab_capacity_analyst_skill": call(
-        lab_capacity.set_analyst_skill,
+        lab_analysts.set_analyst_skill,
         "actor",
         "analyst",
         skill_method_group="method_group",
@@ -55,7 +55,7 @@ LAB_HANDLERS: dict[str, Handler] = {
         skill_expires_on="expires_on",
     ),
     "lab_capacity_shift_add": call(
-        lab_capacity.record_shift,
+        lab_analysts.record_shift,
         "actor",
         "code",
         "analyst",

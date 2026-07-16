@@ -27,11 +27,11 @@ def _seed(store: Store) -> None:
     lab_analysts.create_analyst(
         store, ACTOR, "ANA1", "NORTH", "Ana", 25, analyst_overtime_per_hour="30.00"
     )
-    lab_capacity.set_analyst_skill(
+    lab_analysts.set_analyst_skill(
         store, ACTOR, "ANA1", "metals", 3, "2026-01-01", skill_expires_on="2026-12-31"
     )
     lab_analysts.create_analyst(store, ACTOR, "ANA2", "NORTH", "Ben", 1)
-    lab_capacity.set_analyst_skill(store, ACTOR, "ANA2", "nutrients", 2, "2026-01-01")
+    lab_analysts.set_analyst_skill(store, ACTOR, "ANA2", "nutrients", 2, "2026-01-01")
 
 
 def test_effective_capacity_is_the_binding_side(store: Store, plant: dict[str, object]) -> None:
@@ -98,9 +98,9 @@ def test_forecast_cost_and_what_if_exact(store: Store, plant: dict[str, object])
 
 def test_recorded_days(store: Store, plant: dict[str, object]) -> None:
     _seed(store)
-    lab_capacity.record_shift(store, ACTOR, "SH1", "ANA1", "2026-03-02", "day", 8.0)
+    lab_analysts.record_shift(store, ACTOR, "SH1", "ANA1", "2026-03-02", "day", 8.0)
     with pytest.raises(DomainError) as exc:
-        lab_capacity.record_shift(store, ACTOR, "SH2", "ANA1", "2026-03-02", "day", 8.0)
+        lab_analysts.record_shift(store, ACTOR, "SH2", "ANA1", "2026-03-02", "day", 8.0)
     assert exc.value.code == "conflict"
     day = lab_capacity.record_capacity_day(
         store,
