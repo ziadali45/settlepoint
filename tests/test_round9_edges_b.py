@@ -152,11 +152,11 @@ def _seed_lab(store: Store) -> None:
     lab_capacity.create_resource(store, ACTOR, "MET10", "NORTH", "ICP", "instrument", "metals", 10)
     lab_capacity.create_resource(store, ACTOR, "NUT5", "NORTH", "Bench", "bench", "nutrients", 5)
     lab_analysts.create_analyst(store, ACTOR, "ANA1", "NORTH", "Ana", 10)
-    lab_capacity.set_analyst_skill(store, ACTOR, "ANA1", "metals", 3, "2026-01-01")
+    lab_analysts.set_analyst_skill(store, ACTOR, "ANA1", "metals", 3, "2026-01-01")
     lab_analysts.create_analyst(store, ACTOR, "ANA2", "NORTH", "Ben", 20)
-    lab_capacity.set_analyst_skill(store, ACTOR, "ANA2", "nutrients", 2, "2026-01-01")
+    lab_analysts.set_analyst_skill(store, ACTOR, "ANA2", "nutrients", 2, "2026-01-01")
     lab_analysts.create_analyst(store, ACTOR, "ANA3", "NORTH", "Cid", 7)
-    lab_capacity.set_analyst_skill(store, ACTOR, "ANA3", "solids", 1, "2026-01-01")
+    lab_analysts.set_analyst_skill(store, ACTOR, "ANA3", "solids", 1, "2026-01-01")
     lab_analysts.create_analyst(store, ACTOR, "NOSKILL", "NORTH", "Dee", 9)
 
 
@@ -241,16 +241,16 @@ def test_lab_bottlenecks_forecast_projection_and_what_if(
 def test_lab_capacity_guards_and_zero_demand_day(store: Store, plant: dict[str, object]) -> None:
     _seed_lab(store)
     with pytest.raises(DomainError) as exc:
-        lab_capacity.set_analyst_skill(
+        lab_analysts.set_analyst_skill(
             store, ACTOR, "ANA1", "nutrients", 2, "2026-02-01", skill_expires_on="2026-01-31"
         )
     assert exc.value.code == "invalid_input"
     assert "expires_on" in exc.value.message
-    shift = lab_capacity.record_shift(store, ACTOR, "SH1", "ANA1", "2026-03-02", "day", 8.0)
+    shift = lab_analysts.record_shift(store, ACTOR, "SH1", "ANA1", "2026-03-02", "day", 8.0)
     assert shift["hours"] == 8.0
     assert shift["status"] == "rostered"
     with pytest.raises(DomainError) as exc:
-        lab_capacity.record_shift(store, ACTOR, "SH1", "ANA1", "2026-03-03", "swing", 8.0)
+        lab_analysts.record_shift(store, ACTOR, "SH1", "ANA1", "2026-03-03", "swing", 8.0)
     assert exc.value.code == "duplicate"
     with pytest.raises(DomainError) as exc:
         lab_capacity.record_capacity_day(
@@ -278,7 +278,7 @@ def test_cost_compare_outsource_and_either(store: Store, plant: dict[str, object
         store, ACTOR, "SNUT1", "SOUTH", "South bench", "bench", "nutrients", 1
     )
     lab_analysts.create_analyst(store, ACTOR, "SANA1", "SOUTH", "Sue", 1)
-    lab_capacity.set_analyst_skill(store, ACTOR, "SANA1", "nutrients", 2, "2026-01-01")
+    lab_analysts.set_analyst_skill(store, ACTOR, "SANA1", "nutrients", 2, "2026-01-01")
     for code in ("SS1", "SS2", "SS3"):
         sampling.create_schedule(
             store, ACTOR, code, "SOUTH", "effluent", "ammonia_n", 1, "2026-03-01"
