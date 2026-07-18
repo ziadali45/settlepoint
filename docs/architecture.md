@@ -192,7 +192,8 @@ and `requirements-build.lock`.
      outlook in `nutrient_dosing`), storm-tank storage with level
      accounting, emptying deadlines and readiness (`storm_tanks`),
      flow-meter calibration, drift and correction (`flow_meters`),
-     membrane flux, permeability and fouling (`membrane`),
+     membrane flux, permeability and fouling (`membrane`,
+     reporting in `membrane_reports`),
      fats/oils/grease traps, inspections and servicing (`fog`),
      sewer lining delivery with QA-gated acceptance (`lining`),
      laboratory sample turnaround service levels with dated
@@ -259,7 +260,8 @@ and `requirements-build.lock`.
      variability, substances, compliance and spills
      (`trade_risk`, reporting in `trade_risk_reports`),
      laboratory capacity
-     resources, analysts, skills and shifts (`lab_capacity`,
+     resources and capacity days (`lab_capacity`, analysts,
+     skills and shifts in `lab_analysts`,
      forecast/utilisation in `lab_capacity_plan`, costing in
      `lab_capacity_cost`),
      analytical methods and validation studies (`lab_methods`,
