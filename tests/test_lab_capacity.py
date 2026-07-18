@@ -4,7 +4,14 @@ from __future__ import annotations
 
 import pytest
 
-from settlepoint import lab_capacity, lab_capacity_cost, lab_capacity_plan, lab_sla, sampling
+from settlepoint import (
+    lab_analysts,
+    lab_capacity,
+    lab_capacity_cost,
+    lab_capacity_plan,
+    lab_sla,
+    sampling,
+)
 from settlepoint.errors import DomainError
 from settlepoint.store import Store
 from tests.conftest import ACTOR
@@ -17,14 +24,14 @@ def _seed(store: Store) -> None:
     lab_capacity.create_resource(
         store, ACTOR, "BENCH1", "NORTH", "Nutrient bench", "bench", "nutrients", 10
     )
-    lab_capacity.create_analyst(
+    lab_analysts.create_analyst(
         store, ACTOR, "ANA1", "NORTH", "Ana", 25, analyst_overtime_per_hour="30.00"
     )
-    lab_capacity.set_analyst_skill(
+    lab_analysts.set_analyst_skill(
         store, ACTOR, "ANA1", "metals", 3, "2026-01-01", skill_expires_on="2026-12-31"
     )
-    lab_capacity.create_analyst(store, ACTOR, "ANA2", "NORTH", "Ben", 1)
-    lab_capacity.set_analyst_skill(store, ACTOR, "ANA2", "nutrients", 2, "2026-01-01")
+    lab_analysts.create_analyst(store, ACTOR, "ANA2", "NORTH", "Ben", 1)
+    lab_analysts.set_analyst_skill(store, ACTOR, "ANA2", "nutrients", 2, "2026-01-01")
 
 
 def test_effective_capacity_is_the_binding_side(store: Store, plant: dict[str, object]) -> None:
@@ -38,12 +45,12 @@ def test_effective_capacity_is_the_binding_side(store: Store, plant: dict[str, o
     assert capacities["solids"]["bottleneck"] == "none"
     expired = lab_capacity_plan.group_capacities(store, "NORTH", "2027-01-01")
     assert expired["metals"]["analyst_capacity"] == 0
-    analyst = lab_capacity.get_analyst(store, "ANA1")
+    analyst = lab_analysts.get_analyst(store, "ANA1")
     assert analyst["overtime_cents_per_hour"] == 3000
     assert analyst["skills"][0]["proficiency"] == 3
     resources = [row["code"] for row in lab_capacity.list_resources(store, "NORTH")]
     assert resources == ["ICP1", "BENCH1"]
-    analysts = [row["code"] for row in lab_capacity.list_analysts(store, "NORTH")]
+    analysts = [row["code"] for row in lab_analysts.list_analysts(store, "NORTH")]
     assert analysts == ["ANA1", "ANA2"]
 
 
@@ -91,9 +98,9 @@ def test_forecast_cost_and_what_if_exact(store: Store, plant: dict[str, object])
 
 def test_recorded_days(store: Store, plant: dict[str, object]) -> None:
     _seed(store)
-    lab_capacity.record_shift(store, ACTOR, "SH1", "ANA1", "2026-03-02", "day", 8.0)
+    lab_analysts.record_shift(store, ACTOR, "SH1", "ANA1", "2026-03-02", "day", 8.0)
     with pytest.raises(DomainError) as exc:
-        lab_capacity.record_shift(store, ACTOR, "SH2", "ANA1", "2026-03-02", "day", 8.0)
+        lab_analysts.record_shift(store, ACTOR, "SH2", "ANA1", "2026-03-02", "day", 8.0)
     assert exc.value.code == "conflict"
     day = lab_capacity.record_capacity_day(
         store,

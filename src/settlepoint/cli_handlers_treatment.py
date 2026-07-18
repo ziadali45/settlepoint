@@ -6,7 +6,7 @@ handlers live here, mirroring ``cli_parser_treatment``.
 
 from __future__ import annotations
 
-from settlepoint import clarifier, filters, membrane, primary
+from settlepoint import clarifier, filters, membrane, membrane_reports, primary
 from settlepoint.cli_support import Handler, call, call_negative
 
 TREATMENT_HANDLERS: dict[str, Handler] = {
@@ -51,21 +51,21 @@ TREATMENT_HANDLERS: dict[str, Handler] = {
     ),
     "membrane_cleans": call(membrane.list_cleans, "train"),
     "membrane_summary": call_negative(
-        membrane.train_summary,
+        membrane_reports.train_summary,
         lambda r: r["partial"] or bool(r["tmp_breach_days"] or r["turbidity_days"]),
         "code",
         "since",
         "until",
     ),
     "membrane_fouling": call_negative(
-        membrane.fouling_forecast,
+        membrane_reports.fouling_forecast,
         lambda r: r["partial"] or r.get("already_below_threshold", False),
         "code",
         "clean_threshold",
     ),
-    "membrane_compare": call_negative(membrane.compare_trains, "partial", "plant"),
+    "membrane_compare": call_negative(membrane_reports.compare_trains, "partial", "plant"),
     "membrane_capacity": call_negative(
-        membrane.capacity_check,
+        membrane_reports.capacity_check,
         lambda r: not r["covers_requirement"] or r["partial"],
         "plant",
         "required_m3d",
