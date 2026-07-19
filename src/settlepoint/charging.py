@@ -15,16 +15,23 @@ from __future__ import annotations
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
-from settlepoint import billing, specs
+from settlepoint import specs
+from settlepoint.charging_charges import charge_summary as _charge_summary
 from settlepoint.charging_charges import create_charge as _create_charge
-from settlepoint.charging_charges import get_charge
+from settlepoint.charging_charges import get_charge as _get_charge
+from settlepoint.charging_charges import invoice_charge as _invoice_charge
 from settlepoint.charging_charges import list_charges as _list_charges
+from settlepoint.charging_charges import void_charge as _void_charge
 from settlepoint.errors import invalid, not_found
 from settlepoint.store import Store, require_actor
 from settlepoint.trade import get_consent
 
+charge_summary = _charge_summary
 create_charge = _create_charge
+get_charge = _get_charge
+invoice_charge = _invoice_charge
 list_charges = _list_charges
+void_charge = _void_charge
 
 
 def _check_cents(value: int, field: str) -> int:
@@ -199,105 +206,4 @@ def estimate_charge(
         "total_cents": fixed + variable + surcharge_cents,
         "total": specs.format_money(fixed + variable + surcharge_cents),
         "partial": bod_assumed or ss_assumed or int(discharge["days"]) == 0,
-    }
-
-
-def invoice_charge(store: Store, actor: str | None, code: str, invoice_code: str) -> dict[str, Any]:
-    """Turn a draft charge into a customer invoice with priced lines.
-
-    The invoice lines carry the fixed, variable and surcharge elements
-    separately so the customer can see what strength cost them; the
-    invoice total therefore equals the charge total exactly.
-    """
-    actor = require_actor(actor)
-    with store.transaction():
-        charge = get_charge(store, code)
-        specs.require_transition(
-            "consent charge",
-            {"draft": ("invoiced",), "invoiced": (), "void": ()},
-            str(charge["status"]),
-            "invoiced",
-        )
-        consent = get_consent(store, str(charge["consent_code"]))
-        lines: list[tuple[str, float, int]] = [
-            (
-                f"Trade effluent fixed charge {charge['consent_code']}",
-                1.0,
-                int(charge["fixed_cents"]),
-            ),
-            (
-                f"Volume and strength {charge['volume_m3']} m3"
-                f" BOD {charge['bod_kg']} kg SS {charge['ss_kg']} kg",
-                1.0,
-                int(charge["variable_cents"]),
-            ),
-        ]
-        if int(charge["surcharge_cents"]):
-            lines.append(("Flow exceedance surcharge", 1.0, int(charge["surcharge_cents"])))
-        invoice = billing.create_invoice(
-            store,
-            actor,
-            invoice_code,
-            str(consent["customer_code"]),
-            str(charge["period_start"]),
-            str(charge["period_end"]),
-            lines,
-        )
-        if int(invoice["total_cents"]) != int(charge["total_cents"]):
-            raise invalid("invoice", "invoice total does not match the charge total")
-        store.execute(
-            "UPDATE consent_charges SET status = 'invoiced', invoice_code = ? WHERE code = ?",
-            (invoice["code"], charge["code"]),
-        )
-        store.audit(
-            actor,
-            "charge_invoice",
-            "trade_consent",
-            str(charge["consent_code"]),
-            f"{charge['code']} -> {invoice['code']}",
-        )
-    result = get_charge(store, code)
-    result["invoice"] = invoice
-    return result
-
-
-def void_charge(store: Store, actor: str | None, code: str) -> dict[str, Any]:
-    """Void a draft charge; the voided row stays for audit."""
-    actor = require_actor(actor)
-    with store.transaction():
-        charge = get_charge(store, code)
-        specs.require_transition(
-            "consent charge",
-            {"draft": ("void",), "invoiced": (), "void": ()},
-            str(charge["status"]),
-            "void",
-        )
-        store.execute(
-            "UPDATE consent_charges SET status = 'void' WHERE code = ?", (charge["code"],)
-        )
-        store.audit(
-            actor, "charge_void", "trade_consent", str(charge["consent_code"]), str(charge["code"])
-        )
-    return get_charge(store, code)
-
-
-def charge_summary(store: Store, customer_code: str | None = None) -> dict[str, Any]:
-    """Charged totals by status, optionally for one customer."""
-    customer = specs.optional_code(customer_code, "customer")
-    rows = store.query_all(
-        "SELECT ch.status, COUNT(*) AS charges,"
-        " COALESCE(SUM(ch.total_cents), 0) AS total_cents,"
-        " COALESCE(SUM(ch.volume_m3), 0) AS volume_m3"
-        " FROM consent_charges ch JOIN trade_consents c ON c.code = ch.consent_code"
-        " WHERE (? IS NULL OR c.customer_code = ?)"
-        " GROUP BY ch.status ORDER BY ch.status",
-        (customer, customer),
-    )
-    by_status = {str(row["status"]): row for row in rows}
-    return {
-        "customer_code": customer,
-        "by_status": rows,
-        "draft_cents": int(by_status.get("draft", {}).get("total_cents", 0)),
-        "invoiced_cents": int(by_status.get("invoiced", {}).get("total_cents", 0)),
-        "void_cents": int(by_status.get("void", {}).get("total_cents", 0)),
     }
