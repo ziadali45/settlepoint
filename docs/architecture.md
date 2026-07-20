@@ -147,7 +147,8 @@ and `requirements-build.lock`.
      defined in `cli_parser_resilience` with handlers in
      `cli_handlers_resilience`.
    - Trade-effluent consents, strength limits and discharge compliance
-     (`trade`), strength-based consent charging (`charging`),
+     (`trade`), strength-based consent charging (`charging`,
+     persisted charge lifecycle in `charging_charges`),
      sampling campaigns (`trade_charging`), strength profiles and
      charging summary (`trade_charging_strength`),
      adjustment notes and reconciliations (`trade_adjustments`),

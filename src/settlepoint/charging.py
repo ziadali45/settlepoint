@@ -16,22 +16,9 @@ from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
 from settlepoint import specs
-from settlepoint.charging_charges import charge_summary as _charge_summary
-from settlepoint.charging_charges import create_charge as _create_charge
-from settlepoint.charging_charges import get_charge as _get_charge
-from settlepoint.charging_charges import invoice_charge as _invoice_charge
-from settlepoint.charging_charges import list_charges as _list_charges
-from settlepoint.charging_charges import void_charge as _void_charge
 from settlepoint.errors import invalid, not_found
 from settlepoint.store import Store, require_actor
 from settlepoint.trade import get_consent
-
-charge_summary = _charge_summary
-create_charge = _create_charge
-get_charge = _get_charge
-invoice_charge = _invoice_charge
-list_charges = _list_charges
-void_charge = _void_charge
 
 
 def _check_cents(value: int, field: str) -> int:

@@ -7,6 +7,7 @@ import pytest
 from settlepoint import (
     billing,
     charging,
+    charging_charges,
     payments,
     trade,
     trade_charging,
@@ -29,7 +30,7 @@ def seeded(store: Store, plant: dict[str, object]) -> Store:
     trade.record_discharge(store, ACTOR, "TE1", "2026-04-01", 100.0)
     trade.add_discharge_result(store, ACTOR, "TE1", "2026-04-01", "bod5", 200.0, "mg/L")
     trade.add_discharge_result(store, ACTOR, "TE1", "2026-04-01", "tss", 200.0, "mg/L")
-    charging.create_charge(store, ACTOR, "CH2", "TE1", "2026-04-01", "2026-04-30")
+    charging_charges.create_charge(store, ACTOR, "CH2", "TE1", "2026-04-01", "2026-04-30")
     billing.create_customer(store, ACTOR, "BETA", "Beta Dyes")
     trade.create_consent(store, ACTOR, "TE2", "BETA", "NORTH", "2026-01-01", "2026-12-31", 1000.0)
     charging.set_tariff(
@@ -44,7 +45,7 @@ def seeded(store: Store, plant: dict[str, object]) -> Store:
     trade.record_discharge(store, ACTOR, "TE2", "2026-03-10", 200.0)
     trade.add_discharge_result(store, ACTOR, "TE2", "2026-03-10", "bod5", 100.0, "mg/L")
     trade.add_discharge_result(store, ACTOR, "TE2", "2026-03-10", "tss", 100.0, "mg/L")
-    charging.create_charge(store, ACTOR, "CH3", "TE2", "2026-03-01", "2026-03-31")
+    charging_charges.create_charge(store, ACTOR, "CH3", "TE2", "2026-03-01", "2026-03-31")
     return store
 
 
@@ -129,7 +130,7 @@ def test_trend_and_group_compare(seeded: Store) -> None:
 
 
 def _invoice_march(store: Store) -> None:
-    charging.invoice_charge(store, ACTOR, "CH1", "INV1")
+    charging_charges.invoice_charge(store, ACTOR, "CH1", "INV1")
     billing.transition_invoice(store, ACTOR, "INV1", "issued")
     payments.record_payment(store, ACTOR, "PAY1", "INV1", "2026-04-15", 81250)
 
@@ -218,7 +219,7 @@ def test_arrears_buckets_and_repeated_surcharges(seeded: Store) -> None:
     trade.record_discharge(seeded, ACTOR, "TE1", "2026-05-01", 600.0)
     trade.add_discharge_result(seeded, ACTOR, "TE1", "2026-05-01", "bod5", 200.0, "mg/L")
     trade.add_discharge_result(seeded, ACTOR, "TE1", "2026-05-01", "tss", 200.0, "mg/L")
-    may = charging.create_charge(seeded, ACTOR, "CH4", "TE1", "2026-05-01", "2026-05-31")
+    may = charging_charges.create_charge(seeded, ACTOR, "CH4", "TE1", "2026-05-01", "2026-05-31")
     assert may["surcharge_cents"] > 0
     watchlist = trade_charging_reports.charging_watchlist(seeded, "NORTH", "2026-05-10", 90)
     by_code = {row["consent_code"]: row for row in watchlist["flagged"]}

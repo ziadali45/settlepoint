@@ -9,6 +9,7 @@ from __future__ import annotations
 from typing import Any
 
 from settlepoint import billing, specs
+from settlepoint.charging import estimate_charge
 from settlepoint.errors import duplicate, invalid
 from settlepoint.store import Store, require_actor
 from settlepoint.trade import get_consent
@@ -23,8 +24,6 @@ def create_charge(
     period_end: str,
 ) -> dict[str, Any]:
     """Persist an estimate as a draft charge; one per consent period."""
-    from settlepoint.charging import estimate_charge
-
     actor = require_actor(actor)
     code = specs.require_code(code)
     estimate = estimate_charge(store, consent_code, period_start, period_end)
