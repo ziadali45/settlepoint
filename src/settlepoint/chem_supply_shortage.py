@@ -13,7 +13,14 @@ import json
 from datetime import date, timedelta
 from typing import Any
 
-from settlepoint import chem_supply, chem_supply_risk, chemicals, plants, specs
+from settlepoint import (
+    chem_supply,
+    chem_supply_deliveries,
+    chem_supply_risk,
+    chemicals,
+    plants,
+    specs,
+)
 from settlepoint.errors import not_found
 from settlepoint.store import Store
 
@@ -149,7 +156,9 @@ def shortage_risk(
     on_time_pct: float | None = None
     if cover["primary_contract_code"]:
         contract = chem_supply.get_contract(store, str(cover["primary_contract_code"]))
-        reliability = chem_supply.supplier_reliability(store, str(contract["supplier_code"]))
+        reliability = chem_supply_deliveries.supplier_reliability(
+            store, str(contract["supplier_code"])
+        )
         on_time_pct = reliability["on_time_pct"]
     return _risk_payload(cover, dual, bool(cover["primary_contract_code"]), on_time_pct)
 

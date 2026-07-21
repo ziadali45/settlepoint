@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import chem_supply, pump_energy
+from settlepoint import chem_supply, chem_supply_deliveries, pump_energy
 from settlepoint.cli_parser_ops import (
     Group,
     Leaf,
@@ -134,7 +134,7 @@ def register_chem_supply(sub: Any, leaf: Leaf, group: Group) -> None:
     cmd = leaf(g, "delivery-list", "chem_supply_delivery_list", "list contracted deliveries")
     cmd.add_argument("--contract")
     cmd.add_argument("--supplier")
-    status_filter(cmd, chem_supply.DELIVERY_STATUSES)
+    status_filter(cmd, chem_supply_deliveries.DELIVERY_STATUSES)
     _window_args(cmd)
     cmd = leaf(g, "cover", "chem_supply_cover", "stock cover days")
     _chem_args(cmd)
