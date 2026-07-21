@@ -14,12 +14,14 @@ from settlepoint import chemicals, entities, plants, specs
 from settlepoint.chem_supply_deliveries import DELIVERY_STATUSES as _DELIVERY_STATUSES
 from settlepoint.chem_supply_deliveries import list_deliveries as _list_deliveries
 from settlepoint.chem_supply_deliveries import record_delivery as _record_delivery
+from settlepoint.chem_supply_deliveries import supplier_reliability as _supplier_reliability
 from settlepoint.errors import conflict, duplicate, invalid, not_found
 from settlepoint.store import Store, require_actor
 
 DELIVERY_STATUSES = _DELIVERY_STATUSES
 list_deliveries = _list_deliveries
 record_delivery = _record_delivery
+supplier_reliability = _supplier_reliability
 
 Row = dict[str, Any]
 SUPPLIER_STATUSES = ("active", "suspended", "retired")
@@ -212,52 +214,3 @@ def list_contracts(
 set_contract_status = entities.status_setter(
     CONTRACT_REGISTRY, CONTRACT_TRANSITIONS, CONTRACT_STATUSES, get_contract
 )
-
-
-def _rounded(value: Any) -> float | None:
-    return round(float(value), 2) if value is not None else None
-
-
-def supplier_reliability(store: Store, supplier_code: str) -> Row:
-    """On-time, fill and lead-time performance for one supplier."""
-    supplier = get_supplier(store, supplier_code)
-    row = store.query_one_required(
-        "SELECT COUNT(d.code) AS deliveries,"
-        " COALESCE(SUM(d.status <> 'pending'), 0) AS completed,"
-        " COALESCE(SUM(d.status = 'pending'), 0) AS pending,"
-        " COALESCE(SUM(d.status = 'rejected'), 0) AS rejected,"
-        " COALESCE(SUM(d.delivered_on IS NOT NULL"
-        " AND d.delivered_on <= d.promised_on), 0) AS on_time,"
-        " COALESCE(SUM(d.delivered_on > d.promised_on), 0) AS late,"
-        " COALESCE(SUM(CASE WHEN d.status <> 'pending' THEN d.quantity ELSE 0 END), 0)"
-        " AS ordered_qty,"
-        " COALESCE(SUM(d.accepted_qty), 0) AS accepted_qty,"
-        " AVG(julianday(d.delivered_on) - julianday(d.ordered_on)) AS avg_lead_days,"
-        " AVG(MAX(julianday(d.delivered_on) - julianday(d.promised_on), 0))"
-        " AS avg_late_days"
-        " FROM chem_supply_deliveries d"
-        " JOIN chem_supply_contracts c ON c.code = d.contract_code"
-        " WHERE c.supplier_code = ?",
-        (supplier["code"],),
-    )
-    completed = int(row["completed"])
-    ordered_qty = float(row["ordered_qty"])
-    return {
-        "supplier_code": supplier["code"],
-        "supplier_name": supplier["name"],
-        "status": supplier["status"],
-        "quoted_lead_time_days": supplier["lead_time_days"],
-        "deliveries": int(row["deliveries"]),
-        "completed": completed,
-        "pending": int(row["pending"]),
-        "rejected": int(row["rejected"]),
-        "on_time": int(row["on_time"]),
-        "late": int(row["late"]),
-        "on_time_pct": round(100.0 * int(row["on_time"]) / completed, 2) if completed else None,
-        "fill_pct": round(100.0 * float(row["accepted_qty"]) / ordered_qty, 2)
-        if ordered_qty
-        else None,
-        "avg_actual_lead_time_days": _rounded(row["avg_lead_days"]),
-        "avg_late_days": _rounded(row["avg_late_days"]),
-        "partial": completed == 0,
-    }
