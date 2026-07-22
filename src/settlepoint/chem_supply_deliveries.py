@@ -10,6 +10,7 @@ from __future__ import annotations
 from typing import Any
 
 from settlepoint import specs
+from settlepoint.chem_supply import get_contract, get_supplier
 from settlepoint.errors import conflict, duplicate, invalid
 from settlepoint.store import Store, require_actor
 
@@ -33,8 +34,6 @@ def record_delivery(
 
     Accepted stock itself still moves through ``chemicals.receive_stock``.
     """
-    from settlepoint.chem_supply import get_contract
-
     actor = require_actor(actor)
     code = specs.require_code(code)
     ordered = specs.parse_date(ordered_on, "ordered_on")
@@ -141,8 +140,6 @@ def _rounded(value: Any) -> float | None:
 
 def supplier_reliability(store: Store, supplier_code: str) -> Row:
     """On-time, fill and lead-time performance for one supplier."""
-    from settlepoint.chem_supply import get_supplier
-
     supplier = get_supplier(store, supplier_code)
     row = store.query_one_required(
         "SELECT COUNT(d.code) AS deliveries,"

@@ -7,6 +7,7 @@ from datetime import datetime, timedelta, timezone
 from settlepoint import (
     assets,
     chem_supply,
+    chem_supply_deliveries,
     chem_supply_risk,
     chem_supply_shortage,
     chemicals,
@@ -82,7 +83,7 @@ def test_supplier_listing_and_contract_delivery_refusals(
     chem_supply.set_supplier_status(store, ACTOR, "SUP2", "suspended")
     assert [row["code"] for row in chem_supply.list_suppliers(store, "suspended")] == ["SUP2"]
     with raises_code("invalid_input"):
-        chem_supply.record_delivery(
+        chem_supply_deliveries.record_delivery(
             store,
             ACTOR,
             "BAD1",
@@ -93,10 +94,10 @@ def test_supplier_listing_and_contract_delivery_refusals(
             delivered_on="2026-03-04",
         )
     with raises_code("invalid_input"):
-        chem_supply.record_delivery(
+        chem_supply_deliveries.record_delivery(
             store, ACTOR, "BAD2", "CON1", "2026-03-01", "2026-03-05", 10.0, accepted_qty=5.0
         )
-    delivered = chem_supply.record_delivery(
+    delivered = chem_supply_deliveries.record_delivery(
         store, ACTOR, "DLV1", "CON1", "2026-03-01", "2026-03-05", 10.0, delivered_on="2026-03-04"
     )
     assert (delivered["status"], delivered["fill_pct"], delivered["value_cents"]) == (
@@ -105,10 +106,14 @@ def test_supplier_listing_and_contract_delivery_refusals(
         1500,
     )
     with raises_code("duplicate"):
-        chem_supply.record_delivery(store, ACTOR, "DLV1", "CON1", "2026-03-01", "2026-03-05", 10.0)
+        chem_supply_deliveries.record_delivery(
+            store, ACTOR, "DLV1", "CON1", "2026-03-01", "2026-03-05", 10.0
+        )
     chem_supply.set_contract_status(store, ACTOR, "CON1", "expired")
     with raises_code("conflict"):
-        chem_supply.record_delivery(store, ACTOR, "DLV2", "CON1", "2026-03-01", "2026-03-05", 10.0)
+        chem_supply_deliveries.record_delivery(
+            store, ACTOR, "DLV2", "CON1", "2026-03-01", "2026-03-05", 10.0
+        )
 
 
 def test_risk_without_consumption_or_primary(store: Store, plant: dict[str, object]) -> None:
@@ -171,7 +176,7 @@ def test_risk_cover_below_lead_and_below_fourteen_days(
     chem_supply.create_supplier(store, ACTOR, "SUP2", "Alternate Chemicals", 7.0)
     seed_chemical(store, "FERRIC", 20.0)
     seed_contract(store, "CON1", "FERRIC", "SUP1")
-    chem_supply.record_delivery(
+    chem_supply_deliveries.record_delivery(
         store, ACTOR, "DLV1", "CON1", "2026-03-01", "2026-03-05", 10.0, delivered_on="2026-03-04"
     )
     low = chem_supply_shortage.shortage_risk(
@@ -187,7 +192,7 @@ def test_risk_cover_below_lead_and_below_fourteen_days(
     seed_chemical(store, "ALUM", 100.0)
     seed_contract(store, "CON2", "ALUM", "SUP1", lead_time_days=2.0)
     seed_contract(store, "CON3", "ALUM", "SUP2", role="alternate")
-    chem_supply.record_delivery(
+    chem_supply_deliveries.record_delivery(
         store, ACTOR, "DLV2", "CON2", "2026-03-01", "2026-03-05", 10.0, delivered_on="2026-03-04"
     )
     thin = chem_supply_shortage.shortage_risk(
@@ -208,7 +213,7 @@ def test_risk_expiring_contract_and_mediocre_on_time(
     seed_contract(store, "CON2", "FERRIC", "SUP2", role="alternate")
     for index in range(10):
         delivered = "2026-03-07" if index == 9 else "2026-03-04"
-        chem_supply.record_delivery(
+        chem_supply_deliveries.record_delivery(
             store,
             ACTOR,
             f"DLV{index}",

@@ -1,6 +1,8 @@
-"""Chemical supply resilience: suppliers, contracts, deliveries.
+"""Chemical supply resilience: suppliers and contracts.
 
-Catalogue, stock and dosing movements stay in ``chemicals``;
+Deliveries and supplier reliability live in
+``chem_supply_deliveries``. Catalogue, stock and dosing movements
+stay in ``chemicals``;
 stock cover and reorder points live in ``chem_supply_risk``,
 dual-sourcing and shortage risk in ``chem_supply_shortage``,
 reading consumption from the movement ledger, not a copy of it.
@@ -11,17 +13,8 @@ from __future__ import annotations
 from typing import Any
 
 from settlepoint import chemicals, entities, plants, specs
-from settlepoint.chem_supply_deliveries import DELIVERY_STATUSES as _DELIVERY_STATUSES
-from settlepoint.chem_supply_deliveries import list_deliveries as _list_deliveries
-from settlepoint.chem_supply_deliveries import record_delivery as _record_delivery
-from settlepoint.chem_supply_deliveries import supplier_reliability as _supplier_reliability
 from settlepoint.errors import conflict, duplicate, invalid, not_found
 from settlepoint.store import Store, require_actor
-
-DELIVERY_STATUSES = _DELIVERY_STATUSES
-list_deliveries = _list_deliveries
-record_delivery = _record_delivery
-supplier_reliability = _supplier_reliability
 
 Row = dict[str, Any]
 SUPPLIER_STATUSES = ("active", "suspended", "retired")
