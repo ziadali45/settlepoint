@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from settlepoint import (
     chem_supply,
+    chem_supply_deliveries,
     chem_supply_reports,
     chem_supply_risk,
     chem_supply_shortage,
@@ -133,7 +134,7 @@ CHEM_HANDLERS: dict[str, Handler] = {
         "status",
     ),
     "chem_supply_delivery_add": call_negative(
-        chem_supply.record_delivery,
+        chem_supply_deliveries.record_delivery,
         lambda r: (
             r["status"] != "pending"
             and (r["status"] in ("rejected", "partial") or not r["on_time"])
@@ -148,7 +149,7 @@ CHEM_HANDLERS: dict[str, Handler] = {
         accepted_qty="accepted_qty",
     ),
     "chem_supply_delivery_list": call(
-        chem_supply.list_deliveries, "contract", "supplier", "status", "since", "until"
+        chem_supply_deliveries.list_deliveries, "contract", "supplier", "status", "since", "until"
     ),
     "chem_supply_cover": call_negative(
         chem_supply_risk.stock_cover,
@@ -183,7 +184,7 @@ CHEM_HANDLERS: dict[str, Handler] = {
         as_of="as_of",
     ),
     "chem_supply_reliability": call_negative(
-        chem_supply.supplier_reliability,
+        chem_supply_deliveries.supplier_reliability,
         lambda r: bool(r["partial"]) or (r["on_time_pct"] is not None and r["on_time_pct"] < 95),
         "supplier",
     ),

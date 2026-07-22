@@ -6,7 +6,7 @@ import pytest
 
 from settlepoint import (
     billing,
-    charging,
+    charging_charges,
     trade,
     trade_adjustments,
     trade_charging,
@@ -32,7 +32,7 @@ def seed_charge(store: Store) -> dict[str, object]:
     """March charge: 1000 m3, BOD 380 kg, SS 300 kg, total 181250."""
     _tariff(store)
     _discharges(store)
-    return charging.create_charge(store, ACTOR, "CH1", "TE1", "2026-03-01", "2026-03-31")
+    return charging_charges.create_charge(store, ACTOR, "CH1", "TE1", "2026-03-01", "2026-03-31")
 
 
 def test_campaign_plan_samples_and_progress(store: Store, consent: dict[str, object]) -> None:
@@ -240,8 +240,8 @@ def test_adjustment_validation_and_rejection(store: Store, consent: dict[str, ob
     trade_adjustments.create_adjustment(store, ACTOR, "A3", "CH1", "debit", "other", 100)
     rejected = trade_adjustments.transition_adjustment(store, SUPERVISOR, "A3", "rejected")
     assert rejected["status"] == "rejected"
-    charging.create_charge(store, ACTOR, "CHV", "TE1", "2026-04-01", "2026-04-30")
-    charging.void_charge(store, ACTOR, "CHV")
+    charging_charges.create_charge(store, ACTOR, "CHV", "TE1", "2026-04-01", "2026-04-30")
+    charging_charges.void_charge(store, ACTOR, "CHV")
     with pytest.raises(DomainError):
         trade_adjustments.create_adjustment(store, ACTOR, "A4", "CHV", "credit", "other", 100)
     with pytest.raises(DomainError) as excinfo:
@@ -296,8 +296,8 @@ def test_empty_campaign_progress_and_frozen_samples(
     trade_charging.set_campaign_status(store, SUPERVISOR, "CAMP1", "complete")
     with pytest.raises(DomainError):
         trade_charging.set_sample_status(store, ACTOR, "S1", "rejected")
-    charging.create_charge(store, ACTOR, "CHV", "TE1", "2026-04-01", "2026-04-30")
-    charging.void_charge(store, ACTOR, "CHV")
+    charging_charges.create_charge(store, ACTOR, "CHV", "TE1", "2026-04-01", "2026-04-30")
+    charging_charges.void_charge(store, ACTOR, "CHV")
     with pytest.raises(DomainError):
         trade_adjustments.create_reconciliation(store, ACTOR, "RECV", "CHV")
     with pytest.raises(DomainError) as excinfo:
@@ -322,7 +322,7 @@ def test_empty_campaign_progress_and_frozen_samples(
         trade_adjustments.create_adjustment(store, ACTOR, "ADJX", "CH1", "debit", "other", 100)
     assert excinfo.value.code == "duplicate"
     trade_adjustments.create_reconciliation(store, ACTOR, "RECX", "CH1")
-    charging.create_charge(store, ACTOR, "CHZ", "TE1", "2026-05-01", "2026-05-31")
+    charging_charges.create_charge(store, ACTOR, "CHZ", "TE1", "2026-05-01", "2026-05-31")
     with pytest.raises(DomainError) as excinfo:
         trade_adjustments.create_reconciliation(store, ACTOR, "RECX", "CHZ")
     assert excinfo.value.code == "duplicate"

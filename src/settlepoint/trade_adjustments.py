@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import charging, specs
+from settlepoint import charging, charging_charges, specs
 from settlepoint.errors import duplicate, invalid, not_found
 from settlepoint.store import Store, require_actor
 
@@ -62,7 +62,7 @@ def _applied_sums(store: Store, charge_code: str) -> tuple[int, int, int]:
 
 def effective_charge(store: Store, charge_code: str) -> Row:
     """A charge with its applied adjustment notes folded in."""
-    charge = charging.get_charge(store, charge_code)
+    charge = charging_charges.get_charge(store, charge_code)
     credits, debits, pending = _applied_sums(store, str(charge["code"]))
     effective = int(charge["total_cents"]) - credits + debits
     return {
@@ -92,7 +92,7 @@ def create_adjustment(
     reason = specs.require_choice(adjustment_reason_code, ADJUSTMENT_REASONS, "reason_code")
     amount = specs.require_whole(adjustment_amount_cents, "amount_cents", 1, 10**12)
     with store.transaction():
-        charge = charging.get_charge(store, charge_code)
+        charge = charging_charges.get_charge(store, charge_code)
         if charge["status"] == "void":
             raise invalid("charge", "a void charge cannot be adjusted")
         if store.exists("charge_adjustments", code):
@@ -193,7 +193,7 @@ def transition_adjustment(
             raise invalid("actor", "the requester cannot decide their own adjustment")
         if status == "applied" and note["kind"] == "credit":
             credits, debits, _pending = _applied_sums(store, str(note["charge_code"]))
-            charge = charging.get_charge(store, str(note["charge_code"]))
+            charge = charging_charges.get_charge(store, str(note["charge_code"]))
             headroom = int(charge["total_cents"]) - credits + debits
             if int(note["amount_cents"]) > headroom:
                 raise invalid("amount", "credit exceeds the charge's effective total")
@@ -262,7 +262,7 @@ def create_reconciliation(store: Store, actor: str | None, code: str, charge_cod
     actor = require_actor(actor)
     code = specs.require_code(code)
     with store.transaction():
-        charge = charging.get_charge(store, charge_code)
+        charge = charging_charges.get_charge(store, charge_code)
         if charge["status"] == "void":
             raise invalid("charge", "a void charge has nothing to reconcile")
         if store.exists("charge_reconciliations", code):
