@@ -248,7 +248,8 @@ and `requirements-build.lock`.
      optimisation (`pump_energy`, tariff windows in
      `pump_tariffs`, runs in `pump_optimisation`, reporting in
      `pump_energy_reports`), chemical supply
-     resilience (`chem_supply`, cover/reorder in
+     resilience (`chem_supply`, deliveries and supplier
+     reliability in `chem_supply_deliveries`, cover/reorder in
      `chem_supply_risk`, dual-sourcing/shortage risk in
      `chem_supply_shortage`, reporting in `chem_supply_reports`),
      odour dispersion screening
