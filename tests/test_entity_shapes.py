@@ -10,6 +10,7 @@ import pytest
 
 from settlepoint import (
     chem_supply,
+    chem_supply_deliveries,
     chem_supply_reports,
     chem_supply_shortage,
     chemicals,
@@ -102,10 +103,10 @@ def test_chem_supply_summary_batches_shortage_risk(
     chem_supply.create_supplier(store, ACTOR, "SUP1", "Primary Chemicals", 4.0)
     chem_supply.create_supplier(store, ACTOR, "SUP2", "Alternate Chemicals", 7.0)
     codes = [_seed_chemical(store, index) for index in range(1, 4)]
-    chem_supply.record_delivery(
+    chem_supply_deliveries.record_delivery(
         store, ACTOR, "DLV1", "PC1", "2026-03-01", "2026-03-05", 100.0, delivered_on="2026-03-04"
     )
-    chem_supply.record_delivery(
+    chem_supply_deliveries.record_delivery(
         store, ACTOR, "DLV2", "PC1", "2026-03-01", "2026-03-05", 100.0, delivered_on="2026-03-07"
     )
     today = specs.as_of_day(None).isoformat()

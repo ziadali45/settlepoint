@@ -9,7 +9,17 @@ from __future__ import annotations
 
 import argparse
 
-from settlepoint import charging, energy, manifests, purchasing, sludge, specs, tankers, trade
+from settlepoint import (
+    charging,
+    charging_charges,
+    energy,
+    manifests,
+    purchasing,
+    sludge,
+    specs,
+    tankers,
+    trade,
+)
 from settlepoint.cli_support import (
     Handler,
     Result,
@@ -192,7 +202,7 @@ RESOURCE_HANDLERS: dict[str, Handler] = {
         "until",
     ),
     "consent_charge_create": call_negative(
-        charging.create_charge,
+        charging_charges.create_charge,
         lambda r: bool(r["estimate"]["partial"]),
         "actor",
         "code",
@@ -200,10 +210,10 @@ RESOURCE_HANDLERS: dict[str, Handler] = {
         "since",
         "until",
     ),
-    "consent_charges": call(charging.list_charges, "consent", "status"),
-    "consent_charge_invoice": call(charging.invoice_charge, "actor", "code", "invoice"),
-    "consent_charge_void": call(charging.void_charge, "actor", "code"),
-    "consent_charge_summary": call(charging.charge_summary, "customer"),
+    "consent_charges": call(charging_charges.list_charges, "consent", "status"),
+    "consent_charge_invoice": call(charging_charges.invoice_charge, "actor", "code", "invoice"),
+    "consent_charge_void": call(charging_charges.void_charge, "actor", "code"),
+    "consent_charge_summary": call(charging_charges.charge_summary, "customer"),
     "po_create": call(
         purchasing.create_order,
         "actor",

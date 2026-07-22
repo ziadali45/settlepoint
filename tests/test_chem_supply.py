@@ -8,6 +8,7 @@ import pytest
 
 from settlepoint import (
     chem_supply,
+    chem_supply_deliveries,
     chem_supply_reports,
     chem_supply_risk,
     chem_supply_shortage,
@@ -61,10 +62,10 @@ def seed_supply(store: Store) -> None:
 
 
 def seed_deliveries(store: Store) -> None:
-    chem_supply.record_delivery(
+    chem_supply_deliveries.record_delivery(
         store, ACTOR, "DLV1", "CON1", "2026-03-01", "2026-03-05", 100.0, delivered_on="2026-03-04"
     )
-    chem_supply.record_delivery(
+    chem_supply_deliveries.record_delivery(
         store,
         ACTOR,
         "DLV2",
@@ -75,7 +76,9 @@ def seed_deliveries(store: Store) -> None:
         delivered_on="2026-03-07",
         accepted_qty=80.0,
     )
-    chem_supply.record_delivery(store, ACTOR, "DLV3", "CON1", "2026-03-10", "2026-03-15", 100.0)
+    chem_supply_deliveries.record_delivery(
+        store, ACTOR, "DLV3", "CON1", "2026-03-10", "2026-03-15", 100.0
+    )
 
 
 def test_suppliers_contracts_and_deliveries(store: Store, plant: dict[str, object]) -> None:
@@ -89,7 +92,7 @@ def test_suppliers_contracts_and_deliveries(store: Store, plant: dict[str, objec
         ("CON1", "primary", "1.50"),
     ]
     assert contracts[1]["effective_lead_time_days"] == 4.0
-    deliveries = chem_supply.list_deliveries(store, contract_code="CON1")
+    deliveries = chem_supply_deliveries.list_deliveries(store, contract_code="CON1")
     by_code = {row["code"]: row for row in deliveries}
     assert by_code["DLV1"]["status"] == "delivered"
     assert by_code["DLV1"]["on_time"] is True
@@ -105,7 +108,7 @@ def test_suppliers_contracts_and_deliveries(store: Store, plant: dict[str, objec
 def test_supplier_reliability(store: Store, plant: dict[str, object]) -> None:
     seed_supply(store)
     seed_deliveries(store)
-    reliability = chem_supply.supplier_reliability(store, "SUP1")
+    reliability = chem_supply_deliveries.supplier_reliability(store, "SUP1")
     counts = [reliability[key] for key in ("deliveries", "completed", "pending", "on_time", "late")]
     assert counts == [3, 2, 1, 1, 1]
     assert reliability["on_time_pct"] == 50.0
@@ -113,7 +116,7 @@ def test_supplier_reliability(store: Store, plant: dict[str, object]) -> None:
     assert reliability["avg_actual_lead_time_days"] == 4.5
     assert reliability["avg_late_days"] == 1.0
     assert reliability["partial"] is False
-    empty = chem_supply.supplier_reliability(store, "SUP2")
+    empty = chem_supply_deliveries.supplier_reliability(store, "SUP2")
     assert empty["on_time_pct"] is None
     assert empty["partial"] is True
 
@@ -174,10 +177,12 @@ def test_chem_supply_validation(store: Store, plant: dict[str, object]) -> None:
         )
     assert exc.value.code == "conflict"
     with pytest.raises(DomainError) as exc:
-        chem_supply.record_delivery(store, ACTOR, "BAD3", "CON1", "2026-03-05", "2026-03-01", 10.0)
+        chem_supply_deliveries.record_delivery(
+            store, ACTOR, "BAD3", "CON1", "2026-03-05", "2026-03-01", 10.0
+        )
     assert exc.value.code == "invalid_input"
     with pytest.raises(DomainError) as exc:
-        chem_supply.record_delivery(
+        chem_supply_deliveries.record_delivery(
             store,
             ACTOR,
             "BAD4",
@@ -189,7 +194,7 @@ def test_chem_supply_validation(store: Store, plant: dict[str, object]) -> None:
             accepted_qty=11.0,
         )
     assert exc.value.code == "invalid_input"
-    rejected = chem_supply.record_delivery(
+    rejected = chem_supply_deliveries.record_delivery(
         store,
         ACTOR,
         "DLVR",
