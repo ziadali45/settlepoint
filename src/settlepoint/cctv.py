@@ -7,10 +7,13 @@ severity seen in the category, raised by one (capped at 5) when
 three or more defects grade 4 or worse, because clustered severe
 defects fail sooner than a single one. Pipe condition inspections
 stay in ``network_events`` and lining delivery in ``lining``; this
-module owns the survey evidence behind those decisions.
+module owns the survey evidence behind those decisions, and the
+coded defect observations live in ``cctv_defects``.
 """
 
 from __future__ import annotations
+
+from typing import Any
 
 from settlepoint import entities, specs
 from settlepoint.entity_shapes import Row
@@ -40,7 +43,6 @@ DEFECT_CODES: dict[str, tuple[str, int, str]] = {
     "CON": ("service", 3, "protruding lateral connection"),
 }
 SURVEY_REGISTRY = entities.Registry("cctv_surveys", "CCTV survey", "cctv_survey")
-DEFECT_REGISTRY = entities.Registry("cctv_defects", "CCTV defect", "cctv_defect")
 
 
 def defect_catalogue() -> list[Row]:
@@ -233,98 +235,6 @@ def list_surveys(
     return _survey_payload(store, rows)
 
 
-def add_defect(
-    store: Store,
-    actor: str | None,
-    code: str,
-    survey_code: str,
-    defect_code: str,
-    chainage_m: float,
-    *,
-    clock_position: int | None = None,
-    extent_pct: float | None = None,
-    note: str = "",
-) -> Row:
-    """Record one coded defect observation at a chainage.
-
-    Chainage is metres from the survey start manhole in the survey
-    direction; clock position 12 is the crown, 6 the invert.
-    """
-    actor = require_actor(actor)
-    code = specs.require_code(code)
-    checked = defect_code.strip().upper()
-    if checked not in DEFECT_CODES:
-        raise invalid("defect_code", f"must be one of {', '.join(DEFECT_CODES)}")
-    category, severity, _description = DEFECT_CODES[checked]
-    chainage = specs.require_non_negative(chainage_m, "chainage_m")
-    clock = (
-        specs.require_int_between(clock_position, "clock_position", 1, 12)
-        if clock_position is not None
-        else None
-    )
-    extent = None
-    if extent_pct is not None:
-        extent = specs.require_non_negative(extent_pct, "extent_pct")
-        if extent > 100:
-            raise invalid("extent_pct", "must not exceed 100")
-    with store.transaction():
-        survey = store.fetch_code("cctv_surveys", "CCTV survey", survey_code)
-        if survey["status"] == "abandoned":
-            raise conflict("an abandoned survey cannot take defect observations")
-        if chainage > float(survey["surveyed_length_m"]):
-            raise invalid("chainage_m", "beyond the surveyed length")
-        return entities.create_entity(
-            store,
-            actor,
-            DEFECT_REGISTRY,
-            code,
-            {
-                "survey_code": survey["code"],
-                "defect_code": checked,
-                "category": category,
-                "severity": severity,
-                "chainage_m": chainage,
-                "clock_position": clock,
-                "extent_pct": extent,
-                "note": specs.optional_text(note, "note"),
-            },
-            get_defect,
-            audit_detail=f"survey={survey['code']} defect={checked}",
-        )
-
-
-def get_defect(store: Store, code: str) -> Row:
-    row = store.fetch_code("cctv_defects", "CCTV defect", code)
-    return {**row, "description": DEFECT_CODES[str(row["defect_code"])][2]}
-
-
-def list_defects(
-    store: Store,
-    survey_code: str | None = None,
-    pipe_code: str | None = None,
-    category: str | None = None,
-    min_severity: int | None = None,
-) -> list[Row]:
-    """Defect observations in chainage order, worst filters optional."""
-    survey = specs.optional_code(survey_code, "survey")
-    pipe = specs.optional_code(pipe_code, "pipe")
-    checked_category = specs.optional_choice(category, CATEGORIES, "category")
-    floor = (
-        specs.require_int_between(min_severity, "min_severity", 1, 5)
-        if min_severity is not None
-        else None
-    )
-    rows = store.query_all(
-        "SELECT d.*, s.pipe_code AS pipe_code, s.surveyed_on AS surveyed_on"
-        " FROM cctv_defects d JOIN cctv_surveys s ON s.code = d.survey_code"
-        " WHERE (? IS NULL OR d.survey_code = ?) AND (? IS NULL OR s.pipe_code = ?)"
-        " AND (? IS NULL OR d.category = ?) AND (? IS NULL OR d.severity >= ?)"
-        " ORDER BY s.surveyed_on DESC, d.chainage_m, d.code",
-        (survey, survey, pipe, pipe, checked_category, checked_category, floor, floor),
-    )
-    return [{**row, "description": DEFECT_CODES[str(row["defect_code"])][2]} for row in rows]
-
-
 def segment_grade(store: Store, pipe_code: str) -> Row:
     """Condition grade and rehabilitation advice from the latest survey."""
     pipe = store.fetch_code("pipe_segments", "pipe segment", pipe_code)
@@ -367,3 +277,14 @@ def segment_grade(store: Store, pipe_code: str) -> Row:
         "recommendation": latest["recommendation"],
         "partial": latest["status"] != "complete",
     }
+
+
+def __getattr__(name: str) -> Any:
+    # Transitional lazy re-export: defect observations moved to
+    # cctv_defects, which imports this module, so a plain import
+    # here would be circular. Removed once callers are repointed.
+    if name in {"add_defect", "get_defect", "list_defects"}:
+        from settlepoint import cctv_defects
+
+        return getattr(cctv_defects, name)
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
