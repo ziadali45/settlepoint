@@ -8,7 +8,8 @@ three or more defects grade 4 or worse, because clustered severe
 defects fail sooner than a single one. Pipe condition inspections
 stay in ``network_events`` and lining delivery in ``lining``; this
 module owns the survey evidence behind those decisions, and the
-coded defect observations live in ``cctv_defects``.
+coded defect observations and segment grading live in
+``cctv_defects``.
 """
 
 from __future__ import annotations
@@ -235,55 +236,12 @@ def list_surveys(
     return _survey_payload(store, rows)
 
 
-def segment_grade(store: Store, pipe_code: str) -> Row:
-    """Condition grade and rehabilitation advice from the latest survey."""
-    pipe = store.fetch_code("pipe_segments", "pipe segment", pipe_code)
-    surveys = list_surveys(store, pipe_code=str(pipe["code"]))
-    usable = [survey for survey in surveys if survey["status"] != "abandoned"]
-    base: Row = {
-        "pipe_code": pipe["code"],
-        "catchment_code": pipe["catchment_code"],
-        "pipe_length_m": pipe["length_m"],
-        "diameter_mm": pipe["diameter_mm"],
-        "material": pipe["material"],
-        "pipe_status": pipe["status"],
-        "surveys": len(surveys),
-    }
-    if not usable:
-        return {
-            **base,
-            "latest_survey_code": None,
-            "surveyed_on": None,
-            "structural_grade": None,
-            "service_grade": None,
-            "overall_grade": None,
-            "recommendation": {
-                "action": "survey_first",
-                "urgency": "planned",
-                "rationale": "no usable CCTV survey on record",
-            },
-            "partial": True,
-        }
-    latest = usable[0]
-    return {
-        **base,
-        "latest_survey_code": latest["code"],
-        "surveyed_on": latest["surveyed_on"],
-        "coverage_pct": latest["coverage_pct"],
-        "defects": latest["defects"],
-        "structural_grade": latest["structural_grade"],
-        "service_grade": latest["service_grade"],
-        "overall_grade": latest["overall_grade"],
-        "recommendation": latest["recommendation"],
-        "partial": latest["status"] != "complete",
-    }
-
-
 def __getattr__(name: str) -> Any:
-    # Transitional lazy re-export: defect observations moved to
-    # cctv_defects, which imports this module, so a plain import
-    # here would be circular. Removed once callers are repointed.
-    if name in {"add_defect", "get_defect", "list_defects"}:
+    # Transitional lazy re-export: defect observations and segment
+    # grading moved to cctv_defects, which imports this module, so
+    # a plain import here would be circular. Removed once callers
+    # are repointed.
+    if name in {"add_defect", "get_defect", "list_defects", "segment_grade"}:
         from settlepoint import cctv_defects
 
         return getattr(cctv_defects, name)
