@@ -8,7 +8,7 @@ against a survey and grades a segment from its latest survey.
 from __future__ import annotations
 
 from settlepoint import entities, specs
-from settlepoint.cctv import CATEGORIES, DEFECT_CODES
+from settlepoint.cctv import CATEGORIES, DEFECT_CODES, list_surveys
 from settlepoint.entity_shapes import Row
 from settlepoint.errors import conflict, invalid
 from settlepoint.store import Store, require_actor
@@ -106,3 +106,47 @@ def list_defects(
         (survey, survey, pipe, pipe, checked_category, checked_category, floor, floor),
     )
     return [{**row, "description": DEFECT_CODES[str(row["defect_code"])][2]} for row in rows]
+
+
+def segment_grade(store: Store, pipe_code: str) -> Row:
+    """Condition grade and rehabilitation advice from the latest survey."""
+    pipe = store.fetch_code("pipe_segments", "pipe segment", pipe_code)
+    surveys = list_surveys(store, pipe_code=str(pipe["code"]))
+    usable = [survey for survey in surveys if survey["status"] != "abandoned"]
+    base: Row = {
+        "pipe_code": pipe["code"],
+        "catchment_code": pipe["catchment_code"],
+        "pipe_length_m": pipe["length_m"],
+        "diameter_mm": pipe["diameter_mm"],
+        "material": pipe["material"],
+        "pipe_status": pipe["status"],
+        "surveys": len(surveys),
+    }
+    if not usable:
+        return {
+            **base,
+            "latest_survey_code": None,
+            "surveyed_on": None,
+            "structural_grade": None,
+            "service_grade": None,
+            "overall_grade": None,
+            "recommendation": {
+                "action": "survey_first",
+                "urgency": "planned",
+                "rationale": "no usable CCTV survey on record",
+            },
+            "partial": True,
+        }
+    latest = usable[0]
+    return {
+        **base,
+        "latest_survey_code": latest["code"],
+        "surveyed_on": latest["surveyed_on"],
+        "coverage_pct": latest["coverage_pct"],
+        "defects": latest["defects"],
+        "structural_grade": latest["structural_grade"],
+        "service_grade": latest["service_grade"],
+        "overall_grade": latest["overall_grade"],
+        "recommendation": latest["recommendation"],
+        "partial": latest["status"] != "complete",
+    }
