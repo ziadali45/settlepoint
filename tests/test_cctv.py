@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from settlepoint import cctv, cctv_reports, network, network_assets, plants
+from settlepoint import cctv, cctv_defects, cctv_reports, network, network_assets, plants
 from settlepoint.errors import DomainError
 from settlepoint.store import Store
 
@@ -62,26 +62,28 @@ def test_survey_coverage_rules(seeded: Store) -> None:
 
 def test_defects_grade_segment_and_recommend(seeded: Store) -> None:
     cctv.create_survey(seeded, ACTOR, "S1", "P1", "2026-01-10", 100.0)
-    cctv.add_defect(seeded, ACTOR, "D1", "S1", "BRK", 12.5, clock_position=12, extent_pct=30.0)
-    cctv.add_defect(seeded, ACTOR, "D2", "S1", "ROO", 40.0, clock_position=6)
-    defect = cctv.add_defect(seeded, ACTOR, "D3", "S1", "crk", 55.0)
+    cctv_defects.add_defect(
+        seeded, ACTOR, "D1", "S1", "BRK", 12.5, clock_position=12, extent_pct=30.0
+    )
+    cctv_defects.add_defect(seeded, ACTOR, "D2", "S1", "ROO", 40.0, clock_position=6)
+    defect = cctv_defects.add_defect(seeded, ACTOR, "D3", "S1", "crk", 55.0)
     assert defect["defect_code"] == "CRK"
     assert defect["severity"] == 2
     survey = cctv.get_survey(seeded, "S1")
     assert (survey["structural_grade"], survey["service_grade"]) == (4, 3)
     assert survey["recommendation"]["action"] == "lining"
-    segment = cctv.segment_grade(seeded, "P1")
+    segment = cctv_defects.segment_grade(seeded, "P1")
     assert segment["overall_grade"] == 4
     assert segment["partial"] is False
-    listed = cctv.list_defects(seeded, survey_code="S1", min_severity=3)
+    listed = cctv_defects.list_defects(seeded, survey_code="S1", min_severity=3)
     assert [row["code"] for row in listed] == ["D1", "D2"]
     with pytest.raises(DomainError):
-        cctv.add_defect(seeded, ACTOR, "D4", "S1", "XXX", 1.0)
+        cctv_defects.add_defect(seeded, ACTOR, "D4", "S1", "XXX", 1.0)
     with pytest.raises(DomainError):
-        cctv.add_defect(seeded, ACTOR, "D4", "S1", "CRK", 100.5)
+        cctv_defects.add_defect(seeded, ACTOR, "D4", "S1", "CRK", 100.5)
     with pytest.raises(DomainError):
-        cctv.add_defect(seeded, ACTOR, "D4", "S1", "CRK", 1.0, clock_position=13)
-    unsurveyed = cctv.segment_grade(seeded, "P3")
+        cctv_defects.add_defect(seeded, ACTOR, "D4", "S1", "CRK", 1.0, clock_position=13)
+    unsurveyed = cctv_defects.segment_grade(seeded, "P3")
     assert unsurveyed["recommendation"]["action"] == "survey_first"
     assert unsurveyed["partial"] is True
 
@@ -89,8 +91,8 @@ def test_defects_grade_segment_and_recommend(seeded: Store) -> None:
 def test_clustered_severe_defects_bump_grade(seeded: Store) -> None:
     cctv.create_survey(seeded, ACTOR, "S1", "P2", "2026-01-10", 200.0)
     for index, chainage in enumerate((10.0, 60.0, 120.0), start=1):
-        cctv.add_defect(seeded, ACTOR, f"D{index}", "S1", "HOL", chainage)
-    segment = cctv.segment_grade(seeded, "P2")
+        cctv_defects.add_defect(seeded, ACTOR, f"D{index}", "S1", "HOL", chainage)
+    segment = cctv_defects.segment_grade(seeded, "P2")
     assert segment["structural_grade"] == 5
     assert segment["recommendation"]["action"] == "replacement"
 
@@ -98,8 +100,8 @@ def test_clustered_severe_defects_bump_grade(seeded: Store) -> None:
 def test_coverage_summary_trend_compare(seeded: Store) -> None:
     plants.create_plant(seeded, ACTOR, "SOUTH", "South Works", 10000.0)
     cctv.create_survey(seeded, ACTOR, "S1", "P1", "2026-01-10", 100.0)
-    cctv.add_defect(seeded, ACTOR, "D1", "S1", "OBS", 20.0)
-    cctv.add_defect(seeded, ACTOR, "D2", "S1", "DEP", 30.0)
+    cctv_defects.add_defect(seeded, ACTOR, "D1", "S1", "OBS", 20.0)
+    cctv_defects.add_defect(seeded, ACTOR, "D2", "S1", "DEP", 30.0)
     cctv.create_survey(seeded, ACTOR, "S2", "P2", "2026-02-10", 100.0, status="partial")
     coverage = cctv_reports.cctv_coverage(seeded, "NORTH", "2026-01-01", "2026-12-31")
     assert coverage["pipes"] == 3

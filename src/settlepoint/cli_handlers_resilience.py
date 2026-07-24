@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from settlepoint import (
     cctv,
+    cctv_defects,
     cctv_reports,
     resilience,
     resilience_options,
@@ -127,7 +128,7 @@ RESILIENCE_HANDLERS: dict[str, Handler] = {
         cctv.get_survey, lambda r: int(r["overall_grade"]) >= 4, "code"
     ),
     "cctv_defect_add": call_negative(
-        cctv.add_defect,
+        cctv_defects.add_defect,
         lambda r: int(r["severity"]) >= 4,
         "actor",
         "code",
@@ -138,9 +139,9 @@ RESILIENCE_HANDLERS: dict[str, Handler] = {
         extent_pct="extent_pct",
         note="note",
     ),
-    "cctv_defects": call(cctv.list_defects, "survey", "pipe", "category", "min_severity"),
+    "cctv_defects": call(cctv_defects.list_defects, "survey", "pipe", "category", "min_severity"),
     "cctv_grade": call_negative(
-        cctv.segment_grade, lambda r: r["partial"] or (r["overall_grade"] or 0) >= 4, "pipe"
+        cctv_defects.segment_grade, lambda r: r["partial"] or (r["overall_grade"] or 0) >= 4, "pipe"
     ),
     "cctv_coverage": call_negative(
         cctv_reports.cctv_coverage,
