@@ -14,8 +14,6 @@ coded defect observations and segment grading live in
 
 from __future__ import annotations
 
-from typing import Any
-
 from settlepoint import entities, specs
 from settlepoint.entity_shapes import Row
 from settlepoint.errors import conflict, invalid, not_found
@@ -234,15 +232,3 @@ def list_surveys(
         (pipe, pipe, plant, plant, checked_status, checked_status, *window),
     )
     return _survey_payload(store, rows)
-
-
-def __getattr__(name: str) -> Any:
-    # Transitional lazy re-export: defect observations and segment
-    # grading moved to cctv_defects, which imports this module, so
-    # a plain import here would be circular. Removed once callers
-    # are repointed.
-    if name in {"add_defect", "get_defect", "list_defects", "segment_grade"}:
-        from settlepoint import cctv_defects
-
-        return getattr(cctv_defects, name)
-    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
