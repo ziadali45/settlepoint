@@ -6,6 +6,7 @@ import pytest
 
 from settlepoint import (
     cctv,
+    cctv_defects,
     network,
     network_assets,
     network_events,
@@ -39,7 +40,7 @@ def seeded(store: Store, plant: dict[str, object]) -> None:
     network_assets.create_pipe(store, ACTOR, "PMID", "MH2", "MH3", 375, 80.0, "concrete")
     network_events.create_inspection(store, ACTOR, "I2", "PMID", "2026-01-10", "visual", 3, "sam")
     cctv.create_survey(store, ACTOR, "S1", "PMID", "2026-01-12", 80.0)
-    cctv.add_defect(store, ACTOR, "D1", "S1", "BRK", 12.0)
+    cctv_defects.add_defect(store, ACTOR, "D1", "S1", "BRK", 12.0)
     # Sound but hydraulically deficient at catchment peak DWF.
     network_assets.create_pipe(store, ACTOR, "PNEW", "MH3", "MH4", 225, 60.0, "hdpe")
     network_events.create_inspection(store, ACTOR, "I3", "PNEW", "2026-01-10", "cctv", 1, "sam")

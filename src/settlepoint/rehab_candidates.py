@@ -17,7 +17,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import cctv, hydraulics, network, network_assets, queries, specs
+from settlepoint import cctv_defects, hydraulics, network, network_assets, queries, specs
 from settlepoint.errors import conflict, duplicate, invalid
 from settlepoint.rehab_scoring import (
     DEFICIENCY_FULL_PCT,
@@ -42,7 +42,7 @@ def _condition_evidence(store: Store, pipe_code: str) -> tuple[int | None, str, 
         " WHERE pipe_code = ? ORDER BY inspected_on DESC, code DESC LIMIT 1",
         (pipe_code,),
     )
-    segment = cctv.segment_grade(store, pipe_code)
+    segment = cctv_defects.segment_grade(store, pipe_code)
     cctv_grade = segment["overall_grade"]
     detail: Row = {
         "latest_inspection_code": inspection["code"] if inspection else None,

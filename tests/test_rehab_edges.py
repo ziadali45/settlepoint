@@ -6,6 +6,7 @@ import pytest
 
 from settlepoint import (
     cctv,
+    cctv_defects,
     network,
     network_assets,
     network_events,
@@ -178,7 +179,7 @@ def test_adverse_gradient_is_wholly_deficient(store: Store, catchments: None) ->
 def test_cctv_only_condition_evidence(store: Store, catchments: None) -> None:
     seed_pipe(store, "PCCTV", "SMALL", 375, length=80.0)
     cctv.create_survey(store, ACTOR, "S1", "PCCTV", "2026-01-12", 80.0)
-    cctv.add_defect(store, ACTOR, "D1", "S1", "BRK", 12.0)
+    cctv_defects.add_defect(store, ACTOR, "D1", "S1", "BRK", 12.0)
     assessed = rehab_candidates.assess_pipe(store, "PCCTV", as_of="2026-02-01")
     # No pipe inspection exists, so CCTV alone carries the grade.
     assert assessed["condition_grade"] == 4

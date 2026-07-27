@@ -17,7 +17,7 @@ from typing import Any
 
 from settlepoint import compliance, ranking, specs
 from settlepoint.errors import invalid, not_found
-from settlepoint.spc import least_squares
+from settlepoint.spc_stats import least_squares
 from settlepoint.store import Store
 
 Row = dict[str, Any]

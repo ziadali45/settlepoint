@@ -7,6 +7,7 @@ import pytest
 from settlepoint import (
     billing,
     cctv,
+    cctv_defects,
     lab_analysts,
     lab_capacity,
     lab_capacity_cost,
@@ -435,7 +436,7 @@ def test_cctv_service_grade_and_abandoned_guards(store: Store, plant: dict[str, 
         cctv.get_survey(store, "NOPE")
     assert exc.value.code == "not_found"
     with pytest.raises(DomainError) as exc:
-        cctv.add_defect(store, ACTOR, "D1", "S1", "ROO", 10.0, extent_pct=101.0)
+        cctv_defects.add_defect(store, ACTOR, "D1", "S1", "ROO", 10.0, extent_pct=101.0)
     assert exc.value.code == "invalid_input"
     assert "extent_pct" in exc.value.message
     abandoned = cctv.create_survey(
@@ -444,14 +445,14 @@ def test_cctv_service_grade_and_abandoned_guards(store: Store, plant: dict[str, 
     assert abandoned["coverage_pct"] == 40.0
     assert abandoned["status"] == "abandoned"
     with pytest.raises(DomainError) as exc:
-        cctv.add_defect(store, ACTOR, "D2", "SAB", "ROO", 10.0)
+        cctv_defects.add_defect(store, ACTOR, "D2", "SAB", "ROO", 10.0)
     assert exc.value.code == "conflict"
     assert network_assets.set_pipe_status(store, ACTOR, "P2", "abandoned")["status"] == "abandoned"
     with pytest.raises(DomainError) as exc:
         cctv.create_survey(store, ACTOR, "S2", "P2", "2026-01-12", 100.0)
     assert exc.value.code == "conflict"
     assert "abandoned" in exc.value.message
-    segment = cctv.segment_grade(store, "P1")
+    segment = cctv_defects.segment_grade(store, "P1")
     assert segment["latest_survey_code"] == "S1"
     assert segment["surveys"] == 2
     assert segment["partial"] is False
