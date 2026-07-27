@@ -6,7 +6,7 @@ import math
 
 import pytest
 
-from settlepoint import compliance, spc
+from settlepoint import compliance, spc, spc_stats
 from settlepoint.errors import DomainError
 from settlepoint.store import Store
 from tests.conftest import ACTOR
@@ -28,20 +28,20 @@ def _seed(store: Store, values: list[float], start_day: int = 1) -> None:
 
 
 def test_statistics_helpers_exact_values() -> None:
-    assert spc.mean([2.0, 4.0, 9.0]) == 5.0
-    assert spc.sample_stddev([5.0]) == 0.0
-    assert spc.sample_stddev([2.0, 4.0, 4.0, 4.0, 5.0, 5.0, 7.0, 9.0]) == pytest.approx(
+    assert spc_stats.mean([2.0, 4.0, 9.0]) == 5.0
+    assert spc_stats.sample_stddev([5.0]) == 0.0
+    assert spc_stats.sample_stddev([2.0, 4.0, 4.0, 4.0, 5.0, 5.0, 7.0, 9.0]) == pytest.approx(
         math.sqrt(32.0 / 7.0)
     )
-    assert spc.percentile([1.0, 2.0, 3.0, 4.0], 50) == 2.5
-    assert spc.percentile([1.0, 2.0, 3.0, 4.0], 95) == pytest.approx(3.85)
-    assert spc.percentile([7.0], 95) == 7.0
-    assert spc.normal_cdf(0.0) == 0.5
-    assert spc.normal_cdf(1.96) == pytest.approx(0.975, abs=0.001)
+    assert spc_stats.percentile([1.0, 2.0, 3.0, 4.0], 50) == 2.5
+    assert spc_stats.percentile([1.0, 2.0, 3.0, 4.0], 95) == pytest.approx(3.85)
+    assert spc_stats.percentile([7.0], 95) == 7.0
+    assert spc_stats.normal_cdf(0.0) == 0.5
+    assert spc_stats.normal_cdf(1.96) == pytest.approx(0.975, abs=0.001)
     with pytest.raises(DomainError):
-        spc.mean([])
+        spc_stats.mean([])
     with pytest.raises(DomainError):
-        spc.percentile([1.0], 101)
+        spc_stats.percentile([1.0], 101)
 
 
 def test_control_chart_flags_outlier_and_run(store: Store, plant: dict[str, object]) -> None:

@@ -18,7 +18,6 @@ from typing import Any
 from settlepoint import specs
 from settlepoint.errors import invalid, not_found
 from settlepoint.plants import get_plant
-from settlepoint.spc_stats import least_squares as least_squares  # transitional re-export
 from settlepoint.spc_stats import mean, normal_cdf, percentile, sample_stddev
 from settlepoint.store import Store, require_actor
 

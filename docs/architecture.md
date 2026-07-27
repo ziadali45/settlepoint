@@ -178,7 +178,8 @@ and `requirements-build.lock`.
      receiving (`septage`).
    - Flow-proportional dosing control checks (`dosing`); storm-event
      recording and post-event overflow/flow reporting (`storm`);
-     statistical process control charts and baselines (`spc`),
+     statistical process control charts and baselines (`spc`, pure
+     statistics in `spc_stats`),
      sensor telemetry thresholds (`telemetry`), energy/carbon
      intensity per m3 and per kg BOD removed (`carbon`), blower
      and aeration optimisation checks (`aeration`), UV dose
