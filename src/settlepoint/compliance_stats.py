@@ -16,7 +16,7 @@ from typing import Any
 from settlepoint import specs
 from settlepoint.compliance import get_permit
 from settlepoint.errors import invalid
-from settlepoint.spc import percentile
+from settlepoint.spc_stats import percentile
 from settlepoint.store import Store
 
 

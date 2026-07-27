@@ -141,9 +141,10 @@ and `requirements-build.lock`.
      reporting in `fuel_reports`), asset criticality scoring,
      climate hazard exposure (`resilience`, adaptation options in
      `resilience_options`, plans/actions in `resilience_plans`,
-     reporting in `resilience_reports`), sewer CCTV surveys with coded defect
-     observations and segment grading (`cctv`, coverage and
-     reporting in `cctv_reports`). Resilience and CCTV commands are
+     reporting in `resilience_reports`), sewer CCTV surveys (`cctv`,
+     coded defect observations and segment grading in
+     `cctv_defects`, coverage and reporting in `cctv_reports`).
+     Resilience and CCTV commands are
      defined in `cli_parser_resilience` with handlers in
      `cli_handlers_resilience`.
    - Trade-effluent consents, strength limits and discharge compliance
@@ -178,7 +179,8 @@ and `requirements-build.lock`.
      receiving (`septage`).
    - Flow-proportional dosing control checks (`dosing`); storm-event
      recording and post-event overflow/flow reporting (`storm`);
-     statistical process control charts and baselines (`spc`),
+     statistical process control charts and baselines (`spc`, pure
+     statistics in `spc_stats`),
      sensor telemetry thresholds (`telemetry`), energy/carbon
      intensity per m3 and per kg BOD removed (`carbon`), blower
      and aeration optimisation checks (`aeration`), UV dose

@@ -19,7 +19,7 @@ from typing import Any
 
 from settlepoint import permit_percentile, permit_percentile_model, permit_terms, queries, specs
 from settlepoint.errors import duplicate, invalid
-from settlepoint.spc import percentile
+from settlepoint.spc_stats import percentile
 from settlepoint.store import Store, require_actor
 
 Row = dict[str, Any]
