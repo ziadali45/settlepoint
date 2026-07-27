@@ -23,7 +23,7 @@ from typing import Any
 
 from settlepoint import permit_terms, specs
 from settlepoint.errors import invalid
-from settlepoint.spc import least_squares, normal_cdf
+from settlepoint.spc_stats import least_squares, normal_cdf
 
 Row = dict[str, Any]
 METHOD = "log_trend_residual"
