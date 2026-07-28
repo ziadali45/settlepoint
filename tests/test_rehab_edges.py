@@ -13,6 +13,7 @@ from settlepoint import (
     rehab,
     rehab_benefit_reports,
     rehab_benefits,
+    rehab_candidate_assessment,
     rehab_candidates,
     rehab_programmes,
     rehab_scheme_options,
@@ -165,7 +166,7 @@ def test_adverse_gradient_is_wholly_deficient(store: Store, catchments: None) ->
         "diameter_mm": 300,
         "material": "concrete",
     }
-    hydraulic = rehab_candidates.hydraulic_deficiency(store, pipe)
+    hydraulic = rehab_candidate_assessment.hydraulic_deficiency(store, pipe)
     assert hydraulic["capacity_m3d"] == 0.0
     assert hydraulic["peak_utilisation_pct"] is None
     assert hydraulic["deficiency_pct"] == 100.0
