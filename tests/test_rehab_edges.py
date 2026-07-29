@@ -118,7 +118,7 @@ def test_derived_criticality_and_consequence_bands(store: Store, catchments: Non
         "PBIG": (5, 1),
     }
     for code, (criticality, consequence) in expected.items():
-        assessed = rehab_candidates.assess_pipe(store, code, as_of="2026-02-01")
+        assessed = rehab_candidate_assessment.assess_pipe(store, code, as_of="2026-02-01")
         assert assessed["criticality"] == criticality, code
         assert assessed["consequence"] == consequence, code
         assert assessed["criticality_derived"] is True
@@ -128,7 +128,7 @@ def test_derived_criticality_and_consequence_bands(store: Store, catchments: Non
 
 def test_overflow_history_lifts_consequence(store: Store, catchments: None) -> None:
     seed_pipe(store, "P225", "SMALL", 225)
-    before = rehab_candidates.assess_pipe(store, "P225", as_of="2026-02-01")
+    before = rehab_candidate_assessment.assess_pipe(store, "P225", as_of="2026-02-01")
     assert before["consequence"] == 2
     assert before["catchment_overflows"] == 0
     for index in range(5):
@@ -142,7 +142,7 @@ def test_overflow_history_lifts_consequence(store: Store, catchments: None) -> N
             estimated_volume_m3=10.0,
             ended_at=f"2026-01-1{index}T12:00:00Z",
         )
-    after = rehab_candidates.assess_pipe(store, "P225", as_of="2026-02-01")
+    after = rehab_candidate_assessment.assess_pipe(store, "P225", as_of="2026-02-01")
     # Five closed overflows lift consequence one grade, capped at 5.
     assert after["catchment_overflows"] == 5
     assert after["consequence"] == 3
@@ -180,7 +180,7 @@ def test_cctv_only_condition_evidence(store: Store, catchments: None) -> None:
     seed_pipe(store, "PCCTV", "SMALL", 375, length=80.0)
     cctv.create_survey(store, ACTOR, "S1", "PCCTV", "2026-01-12", 80.0)
     cctv.add_defect(store, ACTOR, "D1", "S1", "BRK", 12.0)
-    assessed = rehab_candidates.assess_pipe(store, "PCCTV", as_of="2026-02-01")
+    assessed = rehab_candidate_assessment.assess_pipe(store, "PCCTV", as_of="2026-02-01")
     # No pipe inspection exists, so CCTV alone carries the grade.
     assert assessed["condition_grade"] == 4
     assert assessed["condition_source"] == "cctv"
