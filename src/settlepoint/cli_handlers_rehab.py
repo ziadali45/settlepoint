@@ -5,6 +5,7 @@ from __future__ import annotations
 from settlepoint import (
     rehab_benefit_reports,
     rehab_benefits,
+    rehab_candidate_assessment,
     rehab_candidates,
     rehab_programmes,
     rehab_scheme_options,
@@ -14,7 +15,7 @@ from settlepoint.cli_support import Handler, call, call_negative
 
 REHAB_HANDLERS: dict[str, Handler] = {
     "rehab_candidate_assess": call_negative(
-        rehab_candidates.assess_pipe,
+        rehab_candidate_assessment.assess_pipe,
         lambda r: r["partial"] or r["band"] in ("critical", "high"),
         "pipe",
         criticality="criticality",
