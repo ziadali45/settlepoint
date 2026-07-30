@@ -2,7 +2,13 @@
 
 from __future__ import annotations
 
-from settlepoint import permit_accuracy, permit_alerts, permit_percentile, permit_terms
+from settlepoint import (
+    permit_accuracy,
+    permit_accuracy_reports,
+    permit_alerts,
+    permit_percentile,
+    permit_terms,
+)
 from settlepoint.cli_support import Handler, call, call_negative
 
 PERMIT_LIMIT_HANDLERS: dict[str, Handler] = {
@@ -72,13 +78,13 @@ PERMIT_LIMIT_HANDLERS: dict[str, Handler] = {
         permit_accuracy.accuracy_summary, "partial", "plant", "permit"
     ),
     "permit_limit_headroom": call_negative(
-        permit_accuracy.headroom_report,
+        permit_accuracy_reports.headroom_report,
         lambda r: r["partial"] or any(e["risk_band"] in ("critical", "high") for e in r["entries"]),
         "plant",
         "as_of",
     ),
     "permit_limit_risk_register": call_negative(
-        permit_accuracy.risk_register,
+        permit_accuracy_reports.risk_register,
         lambda r: r["partial"] or r["open_alerts"] > 0,
         "plant",
         "as_of",
