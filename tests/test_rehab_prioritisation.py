@@ -12,6 +12,7 @@ from settlepoint import (
     network_events,
     rehab_benefit_reports,
     rehab_benefits,
+    rehab_candidate_assessment,
     rehab_candidates,
     rehab_programmes,
     rehab_scheme_options,
@@ -54,7 +55,7 @@ def _record_all(store: Store) -> None:
 
 
 def test_assess_scores_worse_of_inspection_and_cctv(store: Store, seeded: None) -> None:
-    mid = rehab_candidates.assess_pipe(store, "PMID", as_of="2026-02-01")
+    mid = rehab_candidate_assessment.assess_pipe(store, "PMID", as_of="2026-02-01")
     assert mid["condition_grade"] == 4
     assert mid["condition_source"] == "both"
     assert mid["evidence"]["latest_inspection_grade"] == 3
@@ -73,7 +74,7 @@ def test_assess_scores_worse_of_inspection_and_cctv(store: Store, seeded: None) 
     assert mid["estimated_cost_cents"] == 80 * 70_000
     assert mid["hydraulic"]["peak_dwf_m3d"] == 18900.0
     assert mid["hydraulic"]["peak_utilisation_pct"] > 100
-    old = rehab_candidates.assess_pipe(store, "POLD", as_of="2026-02-01")
+    old = rehab_candidate_assessment.assess_pipe(store, "POLD", as_of="2026-02-01")
     assert old["score"] == 68.75
     assert old["recommended_method"] == "replacement"
     assert old["estimated_cost_cents"] == 100 * 260_000
@@ -81,22 +82,22 @@ def test_assess_scores_worse_of_inspection_and_cctv(store: Store, seeded: None) 
 
 
 def test_assess_unassessed_and_overrides(store: Store, seeded: None) -> None:
-    unknown = rehab_candidates.assess_pipe(store, "PUNK", as_of="2026-02-01")
+    unknown = rehab_candidate_assessment.assess_pipe(store, "PUNK", as_of="2026-02-01")
     assert unknown["assessed"] is False
     assert unknown["partial"] is True
     assert unknown["condition_source"] == "none"
     assert unknown["components"]["condition"] == 0.0
     assert unknown["hydraulic"]["flat"] is True
-    overridden = rehab_candidates.assess_pipe(
+    overridden = rehab_candidate_assessment.assess_pipe(
         store, "PNEW", criticality=1, consequence=1, hydraulic_deficiency_pct=0.0
     )
     assert overridden["score"] == 0.0
     assert overridden["criticality_derived"] is False
     assert overridden["hydraulic_derived"] is False
     with pytest.raises(DomainError):
-        rehab_candidates.assess_pipe(store, "PNEW", criticality=6)
+        rehab_candidate_assessment.assess_pipe(store, "PNEW", criticality=6)
     with pytest.raises(DomainError):
-        rehab_candidates.assess_pipe(store, "PNEW", hydraulic_deficiency_pct=101.0)
+        rehab_candidate_assessment.assess_pipe(store, "PNEW", hydraulic_deficiency_pct=101.0)
 
 
 def test_record_candidate_requires_basis_for_overrides(store: Store, seeded: None) -> None:

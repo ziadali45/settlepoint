@@ -306,7 +306,9 @@ and `requirements-build.lock`.
      due/watchlist reporting (`outfall_reports`); sewer
      rehabilitation candidate scoring from condition,
      criticality, consequence and hydraulic deficiency
-     (`rehab_candidates`, scoring model in `rehab_scoring`),
+     (`rehab_candidates`, assessment model in
+     `rehab_candidate_assessment`, scoring model in
+     `rehab_scoring`),
      budget-envelope programme generation
      (`rehab_programmes`), scheme lifecycle (`rehab_schemes`)
      with method options in `rehab_scheme_options`, and
@@ -317,8 +319,9 @@ and `requirements-build.lock`.
      (`permit_terms`), log-trend percentile forecasting with
      breach-risk bands (`permit_percentile`, pure statistical
      model in `permit_percentile_model`), and
-     forecast-versus-actual accuracy, headroom and risk-register
-     reporting (`permit_accuracy`, threshold alerts in
+     forecast-versus-actual accuracy (`permit_accuracy`),
+     headroom, risk-register and horizon reporting
+     (`permit_accuracy_reports`, threshold alerts in
      `permit_alerts`).
      Shared summary, monthly-trend and
      plant-ranking shapes for the daily-reading modules live in
