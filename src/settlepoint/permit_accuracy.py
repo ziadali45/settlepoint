@@ -1,4 +1,4 @@
-"""Forecast accuracy and headroom reporting.
+"""Forecast accuracy verification and summary.
 
 A forecast that is never checked is an opinion. Verifying a run
 compares its projected percentile with the empirical percentile of
@@ -6,10 +6,9 @@ the effluent results that actually arrived in the horizon window,
 and the accuracy summary aggregates those errors per term and
 permit: mean signed percentage error (bias), mean absolute
 percentage error, and how often the projection landed within
-twenty percent of what happened. Headroom and risk-register
-reports read the latest issued run per in-force term so the
-tightest consent is always the first line. Threshold alert
-handling lives in ``permit_alerts``.
+twenty percent of what happened. Headroom, risk-register and
+horizon reports live in ``permit_accuracy_reports``; threshold
+alert handling lives in ``permit_alerts``.
 """
 
 from __future__ import annotations
@@ -19,7 +18,6 @@ from typing import Any
 
 from settlepoint import permit_percentile, permit_terms, queries, specs
 from settlepoint.errors import duplicate, invalid
-from settlepoint.permit_accuracy_reports import headroom_report, risk_register  # noqa: F401
 from settlepoint.spc import percentile
 from settlepoint.store import Store, require_actor
 
@@ -190,54 +188,4 @@ def accuracy_summary(
             {"parameter": name, **_accuracy_block(group)}
             for name, group in sorted(by_parameter.items())
         ],
-    }
-
-
-def horizon_table(
-    store: Store,
-    term_code: str,
-    horizons: tuple[int, ...] = (30, 60, 90, 180, 365),
-    lookback_days: int = 365,
-    as_of: str | None = None,
-) -> Row:
-    """Projected value, headroom and risk at several horizons at once.
-
-    The slope is the story, so the table shows at which horizon the
-    projected percentile crosses the alert threshold and the limit
-    itself, rather than forcing repeated single-horizon forecasts.
-    """
-    if not horizons or any(horizon < 1 or horizon > 730 for horizon in horizons):
-        raise invalid("horizons", "each horizon must be between 1 and 730 days")
-    rows: list[Row] = []
-    first: Row | None = None
-    for horizon in sorted(set(horizons)):
-        outcome = permit_percentile.forecast_term(store, term_code, horizon, lookback_days, as_of)
-        first = first or outcome
-        rows.append(
-            {
-                "horizon_days": horizon,
-                "projected_value": outcome["projected_value"],
-                "headroom_pct": outcome["headroom_pct"],
-                "projected_ratio": outcome["projected_ratio"],
-                "breach_probability_pct": outcome["breach_probability_pct"],
-                "risk_band": outcome["risk_band"],
-            }
-        )
-    if first is None:
-        raise invalid("horizons", "each horizon must be between 1 and 730 days")
-    alert_fraction = float(first["alert_fraction"])
-    return {
-        "term_code": first["term_code"],
-        "parameter": first["parameter"],
-        "limit_value": first["limit_value"],
-        "unit": first["unit"],
-        "as_of": first["as_of"],
-        "rows": rows,
-        "alert_crossing_horizon_days": next(
-            (r["horizon_days"] for r in rows if (r["projected_ratio"] or 0) >= alert_fraction), None
-        ),
-        "limit_crossing_horizon_days": next(
-            (r["horizon_days"] for r in rows if (r["projected_ratio"] or 0) >= 1.0), None
-        ),
-        "partial": bool(first["partial"]),
     }
