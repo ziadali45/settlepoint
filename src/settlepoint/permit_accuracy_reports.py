@@ -9,7 +9,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import permit_percentile_model, permit_terms, specs
+from settlepoint import permit_percentile, permit_percentile_model, permit_terms, specs
+from settlepoint.errors import invalid
 from settlepoint.store import Store
 
 Row = dict[str, Any]
@@ -132,4 +133,54 @@ def risk_register(store: Store, plant_code: str | None = None, as_of: str | None
         "permits": permits,
         "open_alerts": int(open_alerts["n"]),
         "partial": report["partial"],
+    }
+
+
+def horizon_table(
+    store: Store,
+    term_code: str,
+    horizons: tuple[int, ...] = (30, 60, 90, 180, 365),
+    lookback_days: int = 365,
+    as_of: str | None = None,
+) -> Row:
+    """Projected value, headroom and risk at several horizons at once.
+
+    The slope is the story, so the table shows at which horizon the
+    projected percentile crosses the alert threshold and the limit
+    itself, rather than forcing repeated single-horizon forecasts.
+    """
+    if not horizons or any(horizon < 1 or horizon > 730 for horizon in horizons):
+        raise invalid("horizons", "each horizon must be between 1 and 730 days")
+    rows: list[Row] = []
+    first: Row | None = None
+    for horizon in sorted(set(horizons)):
+        outcome = permit_percentile.forecast_term(store, term_code, horizon, lookback_days, as_of)
+        first = first or outcome
+        rows.append(
+            {
+                "horizon_days": horizon,
+                "projected_value": outcome["projected_value"],
+                "headroom_pct": outcome["headroom_pct"],
+                "projected_ratio": outcome["projected_ratio"],
+                "breach_probability_pct": outcome["breach_probability_pct"],
+                "risk_band": outcome["risk_band"],
+            }
+        )
+    if first is None:
+        raise invalid("horizons", "each horizon must be between 1 and 730 days")
+    alert_fraction = float(first["alert_fraction"])
+    return {
+        "term_code": first["term_code"],
+        "parameter": first["parameter"],
+        "limit_value": first["limit_value"],
+        "unit": first["unit"],
+        "as_of": first["as_of"],
+        "rows": rows,
+        "alert_crossing_horizon_days": next(
+            (r["horizon_days"] for r in rows if (r["projected_ratio"] or 0) >= alert_fraction), None
+        ),
+        "limit_crossing_horizon_days": next(
+            (r["horizon_days"] for r in rows if (r["projected_ratio"] or 0) >= 1.0), None
+        ),
+        "partial": bool(first["partial"]),
     }

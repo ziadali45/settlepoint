@@ -313,8 +313,9 @@ and `requirements-build.lock`.
      (`permit_terms`), log-trend percentile forecasting with
      breach-risk bands (`permit_percentile`, pure statistical
      model in `permit_percentile_model`), and
-     forecast-versus-actual accuracy, headroom and risk-register
-     reporting (`permit_accuracy`, threshold alerts in
+     forecast-versus-actual accuracy (`permit_accuracy`),
+     headroom, risk-register and horizon reporting
+     (`permit_accuracy_reports`, threshold alerts in
      `permit_alerts`).
      Shared summary, monthly-trend and
      plant-ranking shapes for the daily-reading modules live in

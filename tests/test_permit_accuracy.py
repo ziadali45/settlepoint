@@ -6,7 +6,13 @@ from datetime import date
 
 import pytest
 
-from settlepoint import permit_accuracy, permit_alerts, permit_percentile, permit_terms
+from settlepoint import (
+    permit_accuracy,
+    permit_accuracy_reports,
+    permit_alerts,
+    permit_percentile,
+    permit_terms,
+)
 from settlepoint.errors import DomainError
 from settlepoint.store import Store
 from tests.conftest import ACTOR, seed_active_permit_term, seed_weekly_effluent
@@ -104,7 +110,7 @@ def test_accuracy_summary_bias_and_mape(store: Store, plant: dict[str, object]) 
 
 def test_headroom_and_risk_register(store: Store, plant: dict[str, object]) -> None:
     _setup_run(store, limit=25.0, level=22.5)
-    report = permit_accuracy.headroom_report(store, as_of="2026-03-01")
+    report = permit_accuracy_reports.headroom_report(store, as_of="2026-03-01")
     assert len(report["entries"]) == 1
     entry = report["entries"][0]
     assert entry["term_code"] == "T1"
@@ -113,7 +119,7 @@ def test_headroom_and_risk_register(store: Store, plant: dict[str, object]) -> N
     assert entry["alert_threshold_value"] == pytest.approx(21.25)
     assert entry["risk_band"] == "high"
     assert report["tightest"]["term_code"] == "T1"
-    register = permit_accuracy.risk_register(store, as_of="2026-03-01")
+    register = permit_accuracy_reports.risk_register(store, as_of="2026-03-01")
     assert register["permits"][0]["permit_code"] == "P1"
     assert register["permits"][0]["risk_band"] == "high"
     assert register["permits"][0]["projected_ratio"] == pytest.approx(0.9)
@@ -123,7 +129,7 @@ def test_headroom_and_risk_register(store: Store, plant: dict[str, object]) -> N
 
 def test_headroom_without_run_is_partial(store: Store, plant: dict[str, object]) -> None:
     seed_active_permit_term(store)
-    report = permit_accuracy.headroom_report(store, as_of="2026-03-01")
+    report = permit_accuracy_reports.headroom_report(store, as_of="2026-03-01")
     assert report["entries"][0]["run_code"] is None
     assert report["entries"][0]["risk_band"] == "unknown"
     assert report["partial"] is True
