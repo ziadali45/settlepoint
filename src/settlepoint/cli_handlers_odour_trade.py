@@ -5,7 +5,7 @@ from __future__ import annotations
 from settlepoint import odour_dispersion as disp
 from settlepoint import odour_mitigations as mit
 from settlepoint import odour_receptors as receptors
-from settlepoint import odour_reports, trade_risk, trade_risk_reports
+from settlepoint import odour_reports, trade_risk, trade_risk_inspections, trade_risk_reports
 from settlepoint.cli_support import Handler, call, call_negative
 
 _HIGH = ("high", "critical")
@@ -119,10 +119,10 @@ ODOUR_TRADE_HANDLERS: dict[str, Handler] = {
         trade_risk.watchlist, lambda r: bool(r["entries"]), "plant", "min_score"
     ),
     "trade_risk_due": call_negative(
-        trade_risk.due_inspections, lambda r: bool(r["due"]), "as_of", "plant"
+        trade_risk_inspections.due_inspections, lambda r: bool(r["due"]), "as_of", "plant"
     ),
     "trade_risk_inspection_add": call_negative(
-        trade_risk.record_inspection,
+        trade_risk_inspections.record_inspection,
         lambda r: r["outcome"] == "enforcement",
         "actor",
         "code",
@@ -131,7 +131,7 @@ ODOUR_TRADE_HANDLERS: dict[str, Handler] = {
         "outcome",
         findings="findings",
     ),
-    "trade_risk_inspections": call(trade_risk.list_inspections, "consent", "outcome"),
+    "trade_risk_inspections": call(trade_risk_inspections.list_inspections, "consent", "outcome"),
     "trade_risk_summary": call_negative(
         trade_risk_reports.risk_summary,
         lambda r: r["partial"] or bool(r["high_or_critical"]),

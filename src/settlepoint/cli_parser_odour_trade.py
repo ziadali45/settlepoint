@@ -4,7 +4,13 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import odour_dispersion, odour_mitigations, odour_receptors, trade_risk
+from settlepoint import (
+    odour_dispersion,
+    odour_mitigations,
+    odour_receptors,
+    trade_risk,
+    trade_risk_inspections,
+)
 from settlepoint.cli_parser_ops import Group, Leaf, code_leaf, plant_arg, status_arg, status_filter
 
 
@@ -127,9 +133,9 @@ def register_trade_risk(sub: Any, leaf: Leaf, group: Group) -> None:
     cmd = code_leaf(leaf, g, "inspection-add", "trade_risk_inspection_add", "record inspection")
     cmd.add_argument("--assessment", required=True)
     cmd.add_argument("--inspected-on", required=True)
-    cmd.add_argument("--outcome", required=True, choices=trade_risk.INSPECTION_OUTCOMES)
+    cmd.add_argument("--outcome", required=True, choices=trade_risk_inspections.INSPECTION_OUTCOMES)
     cmd.add_argument("--findings", default="")
     cmd = leaf(g, "inspections", "trade_risk_inspections", "list inspections")
     cmd.add_argument("--consent")
-    cmd.add_argument("--outcome", choices=trade_risk.INSPECTION_OUTCOMES)
+    cmd.add_argument("--outcome", choices=trade_risk_inspections.INSPECTION_OUTCOMES)
     _reports(leaf, g, "trade_risk")
