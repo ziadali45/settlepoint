@@ -8,6 +8,7 @@ from settlepoint import (
     assets,
     plants,
     pump_energy,
+    pump_energy_curves,
     pump_energy_reports,
     pump_optimisation,
     pump_tariffs,
@@ -37,7 +38,7 @@ def seed_station(store: Store) -> None:
             store, ACTOR, code, "PS1", f"PUMP{code[-1]}", role, 400.0, 20.0, 40.0
         )
         for flow in (200.0, 400.0):
-            pump_energy.add_curve_point(store, ACTOR, code, flow, 20.0, efficiency)
+            pump_energy_curves.add_curve_point(store, ACTOR, code, flow, 20.0, efficiency)
     pump_tariffs.create_tariff_window(store, ACTOR, "NIGHT", "PS1", "Night", 22, 6, "0.10")
     pump_tariffs.create_tariff_window(store, ACTOR, "DAY", "PS1", "Day", 6, 22, "0.20")
 
@@ -53,12 +54,14 @@ def test_station_duty_curve_and_tariff(store: Store, plant: dict[str, object]) -
         ("D2", "assist", 2),
         ("D1", "duty", 2),
     ]
-    points = pump_energy.list_curve_points(store, "D1")
+    points = pump_energy_curves.list_curve_points(store, "D1")
     assert points[0]["predicted_power_kw"] == 13.625
     assert points[0]["specific_energy_kwh_per_m3"] == 0.068125
     assert points[0]["measured_deviation_pct"] is None
-    pump_energy.add_curve_point(store, ACTOR, "D1", 200.0, 20.0, 80.0, measured_power_kw=15.0)
-    assert pump_energy.list_curve_points(store, "D1")[0]["measured_deviation_pct"] == 10.09
+    pump_energy_curves.add_curve_point(
+        store, ACTOR, "D1", 200.0, 20.0, 80.0, measured_power_kw=15.0
+    )
+    assert pump_energy_curves.list_curve_points(store, "D1")[0]["measured_deviation_pct"] == 10.09
     tariffs = pump_tariffs.list_tariff_windows(store, "PS1")
     assert [(row["code"], row["price_per_kwh"], row["overnight"]) for row in tariffs] == [
         ("DAY", "0.2", False),
@@ -67,7 +70,7 @@ def test_station_duty_curve_and_tariff(store: Store, plant: dict[str, object]) -
     assert pump_tariffs.tariff_covers(tariffs[1], 23) is True
     assert pump_tariffs.tariff_covers(tariffs[1], 12) is False
     assert (
-        pump_energy.efficiency_at(
+        pump_energy_curves.efficiency_at(
             [
                 {"flow_m3h": 100.0, "efficiency_pct": 60.0},
                 {"flow_m3h": 300.0, "efficiency_pct": 80.0},

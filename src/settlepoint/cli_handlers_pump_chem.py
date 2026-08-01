@@ -9,6 +9,7 @@ from settlepoint import (
     chem_supply_risk,
     chem_supply_shortage,
     pump_energy,
+    pump_energy_curves,
     pump_energy_reports,
     pump_optimisation,
     pump_tariffs,
@@ -52,7 +53,7 @@ PUMP_HANDLERS: dict[str, Handler] = {
     ),
     "pump_opt_duty_list": call(pump_energy.list_duty_points, "station", "role"),
     "pump_opt_curve_add": call(
-        pump_energy.add_curve_point,
+        pump_energy_curves.add_curve_point,
         "actor",
         "duty",
         "flow_m3h",
@@ -60,7 +61,7 @@ PUMP_HANDLERS: dict[str, Handler] = {
         "efficiency_pct",
         measured_power_kw="measured_power_kw",
     ),
-    "pump_opt_curve_list": call(pump_energy.list_curve_points, "duty"),
+    "pump_opt_curve_list": call(pump_energy_curves.list_curve_points, "duty"),
     "pump_opt_tariff_add": call(
         pump_tariffs.create_tariff_window,
         "actor",
