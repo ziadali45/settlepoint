@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from settlepoint import billing, trade, trade_risk, trade_risk_reports
+from settlepoint import billing, trade, trade_risk, trade_risk_inspections, trade_risk_reports
 from settlepoint.errors import DomainError
 from settlepoint.store import Store
 from tests.conftest import ACTOR
@@ -95,12 +95,12 @@ def test_history_watchlist_and_due(store: Store, plant: dict[str, object]) -> No
     watch = trade_risk.watchlist(store)
     assert [row["code"] for row in watch["entries"]] == ["A2"]
     assert watch["high"] == 1
-    due = trade_risk.due_inspections(store, as_of="2026-07-15")
+    due = trade_risk_inspections.due_inspections(store, as_of="2026-07-15")
     assert [row["code"] for row in due["due"]] == ["A2"]
     assert due["due"][0]["days_overdue"] == 15
-    trade_risk.record_inspection(store, ACTOR, "I1", "A2", "2026-07-16", "advisory")
-    assert trade_risk.due_inspections(store, as_of="2026-07-20")["due"] == []
-    inspections = trade_risk.list_inspections(store, consent_code="CONS1")
+    trade_risk_inspections.record_inspection(store, ACTOR, "I1", "A2", "2026-07-16", "advisory")
+    assert trade_risk_inspections.due_inspections(store, as_of="2026-07-20")["due"] == []
+    inspections = trade_risk_inspections.list_inspections(store, consent_code="CONS1")
     assert inspections[0]["outcome"] == "advisory"
 
 
@@ -114,9 +114,11 @@ def test_assess_refusals(store: Store, plant: dict[str, object]) -> None:
         trade_risk.watchlist(store, min_score=101.0)
     trade_risk.assess(store, ACTOR, "A1", "CONS1", "2026-03-01")
     with pytest.raises(DomainError):
-        trade_risk.record_inspection(store, ACTOR, "I1", "A1", "2026-02-01", "advisory")
+        trade_risk_inspections.record_inspection(store, ACTOR, "I1", "A1", "2026-02-01", "advisory")
     with pytest.raises(DomainError):
-        trade_risk.record_inspection(store, ACTOR, "I2", "A1", "2026-03-02", "enforcement")
+        trade_risk_inspections.record_inspection(
+            store, ACTOR, "I2", "A1", "2026-03-02", "enforcement"
+        )
 
 
 def test_risk_reports(store: Store, plant: dict[str, object]) -> None:

@@ -13,6 +13,7 @@ from settlepoint import (
     chemicals,
     plants,
     pump_energy,
+    pump_energy_curves,
     pump_tariffs,
     resilience,
     resilience_options,
@@ -340,10 +341,10 @@ def test_efficiency_clamps_and_selection_power_limit() -> None:
         {"flow_m3h": 100.0, "efficiency_pct": 60.0},
         {"flow_m3h": 300.0, "efficiency_pct": 80.0},
     ]
-    assert pump_energy.efficiency_at(points, 50.0) == 60.0
-    assert pump_energy.efficiency_at(points, 100.0) == 60.0
-    assert pump_energy.efficiency_at(points, 200.0) == 70.0
-    assert pump_energy.efficiency_at(points, 400.0) == 80.0
+    assert pump_energy_curves.efficiency_at(points, 50.0) == 60.0
+    assert pump_energy_curves.efficiency_at(points, 100.0) == 60.0
+    assert pump_energy_curves.efficiency_at(points, 200.0) == 70.0
+    assert pump_energy_curves.efficiency_at(points, 400.0) == 80.0
     duty = {
         "code": "D1",
         "asset_code": "PUMP1",
@@ -355,9 +356,12 @@ def test_efficiency_clamps_and_selection_power_limit() -> None:
         "max_speed_pct": 100.0,
         "curve": [{"flow_m3h": 200.0, "efficiency_pct": 80.0}],
     }
-    assert pump_energy.evaluate_selection(({**duty, "curve": []},), 360.0, 10.0) is None
-    assert pump_energy.evaluate_selection(({**duty, "rated_power_kw": 1.0},), 360.0, 10.0) is None
-    feasible = pump_energy.evaluate_selection((duty,), 360.0, 10.0)
+    assert pump_energy_curves.evaluate_selection(({**duty, "curve": []},), 360.0, 10.0) is None
+    assert (
+        pump_energy_curves.evaluate_selection(({**duty, "rated_power_kw": 1.0},), 360.0, 10.0)
+        is None
+    )
+    feasible = pump_energy_curves.evaluate_selection((duty,), 360.0, 10.0)
     assert feasible is not None
     assert feasible["codes"] == ("D1",)
     assert feasible["speed_pct"] == 90.0
