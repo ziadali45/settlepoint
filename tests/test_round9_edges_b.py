@@ -22,6 +22,7 @@ from settlepoint import (
     sampling,
     trade,
     trade_risk,
+    trade_risk_inspections,
 )
 from tests.conftest import ACTOR, DomainError, Store, seed_catchments
 
@@ -145,7 +146,7 @@ def test_trade_risk_single_day_partial_list_and_not_found(
         trade_risk.get_assessment(store, "NOPE")
     assert exc.value.code == "not_found"
     with pytest.raises(DomainError) as exc:
-        trade_risk.get_inspection(store, "NOPE")
+        trade_risk_inspections.get_inspection(store, "NOPE")
     assert exc.value.code == "not_found"
 
 

@@ -248,7 +248,8 @@ and `requirements-build.lock`.
      quality tiers and supply schemes (`reuse_tiers`, assessments
      in `reuse_quality`, incidents in `reuse_incidents`,
      reporting in `reuse_reports`), pump-station energy
-     optimisation (`pump_energy`, tariff windows in
+     optimisation (`pump_energy`, efficiency curves and the
+     selection model in `pump_energy_curves`, tariff windows in
      `pump_tariffs`, runs in `pump_optimisation`, reporting in
      `pump_energy_reports`), chemical supply
      resilience (`chem_supply`, deliveries and supplier
@@ -262,7 +263,8 @@ and `requirements-build.lock`.
      reporting in `odour_reports`), and
      trade-effluent discharger risk scoring from load
      variability, substances, compliance and spills
-     (`trade_risk`, reporting in `trade_risk_reports`),
+     (`trade_risk`, inspections in `trade_risk_inspections`,
+     reporting in `trade_risk_reports`),
      laboratory capacity
      resources and capacity days (`lab_capacity`, analysts,
      skills and shifts in `lab_analysts`,
