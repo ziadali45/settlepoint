@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from settlepoint import grit
+from settlepoint import grit, grit_reports
 from settlepoint.errors import DomainError
 from settlepoint.store import Store
 from tests.conftest import ACTOR, CliRunner
@@ -61,7 +61,7 @@ def test_summary_removal_and_trend(unit: Store) -> None:
     )
     assert removal["cost"] == "125.00"
     assert removal["cost_per_tonne"] == "50.00"
-    summary = grit.unit_summary(unit, "GR1")
+    summary = grit_reports.unit_summary(unit, "GR1")
     assert summary["days"] == 2
     assert summary["flow_m3"] == 30000.0
     assert summary["grit_captured_kg"] == 600.0
@@ -77,7 +77,7 @@ def test_summary_removal_and_trend(unit: Store) -> None:
     assert summary["removal_cost"] == "125.00"
     assert summary["partial"] is False
     grit.record_reading(unit, ACTOR, "GR1", "2026-04-01", 20000.0, 600.0, 12.0, run_hours=24.0)
-    trend = grit.grit_trend(unit, "GR1")
+    trend = grit_reports.grit_trend(unit, "GR1")
     assert [month["month"] for month in trend["months"]] == ["2026-03", "2026-04"]
     assert trend["months"][0]["capture_kg_per_ml"] == 20.0
     assert trend["months"][0]["poorly_washed_days"] == 1
@@ -90,18 +90,18 @@ def test_compare_and_capacity(unit: Store) -> None:
     grit.create_unit(unit, ACTOR, "GR2", "NORTH", "Washer 1", "washer", 5000.0)
     grit.record_reading(unit, ACTOR, "GR2", "2026-03-01", 20000.0, 200.0, 10.0, run_hours=10.0)
     grit.create_unit(unit, ACTOR, "GR3", "NORTH", "Detritor 1", "detritor", 10000.0)
-    compared = grit.compare_units(unit, "NORTH")
+    compared = grit_reports.compare_units(unit, "NORTH")
     assert [item["unit_code"] for item in compared["units"]] == ["GR1", "GR2", "GR3"]
     assert compared["best_capture"] == "GR1"
     assert compared["partial"] is True
-    capacity = grit.capacity_check(unit, "NORTH", 35000.0)
+    capacity = grit_reports.capacity_check(unit, "NORTH", 35000.0)
     assert capacity["counted_units"] == ["GR1", "GR3"]
     assert capacity["excluded_units"] == ["GR2"]
     assert capacity["design_capacity_m3d"] == 40000.0
     assert capacity["headroom_m3d"] == 5000.0
     assert capacity["utilisation_pct"] == 87.5
     assert capacity["covers_peak"] is True
-    assert grit.capacity_check(unit, "NORTH", 45000.0)["covers_peak"] is False
+    assert grit_reports.capacity_check(unit, "NORTH", 45000.0)["covers_peak"] is False
 
 
 def test_grit_errors_and_status(unit: Store) -> None:
