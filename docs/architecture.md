@@ -212,7 +212,8 @@ and `requirements-build.lock`.
      and the competency matrix (`training`, reporting in
      `training_reports`), grit
      channel/classifier/washer capture and washing quality
-     (`grit`), return liquor ammonia load and balancing
+     (`grit`, summary/trend/compare/capacity reporting in
+     `grit_reports`), return liquor ammonia load and balancing
      (`return_liquors`), receiving-water quality monitoring with
      dated site limits, exceedance verdicts and
      upstream/downstream impact (`receiving`, reporting in

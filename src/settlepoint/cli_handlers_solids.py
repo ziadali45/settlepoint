@@ -6,7 +6,7 @@ here, mirroring ``cli_parser_solids``.
 
 from __future__ import annotations
 
-from settlepoint import grit, return_liquors, sludge_age, thickening
+from settlepoint import grit, grit_reports, return_liquors, sludge_age, thickening
 from settlepoint.cli_support import Handler, call, call_negative
 
 SOLIDS_HANDLERS: dict[str, Handler] = {
@@ -108,16 +108,16 @@ SOLIDS_HANDLERS: dict[str, Handler] = {
     ),
     "grit_removals": call(grit.list_removals, "unit"),
     "grit_summary": call_negative(
-        grit.unit_summary,
+        grit_reports.unit_summary,
         lambda r: r["partial"] or bool(r["poorly_washed_days"]),
         "code",
         "since",
         "until",
     ),
-    "grit_trend": call_negative(grit.grit_trend, "partial", "code"),
-    "grit_compare": call_negative(grit.compare_units, "partial", "plant"),
+    "grit_trend": call_negative(grit_reports.grit_trend, "partial", "code"),
+    "grit_compare": call_negative(grit_reports.compare_units, "partial", "plant"),
     "grit_capacity": call_negative(
-        grit.capacity_check,
+        grit_reports.capacity_check,
         lambda r: not r["covers_peak"] or r["partial"],
         "plant",
         "peak_flow_m3d",
