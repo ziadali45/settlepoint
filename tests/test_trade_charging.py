@@ -11,6 +11,7 @@ from settlepoint import (
     trade_adjustments,
     trade_charging,
     trade_charging_strength,
+    trade_reconciliations,
 )
 from settlepoint.errors import DomainError
 from settlepoint.store import Store
@@ -254,7 +255,7 @@ def test_reconciliation_freezes_variance(store: Store, consent: dict[str, object
     trade.record_discharge(store, ACTOR, "TE1", "2026-03-03", 100.0)
     trade.add_discharge_result(store, ACTOR, "TE1", "2026-03-03", "bod5", 100.0, "mg/L")
     trade.add_discharge_result(store, ACTOR, "TE1", "2026-03-03", "tss", 200.0, "mg/L")
-    recon = trade_adjustments.create_reconciliation(store, ACTOR, "REC1", "CH1")
+    recon = trade_reconciliations.create_reconciliation(store, ACTOR, "REC1", "CH1")
     assert recon["status"] == "open"
     assert recon["estimated_cents"] == 181250
     assert recon["actual_cents"] == 190375
@@ -266,7 +267,7 @@ def test_reconciliation_freezes_variance(store: Store, consent: dict[str, object
     assert recon["ss_variance_pct"] == 2.67
     assert recon["partial"] is False
     with pytest.raises(DomainError) as excinfo:
-        trade_adjustments.create_reconciliation(store, ACTOR, "REC2", "CH1")
+        trade_reconciliations.create_reconciliation(store, ACTOR, "REC2", "CH1")
     assert excinfo.value.code == "duplicate"
     disputed = trade_adjustments.transition_reconciliation(store, SUPERVISOR, "REC1", "disputed")
     assert disputed["status"] == "disputed"
@@ -299,7 +300,7 @@ def test_empty_campaign_progress_and_frozen_samples(
     charging_charges.create_charge(store, ACTOR, "CHV", "TE1", "2026-04-01", "2026-04-30")
     charging_charges.void_charge(store, ACTOR, "CHV")
     with pytest.raises(DomainError):
-        trade_adjustments.create_reconciliation(store, ACTOR, "RECV", "CHV")
+        trade_reconciliations.create_reconciliation(store, ACTOR, "RECV", "CHV")
     with pytest.raises(DomainError) as excinfo:
         trade_charging.create_campaign(store, ACTOR, "CAMP1", "TE1", "2026-04-01", "2026-04-30", 1)
     assert excinfo.value.code == "duplicate"
@@ -321,11 +322,11 @@ def test_empty_campaign_progress_and_frozen_samples(
     with pytest.raises(DomainError) as excinfo:
         trade_adjustments.create_adjustment(store, ACTOR, "ADJX", "CH1", "debit", "other", 100)
     assert excinfo.value.code == "duplicate"
-    trade_adjustments.create_reconciliation(store, ACTOR, "RECX", "CH1")
+    trade_reconciliations.create_reconciliation(store, ACTOR, "RECX", "CH1")
     charging_charges.create_charge(store, ACTOR, "CHZ", "TE1", "2026-05-01", "2026-05-31")
     with pytest.raises(DomainError) as excinfo:
-        trade_adjustments.create_reconciliation(store, ACTOR, "RECX", "CHZ")
+        trade_reconciliations.create_reconciliation(store, ACTOR, "RECX", "CHZ")
     assert excinfo.value.code == "duplicate"
-    empty = trade_adjustments.create_reconciliation(store, ACTOR, "RECZ", "CHZ")
+    empty = trade_reconciliations.create_reconciliation(store, ACTOR, "RECZ", "CHZ")
     assert empty["volume_variance_pct"] == 0.0
     assert empty["partial"] is True
