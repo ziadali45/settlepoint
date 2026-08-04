@@ -7,6 +7,7 @@ from settlepoint import (
     trade_charging,
     trade_charging_reports,
     trade_charging_strength,
+    trade_reconciliations,
 )
 from settlepoint.cli_support import Handler, call, call_negative, money
 from settlepoint.trade_charging_forecast import forecast_charge, tariff_what_if
@@ -81,7 +82,7 @@ TRADE_CHARGING_HANDLERS: dict[str, Handler] = {
         trade_adjustments.effective_charge, "partial", "code"
     ),
     "trade_charging_reconciliation_add": call_negative(
-        trade_adjustments.create_reconciliation,
+        trade_reconciliations.create_reconciliation,
         lambda r: r["partial"] or int(r["variance_cents"]) != 0,
         "actor",
         "code",
@@ -91,7 +92,7 @@ TRADE_CHARGING_HANDLERS: dict[str, Handler] = {
         trade_adjustments.list_reconciliations, "consent", "status"
     ),
     "trade_charging_reconciliation_show": call_negative(
-        trade_adjustments.get_reconciliation,
+        trade_reconciliations.get_reconciliation,
         lambda r: r["partial"] or r["status"] == "disputed",
         "code",
     ),

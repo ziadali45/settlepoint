@@ -4,7 +4,12 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import trade_adjustments, trade_charging, trade_charging_reports
+from settlepoint import (
+    trade_adjustments,
+    trade_charging,
+    trade_charging_reports,
+    trade_reconciliations,
+)
 from settlepoint.cli_parser_ops import Group, Leaf, code_leaf, plant_arg, status_filter
 
 
@@ -85,7 +90,7 @@ def register_trade_charging(sub: Any, leaf: Leaf, group: Group) -> None:
         g, "reconciliation-list", "trade_charging_reconciliation_list", "list reconciliations"
     )
     cmd.add_argument("--consent")
-    status_filter(cmd, trade_adjustments.RECONCILIATION_STATUSES)
+    status_filter(cmd, trade_reconciliations.RECONCILIATION_STATUSES)
     code_leaf(
         leaf,
         g,
@@ -100,7 +105,7 @@ def register_trade_charging(sub: Any, leaf: Leaf, group: Group) -> None:
         "trade_charging_reconciliation_transition",
         "accept, dispute or close a reconciliation (supervisor)",
     )
-    cmd.add_argument("status", choices=trade_adjustments.RECONCILIATION_STATUSES)
+    cmd.add_argument("status", choices=trade_reconciliations.RECONCILIATION_STATUSES)
     _register_reports(leaf, g)
 
 
