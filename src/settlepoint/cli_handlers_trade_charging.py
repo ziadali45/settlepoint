@@ -89,7 +89,7 @@ TRADE_CHARGING_HANDLERS: dict[str, Handler] = {
         "charge",
     ),
     "trade_charging_reconciliation_list": call(
-        trade_adjustments.list_reconciliations, "consent", "status"
+        trade_reconciliations.list_reconciliations, "consent", "status"
     ),
     "trade_charging_reconciliation_show": call_negative(
         trade_reconciliations.get_reconciliation,
@@ -97,7 +97,7 @@ TRADE_CHARGING_HANDLERS: dict[str, Handler] = {
         "code",
     ),
     "trade_charging_reconciliation_transition": call_negative(
-        trade_adjustments.transition_reconciliation,
+        trade_reconciliations.transition_reconciliation,
         lambda r: r["status"] == "disputed",
         "actor",
         "code",

@@ -118,3 +118,34 @@ def get_reconciliation(store: Store, code: str) -> Row:
     return _dress_reconciliation(
         store.fetch_code("charge_reconciliations", "charge reconciliation", code)
     )
+
+
+def list_reconciliations(
+    store: Store, consent_code: str | None = None, status: str | None = None
+) -> list[Row]:
+    filters = specs.code_status_filters(
+        "consent_code", consent_code, "consent", status, RECONCILIATION_STATUSES
+    )
+    rows = store.list_rows("charge_reconciliations", "period_start, code", filters)
+    return [_dress_reconciliation(row) for row in rows]
+
+
+def transition_reconciliation(store: Store, actor: str | None, code: str, status: str) -> Row:
+    actor = require_actor(actor)
+    status = specs.require_choice(status, RECONCILIATION_STATUSES, "status")
+    with store.transaction():
+        row = get_reconciliation(store, code)
+        specs.require_transition(
+            "charge reconciliation", RECONCILIATION_TRANSITIONS, str(row["status"]), status
+        )
+        store.execute(
+            "UPDATE charge_reconciliations SET status = ? WHERE code = ?", (status, row["code"])
+        )
+        store.audit(
+            actor,
+            "reconciliation_transition",
+            "trade_consent",
+            str(row["consent_code"]),
+            f"{row['code']} {row['status']}->{status}",
+        )
+    return get_reconciliation(store, code)

@@ -269,15 +269,19 @@ def test_reconciliation_freezes_variance(store: Store, consent: dict[str, object
     with pytest.raises(DomainError) as excinfo:
         trade_reconciliations.create_reconciliation(store, ACTOR, "REC2", "CH1")
     assert excinfo.value.code == "duplicate"
-    disputed = trade_adjustments.transition_reconciliation(store, SUPERVISOR, "REC1", "disputed")
+    disputed = trade_reconciliations.transition_reconciliation(
+        store, SUPERVISOR, "REC1", "disputed"
+    )
     assert disputed["status"] == "disputed"
-    accepted = trade_adjustments.transition_reconciliation(store, SUPERVISOR, "REC1", "accepted")
+    accepted = trade_reconciliations.transition_reconciliation(
+        store, SUPERVISOR, "REC1", "accepted"
+    )
     assert accepted["status"] == "accepted"
-    closed = trade_adjustments.transition_reconciliation(store, SUPERVISOR, "REC1", "closed")
+    closed = trade_reconciliations.transition_reconciliation(store, SUPERVISOR, "REC1", "closed")
     assert closed["status"] == "closed"
-    assert [r["code"] for r in trade_adjustments.list_reconciliations(store, "TE1")] == ["REC1"]
+    assert [r["code"] for r in trade_reconciliations.list_reconciliations(store, "TE1")] == ["REC1"]
     with pytest.raises(DomainError) as excinfo:
-        trade_adjustments.transition_reconciliation(store, SUPERVISOR, "REC1", "open")
+        trade_reconciliations.transition_reconciliation(store, SUPERVISOR, "REC1", "open")
     assert excinfo.value.code == "invalid_transition"
 
 

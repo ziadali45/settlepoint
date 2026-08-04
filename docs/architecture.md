@@ -152,7 +152,8 @@ and `requirements-build.lock`.
      persisted charge lifecycle in `charging_charges`),
      sampling campaigns (`trade_charging`), strength profiles and
      charging summary (`trade_charging_strength`),
-     adjustment notes and reconciliations (`trade_adjustments`),
+     adjustment notes (`trade_adjustments`), estimated-versus-
+     actual reconciliations (`trade_reconciliations`),
      forecasts and tariff what-ifs (`trade_charging_forecast`),
      tariff comparisons, arrears, trend, watchlist and
      statements (`trade_charging_reports`); permit
