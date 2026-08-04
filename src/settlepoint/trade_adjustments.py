@@ -1,13 +1,13 @@
-"""Charge adjustment notes and estimated-versus-actual reconciliation.
+"""Charge adjustment notes against persisted charges.
 
 A persisted charge is never edited after the fact. When a meter
 is found misreading or a resample overturns the strength behind
 a bill, the correction is an adjustment note against the charge:
 drafted by one actor, approved by another, then applied, so the
 effective total is always the charge plus its applied notes and
-the trail shows who moved money and why. Reconciliation freezes
-the same comparison for a whole period: what the charge assumed
-against what the discharge record now says.
+the trail shows who moved money and why. Estimated-versus-actual
+reconciliation for a whole period lives in
+``trade_reconciliations``.
 """
 
 from __future__ import annotations
@@ -17,12 +17,6 @@ from typing import Any
 from settlepoint import charging_charges, specs
 from settlepoint.errors import duplicate, invalid, not_found
 from settlepoint.store import Store, require_actor
-from settlepoint.trade_reconciliations import (
-    RECONCILIATION_STATUSES,
-    RECONCILIATION_TRANSITIONS,
-    _dress_reconciliation,
-    get_reconciliation,
-)
 
 Row = dict[str, Any]
 ADJUSTMENT_KINDS = ("credit", "debit")
@@ -224,34 +218,3 @@ def transition_adjustment(
     result = get_adjustment(store, code)
     result["effective"] = effective_charge(store, str(result["charge_code"]))
     return result
-
-
-def list_reconciliations(
-    store: Store, consent_code: str | None = None, status: str | None = None
-) -> list[Row]:
-    filters = specs.code_status_filters(
-        "consent_code", consent_code, "consent", status, RECONCILIATION_STATUSES
-    )
-    rows = store.list_rows("charge_reconciliations", "period_start, code", filters)
-    return [_dress_reconciliation(row) for row in rows]
-
-
-def transition_reconciliation(store: Store, actor: str | None, code: str, status: str) -> Row:
-    actor = require_actor(actor)
-    status = specs.require_choice(status, RECONCILIATION_STATUSES, "status")
-    with store.transaction():
-        row = get_reconciliation(store, code)
-        specs.require_transition(
-            "charge reconciliation", RECONCILIATION_TRANSITIONS, str(row["status"]), status
-        )
-        store.execute(
-            "UPDATE charge_reconciliations SET status = ? WHERE code = ?", (status, row["code"])
-        )
-        store.audit(
-            actor,
-            "reconciliation_transition",
-            "trade_consent",
-            str(row["consent_code"]),
-            f"{row['code']} {row['status']}->{status}",
-        )
-    return get_reconciliation(store, code)
