@@ -152,7 +152,8 @@ and `requirements-build.lock`.
      persisted charge lifecycle in `charging_charges`),
      sampling campaigns (`trade_charging`), strength profiles and
      charging summary (`trade_charging_strength`),
-     adjustment notes and reconciliations (`trade_adjustments`),
+     adjustment notes (`trade_adjustments`), estimated-versus-
+     actual reconciliations (`trade_reconciliations`),
      forecasts and tariff what-ifs (`trade_charging_forecast`),
      tariff comparisons, arrears, trend, watchlist and
      statements (`trade_charging_reports`); permit
@@ -212,7 +213,8 @@ and `requirements-build.lock`.
      and the competency matrix (`training`, reporting in
      `training_reports`), grit
      channel/classifier/washer capture and washing quality
-     (`grit`), return liquor ammonia load and balancing
+     (`grit`, summary/trend/compare/capacity reporting in
+     `grit_reports`), return liquor ammonia load and balancing
      (`return_liquors`), receiving-water quality monitoring with
      dated site limits, exceedance verdicts and
      upstream/downstream impact (`receiving`, reporting in
