@@ -1,10 +1,9 @@
-"""Tanker scheduling for sludge out and chemical deliveries in.
+"""Tanker register and fleet summary.
 
-A tanker is a finite daily resource: the jobs booked against it on
-one day may not exceed its carrying capacity, and two jobs may not
-claim overlapping time windows. Sludge jobs reference the batch they
-move and chemical jobs the chemical they deliver, so the schedule
-stays tied to the ledgers it serves instead of floating free.
+Job scheduling against daily capacity and time windows lives in
+``tanker_jobs``; this module owns the tanker register itself and
+the fleet-wide summary of volumes moved, completion rate and
+overdue planned jobs.
 """
 
 from __future__ import annotations
@@ -14,8 +13,9 @@ from typing import Any
 from settlepoint import plants, specs
 from settlepoint.errors import conflict, duplicate, invalid
 from settlepoint.store import Store, require_actor
+from settlepoint.tanker_jobs import day_plan as day_plan
 from settlepoint.tanker_jobs import get_job as get_job
-from settlepoint.tanker_jobs import list_jobs
+from settlepoint.tanker_jobs import list_jobs as list_jobs
 from settlepoint.tanker_jobs import schedule_job as schedule_job
 from settlepoint.tanker_jobs import transition_job as transition_job
 
@@ -77,47 +77,6 @@ def set_tanker_status(store: Store, actor: str | None, code: str, status: str) -
         store.execute("UPDATE tankers SET status = ? WHERE code = ?", (checked, tanker["code"]))
         store.audit(actor, "status", "tanker", str(tanker["code"]), checked)
     return get_tanker(store, code)
-
-
-def day_plan(store: Store, on_date: str) -> dict[str, Any]:
-    """Every tanker's booked load for one day, with headroom left."""
-    day = specs.parse_date(on_date, "on_date").isoformat()
-    rows = store.query_all(
-        "SELECT t.code AS tanker_code, t.name, t.capacity_m3, t.status,"
-        " COUNT(j.code) AS jobs,"
-        " COALESCE(SUM(CASE WHEN j.status IN ('planned', 'confirmed', 'in_progress')"
-        "   THEN j.volume_m3 END), 0) AS booked_m3,"
-        " COALESCE(SUM(CASE WHEN j.status = 'completed'"
-        "   THEN j.actual_volume_m3 END), 0) AS moved_m3"
-        " FROM tankers t LEFT JOIN tanker_jobs j"
-        "   ON j.tanker_code = t.code AND j.scheduled_on = ?"
-        " GROUP BY t.code ORDER BY t.code",
-        (day,),
-    )
-    jobs_by_tanker: dict[str, list[dict[str, Any]]] = {}
-    for job in list_jobs(store, on_date=day):
-        jobs_by_tanker.setdefault(str(job["tanker_code"]), []).append(job)
-    tankers = []
-    for row in rows:
-        capacity = float(row["capacity_m3"])
-        booked = float(row["booked_m3"])
-        tankers.append(
-            {
-                **row,
-                "booked_m3": round(booked, 3),
-                "moved_m3": round(float(row["moved_m3"]), 3),
-                "headroom_m3": round(capacity - booked, 3),
-                "utilisation_pct": round(100.0 * booked / capacity, 1) if capacity else None,
-                "jobs_detail": jobs_by_tanker.get(str(row["tanker_code"]), []),
-            }
-        )
-    return {
-        "on_date": day,
-        "tankers": tankers,
-        "total_booked_m3": round(sum(float(t["booked_m3"]) for t in tankers), 3),
-        "total_capacity_m3": round(sum(float(t["capacity_m3"]) for t in tankers), 3),
-        "partial": not tankers,
-    }
 
 
 def tanker_summary(
