@@ -13,11 +13,6 @@ from typing import Any
 from settlepoint import plants, specs
 from settlepoint.errors import conflict, duplicate, invalid
 from settlepoint.store import Store, require_actor
-from settlepoint.tanker_jobs import day_plan as day_plan
-from settlepoint.tanker_jobs import get_job as get_job
-from settlepoint.tanker_jobs import list_jobs as list_jobs
-from settlepoint.tanker_jobs import schedule_job as schedule_job
-from settlepoint.tanker_jobs import transition_job as transition_job
 
 
 def create_tanker(

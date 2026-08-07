@@ -173,8 +173,9 @@ and `requirements-build.lock`.
      `sludge_logistics_reports`, summary/trend/compare/watchlist in
      `sludge_logistics_summary`); energy
      meters, daily readings and kWh/m3 intensity (`energy`);
-     tanker scheduling against daily capacity and time windows
-     (`tankers`), sludge landbank nutrient loading (`landbank`),
+     tanker register and fleet summary (`tankers`), tanker job
+     scheduling against daily capacity and time windows
+     (`tanker_jobs`), sludge landbank nutrient loading (`landbank`),
      screenings and grit disposal (`screenings`), septage
      receiving (`septage`).
    - Flow-proportional dosing control checks (`dosing`); storm-event
