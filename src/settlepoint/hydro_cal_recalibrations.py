@@ -11,7 +11,7 @@ from __future__ import annotations
 from typing import Any
 
 from settlepoint import hydro_cal, queries, specs
-from settlepoint.errors import conflict, duplicate
+from settlepoint.errors import conflict, duplicate, invalid
 from settlepoint.store import Store, require_actor
 
 Row = dict[str, Any]
@@ -95,3 +95,54 @@ def list_recalibrations(
         " ORDER BY r.due_on, r.code",
         (model, model, wanted, wanted),
     )
+
+
+def set_recalibration_status(
+    store: Store,
+    actor: str | None,
+    code: str,
+    status: str,
+    *,
+    recal_completion_event_code: str | None = None,
+    recal_completed_on: str | None = None,
+) -> Row:
+    """Move a recalibration task; completion needs real evidence.
+
+    Completing requires an accepted calibration event for the
+    same model: a task closed on paperwork alone would reset the
+    recalibration clock without the model meeting any new data.
+    The completion date defaults to that event's end date.
+    """
+    actor = require_actor(actor)
+    target = specs.require_choice(status, RECAL_STATUSES, "status")
+    completed = (
+        specs.parse_date(recal_completed_on, "completed_on").isoformat()
+        if recal_completed_on
+        else None
+    )
+    with store.transaction():
+        task = get_recalibration(store, code)
+        current = str(task["status"])
+        specs.require_transition("recalibration task", RECAL_TRANSITIONS, current, target)
+        event_code: str | None = None
+        if target == "complete":
+            if not recal_completion_event_code:
+                raise invalid("completion_event_code", "required to complete a recalibration")
+            event = hydro_cal.get_event(store, recal_completion_event_code)
+            if event["model_code"] != task["model_code"]:
+                raise invalid("completion_event_code", "event belongs to a different model")
+            if event["kind"] != "calibration" or event["status"] != "accepted":
+                raise conflict("completion event must be an accepted calibration event")
+            event_code = str(event["code"])
+            completed = completed or str(event["ended_on"])
+        elif recal_completion_event_code or completed:
+            raise invalid("completion_event_code", "only completion takes an event/date")
+        store.execute(
+            "UPDATE hydro_cal_recalibrations SET status = ?,"
+            " completion_event_code = ?, completed_on = ? WHERE code = ?",
+            (target, event_code, completed, task["code"]),
+        )
+        store.audit(
+            actor, "status", "hydro_cal_recalibration", str(task["code"]), f"{current}->{target}"
+        )
+    return get_recalibration(store, str(task["code"]))
