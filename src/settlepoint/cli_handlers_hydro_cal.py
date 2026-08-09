@@ -7,6 +7,7 @@ from settlepoint import (
     hydro_cal_adjustments,
     hydro_cal_metrics,
     hydro_cal_points,
+    hydro_cal_recalibrations,
     hydro_cal_reports,
 )
 from settlepoint.cli_support import Handler, call, call_negative
@@ -107,7 +108,7 @@ HYDRO_CAL_HANDLERS: dict[str, Handler] = {
         "status",
     ),
     "hydro_cal_recalibration_add": call(
-        hydro_cal_adjustments.create_recalibration,
+        hydro_cal_recalibrations.create_recalibration,
         "actor",
         "code",
         "model",
@@ -117,11 +118,11 @@ HYDRO_CAL_HANDLERS: dict[str, Handler] = {
         recal_priority="priority",
     ),
     "hydro_cal_recalibration_list": call(
-        hydro_cal_adjustments.list_recalibrations, "model", "status"
+        hydro_cal_recalibrations.list_recalibrations, "model", "status"
     ),
-    "hydro_cal_recalibration_show": call(hydro_cal_adjustments.get_recalibration, "code"),
+    "hydro_cal_recalibration_show": call(hydro_cal_recalibrations.get_recalibration, "code"),
     "hydro_cal_recalibration_status": call_negative(
-        hydro_cal_adjustments.set_recalibration_status,
+        hydro_cal_recalibrations.set_recalibration_status,
         lambda r: r["status"] == "cancelled",
         "actor",
         "code",
