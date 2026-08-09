@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import hydro_cal, hydro_cal_adjustments, hydro_cal_points
+from settlepoint import hydro_cal, hydro_cal_adjustments, hydro_cal_points, hydro_cal_recalibrations
 from settlepoint.cli_parser_ops import Group, Leaf
 from settlepoint.cli_parser_spec import CODE, Arg, CommandGroup, command, register_group
 
@@ -108,22 +108,22 @@ _HYDRO_CAL = CommandGroup(
         CODE,
         Arg("--model", True),
         Arg("--due-on", True),
-        Arg("--reason", hydro_cal_adjustments.RECAL_REASONS, True),
+        Arg("--reason", hydro_cal_recalibrations.RECAL_REASONS, True),
         Arg("--owner", True),
-        Arg("--priority", hydro_cal_adjustments.RECAL_PRIORITIES, "normal"),
+        Arg("--priority", hydro_cal_recalibrations.RECAL_PRIORITIES, "normal"),
     ),
     command(
         "recalibration-list",
         "list recalibration tasks",
         "--model",
-        Arg("--status", hydro_cal_adjustments.RECAL_STATUSES),
+        Arg("--status", hydro_cal_recalibrations.RECAL_STATUSES),
     ),
     command("recalibration-show", "show a recalibration task", CODE),
     command(
         "recalibration-status",
         "move a recalibration task",
         CODE,
-        Arg("status", hydro_cal_adjustments.RECAL_STATUSES),
+        Arg("status", hydro_cal_recalibrations.RECAL_STATUSES),
         "--completion-event",
         "--completed-on",
     ),

@@ -121,8 +121,9 @@ and `requirements-build.lock`.
      register and events (`hydro_cal`, points and accept/void in
      `hydro_cal_points`), Nash-Sutcliffe/
      RMSE/bias metrics and confidence grading
-     (`hydro_cal_metrics`), parameter adjustments and
-     recalibration tasks (`hydro_cal_adjustments`), confidence,
+     (`hydro_cal_metrics`), parameter adjustments
+     (`hydro_cal_adjustments`), recalibration tasks
+     (`hydro_cal_recalibrations`), confidence,
      due and watchlist reporting (`hydro_cal_reports`),
      rainfall-derived inflow and
      infiltration by catchment (`rdii`, seasonal/ranking reports
