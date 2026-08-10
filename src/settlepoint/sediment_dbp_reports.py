@@ -15,6 +15,7 @@ from settlepoint import (
     cleansing_packages,
     dbp,
     dbp_investigations,
+    dbp_reports,
     network,
     plants,
     ranking,
@@ -256,7 +257,7 @@ def dbp_watchlist(store: Store, as_of: str | None = None) -> Row:
     entries = []
     partial = not locations
     for location in locations:
-        average = dbp.lraa(store, str(location["code"]), reference.isoformat())
+        average = dbp_reports.lraa(store, str(location["code"]), reference.isoformat())
         partial = partial or bool(average["partial"])
         reasons = []
         for key, label in (
