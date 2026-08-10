@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from settlepoint import dbp, dbp_investigations, plants, sediment_dbp_reports
+from settlepoint import dbp, dbp_investigations, dbp_reports, plants, sediment_dbp_reports
 from settlepoint.store import Store
 from tests.conftest import ACTOR
 from tests.test_flushing import expect
@@ -62,7 +62,7 @@ def test_location_and_result_values(monitored: Store) -> None:
 
 
 def test_lraa_and_formation(monitored: Store) -> None:
-    average = dbp.lraa(monitored, "LOC1", "2025-12-31")
+    average = dbp_reports.lraa(monitored, "LOC1", "2025-12-31")
     assert [q["quarter"] for q in average["quarters"]] == [
         "2025-Q1",
         "2025-Q2",
@@ -75,18 +75,18 @@ def test_lraa_and_formation(monitored: Store) -> None:
     assert average["haa5_fraction_of_limit"] == 0.8333
     assert average["compliant"] is True
     assert average["partial"] is False
-    early = dbp.lraa(monitored, "LOC1", "2025-06-01")
+    early = dbp_reports.lraa(monitored, "LOC1", "2025-06-01")
     assert early["quarters_present"] == 2
     assert early["tthm_lraa_ug_l"] == 70.0
     assert early["partial"] is True
-    formation = dbp.formation(monitored, "NORTH", "2025-01-01", "2025-12-31")
+    formation = dbp_reports.formation(monitored, "NORTH", "2025-01-01", "2025-12-31")
     assert formation["results"] == 4
     assert formation["correlations"]["dose_mg_l"]["tthm_r"] == 1.0
     assert formation["correlations"]["toc_mg_l"]["haa5_r"] == 0.9847
     assert formation["correlations"]["temperature_c"]["tthm_r"] is None
     assert formation["strongest_tthm_driver"] == "dose_mg_l"
     assert formation["partial"] is False
-    thin = dbp.formation(monitored, "NORTH", "2025-01-01", "2025-03-31")
+    thin = dbp_reports.formation(monitored, "NORTH", "2025-01-01", "2025-03-31")
     assert thin["partial"] is True
     assert thin["correlations"]["dose_mg_l"]["tthm_r"] is None
 

@@ -6,6 +6,7 @@ from settlepoint import (
     cleansing_packages,
     dbp,
     dbp_investigations,
+    dbp_reports,
     sediment_dbp_reports,
     sediment_mgmt,
     sediment_surveys,
@@ -80,7 +81,7 @@ def test_dbp_edge_paths(store: Store, plant: dict[str, object]) -> None:
     dbp.record_result(
         store, ACTOR, "R9", "LOC9", "2026-01-01", 4.0, 2.0, 8.0, **species(100.0, 70.0)
     )
-    average = dbp.lraa(store, "LOC9", "2026-02-01")
+    average = dbp_reports.lraa(store, "LOC9", "2026-02-01")
     assert average["problems"] == ["tthm_lraa_above_limit", "haa5_lraa_above_limit"]
     assert average["compliant"] is False
     dbp.create_location(store, ACTOR, "LOC2", "NORTH", "New tap", "distribution", 90)
