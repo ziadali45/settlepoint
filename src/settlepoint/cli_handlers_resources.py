@@ -17,6 +17,7 @@ from settlepoint import (
     purchasing,
     sludge,
     specs,
+    tanker_jobs,
     tankers,
     trade,
 )
@@ -240,7 +241,7 @@ RESOURCE_HANDLERS: dict[str, Handler] = {
     "tanker_list": call(tankers.list_tankers, "status"),
     "tanker_status": call(tankers.set_tanker_status, "actor", "code", "status"),
     "tanker_schedule": call(
-        tankers.schedule_job,
+        tanker_jobs.schedule_job,
         "actor",
         "code",
         "tanker",
@@ -255,16 +256,16 @@ RESOURCE_HANDLERS: dict[str, Handler] = {
         destination="destination",
         note="note",
     ),
-    "tanker_jobs": call(tankers.list_jobs, "tanker", "plant", "status", "on_date"),
+    "tanker_jobs": call(tanker_jobs.list_jobs, "tanker", "plant", "status", "on_date"),
     "tanker_transition": call(
-        tankers.transition_job,
+        tanker_jobs.transition_job,
         "actor",
         "code",
         "status",
         actual_volume_m3="actual_volume_m3",
         completed_on="completed_on",
     ),
-    "tanker_day_plan": call_negative(tankers.day_plan, "partial", "on_date"),
+    "tanker_day_plan": call_negative(tanker_jobs.day_plan, "partial", "on_date"),
     "tanker_summary": call_negative(
         tankers.tanker_summary,
         lambda r: r["overdue"] > 0 or r["partial"],

@@ -6,7 +6,7 @@ from collections.abc import Callable
 
 import pytest
 
-from settlepoint import chemicals, sludge, tankers
+from settlepoint import chemicals, sludge, tanker_jobs, tankers
 from settlepoint.errors import DomainError
 from settlepoint.store import Store
 from tests.conftest import ACTOR, CliRunner
@@ -36,7 +36,7 @@ def test_tanker_register_validation(store: Store, fleet: None) -> None:
 
 
 def test_schedule_sludge_and_chemical_jobs(store: Store, fleet: None) -> None:
-    job = tankers.schedule_job(
+    job = tanker_jobs.schedule_job(
         store,
         ACTOR,
         "J1",
@@ -52,7 +52,7 @@ def test_schedule_sludge_and_chemical_jobs(store: Store, fleet: None) -> None:
     )
     assert job["status"] == "planned"
     assert job["sludge_batch_code"] == "SB1"
-    delivery = tankers.schedule_job(
+    delivery = tanker_jobs.schedule_job(
         store,
         ACTOR,
         "J2",
@@ -66,12 +66,12 @@ def test_schedule_sludge_and_chemical_jobs(store: Store, fleet: None) -> None:
         chemical_code="FECL3",
     )
     assert delivery["chemical_code"] == "FECL3"
-    assert [j["code"] for j in tankers.list_jobs(store, on_date="2026-03-05")] == ["J1", "J2"]
-    assert len(tankers.list_jobs(store, plant_code="NORTH", status="planned")) == 2
+    assert [j["code"] for j in tanker_jobs.list_jobs(store, on_date="2026-03-05")] == ["J1", "J2"]
+    assert len(tanker_jobs.list_jobs(store, plant_code="NORTH", status="planned")) == 2
 
 
 def test_schedule_rejects_over_capacity_and_overlap(store: Store, fleet: None) -> None:
-    tankers.schedule_job(
+    tanker_jobs.schedule_job(
         store,
         ACTOR,
         "J1",
@@ -84,7 +84,7 @@ def test_schedule_rejects_over_capacity_and_overlap(store: Store, fleet: None) -
         window_end="09:00",
     )
     with pytest.raises(DomainError, match="does not fit"):
-        tankers.schedule_job(
+        tanker_jobs.schedule_job(
             store,
             ACTOR,
             "J2",
@@ -97,7 +97,7 @@ def test_schedule_rejects_over_capacity_and_overlap(store: Store, fleet: None) -
             window_end="10:00",
         )
     with pytest.raises(DomainError, match="overlaps job J1"):
-        tankers.schedule_job(
+        tanker_jobs.schedule_job(
             store,
             ACTOR,
             "J3",
@@ -110,17 +110,21 @@ def test_schedule_rejects_over_capacity_and_overlap(store: Store, fleet: None) -
             window_end="09:30",
         )
     # The same load fits the next day.
-    tankers.schedule_job(store, ACTOR, "J4", "TK2", "NORTH", "washwater", "2026-03-06", 4.0)
-    assert tankers.get_job(store, "J4")["volume_m3"] == 4.0
+    tanker_jobs.schedule_job(store, ACTOR, "J4", "TK2", "NORTH", "washwater", "2026-03-06", 4.0)
+    assert tanker_jobs.get_job(store, "J4")["volume_m3"] == 4.0
 
 
 def test_schedule_requires_kind_reference(store: Store, fleet: None) -> None:
     with pytest.raises(DomainError, match="must name its batch"):
-        tankers.schedule_job(store, ACTOR, "J1", "TK1", "NORTH", "sludge_out", "2026-03-05", 5.0)
+        tanker_jobs.schedule_job(
+            store, ACTOR, "J1", "TK1", "NORTH", "sludge_out", "2026-03-05", 5.0
+        )
     with pytest.raises(DomainError, match="must name its chemical"):
-        tankers.schedule_job(store, ACTOR, "J1", "TK1", "NORTH", "chemical_in", "2026-03-05", 5.0)
+        tanker_jobs.schedule_job(
+            store, ACTOR, "J1", "TK1", "NORTH", "chemical_in", "2026-03-05", 5.0
+        )
     with pytest.raises(DomainError):
-        tankers.schedule_job(
+        tanker_jobs.schedule_job(
             store,
             ACTOR,
             "J1",
@@ -132,7 +136,7 @@ def test_schedule_requires_kind_reference(store: Store, fleet: None) -> None:
             sludge_batch_code="NOPE",
         )
     with pytest.raises(DomainError, match="window_end"):
-        tankers.schedule_job(
+        tanker_jobs.schedule_job(
             store,
             ACTOR,
             "J1",
@@ -145,13 +149,13 @@ def test_schedule_requires_kind_reference(store: Store, fleet: None) -> None:
             window_end="09:00",
         )
     with pytest.raises(DomainError, match="HH:MM"):
-        tankers.schedule_job(
+        tanker_jobs.schedule_job(
             store, ACTOR, "J1", "TK1", "NORTH", "washwater", "2026-03-05", 5.0, window_start="8am"
         )
 
 
 def _book(store: Store, code: str, day: str, volume: float) -> None:
-    tankers.schedule_job(
+    tanker_jobs.schedule_job(
         store, ACTOR, code, "TK1", "NORTH", "sludge_out", day, volume, sludge_batch_code="SB1"
     )
 
@@ -159,27 +163,27 @@ def _book(store: Store, code: str, day: str, volume: float) -> None:
 def test_job_lifecycle_and_completion_volume(store: Store, fleet: None) -> None:
     _book(store, "J1", "2026-03-05", 20.0)
     with pytest.raises(DomainError):
-        tankers.transition_job(store, ACTOR, "J1", "completed", actual_volume_m3=19.0)
-    tankers.transition_job(store, ACTOR, "J1", "confirmed")
-    tankers.transition_job(store, ACTOR, "J1", "in_progress")
+        tanker_jobs.transition_job(store, ACTOR, "J1", "completed", actual_volume_m3=19.0)
+    tanker_jobs.transition_job(store, ACTOR, "J1", "confirmed")
+    tanker_jobs.transition_job(store, ACTOR, "J1", "in_progress")
     with pytest.raises(DomainError, match="must record"):
-        tankers.transition_job(store, ACTOR, "J1", "completed")
+        tanker_jobs.transition_job(store, ACTOR, "J1", "completed")
     with pytest.raises(DomainError, match="capacity"):
-        tankers.transition_job(store, ACTOR, "J1", "completed", actual_volume_m3=31.0)
-    done = tankers.transition_job(
+        tanker_jobs.transition_job(store, ACTOR, "J1", "completed", actual_volume_m3=31.0)
+    done = tanker_jobs.transition_job(
         store, ACTOR, "J1", "completed", actual_volume_m3=19.5, completed_on="2026-03-06"
     )
     assert done["actual_volume_m3"] == 19.5
     assert done["completed_on"] == "2026-03-06"
     with pytest.raises(DomainError):
-        tankers.transition_job(store, ACTOR, "J1", "planned")
+        tanker_jobs.transition_job(store, ACTOR, "J1", "planned")
 
 
 def test_tanker_status_blocked_by_open_jobs(store: Store, fleet: None) -> None:
     _book(store, "J1", "2026-03-05", 10.0)
     with pytest.raises(DomainError, match="open jobs"):
         tankers.set_tanker_status(store, ACTOR, "TK1", "maintenance")
-    tankers.transition_job(store, ACTOR, "J1", "cancelled")
+    tanker_jobs.transition_job(store, ACTOR, "J1", "cancelled")
     assert tankers.set_tanker_status(store, ACTOR, "TK1", "maintenance")["status"] == "maintenance"
     with pytest.raises(DomainError, match="not available"):
         _book(store, "J2", "2026-03-07", 5.0)
@@ -188,7 +192,7 @@ def test_tanker_status_blocked_by_open_jobs(store: Store, fleet: None) -> None:
 
 
 def test_day_plan_headroom_and_utilisation(store: Store, fleet: None) -> None:
-    tankers.schedule_job(
+    tanker_jobs.schedule_job(
         store,
         ACTOR,
         "J1",
@@ -201,7 +205,7 @@ def test_day_plan_headroom_and_utilisation(store: Store, fleet: None) -> None:
         window_end="10:00",
         sludge_batch_code="SB1",
     )
-    tankers.schedule_job(
+    tanker_jobs.schedule_job(
         store,
         ACTOR,
         "J2",
@@ -213,7 +217,7 @@ def test_day_plan_headroom_and_utilisation(store: Store, fleet: None) -> None:
         window_start="06:00",
         window_end="08:00",
     )
-    plan = tankers.day_plan(store, "2026-03-05")
+    plan = tanker_jobs.day_plan(store, "2026-03-05")
     by_code = {t["tanker_code"]: t for t in plan["tankers"]}
     assert by_code["TK1"]["booked_m3"] == 20.0
     assert by_code["TK1"]["headroom_m3"] == 10.0
@@ -223,7 +227,7 @@ def test_day_plan_headroom_and_utilisation(store: Store, fleet: None) -> None:
     assert plan["total_booked_m3"] == 26.0
     assert plan["total_capacity_m3"] == 42.0
     assert plan["partial"] is False
-    empty = tankers.day_plan(store, "2026-03-09")
+    empty = tanker_jobs.day_plan(store, "2026-03-09")
     assert empty["total_booked_m3"] == 0.0
 
 
@@ -231,10 +235,10 @@ def test_summary_overdue_and_completion_rate(store: Store, fleet: None) -> None:
     _book(store, "J1", "2026-03-01", 10.0)
     _book(store, "J2", "2026-03-02", 10.0)
     _book(store, "J3", "2026-03-20", 10.0)
-    tankers.transition_job(store, ACTOR, "J1", "confirmed")
-    tankers.transition_job(store, ACTOR, "J1", "in_progress")
-    tankers.transition_job(store, ACTOR, "J1", "completed", actual_volume_m3=9.0)
-    tankers.transition_job(store, ACTOR, "J3", "cancelled")
+    tanker_jobs.transition_job(store, ACTOR, "J1", "confirmed")
+    tanker_jobs.transition_job(store, ACTOR, "J1", "in_progress")
+    tanker_jobs.transition_job(store, ACTOR, "J1", "completed", actual_volume_m3=9.0)
+    tanker_jobs.transition_job(store, ACTOR, "J3", "cancelled")
     summary = tankers.tanker_summary(store, as_of="2026-03-10")
     assert summary["jobs"] == 3
     assert summary["completed"] == 1

@@ -8,6 +8,7 @@ from settlepoint import (
     hydro_cal,
     hydro_cal_adjustments,
     hydro_cal_points,
+    hydro_cal_recalibrations,
     hydro_cal_reports,
     network,
 )
@@ -177,24 +178,26 @@ def test_adjustment_apply_updates_register(store: Store, catchment: Row) -> None
 def test_recalibration_task_needs_accepted_calibration(store: Store, catchment: Row) -> None:
     seed_model(store)
     seed_event(store, code="CAL1", started="2026-02-01")
-    task = hydro_cal_adjustments.create_recalibration(
+    task = hydro_cal_recalibrations.create_recalibration(
         store, ACTOR, "REC1", "M1", "2027-02-01", "interval", "sam", recal_priority="high"
     )
     assert task["status"] == "open"
     with pytest.raises(DomainError) as no_evidence:
-        hydro_cal_adjustments.set_recalibration_status(store, ACTOR, "REC1", "complete")
+        hydro_cal_recalibrations.set_recalibration_status(store, ACTOR, "REC1", "complete")
     assert no_evidence.value.code == "invalid_input"
     seed_event(store, code="VER1", kind="verification", started="2026-03-01")
     with pytest.raises(DomainError) as wrong_kind:
-        hydro_cal_adjustments.set_recalibration_status(
+        hydro_cal_recalibrations.set_recalibration_status(
             store, ACTOR, "REC1", "complete", recal_completion_event_code="VER1"
         )
     assert wrong_kind.value.code == "conflict"
-    done = hydro_cal_adjustments.set_recalibration_status(
+    done = hydro_cal_recalibrations.set_recalibration_status(
         store, ACTOR, "REC1", "complete", recal_completion_event_code="CAL1"
     )
     assert done["completed_on"] == "2026-02-01"
-    assert hydro_cal_adjustments.list_recalibrations(store, status="complete")[0]["code"] == "REC1"
+    assert hydro_cal_recalibrations.list_recalibrations(store, status="complete")[0]["code"] == (
+        "REC1"
+    )
 
 
 def test_confidence_provisional_then_verified(store: Store, catchment: Row) -> None:
