@@ -9,6 +9,7 @@ from settlepoint import (
     hydro_cal_adjustments,
     hydro_cal_metrics,
     hydro_cal_points,
+    hydro_cal_recalibrations,
     hydro_cal_reports,
     network,
 )
@@ -254,34 +255,34 @@ def test_recalibration_refusals(store: Store, catchment: Row) -> None:
     seed_model(store, code="M2", version="v2")
     seed_event(store, code="CAL1")
     seed_event(store, code="OTHER", model="M2", started="2026-02-02")
-    task = hydro_cal_adjustments.create_recalibration(
+    task = hydro_cal_recalibrations.create_recalibration(
         store, ACTOR, "REC1", "M1", "2026-05-01", "interval", "sam"
     )
     assert task["status"] == "open"
     with pytest.raises(DomainError) as duplicate_code:
-        hydro_cal_adjustments.create_recalibration(
+        hydro_cal_recalibrations.create_recalibration(
             store, ACTOR, "REC1", "M1", "2026-06-01", "interval", "sam"
         )
     assert duplicate_code.value.code == "duplicate"
     with pytest.raises(DomainError) as wrong_model:
-        hydro_cal_adjustments.set_recalibration_status(
+        hydro_cal_recalibrations.set_recalibration_status(
             store, ACTOR, "REC1", "complete", recal_completion_event_code="OTHER"
         )
     assert wrong_model.value.code == "invalid_input"
     assert "different model" in str(wrong_model.value)
     # Only completion may carry an event or a completion date.
     with pytest.raises(DomainError) as early_date:
-        hydro_cal_adjustments.set_recalibration_status(
+        hydro_cal_recalibrations.set_recalibration_status(
             store, ACTOR, "REC1", "scheduled", recal_completed_on="2026-05-02"
         )
     assert early_date.value.code == "invalid_input"
     assert "only completion" in str(early_date.value)
-    scheduled = hydro_cal_adjustments.set_recalibration_status(store, ACTOR, "REC1", "scheduled")
+    scheduled = hydro_cal_recalibrations.set_recalibration_status(store, ACTOR, "REC1", "scheduled")
     assert scheduled["status"] == "scheduled"
     assert scheduled["completed_on"] is None
     hydro_cal.set_model_status(store, ACTOR, "M2", "retired")
     with pytest.raises(DomainError) as retired:
-        hydro_cal_adjustments.create_recalibration(
+        hydro_cal_recalibrations.create_recalibration(
             store, ACTOR, "REC2", "M2", "2026-06-01", "interval", "sam"
         )
     assert retired.value.code == "conflict"
@@ -313,7 +314,7 @@ def test_confidence_verification_collapse_and_overdue_task(store: Store, catchme
     seed_event(store, code="CAL1")
     # Verification modelled at double the observed flow throughout.
     seed_event(store, code="VER1", kind="verification", series=BAD, started="2026-03-01")
-    hydro_cal_adjustments.create_recalibration(
+    hydro_cal_recalibrations.create_recalibration(
         store, ACTOR, "REC1", "M1", "2026-05-01", "verification_failure", "sam"
     )
     confidence = hydro_cal_reports.model_confidence(store, "M1", "2026-06-01")
