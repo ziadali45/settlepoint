@@ -8,7 +8,13 @@ flagged partial.
 
 from __future__ import annotations
 
-from settlepoint import carbon_factors, carbon_ledger, carbon_planning, carbon_reports
+from settlepoint import (
+    carbon_factors,
+    carbon_ledger,
+    carbon_planning,
+    carbon_projects,
+    carbon_reports,
+)
 from settlepoint.cli_support import Handler, call, call_negative
 
 CARBON_ACCOUNTING_HANDLERS: dict[str, Handler] = {
@@ -66,7 +72,7 @@ CARBON_ACCOUNTING_HANDLERS: dict[str, Handler] = {
         as_of="as_of",
     ),
     "carbon_acct_project_add": call(
-        carbon_planning.create_project,
+        carbon_projects.create_project,
         "actor",
         "code",
         "plant",
@@ -77,8 +83,8 @@ CARBON_ACCOUNTING_HANDLERS: dict[str, Handler] = {
         project_expected_saving_per_year="expected_saving_per_year",
         project_starts_on="starts_on",
     ),
-    "carbon_acct_project_list": call(carbon_planning.list_projects, "plant", "status", "category"),
-    "carbon_acct_project_show": call(carbon_planning.get_project, "code"),
+    "carbon_acct_project_list": call(carbon_projects.list_projects, "plant", "status", "category"),
+    "carbon_acct_project_show": call(carbon_projects.get_project, "code"),
     "carbon_acct_project_status": call_negative(
         carbon_planning.set_project_status,
         lambda r: r["status"] == "cancelled",

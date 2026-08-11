@@ -13,6 +13,7 @@ from settlepoint import (
     carbon_factors,
     carbon_ledger,
     carbon_planning,
+    carbon_projects,
     carbon_reports,
     chemicals,
     csv_export,
@@ -110,7 +111,7 @@ def test_budget_lifecycle_and_uniqueness(store: Store, plant: dict[str, object])
 
 
 def test_project_payback_and_realised_savings(store: Store, plant: dict[str, object]) -> None:
-    project = carbon_planning.create_project(
+    project = carbon_projects.create_project(
         store,
         ACTOR,
         "AB1",
@@ -136,11 +137,11 @@ def test_project_payback_and_realised_savings(store: Store, plant: dict[str, obj
     assert saving["realised_vs_expected_pct"] == 90.0
     with pytest.raises(DomainError):
         carbon_planning.record_saving(store, ACTOR, "SAV2", "AB1", "2026-03", 100.0)
-    shown = carbon_planning.get_project(store, "AB1")
+    shown = carbon_projects.get_project(store, "AB1")
     assert (shown["realised_kg"], shown["realised_saving_cents"]) == (900.0, 25000)
     assert shown["capex_recovered_pct"] == 2.1
     assert len(carbon_planning.list_savings(store, "AB1")) == 1
-    assert [p["code"] for p in carbon_planning.list_projects(store, "NORTH")] == ["AB1"]
+    assert [p["code"] for p in carbon_projects.list_projects(store, "NORTH")] == ["AB1"]
     with pytest.raises(DomainError):
         carbon_planning.set_project_status(store, ACTOR, "AB1", "complete")
     done = carbon_planning.set_project_status(
@@ -438,7 +439,7 @@ def test_factor_and_ledger_edge_cases(store: Store, seeded: None) -> None:
 
 
 def test_planning_and_report_edge_cases(store: Store, seeded: None) -> None:
-    carbon_planning.create_project(
+    carbon_projects.create_project(
         store,
         ACTOR,
         "AB1",
