@@ -280,7 +280,8 @@ and `requirements-build.lock`.
      `storm_compliance_reports`, trends and comparisons in
      `storm_compliance_trends`), carbon accounting depth:
      versioned emission factors (`carbon_factors`), annual
-     budgets and abatement projects (`carbon_planning`),
+     budgets and realised savings (`carbon_planning`), abatement
+     projects (`carbon_projects`),
      scope-split measurement and the frozen monthly ledger
      (`carbon_ledger`), variance, comparison and watchlist
      reporting (`carbon_reports`), sewer sediment survey
@@ -288,10 +289,10 @@ and `requirements-build.lock`.
      prioritisation (`sediment_mgmt`, surveys in
      `sediment_surveys`, cleansing packages with
      before/after verification in `cleansing_packages`), and
-     disinfection byproduct species results, locational running
-     annual averages, formation correlation and exceedance
-     investigations (`dbp`, investigations in
-     `dbp_investigations`), with summary/trend/compare/watchlist
+     disinfection byproduct species results (`dbp`), locational
+     running annual averages and formation correlation
+     (`dbp_reports`), and exceedance investigations
+     (`dbp_investigations`), with summary/trend/compare/watchlist
      reporting for both in `sediment_dbp_reports`, and
      whole-effluent toxicity programmes (`toxicity`), tests and
      dilution series (`toxicity_tests`), LC50/EC50 interpolation, NOEC/LOEC
