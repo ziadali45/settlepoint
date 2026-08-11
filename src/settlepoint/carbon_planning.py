@@ -1,13 +1,11 @@
-"""Carbon budgets and the abatement project register.
+"""Carbon budgets and realised abatement savings.
 
 A budget is one plant's ceiling for one calendar year, optionally
 against a stated baseline year figure so the reduction ambition is
-explicit rather than implied. An abatement project states what it
-costs, what it should save each year in kilograms and cents, and
-then collects realised monthly savings once it is running; payback
-is computed from those stated figures, never from a hidden price
-of carbon. Variance against actual emissions lives in
-``carbon_ledger``, which owns the measured side.
+explicit rather than implied. The abatement project register lives
+in ``carbon_projects``; once a project is running it collects
+realised monthly savings here. Variance against actual emissions
+lives in ``carbon_ledger``, which owns the measured side.
 """
 
 from __future__ import annotations
@@ -15,7 +13,6 @@ from __future__ import annotations
 from typing import Any
 
 from settlepoint import entities, specs
-from settlepoint.carbon_projects import PROJECT_STATUSES, PROJECT_TRANSITIONS, get_project
 from settlepoint.errors import conflict, duplicate, invalid
 from settlepoint.store import Store, require_actor
 
@@ -105,47 +102,6 @@ def list_budgets(
 set_budget_status = entities.status_setter(
     BUDGET_REGISTRY, BUDGET_TRANSITIONS, BUDGET_STATUSES, get_budget
 )
-
-
-def set_project_status(
-    store: Store,
-    actor: str | None,
-    code: str,
-    status: str,
-    *,
-    project_completed_on: str | None = None,
-) -> Row:
-    """Move a project through its lifecycle; completion needs a date."""
-    actor = require_actor(actor)
-    target = specs.require_choice(status, PROJECT_STATUSES, "status")
-    completed = (
-        specs.parse_date(project_completed_on, "completed_on") if project_completed_on else None
-    )
-    if target == "complete" and completed is None:
-        raise invalid("completed_on", "required when completing a project")
-    if target != "complete" and completed is not None:
-        raise invalid("completed_on", "only stated on completion")
-    with store.transaction():
-        project = store.fetch_code("abatement_projects", "abatement project", code)
-        specs.require_transition(
-            "abatement project", PROJECT_TRANSITIONS, str(project["status"]), target
-        )
-        if (
-            completed is not None
-            and project["starts_on"]
-            and completed.isoformat() < str(project["starts_on"])
-        ):
-            raise invalid("completed_on", "must not precede starts_on")
-        store.execute(
-            "UPDATE abatement_projects SET status = ?, completed_on = ? WHERE code = ?",
-            (
-                target,
-                completed.isoformat() if completed else project["completed_on"],
-                project["code"],
-            ),
-        )
-        store.audit(actor, "status", "abatement_project", str(project["code"]), target)
-    return get_project(store, str(project["code"]))
 
 
 def parse_month(value: str, field: str = "month") -> str:

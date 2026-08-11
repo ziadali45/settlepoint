@@ -86,7 +86,7 @@ CARBON_ACCOUNTING_HANDLERS: dict[str, Handler] = {
     "carbon_acct_project_list": call(carbon_projects.list_projects, "plant", "status", "category"),
     "carbon_acct_project_show": call(carbon_projects.get_project, "code"),
     "carbon_acct_project_status": call_negative(
-        carbon_planning.set_project_status,
+        carbon_projects.set_project_status,
         lambda r: r["status"] == "cancelled",
         "actor",
         "code",

@@ -128,8 +128,8 @@ def test_project_payback_and_realised_savings(store: Store, plant: dict[str, obj
     with pytest.raises(DomainError) as early:
         carbon_planning.record_saving(store, ACTOR, "SAV1", "AB1", "2026-03", 900.0)
     assert early.value.code == "conflict"
-    carbon_planning.set_project_status(store, ACTOR, "AB1", "approved")
-    carbon_planning.set_project_status(store, ACTOR, "AB1", "in_progress")
+    carbon_projects.set_project_status(store, ACTOR, "AB1", "approved")
+    carbon_projects.set_project_status(store, ACTOR, "AB1", "in_progress")
     saving = carbon_planning.record_saving(
         store, ACTOR, "SAV1", "AB1", "2026-03", 900.0, saving_amount="250.00"
     )
@@ -143,8 +143,8 @@ def test_project_payback_and_realised_savings(store: Store, plant: dict[str, obj
     assert len(carbon_planning.list_savings(store, "AB1")) == 1
     assert [p["code"] for p in carbon_projects.list_projects(store, "NORTH")] == ["AB1"]
     with pytest.raises(DomainError):
-        carbon_planning.set_project_status(store, ACTOR, "AB1", "complete")
-    done = carbon_planning.set_project_status(
+        carbon_projects.set_project_status(store, ACTOR, "AB1", "complete")
+    done = carbon_projects.set_project_status(
         store, ACTOR, "AB1", "complete", project_completed_on="2026-06-30"
     )
     assert done["completed_on"] == "2026-06-30"
@@ -450,13 +450,13 @@ def test_planning_and_report_edge_cases(store: Store, seeded: None) -> None:
         project_starts_on="2026-02-01",
     )
     with pytest.raises(DomainError):
-        carbon_planning.set_project_status(
+        carbon_projects.set_project_status(
             store, ACTOR, "AB1", "approved", project_completed_on="2026-03-01"
         )
-    carbon_planning.set_project_status(store, ACTOR, "AB1", "approved")
-    carbon_planning.set_project_status(store, ACTOR, "AB1", "in_progress")
+    carbon_projects.set_project_status(store, ACTOR, "AB1", "approved")
+    carbon_projects.set_project_status(store, ACTOR, "AB1", "in_progress")
     with pytest.raises(DomainError):
-        carbon_planning.set_project_status(
+        carbon_projects.set_project_status(
             store, ACTOR, "AB1", "complete", project_completed_on="2026-01-01"
         )
     with pytest.raises(DomainError):

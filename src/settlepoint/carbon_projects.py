@@ -1,10 +1,17 @@
-"""Abatement project register; budgets/savings live in ``carbon_planning``."""
+"""Abatement project register for carbon accounting.
+
+A project states what it costs and what it should save each year
+in kilograms and cents; payback is computed from those stated
+figures, never from a hidden price of carbon. Budgets and
+realised monthly savings live in ``carbon_planning``.
+"""
 
 from __future__ import annotations
 
 from typing import Any
 
 from settlepoint import entities, specs
+from settlepoint.errors import invalid
 from settlepoint.store import Store, require_actor
 
 Row = dict[str, Any]
@@ -126,3 +133,44 @@ def list_projects(
         }
         dressed.append(_dress_project(row, totals))
     return dressed
+
+
+def set_project_status(
+    store: Store,
+    actor: str | None,
+    code: str,
+    status: str,
+    *,
+    project_completed_on: str | None = None,
+) -> Row:
+    """Move a project through its lifecycle; completion needs a date."""
+    actor = require_actor(actor)
+    target = specs.require_choice(status, PROJECT_STATUSES, "status")
+    completed = (
+        specs.parse_date(project_completed_on, "completed_on") if project_completed_on else None
+    )
+    if target == "complete" and completed is None:
+        raise invalid("completed_on", "required when completing a project")
+    if target != "complete" and completed is not None:
+        raise invalid("completed_on", "only stated on completion")
+    with store.transaction():
+        project = store.fetch_code("abatement_projects", "abatement project", code)
+        specs.require_transition(
+            "abatement project", PROJECT_TRANSITIONS, str(project["status"]), target
+        )
+        if (
+            completed is not None
+            and project["starts_on"]
+            and completed.isoformat() < str(project["starts_on"])
+        ):
+            raise invalid("completed_on", "must not precede starts_on")
+        store.execute(
+            "UPDATE abatement_projects SET status = ?, completed_on = ? WHERE code = ?",
+            (
+                target,
+                completed.isoformat() if completed else project["completed_on"],
+                project["code"],
+            ),
+        )
+        store.audit(actor, "status", "abatement_project", str(project["code"]), target)
+    return get_project(store, str(project["code"]))
