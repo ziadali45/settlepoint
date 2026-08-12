@@ -6,6 +6,7 @@ from settlepoint import (
     cleansing_packages,
     dbp,
     dbp_investigations,
+    dbp_reports,
     sediment_dbp_reports,
     sediment_mgmt,
     sediment_surveys,
@@ -153,9 +154,9 @@ SEDIMENT_DBP_HANDLERS.update(
         ),
         "dbp_result_list": call(dbp.list_results, "location", "plant", "since", "until"),
         "dbp_lraa": call_negative(
-            dbp.lraa, lambda r: r["partial"] or not r["compliant"], "location", "as_of"
+            dbp_reports.lraa, lambda r: r["partial"] or not r["compliant"], "location", "as_of"
         ),
-        "dbp_formation": call_negative(dbp.formation, "partial", "plant", "since", "until"),
+        "dbp_formation": call_negative(dbp_reports.formation, "partial", "plant", "since", "until"),
         "dbp_investigation_add": call(
             dbp_investigations.create_investigation,
             "actor",
