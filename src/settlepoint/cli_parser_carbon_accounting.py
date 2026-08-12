@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import carbon_factors, carbon_ledger, carbon_planning
+from settlepoint import carbon_factors, carbon_ledger, carbon_planning, carbon_projects
 from settlepoint.cli_parser_ops import Group, Leaf
 from settlepoint.cli_parser_spec import (
     AS_OF,
@@ -101,7 +101,7 @@ _PROJECT_AND_SAVING = (
         CODE,
         PLANT_REQUIRED,
         Arg("--name", True),
-        Arg("--category", carbon_planning.PROJECT_CATEGORIES, True),
+        Arg("--category", carbon_projects.PROJECT_CATEGORIES, True),
         Arg("--expected-kg-per-year", float, True),
         Arg("--capex", "0"),
         Arg("--expected-saving-per-year", "0"),
@@ -112,8 +112,8 @@ _PROJECT_AND_SAVING = (
         "carbon_acct_project_list",
         "list abatement projects",
         PLANT,
-        Arg("--status", carbon_planning.PROJECT_STATUSES),
-        Arg("--category", carbon_planning.PROJECT_CATEGORIES),
+        Arg("--status", carbon_projects.PROJECT_STATUSES),
+        Arg("--category", carbon_projects.PROJECT_CATEGORIES),
     ),
     Command("project-show", "carbon_acct_project_show", "show an abatement project", CODE),
     Command(
@@ -121,7 +121,7 @@ _PROJECT_AND_SAVING = (
         "carbon_acct_project_status",
         "change project status",
         CODE,
-        Arg("status", carbon_planning.PROJECT_STATUSES),
+        Arg("status", carbon_projects.PROJECT_STATUSES),
         "--completed-on",
     ),
     Command(
