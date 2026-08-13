@@ -10,7 +10,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import entities, specs
+from settlepoint import specs
+from settlepoint.entities import Registry, create_plant_entity
 from settlepoint.errors import invalid
 from settlepoint.store import Store, require_actor
 
@@ -31,7 +32,7 @@ PROJECT_TRANSITIONS = {
     "complete": (),
     "cancelled": (),
 }
-PROJECT_REGISTRY = entities.Registry("abatement_projects", "abatement project", "abatement_project")
+PROJECT_REGISTRY = Registry("abatement_projects", "abatement project", "abatement_project")
 
 
 def create_project(
@@ -49,7 +50,7 @@ def create_project(
 ) -> Row:
     """Register an abatement project with stated cost and savings."""
     starts = specs.parse_date(project_starts_on, "starts_on") if project_starts_on else None
-    return entities.create_plant_entity(
+    return create_plant_entity(
         store,
         require_actor(actor),
         PROJECT_REGISTRY,
