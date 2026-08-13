@@ -10,8 +10,10 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import hydro_cal, queries, specs
+from settlepoint import specs
 from settlepoint.errors import conflict, duplicate, invalid
+from settlepoint.hydro_cal import get_event, get_model
+from settlepoint.queries import code_row
 from settlepoint.store import Store, require_actor
 
 Row = dict[str, Any]
@@ -63,7 +65,7 @@ def create_recalibration(
         "completed_on": None,
     }
     with store.transaction():
-        model = hydro_cal.get_model(store, model_code)
+        model = get_model(store, model_code)
         if model["status"] == "retired":
             raise conflict(f"hydraulic model {model['code']} is retired")
         if store.exists("hydro_cal_recalibrations", code):
@@ -82,7 +84,7 @@ def create_recalibration(
 
 
 def get_recalibration(store: Store, code: str) -> Row:
-    return queries.code_row(store, _RECAL_SELECT + " WHERE r.code = ?", "recalibration task", code)
+    return code_row(store, _RECAL_SELECT + " WHERE r.code = ?", "recalibration task", code)
 
 
 def list_recalibrations(
@@ -128,7 +130,7 @@ def set_recalibration_status(
         if target == "complete":
             if not recal_completion_event_code:
                 raise invalid("completion_event_code", "required to complete a recalibration")
-            event = hydro_cal.get_event(store, recal_completion_event_code)
+            event = get_event(store, recal_completion_event_code)
             if event["model_code"] != task["model_code"]:
                 raise invalid("completion_event_code", "event belongs to a different model")
             if event["kind"] != "calibration" or event["status"] != "accepted":
