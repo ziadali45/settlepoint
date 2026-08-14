@@ -118,6 +118,7 @@ def series_rows(
     plant_code: str,
     chemical_code: str,
     parameter_name: str,
+    *,
     since: str | None = None,
     until: str | None = None,
 ) -> tuple[Row, Row, list[Row]]:
@@ -245,7 +246,9 @@ def fit_response(
     until: str | None = None,
 ) -> Row:
     """Fitted dose-response curve for one plant/chemical/parameter."""
-    plant, chemical, rows = series_rows(store, plant_code, chemical_code, parameter, since, until)
+    plant, chemical, rows = series_rows(
+        store, plant_code, chemical_code, parameter, since=since, until=until
+    )
     points = removal_points(rows)
     fit = fit_curve(points)
     distinct = len({dose for dose, _ in points})
