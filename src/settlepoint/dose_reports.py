@@ -177,7 +177,7 @@ def dose_summary(
 ) -> Row:
     """Trial totals, load-weighted removal and unit cost for a series."""
     plant, chemical, rows = dose_opt.series_rows(
-        store, plant_code, chemical_code, parameter_name, since, until
+        store, plant_code, chemical_code, parameter_name, since=since, until=until
     )
     dressed, removed, costs = _dressed_totals(rows, chemical)
     priced = [row for row in dressed if row["cost_per_kg_removed_cents"] is not None]
