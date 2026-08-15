@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import fuel, fuel_resilience, ranking, specs
+from settlepoint import fuel, fuel_autonomy, fuel_resilience, ranking, specs
 from settlepoint.store import Store
 
 Row = dict[str, Any]
@@ -21,7 +21,7 @@ Row = dict[str, Any]
 def fuel_reorder(store: Store, plant_code: str | None = None, as_of: str | None = None) -> Row:
     """Tanks at or below reorder, or unmeasured, with order sizing."""
     entries = []
-    for entry in fuel_resilience.tank_entries(store, plant_code, as_of):
+    for entry in fuel_autonomy.tank_entries(store, plant_code, as_of):
         level = entry["level_litres"]
         if level is not None and float(level) > float(entry["reorder_litres"]):
             continue
@@ -83,7 +83,7 @@ def fuel_reconciliation(
 def fuel_summary(store: Store, plant_code: str | None = None, as_of: str | None = None) -> Row:
     """Tank fleet, stored fuel and resilience problems at a glance."""
     tanks = fuel.list_tanks(store, plant_code)
-    entries = fuel_resilience.tank_entries(store, plant_code, as_of)
+    entries = fuel_autonomy.tank_entries(store, plant_code, as_of)
     levels = ranking.optional_values(entries, "level_litres")
     autonomies = ranking.optional_values(entries, "autonomy_hours_at_75pct")
     return {
@@ -111,7 +111,7 @@ def fuel_summary(store: Store, plant_code: str | None = None, as_of: str | None 
 
 def fuel_watchlist(store: Store, plant_code: str | None = None, as_of: str | None = None) -> Row:
     """In-service tanks with problems, worst first."""
-    entries = [e for e in fuel_resilience.tank_entries(store, plant_code, as_of) if e["problems"]]
+    entries = [e for e in fuel_autonomy.tank_entries(store, plant_code, as_of) if e["problems"]]
     entries.sort(key=lambda e: (-len(e["problems"]), str(e["tank_code"])))
     return {
         "plant_code": specs.optional_code(plant_code, "plant"),
