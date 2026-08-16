@@ -18,6 +18,7 @@ from settlepoint import (
     odour_dispersion,
     odour_mitigations,
     odour_receptors,
+    odour_scenarios,
     plants,
     sampling,
     trade,
@@ -88,7 +89,7 @@ def test_odour_lists_frequency_and_run_guards(store: Store, plant: dict[str, obj
         odour_dispersion.run_dispersion(store, ACTOR, "R1", "INLET", "HOUSES", "WEST", "2026-03-02")
     assert exc.value.code == "duplicate"
     with pytest.raises(DomainError) as exc:
-        odour_dispersion.get_run(store, "NOPE")
+        odour_scenarios.get_run(store, "NOPE")
     assert exc.value.code == "not_found"
 
 

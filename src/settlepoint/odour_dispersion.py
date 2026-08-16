@@ -34,7 +34,7 @@ import math
 from typing import Any
 
 from settlepoint import entities, queries, specs
-from settlepoint.errors import conflict, duplicate, invalid, not_found
+from settlepoint.errors import conflict, duplicate, invalid
 from settlepoint.odour_receptors import get_receptor, require_bearing
 from settlepoint.store import Store, require_actor
 
@@ -325,32 +325,3 @@ def run_dispersion(
         store.audit(actor, "run", "odour_dispersion_run", code, str(source["code"]))
     row = store.query_one_required(_RUN_SELECT + " WHERE r.code = ?", (code,))
     return _run_payload(row)
-
-
-def get_run(store: Store, code: str) -> Row:
-    row = store.query_one(_RUN_SELECT + " WHERE r.code = ?", (specs.require_code(code),))
-    if row is None:
-        raise not_found("odour dispersion run", specs.require_code(code))
-    return _run_payload(row)
-
-
-def list_runs(
-    store: Store,
-    plant_code: str | None = None,
-    source_code: str | None = None,
-    receptor_code: str | None = None,
-    since: str | None = None,
-    until: str | None = None,
-) -> list[Row]:
-    plant = specs.optional_code(plant_code, "plant")
-    source = specs.optional_code(source_code, "source")
-    receptor = specs.optional_code(receptor_code, "receptor")
-    window = specs.optional_date_range(since, until)
-    rows = store.query_all(
-        _RUN_SELECT + " WHERE (? IS NULL OR r.plant_code = ?)"
-        " AND (? IS NULL OR r.source_code = ?) AND (? IS NULL OR r.receptor_code = ?)"
-        " AND (? IS NULL OR r.run_on >= ?) AND (? IS NULL OR r.run_on <= ?)"
-        " ORDER BY r.run_on DESC, r.code",
-        (plant, plant, source, source, receptor, receptor, *window),
-    )
-    return [_run_payload(row) for row in rows]
