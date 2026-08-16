@@ -56,7 +56,7 @@ ODOUR_TRADE_HANDLERS: dict[str, Handler] = {
     "dispersion_scenario_list": call(disp.list_scenarios, "plant", "status", "stability_class"),
     "dispersion_scenario_show": call(disp.get_scenario, "code"),
     "dispersion_run": call_negative(
-        disp.run_dispersion,
+        scenarios.run_dispersion,
         lambda r: r["exceeds_threshold"],
         "actor",
         "code",
