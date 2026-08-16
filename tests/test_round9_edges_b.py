@@ -81,12 +81,12 @@ def test_odour_lists_frequency_and_run_guards(store: Store, plant: dict[str, obj
         )
     assert exc.value.code == "invalid_input"
     assert "frequency_pct" in exc.value.message
-    run = odour_dispersion.run_dispersion(
+    run = odour_scenarios.run_dispersion(
         store, ACTOR, "R1", "INLET", "HOUSES", "WEST", "2026-03-01"
     )
     assert run["predicted_ou_m3"] == 0.6631
     with pytest.raises(DomainError) as exc:
-        odour_dispersion.run_dispersion(store, ACTOR, "R1", "INLET", "HOUSES", "WEST", "2026-03-02")
+        odour_scenarios.run_dispersion(store, ACTOR, "R1", "INLET", "HOUSES", "WEST", "2026-03-02")
     assert exc.value.code == "duplicate"
     with pytest.raises(DomainError) as exc:
         odour_scenarios.get_run(store, "NOPE")
@@ -95,7 +95,7 @@ def test_odour_lists_frequency_and_run_guards(store: Store, plant: dict[str, obj
 
 def test_mitigation_lists_and_wrong_source_compare(store: Store, plant: dict[str, object]) -> None:
     _seed_odour(store)
-    odour_dispersion.run_dispersion(store, ACTOR, "R1", "INLET", "HOUSES", "WEST", "2026-03-01")
+    odour_scenarios.run_dispersion(store, ACTOR, "R1", "INLET", "HOUSES", "WEST", "2026-03-01")
     odour_mitigations.create_mitigation(
         store, ACTOR, "COVER", "INLET", "cover", 75.0, mitigation_cost="12000.50"
     )
