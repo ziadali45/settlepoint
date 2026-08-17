@@ -137,9 +137,10 @@ and `requirements-build.lock`.
      (`flood`), sewer flushing routes and sediment risk (`flushing`,
      programme scheduling in `flushing_programme`, flush events and
      effectiveness in `flushing_reports`),
-     standby fuel tanks and readings (`fuel`, autonomy and
-     resilience in `fuel_resilience`, reorder and resilience
-     reporting in `fuel_reports`), asset criticality scoring,
+     standby fuel tanks and readings (`fuel`, consumption and
+     quality in `fuel_resilience`, autonomy and tank entries in
+     `fuel_autonomy`, reorder and resilience reporting in
+     `fuel_reports`), asset criticality scoring,
      climate hazard exposure (`resilience`, adaptation options in
      `resilience_options`, plans/actions in `resilience_plans`,
      reporting in `resilience_reports`), sewer CCTV surveys (`cctv`,
@@ -262,8 +263,9 @@ and `requirements-build.lock`.
      `chem_supply_shortage`, reporting in `chem_supply_reports`),
      odour dispersion screening
      with a Gaussian plume over sources, receptors and weather
-     scenarios (`odour_dispersion`, receptors in
-     `odour_receptors`, mitigations in `odour_mitigations`,
+     scenarios (`odour_dispersion` for the plume model and
+     sources, scenarios and runs in `odour_scenarios`, receptors
+     in `odour_receptors`, mitigations in `odour_mitigations`,
      reporting in `odour_reports`), and
      trade-effluent discharger risk scoring from load
      variability, substances, compliance and spills
