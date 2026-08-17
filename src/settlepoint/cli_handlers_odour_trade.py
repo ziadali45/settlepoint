@@ -43,7 +43,7 @@ ODOUR_TRADE_HANDLERS: dict[str, Handler] = {
     "dispersion_receptor_list": call(receptors.list_receptors, "plant", "status", "kind"),
     "dispersion_receptor_show": call(receptors.get_receptor, "code"),
     "dispersion_scenario_add": call(
-        disp.create_scenario,
+        scenarios.create_scenario,
         "actor",
         "code",
         "plant",
@@ -53,8 +53,10 @@ ODOUR_TRADE_HANDLERS: dict[str, Handler] = {
         "stability_class",
         "frequency_pct",
     ),
-    "dispersion_scenario_list": call(disp.list_scenarios, "plant", "status", "stability_class"),
-    "dispersion_scenario_show": call(disp.get_scenario, "code"),
+    "dispersion_scenario_list": call(
+        scenarios.list_scenarios, "plant", "status", "stability_class"
+    ),
+    "dispersion_scenario_show": call(scenarios.get_scenario, "code"),
     "dispersion_run": call_negative(
         scenarios.run_dispersion,
         lambda r: r["exceeds_threshold"],

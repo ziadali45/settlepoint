@@ -49,12 +49,10 @@ def _seed_odour(store: Store) -> None:
     odour_receptors.create_receptor(
         store, ACTOR, "SCHOOL", "NORTH", "School", "school", 300.0, 90.0, 1.0
     )
-    odour_dispersion.create_scenario(
+    odour_scenarios.create_scenario(
         store, ACTOR, "WEST", "NORTH", "West wind", 2.0, 270.0, "d", 20.0
     )
-    odour_dispersion.create_scenario(
-        store, ACTOR, "EAST", "NORTH", "East wind", 3.0, 90.0, "f", 5.0
-    )
+    odour_scenarios.create_scenario(store, ACTOR, "EAST", "NORTH", "East wind", 3.0, 90.0, "f", 5.0)
 
 
 def test_odour_lists_frequency_and_run_guards(store: Store, plant: dict[str, object]) -> None:
@@ -71,12 +69,12 @@ def test_odour_lists_frequency_and_run_guards(store: Store, plant: dict[str, obj
         "SCHOOL",
         "HOUSES",
     ]
-    scenarios = odour_dispersion.list_scenarios(store, "NORTH", "active", "f")
+    scenarios = odour_scenarios.list_scenarios(store, "NORTH", "active", "f")
     assert [row["code"] for row in scenarios] == ["EAST"]
     assert scenarios[0]["frequency_pct"] == 5.0
-    assert [row["code"] for row in odour_dispersion.list_scenarios(store)] == ["EAST", "WEST"]
+    assert [row["code"] for row in odour_scenarios.list_scenarios(store)] == ["EAST", "WEST"]
     with pytest.raises(DomainError) as exc:
-        odour_dispersion.create_scenario(
+        odour_scenarios.create_scenario(
             store, ACTOR, "TOOOFTEN", "NORTH", "Too often", 2.0, 270.0, "d", 100.1
         )
     assert exc.value.code == "invalid_input"
