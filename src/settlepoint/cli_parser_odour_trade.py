@@ -8,6 +8,7 @@ from settlepoint import (
     odour_dispersion,
     odour_mitigations,
     odour_receptors,
+    odour_scenarios,
     trade_risk,
     trade_risk_inspections,
 )
@@ -72,7 +73,7 @@ def register_dispersion(sub: Any, leaf: Leaf, group: Group) -> None:
     cmd.add_argument("--frequency-pct", type=float, required=True)
     cmd = leaf(g, "scenario-list", "dispersion_scenario_list", "list weather scenarios")
     plant_arg(cmd)
-    status_filter(cmd, odour_dispersion.SCENARIO_STATUSES)
+    status_filter(cmd, odour_scenarios.SCENARIO_STATUSES)
     cmd.add_argument("--stability-class", choices=odour_dispersion.STABILITY_CLASSES)
     code_leaf(leaf, g, "scenario-show", "dispersion_scenario_show", "show a weather scenario")
     cmd = code_leaf(leaf, g, "run", "dispersion_run", "run the screening plume")

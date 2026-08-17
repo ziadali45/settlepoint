@@ -33,7 +33,7 @@ def _seed(store: Store) -> None:
     odour_receptors.create_receptor(
         store, ACTOR, "HOUSES", "NORTH", "Houses", "residential", 500.0, 90.0, 0.5
     )
-    odour_dispersion.create_scenario(
+    odour_scenarios.create_scenario(
         store, ACTOR, "WEST", "NORTH", "West wind", 2.0, 270.0, "d", 20.0
     )
 
