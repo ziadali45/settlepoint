@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from settlepoint import assets, fuel, fuel_reports, fuel_resilience, plants
+from settlepoint import assets, fuel, fuel_autonomy, fuel_reports, fuel_resilience, plants
 from settlepoint.errors import DomainError
 from settlepoint.store import Store
 from tests.conftest import ACTOR
@@ -154,23 +154,23 @@ def test_consumption_and_quality(tanked: Store) -> None:
 
 
 def test_autonomy_exact(tanked: Store) -> None:
-    unknown = fuel_resilience.fuel_autonomy(tanked, "T1", as_of="2026-03-01")
+    unknown = fuel_autonomy.fuel_autonomy(tanked, "T1", as_of="2026-03-01")
     assert unknown["partial"] is True and unknown["autonomy_hours"] is None
     fuel.record_reading(tanked, ACTOR, "R1", "T1", "2026-03-01", 4000.0)
     fuel_resilience.record_consumption(
         tanked, ACTOR, "C1", "T1", "2026-02-15", 90.0, run_hours=2.0, load_pct=100.0
     )
-    autonomy = fuel_resilience.fuel_autonomy(tanked, "T1", 75.0, 72.0, "2026-03-01")
+    autonomy = fuel_autonomy.fuel_autonomy(tanked, "T1", 75.0, 72.0, "2026-03-01")
     assert autonomy["burn_litres_per_hour"] == 32.5
     assert autonomy["usable_litres"] == 3000.0 and autonomy["deficit_litres"] == 0.0
     assert autonomy["autonomy_hours"] == 92.31 and autonomy["autonomy_days"] == 3.85
     assert autonomy["hours_to_empty"] == 123.08 and autonomy["meets_target"] is True
     assert autonomy["measured_burn_litres_per_hour"] == 45.0
     fuel.record_reading(tanked, ACTOR, "R2", "T1", "2026-03-02", 900.0)
-    low = fuel_resilience.fuel_autonomy(tanked, "T1", 75.0, 72.0, "2026-03-02")
+    low = fuel_autonomy.fuel_autonomy(tanked, "T1", 75.0, 72.0, "2026-03-02")
     assert low["usable_litres"] == -100.0 and low["deficit_litres"] == 100.0
     assert low["autonomy_hours"] == 0.0 and low["meets_target"] is False
-    expect("invalid_input", lambda: fuel_resilience.fuel_autonomy(tanked, "T1", 75.0, 0.0))
+    expect("invalid_input", lambda: fuel_autonomy.fuel_autonomy(tanked, "T1", 75.0, 0.0))
 
 
 def test_reorder_reconciliation_summary_watchlist_trend(tanked: Store) -> None:

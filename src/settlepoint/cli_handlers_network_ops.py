@@ -16,6 +16,7 @@ from settlepoint import (
     flushing_programme,
     flushing_reports,
     fuel,
+    fuel_autonomy,
     fuel_reports,
     fuel_resilience,
 )
@@ -128,7 +129,7 @@ _SPECS: dict[str, _Spec] = {
     ),
     "fuel_quality": (fuel_resilience.list_quality, None, "tank since until", {}),
     "fuel_autonomy": (
-        fuel_resilience.fuel_autonomy,
+        fuel_autonomy.fuel_autonomy,
         lambda r: r["partial"] or not r["meets_target"],
         "code load_pct target_hours as_of",
         {},

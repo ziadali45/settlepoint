@@ -6,6 +6,7 @@ from settlepoint import odour_dispersion as disp
 from settlepoint import odour_mitigations as mit
 from settlepoint import odour_receptors as receptors
 from settlepoint import odour_reports, trade_risk, trade_risk_inspections, trade_risk_reports
+from settlepoint import odour_scenarios as scenarios
 from settlepoint.cli_support import Handler, call, call_negative
 
 _HIGH = ("high", "critical")
@@ -42,7 +43,7 @@ ODOUR_TRADE_HANDLERS: dict[str, Handler] = {
     "dispersion_receptor_list": call(receptors.list_receptors, "plant", "status", "kind"),
     "dispersion_receptor_show": call(receptors.get_receptor, "code"),
     "dispersion_scenario_add": call(
-        disp.create_scenario,
+        scenarios.create_scenario,
         "actor",
         "code",
         "plant",
@@ -52,10 +53,12 @@ ODOUR_TRADE_HANDLERS: dict[str, Handler] = {
         "stability_class",
         "frequency_pct",
     ),
-    "dispersion_scenario_list": call(disp.list_scenarios, "plant", "status", "stability_class"),
-    "dispersion_scenario_show": call(disp.get_scenario, "code"),
+    "dispersion_scenario_list": call(
+        scenarios.list_scenarios, "plant", "status", "stability_class"
+    ),
+    "dispersion_scenario_show": call(scenarios.get_scenario, "code"),
     "dispersion_run": call_negative(
-        disp.run_dispersion,
+        scenarios.run_dispersion,
         lambda r: r["exceeds_threshold"],
         "actor",
         "code",
@@ -64,8 +67,10 @@ ODOUR_TRADE_HANDLERS: dict[str, Handler] = {
         "scenario",
         "run_on",
     ),
-    "dispersion_runs": call(disp.list_runs, "plant", "source", "receptor", "since", "until"),
-    "dispersion_run_show": call_negative(disp.get_run, lambda r: r["exceeds_threshold"], "code"),
+    "dispersion_runs": call(scenarios.list_runs, "plant", "source", "receptor", "since", "until"),
+    "dispersion_run_show": call_negative(
+        scenarios.get_run, lambda r: r["exceeds_threshold"], "code"
+    ),
     "dispersion_mitigation_add": call(
         mit.create_mitigation,
         "actor",

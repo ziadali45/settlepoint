@@ -6,7 +6,8 @@ triggers a delivery; both sit below capacity and reserve below
 reorder, refused otherwise rather than silently reordered.
 Deliveries are reconciled book-versus-dipped, consumption is
 checked against the burn expected at the stated load, and
-quality, autonomy and resilience live in ``fuel_resilience``.
+consumption and quality live in ``fuel_resilience`` and
+autonomy reporting in ``fuel_autonomy``.
 """
 
 from __future__ import annotations
