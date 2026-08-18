@@ -4,7 +4,14 @@ from __future__ import annotations
 
 import pytest
 
-from settlepoint import odour, odour_dispersion, odour_mitigations, odour_receptors, odour_reports
+from settlepoint import (
+    odour,
+    odour_dispersion,
+    odour_mitigations,
+    odour_receptors,
+    odour_reports,
+    odour_scenarios,
+)
 from settlepoint.errors import DomainError
 from settlepoint.plants import create_plant
 from settlepoint.store import Store
@@ -26,7 +33,7 @@ def _seed(store: Store) -> None:
     odour_receptors.create_receptor(
         store, ACTOR, "HOUSES", "NORTH", "Houses", "residential", 500.0, 90.0, 0.5
     )
-    odour_dispersion.create_scenario(
+    odour_scenarios.create_scenario(
         store, ACTOR, "WEST", "NORTH", "West wind", 2.0, 270.0, "d", 20.0
     )
 
@@ -51,7 +58,7 @@ def test_predict_hand_computed() -> None:
 
 def test_run_and_mitigation_compare(store: Store, plant: dict[str, object]) -> None:
     _seed(store)
-    run = odour_dispersion.run_dispersion(
+    run = odour_scenarios.run_dispersion(
         store, ACTOR, "R1", "INLET", "HOUSES", "WEST", "2026-03-01"
     )
     assert run["predicted_ou_m3"] == 0.6631
@@ -84,11 +91,11 @@ def test_run_refusals(store: Store, plant: dict[str, object]) -> None:
     create_plant(store, ACTOR, "SOUTH", "South Works", 10000.0)
     odour_receptors.create_receptor(store, ACTOR, "FAR", "SOUTH", "Far", "school", 300.0, 0.0, 1.0)
     with pytest.raises(DomainError) as exc:
-        odour_dispersion.run_dispersion(store, ACTOR, "R2", "INLET", "FAR", "WEST", "2026-03-01")
+        odour_scenarios.run_dispersion(store, ACTOR, "R2", "INLET", "FAR", "WEST", "2026-03-01")
     assert exc.value.code == "invalid_input"
     odour_dispersion.set_source_status(store, ACTOR, "INLET", "retired")
     with pytest.raises(DomainError) as exc:
-        odour_dispersion.run_dispersion(store, ACTOR, "R3", "INLET", "HOUSES", "WEST", "2026-03-01")
+        odour_scenarios.run_dispersion(store, ACTOR, "R3", "INLET", "HOUSES", "WEST", "2026-03-01")
     assert exc.value.code == "conflict"
     with pytest.raises(DomainError):
         odour_dispersion.create_source(store, ACTOR, "BAD", "NORTH", "Bad", "unknown", 1.0, 1.0)
@@ -106,7 +113,7 @@ def test_run_refusals(store: Store, plant: dict[str, object]) -> None:
 
 def test_dispersion_reports(store: Store, plant: dict[str, object]) -> None:
     _seed(store)
-    odour_dispersion.run_dispersion(store, ACTOR, "R1", "INLET", "HOUSES", "WEST", "2026-03-01")
+    odour_scenarios.run_dispersion(store, ACTOR, "R1", "INLET", "HOUSES", "WEST", "2026-03-01")
     odour.create_complaint(
         store, ACTOR, "C1", "NORTH", "2026-03-02T08:00:00Z", source="inlet_works", intensity=4
     )

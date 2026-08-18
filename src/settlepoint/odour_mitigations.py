@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import entities, odour_dispersion, specs
+from settlepoint import entities, odour_dispersion, odour_scenarios, specs
 from settlepoint.errors import invalid
 from settlepoint.store import Store, require_actor
 
@@ -98,7 +98,7 @@ def compare_mitigation(store: Store, run_code: str, mitigation_code: str) -> Row
     scales both odour and H2S predictions linearly, and the
     odour-hour estimate is recomputed at the reduced level.
     """
-    run = odour_dispersion.get_run(store, run_code)
+    run = odour_scenarios.get_run(store, run_code)
     mitigation = get_mitigation(store, mitigation_code)
     if mitigation["source_code"] != run["source_code"]:
         raise invalid("mitigation", "mitigation belongs to another source")

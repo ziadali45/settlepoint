@@ -2,9 +2,9 @@
 
 A receptor is a place that can be affected (homes, a school, a
 hospital) at a stated distance and bearing from the plant, with
-the odour threshold that applies there. Sources, scenarios and
-screening runs live in ``odour_dispersion``; complaint handling
-stays in ``odour``.
+the odour threshold that applies there. Sources live in
+``odour_dispersion`` and scenarios and screening runs in
+``odour_scenarios``; complaint handling stays in ``odour``.
 """
 
 from __future__ import annotations
