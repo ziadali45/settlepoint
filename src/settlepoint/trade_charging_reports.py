@@ -1,9 +1,10 @@
-"""Trade-effluent charging reports: comparisons, arrears, watchlists.
+"""Trade-effluent charging reports: comparisons, trend, watchlists.
 
 Every figure here is derived from persisted charges, discharge
 records and adjustment notes; nothing is re-estimated silently.
-Prospective pricing lives in ``trade_charging_forecast``.
-Partial answers (consents with no
+Prospective pricing lives in ``trade_charging_forecast`` and
+arrears ageing with customer statements in
+``trade_charging_arrears``. Partial answers (consents with no
 charge in period, draft charges) are flagged, never hidden.
 """
 
@@ -12,7 +13,7 @@ from __future__ import annotations
 from datetime import timedelta
 from typing import Any
 
-from settlepoint import billing, ranking, specs
+from settlepoint import ranking, specs
 from settlepoint.store import Store
 from settlepoint.trade import get_consent
 
@@ -81,81 +82,6 @@ def tariff_compare(store: Store, period_start: str, period_end: str) -> Row:
         "active_consents_without_charge": int(missing["n"]),
         "total_cents": total_cents,
         "partial": int(missing["n"]) > 0 or not ranked,
-    }
-
-
-_ARREARS_BUCKETS = ("current", "days_1_30", "days_31_60", "days_61_90", "days_over_90")
-
-
-def _arrears_bucket(days_overdue: int) -> str:
-    if days_overdue <= 0:
-        return "current"
-    if days_overdue <= 30:
-        return "days_1_30"
-    if days_overdue <= 60:
-        return "days_31_60"
-    if days_overdue <= 90:
-        return "days_61_90"
-    return "days_over_90"
-
-
-def arrears_ageing(
-    store: Store, customer_code: str | None = None, arrears_as_of: str | None = None
-) -> Row:
-    """Unpaid trade-charge invoices aged by customer.
-
-    Only invoiced charges count, at invoice total less payments
-    recorded against that invoice; applied adjustment notes are
-    shown alongside because they change what should be chased
-    even though the issued invoice does not move.
-    """
-    customer = specs.optional_code(customer_code, "customer")
-    as_of = specs.as_of_day(arrears_as_of)
-    rows = store.query_all(
-        "SELECT c.customer_code, ch.code AS charge_code, ch.consent_code,"
-        " i.code AS invoice_code, i.status AS invoice_status,"
-        " COALESCE(i.due_on, i.period_end) AS due_on,"
-        " i.total_cents, i.paid_cents,"
-        " CAST(julianday(?) - julianday(COALESCE(i.due_on, i.period_end))"
-        "   AS INTEGER) AS days_overdue,"
-        " COALESCE(adj.net_cents, 0) AS adjustment_cents"
-        " FROM consent_charges ch"
-        " JOIN trade_consents c ON c.code = ch.consent_code"
-        " JOIN invoices i ON i.code = ch.invoice_code"
-        + _APPLIED_NET_JOIN
-        + " WHERE ch.status = 'invoiced' AND i.status != 'void'"
-        "   AND i.total_cents > i.paid_cents"
-        "   AND (? IS NULL OR c.customer_code = ?)"
-        " ORDER BY c.customer_code, due_on, ch.code",
-        (as_of.isoformat(), customer, customer),
-    )
-    customers: dict[str, Row] = {}
-    for row in rows:
-        row["outstanding_cents"] = int(row["total_cents"]) - int(row["paid_cents"])
-        row["bucket"] = _arrears_bucket(int(row["days_overdue"]))
-        entry = customers.setdefault(
-            str(row["customer_code"]),
-            {
-                "customer_code": row["customer_code"],
-                "invoices": 0,
-                "outstanding_cents": 0,
-                "adjustment_cents": 0,
-                **dict.fromkeys(_ARREARS_BUCKETS, 0),
-            },
-        )
-        entry["invoices"] += 1
-        entry["outstanding_cents"] += row["outstanding_cents"]
-        entry["adjustment_cents"] += int(row["adjustment_cents"])
-        entry[row["bucket"]] += row["outstanding_cents"]
-    overdue = sum(int(row["outstanding_cents"]) for row in rows if row["days_overdue"] > 0)
-    return {
-        "customer_code": customer,
-        "as_of": as_of.isoformat(),
-        "customers": sorted(customers.values(), key=lambda e: str(e["customer_code"])),
-        "invoices": rows,
-        "outstanding_cents": sum(int(row["outstanding_cents"]) for row in rows),
-        "overdue_cents": overdue,
-        "partial": overdue > 0,
     }
 
 
@@ -301,34 +227,4 @@ def charging_watchlist(
         "flagged": flagged,
         "flagged_consents": len(flagged),
         "partial": bool(flagged),
-    }
-
-
-def customer_statement(store: Store, customer_code: str) -> Row:
-    """Every live trade charge for a customer, effective and owed."""
-    customer = billing.get_customer(store, customer_code)
-    rows = store.query_all(
-        "SELECT ch.*, c.plant_code, i.status AS invoice_status,"
-        " i.total_cents AS invoice_total_cents, i.paid_cents,"
-        " COALESCE(adj.net_cents, 0) AS adjustment_cents"
-        " FROM consent_charges ch JOIN trade_consents c ON c.code = ch.consent_code"
-        " LEFT JOIN invoices i ON i.code = ch.invoice_code"
-        + _APPLIED_NET_JOIN
-        + " WHERE c.customer_code = ? AND ch.status != 'void'"
-        " ORDER BY ch.period_start, ch.code",
-        (customer["code"],),
-    )
-    for row in rows:
-        row["effective_cents"] = int(row["total_cents"]) + int(row["adjustment_cents"])
-        row["outstanding_cents"] = (
-            int(row["invoice_total_cents"]) - int(row["paid_cents"]) if row["invoice_code"] else 0
-        )
-    return {
-        "customer_code": customer["code"],
-        "charges": rows,
-        "charge_count": len(rows),
-        "charged_cents": sum(int(row["total_cents"]) for row in rows),
-        "effective_cents": sum(int(row["effective_cents"]) for row in rows),
-        "outstanding_cents": sum(int(row["outstanding_cents"]) for row in rows),
-        "partial": any(row["status"] == "draft" for row in rows),
     }
