@@ -156,8 +156,9 @@ and `requirements-build.lock`.
      adjustment notes (`trade_adjustments`), estimated-versus-
      actual reconciliations (`trade_reconciliations`),
      forecasts and tariff what-ifs (`trade_charging_forecast`),
-     tariff comparisons, arrears, trend, watchlist and
-     statements (`trade_charging_reports`); permit
+     tariff comparisons, trend and watchlist
+     (`trade_charging_reports`), arrears ageing and customer
+     statements (`trade_charging_arrears`); permit
      renewal workflow (`renewals`), renewal start-by forecasting
      from measured decision lead times (`renewal_forecast`),
      operator certifications (`certifications`).
