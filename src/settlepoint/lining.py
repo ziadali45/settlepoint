@@ -1,11 +1,11 @@
-"""Sewer lining and rehabilitation delivery tracking.
+"""Sewer lining projects and rehabilitation delivery summaries.
 
 Rehabilitation money is spent metre by metre, so delivery is
-tracked at run level: planned length against installed, cured,
-tested and accepted length, with QA tests gating acceptance.
-A run cannot be accepted on an installer's say-so; it needs a
-passing CCTV or pressure test after curing, and the project
-summary names metres stuck between stages.
+tracked at run level in ``lining_runs``: planned length against
+installed, cured, tested and accepted length, with QA tests
+gating acceptance. This module holds the projects themselves
+and the summaries over their runs, naming metres stuck between
+stages and spend against budget.
 """
 
 from __future__ import annotations
@@ -13,15 +13,8 @@ from __future__ import annotations
 from typing import Any
 
 from settlepoint import entities, entity_shapes, plants, ranking, specs
-from settlepoint.errors import conflict, duplicate, invalid
-from settlepoint.lining_runs import (
-    QA_KINDS,
-    QA_RESULTS,
-    RUN_TRANSITIONS,
-    get_run,
-    list_qa_tests,
-    list_runs,
-)
+from settlepoint.errors import conflict, invalid
+from settlepoint.lining_runs import list_runs
 from settlepoint.store import Store, require_actor
 
 PROJECT_TRANSITIONS: dict[str, tuple[str, ...]] = {
@@ -115,75 +108,6 @@ def set_project_status(store: Store, actor: str | None, code: str, status: str) 
         )
         store.audit(actor, "status", "lining_project", str(project["code"]), target)
     return get_project(store, str(project["code"]))
-
-
-def record_qa_test(
-    store: Store,
-    actor: str | None,
-    code: str,
-    run_code: str,
-    tested_on: str,
-    test_kind: str,
-    result: str,
-    *,
-    measured_value: float | None = None,
-    note: str = "",
-) -> dict[str, Any]:
-    actor = require_actor(actor)
-    code = specs.require_code(code)
-    day = specs.parse_date(tested_on, "tested_on").isoformat()
-    kind = specs.require_choice(test_kind, QA_KINDS, "test_kind")
-    outcome = specs.require_choice(result, QA_RESULTS, "result")
-    with store.transaction():
-        run = store.fetch_code("lining_runs", "lining run", run_code)
-        if store.exists("lining_qa_tests", code):
-            raise duplicate("lining QA test", code)
-        store.execute(
-            "INSERT INTO lining_qa_tests (code, run_code, tested_on, test_kind,"
-            " result, measured_value, note, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-            (
-                code,
-                run["code"],
-                day,
-                kind,
-                outcome,
-                measured_value,
-                note.strip(),
-                specs.format_datetime(specs.now_utc()),
-            ),
-        )
-        store.audit(actor, "qa", "lining_run", str(run["code"]), f"{kind} {outcome}")
-    return store.fetch_code("lining_qa_tests", "lining QA test", code)
-
-
-def advance_run(
-    store: Store, actor: str | None, code: str, status: str, *, on_date: str | None = None
-) -> dict[str, Any]:
-    """Move a run through install/cure/test/accept with QA gating."""
-    actor = require_actor(actor)
-    target = specs.require_choice(status, specs.LINING_RUN_STATUSES, "status")
-    day = specs.parse_date(on_date, "on_date").isoformat() if on_date else None
-    with store.transaction():
-        run = store.fetch_code("lining_runs", "lining run", code)
-        specs.require_transition("lining run", RUN_TRANSITIONS, str(run["status"]), target)
-        if target == "accepted":
-            passes = [
-                test
-                for test in list_qa_tests(store, str(run["code"]))
-                if test["result"] == "pass" and test["test_kind"] in ("cctv", "pressure")
-            ]
-            if not passes:
-                raise conflict("acceptance needs a passing CCTV or pressure test")
-        column = {"installed": "installed_on", "cured": "cured_on"}.get(target)
-        if column and day:
-            store.execute(
-                f"UPDATE lining_runs SET status = ?, {column} = ? WHERE code = ?",
-                (target, day, run["code"]),
-            )
-        else:
-            store.execute("UPDATE lining_runs SET status = ? WHERE code = ?", (target, run["code"]))
-        store.audit(actor, "status", "lining_run", str(run["code"]), target)
-    return get_run(store, str(run["code"]))
 
 
 def project_summary(store: Store, project_code: str) -> dict[str, Any]:

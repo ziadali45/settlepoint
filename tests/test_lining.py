@@ -29,16 +29,16 @@ def test_run_cannot_exceed_pipe(project: Store) -> None:
 
 
 def test_acceptance_needs_passing_qa(project: Store) -> None:
-    lining.advance_run(project, ACTOR, "RUN1", "installed", on_date="2026-03-02")
-    lining.advance_run(project, ACTOR, "RUN1", "cured", on_date="2026-03-03")
-    lining.advance_run(project, ACTOR, "RUN1", "tested")
+    lining_runs.advance_run(project, ACTOR, "RUN1", "installed", on_date="2026-03-02")
+    lining_runs.advance_run(project, ACTOR, "RUN1", "cured", on_date="2026-03-03")
+    lining_runs.advance_run(project, ACTOR, "RUN1", "tested")
     with pytest.raises(DomainError):
-        lining.advance_run(project, ACTOR, "RUN1", "accepted")
-    lining.record_qa_test(project, ACTOR, "QA1", "RUN1", "2026-03-04", "cctv", "fail")
+        lining_runs.advance_run(project, ACTOR, "RUN1", "accepted")
+    lining_runs.record_qa_test(project, ACTOR, "QA1", "RUN1", "2026-03-04", "cctv", "fail")
     with pytest.raises(DomainError):
-        lining.advance_run(project, ACTOR, "RUN1", "accepted")
-    lining.record_qa_test(project, ACTOR, "QA2", "RUN1", "2026-03-05", "cctv", "pass")
-    accepted = lining.advance_run(project, ACTOR, "RUN1", "accepted")
+        lining_runs.advance_run(project, ACTOR, "RUN1", "accepted")
+    lining_runs.record_qa_test(project, ACTOR, "QA2", "RUN1", "2026-03-05", "cctv", "pass")
+    accepted = lining_runs.advance_run(project, ACTOR, "RUN1", "accepted")
     assert accepted["status"] == "accepted"
     assert accepted["cost_per_metre"] == "300.00"
 
