@@ -223,9 +223,11 @@ NETWORK_HANDLERS: dict[str, Handler] = {
     ),
     "lining_runs": call(lining_runs.list_runs, "project", "status"),
     "lining_run_show": call(lining_runs.get_run, "code"),
-    "lining_run_advance": call(lining.advance_run, "actor", "code", "status", on_date="on_date"),
+    "lining_run_advance": call(
+        lining_runs.advance_run, "actor", "code", "status", on_date="on_date"
+    ),
     "lining_qa": call_negative(
-        lining.record_qa_test,
+        lining_runs.record_qa_test,
         lambda r: r["result"] == "fail",
         "actor",
         "code",
