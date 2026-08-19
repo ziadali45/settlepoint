@@ -14,6 +14,7 @@ from settlepoint import (
     flood,
     growth,
     lining,
+    lining_runs,
     network,
     network_assets,
     network_events,
@@ -210,7 +211,7 @@ NETWORK_HANDLERS: dict[str, Handler] = {
     "lining_project_show": call(lining.get_project, "code"),
     "lining_project_status": call(lining.set_project_status, "actor", "code", "status"),
     "lining_run_add": call(
-        lining.add_run,
+        lining_runs.add_run,
         "actor",
         "code",
         "project",
@@ -220,8 +221,8 @@ NETWORK_HANDLERS: dict[str, Handler] = {
         "liner_diameter_mm",
         cost="cost",
     ),
-    "lining_runs": call(lining.list_runs, "project", "status"),
-    "lining_run_show": call(lining.get_run, "code"),
+    "lining_runs": call(lining_runs.list_runs, "project", "status"),
+    "lining_run_show": call(lining_runs.get_run, "code"),
     "lining_run_advance": call(lining.advance_run, "actor", "code", "status", on_date="on_date"),
     "lining_qa": call_negative(
         lining.record_qa_test,
@@ -235,7 +236,7 @@ NETWORK_HANDLERS: dict[str, Handler] = {
         measured_value="measured_value",
         note="note",
     ),
-    "lining_qa_tests": call(lining.list_qa_tests, "run"),
+    "lining_qa_tests": call(lining_runs.list_qa_tests, "run"),
     "lining_summary": call_negative(
         lining.project_summary, lambda r: r["partial"] or r["over_budget"], "code"
     ),
