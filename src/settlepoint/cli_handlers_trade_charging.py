@@ -5,6 +5,7 @@ from __future__ import annotations
 from settlepoint import (
     trade_adjustments,
     trade_charging,
+    trade_charging_arrears,
     trade_charging_reports,
     trade_charging_strength,
     trade_reconciliations,
@@ -128,7 +129,7 @@ TRADE_CHARGING_HANDLERS: dict[str, Handler] = {
         trade_charging_reports.tariff_compare, "partial", "period_start", "period_end"
     ),
     "trade_charging_arrears": call_negative(
-        trade_charging_reports.arrears_ageing, "partial", "customer", arrears_as_of="as_of"
+        trade_charging_arrears.arrears_ageing, "partial", "customer", arrears_as_of="as_of"
     ),
     "trade_charging_trend": call_negative(
         trade_charging_reports.charging_trend, "partial", "consent"
@@ -152,7 +153,7 @@ TRADE_CHARGING_HANDLERS: dict[str, Handler] = {
 TRADE_CHARGING_HANDLERS.update(
     {
         "trade_charging_statement": call_negative(
-            trade_charging_reports.customer_statement,
+            trade_charging_arrears.customer_statement,
             lambda r: r["partial"] or int(r["outstanding_cents"]) > 0,
             "customer",
         ),

@@ -11,6 +11,7 @@ from settlepoint import (
     payments,
     trade,
     trade_charging,
+    trade_charging_arrears,
     trade_charging_reports,
     trade_charging_strength,
 )
@@ -137,7 +138,7 @@ def _invoice_march(store: Store) -> None:
 
 def test_arrears_ageing_and_statement(seeded: Store) -> None:
     _invoice_march(seeded)
-    arrears = trade_charging_reports.arrears_ageing(seeded, None, "2026-06-15")
+    arrears = trade_charging_arrears.arrears_ageing(seeded, None, "2026-06-15")
     assert arrears["outstanding_cents"] == 100000
     assert arrears["overdue_cents"] == 100000
     assert arrears["partial"] is True
@@ -149,12 +150,12 @@ def test_arrears_ageing_and_statement(seeded: Store) -> None:
     assert invoice["due_on"] == "2026-04-30"
     assert invoice["days_overdue"] == 46
     assert invoice["bucket"] == "days_31_60"
-    current = trade_charging_reports.arrears_ageing(seeded, "ACME", "2026-04-30")
+    current = trade_charging_arrears.arrears_ageing(seeded, "ACME", "2026-04-30")
     assert current["overdue_cents"] == 0
     assert current["invoices"][0]["bucket"] == "current"
-    none = trade_charging_reports.arrears_ageing(seeded, "BETA", "2026-06-15")
+    none = trade_charging_arrears.arrears_ageing(seeded, "BETA", "2026-06-15")
     assert none["outstanding_cents"] == 0
-    statement = trade_charging_reports.customer_statement(seeded, "ACME")
+    statement = trade_charging_arrears.customer_statement(seeded, "ACME")
     assert statement["charge_count"] == 2
     assert statement["charged_cents"] == 201250
     assert statement["effective_cents"] == 201250
@@ -213,7 +214,7 @@ def test_arrears_buckets_and_repeated_surcharges(seeded: Store) -> None:
         ("2026-07-15", "days_61_90"),
         ("2026-09-01", "days_over_90"),
     ):
-        arrears = trade_charging_reports.arrears_ageing(seeded, "ACME", as_of)
+        arrears = trade_charging_arrears.arrears_ageing(seeded, "ACME", as_of)
         assert arrears["invoices"][0]["bucket"] == bucket
         assert arrears["customers"][0][bucket] == 100000
     trade.record_discharge(seeded, ACTOR, "TE1", "2026-05-01", 600.0)
