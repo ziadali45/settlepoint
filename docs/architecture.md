@@ -157,8 +157,9 @@ and `requirements-build.lock`.
      adjustment notes (`trade_adjustments`), estimated-versus-
      actual reconciliations (`trade_reconciliations`),
      forecasts and tariff what-ifs (`trade_charging_forecast`),
-     tariff comparisons, arrears, trend, watchlist and
-     statements (`trade_charging_reports`); permit
+     tariff comparisons, trend and watchlist
+     (`trade_charging_reports`), arrears ageing and customer
+     statements (`trade_charging_arrears`); permit
      renewal workflow (`renewals`), renewal start-by forecasting
      from measured decision lead times (`renewal_forecast`),
      operator certifications (`certifications`).
@@ -202,7 +203,8 @@ and `requirements-build.lock`.
      membrane flux, permeability and fouling (`membrane`,
      reporting in `membrane_reports`),
      fats/oils/grease traps, inspections and servicing (`fog`),
-     sewer lining delivery with QA-gated acceptance (`lining`),
+     sewer lining projects and delivery summaries (`lining`),
+     runs and QA-gated acceptance (`lining_runs`),
      laboratory sample turnaround service levels with dated
      policies, snapshotted due times, backlog ageing and
      breach-risk forecasting (`lab_sla`, reporting in
