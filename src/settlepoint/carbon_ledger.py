@@ -1,14 +1,13 @@
-"""Measured carbon accounting: scope split and the frozen ledger.
+"""Measured carbon accounting: the scope-split report.
 
 Emissions are split the way operators actually manage them:
 purchased electricity, direct fuels burned on site (gas, diesel and
 biogas combustion), and embodied emissions in dosed chemicals.
 Solar generation is reported as avoided grid import, never netted
 off the total. Every line names the factor version and basis
-(registry, planning default, or missing) behind its figure, and a
-closed ledger month freezes those lines so later factor revisions
-cannot quietly rewrite history; correcting a month is an explicit
-restatement that supersedes the frozen row with a stated reason.
+(registry, planning default, or missing) behind its figure.
+Freezing those lines into a closed ledger month lives in
+``carbon_ledger_months``.
 """
 
 from __future__ import annotations
@@ -17,10 +16,9 @@ from datetime import date
 from typing import Any
 
 from settlepoint import carbon_factors, specs
-from settlepoint.carbon_ledger_months import get_ledger_month, month_bounds
-from settlepoint.errors import conflict, duplicate, invalid
+from settlepoint.errors import invalid
 from settlepoint.plants import get_plant
-from settlepoint.store import Store, require_actor
+from settlepoint.store import Store
 
 Row = dict[str, Any]
 FUEL_KINDS = ("natural_gas", "diesel", "biogas")
@@ -184,104 +182,3 @@ def scope_report(store: Store, plant_code: str, since: str, until: str) -> Row:
         " solar avoided reported separately, never netted",
         "partial": bool(missing) or readings == 0 or int(flow["days"]) < days,
     }
-
-
-def _freeze(
-    store: Store,
-    actor: str,
-    code: str,
-    plant_code: str,
-    month: str,
-    restates: str | None,
-    reason: str,
-) -> Row:
-    first, last = month_bounds(month)
-    with store.transaction():
-        plant = get_plant(store, plant_code)
-        if store.exists("carbon_ledger_months", code):
-            raise duplicate("carbon ledger month", code)
-        frozen = store.query_one(
-            "SELECT code FROM carbon_ledger_months WHERE plant_code = ?"
-            " AND month_start = ? AND status = 'frozen'",
-            (plant["code"], first.isoformat()),
-        )
-        if restates is None and frozen is not None:
-            raise conflict(
-                f"{plant['code']} {month} is already frozen as {frozen['code']}; restate it"
-            )
-        if restates is not None and (frozen is None or frozen["code"] != restates):
-            raise conflict(f"{restates} is not the frozen month for {plant['code']} {month}")
-        report = scope_report(store, str(plant["code"]), first.isoformat(), last.isoformat())
-        if restates is not None:
-            store.execute(
-                "UPDATE carbon_ledger_months SET status = 'superseded' WHERE code = ?", (restates,)
-            )
-        store.insert_row(
-            "carbon_ledger_months",
-            {
-                "code": code,
-                "plant_code": plant["code"],
-                "month_start": first.isoformat(),
-                "status": "frozen",
-                "total_kg": report["total_kg"],
-                "purchased_electricity_kg": report["purchased_electricity_kg"],
-                "direct_fuels_kg": report["direct_fuels_kg"],
-                "chemical_embodied_kg": report["chemical_embodied_kg"],
-                "avoided_kg": report["avoided_kg"],
-                "flow_m3": report["flow_m3"],
-                "energy_readings": report["energy_readings"],
-                "partial": 1 if report["partial"] else 0,
-                "factor_basis": report["basis"],
-                "restates_code": restates,
-                "restatement_reason": reason,
-                "closed_by": actor,
-                "created_at": specs.format_datetime(specs.now_utc()),
-            },
-        )
-        for line in report["lines"]:
-            store.insert_reading(
-                "carbon_ledger_lines",
-                {
-                    "ledger_code": code,
-                    "source_key": line["source_key"],
-                    "source_kind": line["source_kind"],
-                    "chemical_code": line["chemical_code"],
-                    "consumption": line["consumption"],
-                    "unit": line["unit"],
-                    "factor_kg_per_unit": line["factor_kg_per_unit"],
-                    "factor_code": line["factor_code"],
-                    "basis": line["basis"],
-                    "emissions_kg": line["emissions_kg"],
-                },
-            )
-        action = "ledger_restate" if restates else "ledger_close"
-        store.audit(actor, action, "carbon_ledger_month", code, f"{plant['code']} {month}")
-    return get_ledger_month(store, code)
-
-
-def close_ledger_month(
-    store: Store, actor: str | None, code: str, plant_code: str, ledger_month: str
-) -> Row:
-    """Freeze one plant-month from measured data and current factors."""
-    return _freeze(
-        store, require_actor(actor), specs.require_code(code), plant_code, ledger_month, None, ""
-    )
-
-
-def restate_ledger_month(
-    store: Store, actor: str | None, code: str, restates_code: str, restatement_reason: str
-) -> Row:
-    """Supersede a frozen month with a recomputation and stated reason."""
-    actor = require_actor(actor)
-    reason = specs.require_text(restatement_reason, "restatement_reason")
-    old = store.fetch_code("carbon_ledger_months", "carbon ledger month", restates_code)
-    month = str(old["month_start"])[:7]
-    return _freeze(
-        store,
-        actor,
-        specs.require_code(code),
-        str(old["plant_code"]),
-        month,
-        str(old["code"]),
-        reason,
-    )

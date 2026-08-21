@@ -188,15 +188,15 @@ def test_chemical_embodied_missing_then_pinned(store: Store, plant: dict[str, ob
 
 
 def test_ledger_close_freeze_and_restate(store: Store, seeded: None) -> None:
-    frozen = carbon_ledger.close_ledger_month(store, ACTOR, "LED26-03", "NORTH", "2026-03")
+    frozen = carbon_ledger_months.close_ledger_month(store, ACTOR, "LED26-03", "NORTH", "2026-03")
     assert frozen["total_kg"] == 8668.0
     assert frozen["partial"] is True
     assert len(frozen["lines"]) == 3
     with pytest.raises(DomainError) as again:
-        carbon_ledger.close_ledger_month(store, ACTOR, "LED26-03B", "NORTH", "2026-03")
+        carbon_ledger_months.close_ledger_month(store, ACTOR, "LED26-03B", "NORTH", "2026-03")
     assert again.value.code == "conflict"
     carbon_factors.create_factor(store, ACTOR, "GRID26", "electricity", 0.5, "2026-01-01")
-    restated = carbon_ledger.restate_ledger_month(
+    restated = carbon_ledger_months.restate_ledger_month(
         store, ACTOR, "LED26-03R", "LED26-03", "grid factor pinned for 2026"
     )
     assert restated["total_kg"] == 10268.0
@@ -206,7 +206,7 @@ def test_ledger_close_freeze_and_restate(store: Store, seeded: None) -> None:
         m["code"] for m in carbon_ledger_months.list_ledger_months(store, "NORTH", "frozen")
     ] == ["LED26-03R"]
     with pytest.raises(DomainError):
-        carbon_ledger.close_ledger_month(store, ACTOR, "BAD", "NORTH", "2026-13")
+        carbon_ledger_months.close_ledger_month(store, ACTOR, "BAD", "NORTH", "2026-13")
     trend = carbon_reports.ledger_trend(store, "NORTH")
     assert [m["month"] for m in trend["months"]] == ["2026-03"]
     assert trend["partial"] is True
@@ -247,7 +247,7 @@ def test_factor_coverage_and_csv_datasets(store: Store, seeded: None, tmp_path: 
     assert coverage["silent_meters"] == ["GAS1"]
     assert coverage["registry_lines"] == 0
     assert coverage["partial"] is True
-    carbon_ledger.close_ledger_month(store, ACTOR, "LED26-03", "NORTH", "2026-03")
+    carbon_ledger_months.close_ledger_month(store, ACTOR, "LED26-03", "NORTH", "2026-03")
     target = tmp_path / "ledger.csv"
     result = csv_export.export_csv(store, "carbon_ledger", target, plant_code="NORTH")
     assert result["rows"] == 1
@@ -429,13 +429,13 @@ def test_factor_and_ledger_edge_cases(store: Store, seeded: None) -> None:
         carbon_factors.retire_factor(store, ACTOR, "GRID26", "2020-01-01")
     with pytest.raises(DomainError):
         carbon_ledger.scope_report(store, "NORTH", "2026-03-31", "2026-03-01")
-    carbon_ledger.close_ledger_month(store, ACTOR, "LED26-03", "NORTH", "2026-03")
+    carbon_ledger_months.close_ledger_month(store, ACTOR, "LED26-03", "NORTH", "2026-03")
     with pytest.raises(DomainError) as duplicate_code:
-        carbon_ledger.close_ledger_month(store, ACTOR, "LED26-03", "NORTH", "2026-04")
+        carbon_ledger_months.close_ledger_month(store, ACTOR, "LED26-03", "NORTH", "2026-04")
     assert duplicate_code.value.code == "duplicate"
-    carbon_ledger.restate_ledger_month(store, ACTOR, "LED26-03R", "LED26-03", "correction")
+    carbon_ledger_months.restate_ledger_month(store, ACTOR, "LED26-03R", "LED26-03", "correction")
     with pytest.raises(DomainError) as stale_restate:
-        carbon_ledger.restate_ledger_month(store, ACTOR, "LED26-03R2", "LED26-03", "again")
+        carbon_ledger_months.restate_ledger_month(store, ACTOR, "LED26-03R2", "LED26-03", "again")
     assert stale_restate.value.code == "conflict"
 
 

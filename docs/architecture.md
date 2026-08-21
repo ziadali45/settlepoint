@@ -288,8 +288,9 @@ and `requirements-build.lock`.
      versioned emission factors (`carbon_factors`), annual
      budgets and realised savings (`carbon_planning`), abatement
      projects (`carbon_projects`),
-     scope-split measurement and the frozen monthly ledger
-     (`carbon_ledger`), variance, comparison and watchlist
+     scope-split measurement (`carbon_ledger`), the frozen
+     monthly ledger (`carbon_ledger_months`), variance,
+     comparison and watchlist
      reporting (`carbon_reports`), sewer sediment survey
      campaigns, accumulation rates and weighted cleansing
      prioritisation (`sediment_mgmt`, surveys in
