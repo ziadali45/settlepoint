@@ -11,6 +11,7 @@ from __future__ import annotations
 from settlepoint import (
     carbon_factors,
     carbon_ledger,
+    carbon_ledger_months,
     carbon_planning,
     carbon_projects,
     carbon_reports,
@@ -118,8 +119,10 @@ CARBON_ACCOUNTING_HANDLERS.update(
             "plant",
             ledger_month="month",
         ),
-        "carbon_acct_ledger_list": call(carbon_ledger.list_ledger_months, "plant", "status"),
-        "carbon_acct_ledger_show": call_negative(carbon_ledger.get_ledger_month, "partial", "code"),
+        "carbon_acct_ledger_list": call(carbon_ledger_months.list_ledger_months, "plant", "status"),
+        "carbon_acct_ledger_show": call_negative(
+            carbon_ledger_months.get_ledger_month, "partial", "code"
+        ),
         "carbon_acct_ledger_restate": call_negative(
             carbon_ledger.restate_ledger_month,
             "partial",
