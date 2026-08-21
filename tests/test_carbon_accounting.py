@@ -12,6 +12,7 @@ from settlepoint import (
     billing,
     carbon_factors,
     carbon_ledger,
+    carbon_ledger_months,
     carbon_planning,
     carbon_projects,
     carbon_reports,
@@ -200,10 +201,10 @@ def test_ledger_close_freeze_and_restate(store: Store, seeded: None) -> None:
     )
     assert restated["total_kg"] == 10268.0
     assert restated["restates_code"] == "LED26-03"
-    assert carbon_ledger.get_ledger_month(store, "LED26-03")["status"] == "superseded"
-    assert [m["code"] for m in carbon_ledger.list_ledger_months(store, "NORTH", "frozen")] == [
-        "LED26-03R"
-    ]
+    assert carbon_ledger_months.get_ledger_month(store, "LED26-03")["status"] == "superseded"
+    assert [
+        m["code"] for m in carbon_ledger_months.list_ledger_months(store, "NORTH", "frozen")
+    ] == ["LED26-03R"]
     with pytest.raises(DomainError):
         carbon_ledger.close_ledger_month(store, ACTOR, "BAD", "NORTH", "2026-13")
     trend = carbon_reports.ledger_trend(store, "NORTH")

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import carbon_factors, carbon_ledger, carbon_planning, carbon_projects
+from settlepoint import carbon_factors, carbon_ledger_months, carbon_planning, carbon_projects
 from settlepoint.cli_parser_ops import Group, Leaf
 from settlepoint.cli_parser_spec import (
     AS_OF,
@@ -154,7 +154,7 @@ _LEDGER_AND_REPORTS = (
         "carbon_acct_ledger_list",
         "list ledger months",
         PLANT,
-        Arg("--status", carbon_ledger.LEDGER_STATUSES),
+        Arg("--status", carbon_ledger_months.LEDGER_STATUSES),
     ),
     Command("ledger-show", "carbon_acct_ledger_show", "show a frozen ledger month", CODE),
     Command(
