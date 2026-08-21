@@ -112,7 +112,7 @@ CARBON_ACCOUNTING_HANDLERS: dict[str, Handler] = {
 CARBON_ACCOUNTING_HANDLERS.update(
     {
         "carbon_acct_ledger_close": call_negative(
-            carbon_ledger.close_ledger_month,
+            carbon_ledger_months.close_ledger_month,
             "partial",
             "actor",
             "code",
@@ -124,7 +124,7 @@ CARBON_ACCOUNTING_HANDLERS.update(
             carbon_ledger_months.get_ledger_month, "partial", "code"
         ),
         "carbon_acct_ledger_restate": call_negative(
-            carbon_ledger.restate_ledger_month,
+            carbon_ledger_months.restate_ledger_month,
             "partial",
             "actor",
             "code",
