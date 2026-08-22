@@ -72,7 +72,7 @@ def test_correction_uses_median_error(meter: Store) -> None:
     factor = flow_meter_reports.correction_factor(meter, "FM1")
     assert factor["median_error_pct"] == pytest.approx(3.0)
     assert factor["correction_factor"] == pytest.approx(100.0 / 103.0, abs=1e-6)
-    corrected = flow_meters.corrected_total(meter, "FM1", 103000.0, 30.0)
+    corrected = flow_meter_reports.corrected_total(meter, "FM1", 103000.0, 30.0)
     assert corrected["corrected_m3"] == pytest.approx(100000.0)
     assert corrected["uncertainty_m3"] == pytest.approx(2000.0)
 
@@ -90,7 +90,7 @@ def test_drift_projection(meter: Store) -> None:
 def test_summary_names_suspect_and_uncalibrated(meter: Store) -> None:
     flow_meters.create_meter(meter, ACTOR, "FM2", "NORTH", "Outlet", "flume", 1500.0)
     flow_meters.record_check(meter, ACTOR, "C1", "FM1", "2026-01-15", 1000.0, 1100.0)
-    summary = flow_meters.meter_summary(meter, "NORTH")
+    summary = flow_meter_reports.meter_summary(meter, "NORTH")
     assert summary["meters"] == 2
     assert summary["suspect"] == ["FM1"]
     assert set(summary["never_calibrated"]) == {"FM1", "FM2"}
