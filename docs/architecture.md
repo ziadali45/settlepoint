@@ -197,7 +197,8 @@ and `requirements-build.lock`.
      estimates (`nutrients`, dosing plan and cold-weather
      outlook in `nutrient_dosing`), storm-tank storage with level
      accounting, emptying deadlines and readiness (`storm_tanks`),
-     flow-meter calibration, drift and correction (`flow_meters`),
+     flow-meter calibration (`flow_meters`, drift and
+     correction reporting in `flow_meter_reports`),
      membrane flux, permeability and fouling (`membrane`,
      reporting in `membrane_reports`),
      fats/oils/grease traps, inspections and servicing (`fog`),

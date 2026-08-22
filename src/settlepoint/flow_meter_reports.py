@@ -12,7 +12,7 @@ import statistics
 from datetime import timedelta
 from typing import Any
 
-from settlepoint import entity_shapes, specs
+from settlepoint import entity_shapes, plants, ranking, specs
 from settlepoint.flow_meters import get_meter, list_checks, list_meters
 from settlepoint.store import Store
 
@@ -84,5 +84,65 @@ def drift_report(store: Store, meter_code: str) -> dict[str, Any]:
         "accuracy_pct": accuracy,
         "projected_limit_on": projected,
         "already_beyond_accuracy": current > accuracy,
+        "partial": False,
+    }
+
+
+def meter_summary(store: Store, plant_code: str) -> dict[str, Any]:
+    """Fleet state: suspect meters, overdue calibrations, worst error."""
+    plant = plants.get_plant(store, plant_code)
+    meters = list_meters(store, str(plant["code"]))
+    due = due_meters(store, str(plant["code"]))
+    errors = [
+        abs(float(meter["latest_error_pct"]))
+        for meter in meters
+        if meter["latest_error_pct"] is not None
+    ]
+    return {
+        "plant_code": plant["code"],
+        "meters": len(meters),
+        "in_service": sum(1 for meter in meters if meter["status"] == "in_service"),
+        "suspect": [meter["code"] for meter in meters if meter["status"] == "suspect"],
+        "never_calibrated": [
+            item["code"] for item in due["due"] if item["due_state"] == "never_calibrated"
+        ],
+        "overdue_or_due_soon": len(due["due"]),
+        "worst_latest_error_pct": round(max(errors), 3) if errors else None,
+        "mean_latest_error_pct": ranking.mean(errors, 3),
+        "partial": not meters,
+    }
+
+
+def corrected_total(
+    store: Store, meter_code: str, recorded_m3: float, days: float
+) -> dict[str, Any]:
+    """Correct a recorded total and state its uncertainty band.
+
+    The band uses the meter's stated accuracy, so a corrected
+    consent total never pretends to be exact.
+    """
+    recorded = specs.require_non_negative(recorded_m3, "recorded_m3")
+    span = specs.require_positive(days, "days")
+    factor = correction_factor(store, meter_code)
+    meter = get_meter(store, meter_code)
+    if factor["correction_factor"] is None:
+        return {
+            "meter_code": meter["code"],
+            "recorded_m3": recorded,
+            "corrected_m3": None,
+            "partial": True,
+        }
+    corrected = recorded * float(factor["correction_factor"])
+    band = corrected * float(meter["accuracy_pct"]) / 100.0
+    return {
+        "meter_code": meter["code"],
+        "recorded_m3": recorded,
+        "days": span,
+        "correction_factor": factor["correction_factor"],
+        "corrected_m3": round(corrected, 1),
+        "uncertainty_m3": round(band, 1),
+        "corrected_low_m3": round(corrected - band, 1),
+        "corrected_high_m3": round(corrected + band, 1),
+        "mean_daily_m3": round(corrected / span, 1),
         "partial": False,
     }

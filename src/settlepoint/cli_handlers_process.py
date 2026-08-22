@@ -107,12 +107,12 @@ PROCESS_HANDLERS: dict[str, Handler] = {
         "code",
     ),
     "flow_meter_summary": call_negative(
-        flow_meters.meter_summary,
+        flow_meter_reports.meter_summary,
         lambda r: r["partial"] or bool(r["suspect"] or r["never_calibrated"]),
         "plant",
     ),
     "flow_meter_corrected_total": call_negative(
-        flow_meters.corrected_total, "partial", "code", "recorded_m3", "days"
+        flow_meter_reports.corrected_total, "partial", "code", "recorded_m3", "days"
     ),
     "fog_trap_add": call(
         fog.create_trap,
