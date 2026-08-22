@@ -8,6 +8,7 @@ stated limits is a negative answer (exit 1), not an error.
 from __future__ import annotations
 
 from settlepoint import (
+    flow_meter_reports,
     flow_meters,
     fog,
     lab_sla,
@@ -97,11 +98,11 @@ PROCESS_HANDLERS: dict[str, Handler] = {
     ),
     "flow_meter_checks": call(flow_meters.list_checks, "meter", "result"),
     "flow_meter_due": call_negative(
-        flow_meters.due_meters, lambda r: r["overdue"] > 0, "plant", "as_of", "within_days"
+        flow_meter_reports.due_meters, lambda r: r["overdue"] > 0, "plant", "as_of", "within_days"
     ),
-    "flow_meter_correction": call_negative(flow_meters.correction_factor, "partial", "code"),
+    "flow_meter_correction": call_negative(flow_meter_reports.correction_factor, "partial", "code"),
     "flow_meter_drift": call_negative(
-        flow_meters.drift_report,
+        flow_meter_reports.drift_report,
         lambda r: r["partial"] or r.get("already_beyond_accuracy", False),
         "code",
     ),
