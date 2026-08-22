@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from settlepoint import flow_meters
+from settlepoint import flow_meter_reports, flow_meters
 from settlepoint.errors import DomainError
 from settlepoint.store import Store
 from tests.conftest import ACTOR
@@ -54,12 +54,12 @@ def test_reference_beyond_range_refused(meter: Store) -> None:
 
 
 def test_due_list_includes_never_calibrated(meter: Store) -> None:
-    due = flow_meters.due_meters(meter, "NORTH", "2026-03-01")
+    due = flow_meter_reports.due_meters(meter, "NORTH", "2026-03-01")
     assert due["due"][0]["due_state"] == "never_calibrated"
     flow_meters.record_check(
         meter, ACTOR, "C1", "FM1", "2025-06-01", 1000.0, 1000.0, check_kind="calibration"
     )
-    due = flow_meters.due_meters(meter, "NORTH", "2026-03-01")
+    due = flow_meter_reports.due_meters(meter, "NORTH", "2026-03-01")
     assert due["due"][0]["due_state"] == "overdue"
     assert due["overdue"] == 1
 
@@ -69,7 +69,7 @@ def test_correction_uses_median_error(meter: Store) -> None:
         flow_meters.record_check(
             meter, ACTOR, f"C{index}", "FM1", f"2026-0{index}-15", 1000.0, reading
         )
-    factor = flow_meters.correction_factor(meter, "FM1")
+    factor = flow_meter_reports.correction_factor(meter, "FM1")
     assert factor["median_error_pct"] == pytest.approx(3.0)
     assert factor["correction_factor"] == pytest.approx(100.0 / 103.0, abs=1e-6)
     corrected = flow_meters.corrected_total(meter, "FM1", 103000.0, 30.0)
@@ -78,10 +78,10 @@ def test_correction_uses_median_error(meter: Store) -> None:
 
 
 def test_drift_projection(meter: Store) -> None:
-    assert flow_meters.drift_report(meter, "FM1")["partial"] is True
+    assert flow_meter_reports.drift_report(meter, "FM1")["partial"] is True
     flow_meters.record_check(meter, ACTOR, "C1", "FM1", "2025-01-15", 1000.0, 1000.0)
     flow_meters.record_check(meter, ACTOR, "C2", "FM1", "2026-01-15", 1000.0, 1010.0)
-    drift = flow_meters.drift_report(meter, "FM1")
+    drift = flow_meter_reports.drift_report(meter, "FM1")
     assert drift["drift_pct_per_year"] == pytest.approx(1.0, abs=0.01)
     assert drift["projected_limit_on"] is not None
     assert drift["already_beyond_accuracy"] is False
