@@ -199,7 +199,8 @@ and `requirements-build.lock`.
      estimates (`nutrients`, dosing plan and cold-weather
      outlook in `nutrient_dosing`), storm-tank storage with level
      accounting, emptying deadlines and readiness (`storm_tanks`),
-     flow-meter calibration, drift and correction (`flow_meters`),
+     flow-meter calibration (`flow_meters`, drift and
+     correction reporting in `flow_meter_reports`),
      membrane flux, permeability and fouling (`membrane`,
      reporting in `membrane_reports`),
      fats/oils/grease traps, inspections and servicing (`fog`),
@@ -292,8 +293,9 @@ and `requirements-build.lock`.
      versioned emission factors (`carbon_factors`), annual
      budgets and realised savings (`carbon_planning`), abatement
      projects (`carbon_projects`),
-     scope-split measurement and the frozen monthly ledger
-     (`carbon_ledger`), variance, comparison and watchlist
+     scope-split measurement (`carbon_ledger`), the frozen
+     monthly ledger (`carbon_ledger_months`), variance,
+     comparison and watchlist
      reporting (`carbon_reports`), sewer sediment survey
      campaigns, accumulation rates and weighted cleansing
      prioritisation (`sediment_mgmt`, surveys in
