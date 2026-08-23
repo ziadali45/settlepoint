@@ -6,7 +6,7 @@ import math
 
 import pytest
 
-from settlepoint import lab_method_reports, lab_methods, lab_uncertainty
+from settlepoint import lab_method_reports, lab_method_studies, lab_methods, lab_uncertainty
 from settlepoint.errors import DomainError
 from settlepoint.store import Store
 from tests.conftest import ACTOR
@@ -48,7 +48,7 @@ def test_validation_bands_and_lifecycle_gates(store: Store, plant: dict[str, obj
     with pytest.raises(DomainError) as exc:
         lab_methods.set_method_status(store, ACTOR, "M1", "validated")
     assert exc.value.code == "conflict"
-    linearity = lab_methods.record_study(
+    linearity = lab_method_studies.record_study(
         store,
         ACTOR,
         "ST1",
@@ -60,24 +60,26 @@ def test_validation_bands_and_lifecycle_gates(store: Store, plant: dict[str, obj
         study_replicates=6,
     )
     assert linearity["verdict"] == "pass"
-    weak = lab_methods.record_study(
+    weak = lab_method_studies.record_study(
         store, ACTOR, "ST2", "M1", "2026-02-02", "linearity", study_slope=1.25, study_r_squared=0.98
     )
     assert weak["verdict"] == "fail"
     assert weak["problems"] == ["r_squared_below_minimum", "slope_outside_band"]
-    limits = lab_methods.record_study(
+    limits = lab_method_studies.record_study(
         store, ACTOR, "ST3", "M1", "2026-02-03", "lod_loq", study_lod=0.01, study_loq=0.08
     )
     assert limits["problems"] == ["loq_above_reporting_limit"]
-    recovery = lab_methods.record_study(
+    recovery = lab_method_studies.record_study(
         store, ACTOR, "ST4", "M1", "2026-02-04", "recovery", study_recovery_pct=98.0
     )
     assert recovery["verdict"] == "pass"
-    precision = lab_methods.record_study(
+    precision = lab_method_studies.record_study(
         store, ACTOR, "ST5", "M1", "2026-02-05", "precision", study_rsd_pct=14.0
     )
     assert precision["problems"] == ["rsd_above_maximum"]
-    incomplete = lab_methods.record_study(store, ACTOR, "ST6", "M1", "2026-02-06", "recovery")
+    incomplete = lab_method_studies.record_study(
+        store, ACTOR, "ST6", "M1", "2026-02-06", "recovery"
+    )
     assert incomplete["verdict"] == "incomplete"
     assert lab_methods.set_method_status(store, ACTOR, "M1", "validated")["status"] == "validated"
     with pytest.raises(DomainError) as exc:
@@ -131,10 +133,10 @@ def test_qc_rules_exact(store: Store, plant: dict[str, object]) -> None:
 
 def test_method_summary_trend_compare(store: Store, plant: dict[str, object]) -> None:
     _method(store)
-    lab_methods.record_study(
+    lab_method_studies.record_study(
         store, ACTOR, "ST1", "M1", "2026-02-01", "recovery", study_recovery_pct=98.0
     )
-    lab_methods.record_study(
+    lab_method_studies.record_study(
         store, ACTOR, "ST2", "M1", "2026-02-02", "precision", study_rsd_pct=14.0
     )
     lab_uncertainty.record_qc(store, ACTOR, "Q1", "M1", "2026-02-03", 12.0)
