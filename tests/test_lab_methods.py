@@ -35,10 +35,10 @@ def test_method_registration_and_review(store: Store, plant: dict[str, object]) 
     assert method["method_group"] == "nutrients"
     assert method["unit"] == "mg/L"
     assert method["next_review_on"] == "2026-01-01"
-    due = lab_methods.review_due(store, as_of="2026-02-01")
+    due = lab_method_studies.review_due(store, as_of="2026-02-01")
     assert due["overdue"] == 1
     assert due["methods"][0]["days_overdue"] == 31
-    reviewed = lab_methods.review_method(store, ACTOR, "M1", "2026-02-10")
+    reviewed = lab_method_studies.review_method(store, ACTOR, "M1", "2026-02-10")
     assert reviewed["next_review_on"] == "2027-02-10"
     assert [row["code"] for row in lab_methods.list_methods(store, "NORTH")] == ["M1"]
 

@@ -1,17 +1,19 @@
-"""Validation studies for analytical methods.
+"""Validation studies and review clock for analytical methods.
 
 A method is validated by studies (linearity, detection limits,
 recovery, precision); acceptance bands are stated constants here,
-not buried in queries. The method register and status lifecycle
-stay in ``lab_methods``.
+not buried in queries. Methods are reviewed on a stated interval.
+The method register and status lifecycle stay in ``lab_methods``.
 """
 
 from __future__ import annotations
 
+from datetime import timedelta
 from typing import Any
 
 from settlepoint import lab_qa, specs
 from settlepoint.errors import conflict, duplicate, invalid
+from settlepoint.lab_methods import get_method
 from settlepoint.store import Store, require_actor
 
 Row = dict[str, Any]
@@ -131,3 +133,49 @@ def record_study(
         store.audit(actor, "study", "lab_method", str(method["code"]), f"{kind} {verdict}")
     row = store.fetch_code("lab_validation_studies", "validation study", code)
     return {**row, "problems": row["problems"].split(",") if row["problems"] else []}
+
+
+def review_method(store: Store, actor: str | None, code: str, reviewed_on: str) -> Row:
+    """Record a method review; next due counts from the review day."""
+    actor = require_actor(actor)
+    reviewed = specs.parse_date(reviewed_on, "reviewed_on")
+    with store.transaction():
+        method = store.fetch_code("lab_methods", "lab method", code)
+        if method["status"] == "retired":
+            raise conflict("a retired method is not reviewed")
+        if method["last_reviewed_on"] and reviewed.isoformat() < str(method["last_reviewed_on"]):
+            raise invalid("reviewed_on", "must not precede the last review")
+        next_review = reviewed + timedelta(days=int(method["review_interval_days"]))
+        store.execute(
+            "UPDATE lab_methods SET last_reviewed_on = ?, next_review_on = ? WHERE code = ?",
+            (reviewed.isoformat(), next_review.isoformat(), method["code"]),
+        )
+        store.audit(actor, "review", "lab_method", str(method["code"]), reviewed.isoformat())
+    return get_method(store, str(method["code"]))
+
+
+def review_due(
+    store: Store, plant_code: str | None = None, *, as_of: str | None = None, within_days: int = 30
+) -> Row:
+    """Methods due or overdue for review, most overdue first."""
+    plant = specs.optional_code(plant_code, "plant")
+    day = specs.as_of_day(as_of)
+    horizon = day + timedelta(days=specs.require_within_days(within_days))
+    rows = store.query_all(
+        "SELECT *, CAST(julianday(?) - julianday(next_review_on) AS INTEGER)"
+        " AS days_overdue FROM lab_methods"
+        " WHERE status <> 'retired' AND next_review_on <= ?"
+        " AND (? IS NULL OR plant_code = ?)"
+        " ORDER BY next_review_on, code",
+        (day.isoformat(), horizon.isoformat(), plant, plant),
+    )
+    methods = [{**row, "overdue": int(row["days_overdue"]) > 0} for row in rows]
+    return {
+        "plant_code": plant,
+        "as_of": day.isoformat(),
+        "within_days": within_days,
+        "due": len(methods),
+        "overdue": sum(1 for method in methods if method["overdue"]),
+        "methods": methods,
+        "partial": False,
+    }
