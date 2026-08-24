@@ -1,11 +1,10 @@
-"""Analytical methods and their validation studies.
+"""Analytical method register and status lifecycle.
 
 Bench QA checks in ``lab_qa`` judge single results; this module
-judges the method itself. A method is validated by studies
-(linearity, detection limits, recovery, precision), carries an
-uncertainty budget and QC control limits (``lab_uncertainty``),
-and is reviewed on a stated interval. Acceptance bands are stated
-constants, documented here, not buried in queries.
+registers the method itself and moves it through its lifecycle.
+Validation studies and the review clock live in
+``lab_method_studies``; uncertainty budgets and QC control limits
+live in ``lab_uncertainty``.
 """
 
 from __future__ import annotations
@@ -14,9 +13,7 @@ from datetime import timedelta
 from typing import Any
 
 from settlepoint import entities, lab_capacity, queries, specs
-from settlepoint.errors import conflict, invalid
-from settlepoint.lab_method_studies import STUDY_KINDS as STUDY_KINDS
-from settlepoint.lab_method_studies import record_study as record_study
+from settlepoint.errors import conflict
 from settlepoint.store import Store, require_actor
 
 Row = dict[str, Any]
@@ -157,49 +154,3 @@ def set_method_status(store: Store, actor: str | None, code: str, status: str) -
         store.execute("UPDATE lab_methods SET status = ? WHERE code = ?", (target, method["code"]))
         store.audit(actor, "status", "lab_method", str(method["code"]), target)
     return get_method(store, str(method["code"]))
-
-
-def review_method(store: Store, actor: str | None, code: str, reviewed_on: str) -> Row:
-    """Record a method review; next due counts from the review day."""
-    actor = require_actor(actor)
-    reviewed = specs.parse_date(reviewed_on, "reviewed_on")
-    with store.transaction():
-        method = store.fetch_code("lab_methods", "lab method", code)
-        if method["status"] == "retired":
-            raise conflict("a retired method is not reviewed")
-        if method["last_reviewed_on"] and reviewed.isoformat() < str(method["last_reviewed_on"]):
-            raise invalid("reviewed_on", "must not precede the last review")
-        next_review = reviewed + timedelta(days=int(method["review_interval_days"]))
-        store.execute(
-            "UPDATE lab_methods SET last_reviewed_on = ?, next_review_on = ? WHERE code = ?",
-            (reviewed.isoformat(), next_review.isoformat(), method["code"]),
-        )
-        store.audit(actor, "review", "lab_method", str(method["code"]), reviewed.isoformat())
-    return get_method(store, str(method["code"]))
-
-
-def review_due(
-    store: Store, plant_code: str | None = None, *, as_of: str | None = None, within_days: int = 30
-) -> Row:
-    """Methods due or overdue for review, most overdue first."""
-    plant = specs.optional_code(plant_code, "plant")
-    day = specs.as_of_day(as_of)
-    horizon = day + timedelta(days=specs.require_within_days(within_days))
-    rows = store.query_all(
-        "SELECT *, CAST(julianday(?) - julianday(next_review_on) AS INTEGER)"
-        " AS days_overdue FROM lab_methods"
-        " WHERE status <> 'retired' AND next_review_on <= ?"
-        " AND (? IS NULL OR plant_code = ?)"
-        " ORDER BY next_review_on, code",
-        (day.isoformat(), horizon.isoformat(), plant, plant),
-    )
-    methods = [{**row, "overdue": int(row["days_overdue"]) > 0} for row in rows]
-    return {
-        "plant_code": plant,
-        "as_of": day.isoformat(),
-        "within_days": within_days,
-        "due": len(methods),
-        "overdue": sum(1 for method in methods if method["overdue"]),
-        "methods": methods,
-        "partial": False,
-    }
