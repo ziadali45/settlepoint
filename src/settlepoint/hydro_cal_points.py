@@ -1,7 +1,7 @@
 """Event point series for hydraulic model calibration.
 
 Points are the observed-versus-modelled evidence attached to one
-calibration or verification event in ``hydro_cal``; accepting or
+calibration or verification event in ``hydro_cal_events``; accepting or
 voiding the event freezes or retires that evidence.
 """
 
@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import hydro_cal, specs
+from settlepoint import hydro_cal_events, specs
 from settlepoint.errors import conflict, duplicate, invalid
 from settlepoint.store import Store, require_actor
 
@@ -56,7 +56,7 @@ def add_point(
         "quality": specs.require_choice(point_quality, POINT_QUALITIES, "quality"),
     }
     with store.transaction():
-        event = hydro_cal.get_event(store, event_code)
+        event = hydro_cal_events.get_event(store, event_code)
         if event["status"] != "recorded":
             raise conflict(f"hydro calibration event {event['code']} is {event['status']}")
         day = observed_at[:10]
@@ -87,7 +87,7 @@ def add_point(
 
 
 def list_points(store: Store, event_code: str) -> list[Row]:
-    event = hydro_cal.get_event(store, event_code)
+    event = hydro_cal_events.get_event(store, event_code)
     rows = store.query_all(
         "SELECT * FROM hydro_cal_points WHERE event_code = ? ORDER BY observed_at", (event["code"],)
     )
@@ -115,7 +115,7 @@ def accept_event(store: Store, actor: str | None, code: str) -> Row:
     """
     actor = require_actor(actor)
     with store.transaction():
-        event = hydro_cal.get_event(store, code)
+        event = hydro_cal_events.get_event(store, code)
         if event["status"] != "recorded":
             raise conflict(f"hydro calibration event {event['code']} is {event['status']}")
         if int(event["good_points"]) < 3:
@@ -127,7 +127,7 @@ def accept_event(store: Store, actor: str | None, code: str) -> Row:
             "UPDATE hydro_cal_events SET status = 'accepted' WHERE code = ?", (event["code"],)
         )
         store.audit(actor, "accept", "hydro_cal_event", str(event["code"]), str(event["kind"]))
-    return hydro_cal.get_event(store, str(event["code"]))
+    return hydro_cal_events.get_event(store, str(event["code"]))
 
 
 def void_event(store: Store, actor: str | None, code: str, event_void_reason: str) -> Row:
@@ -135,7 +135,7 @@ def void_event(store: Store, actor: str | None, code: str, event_void_reason: st
     actor = require_actor(actor)
     reason = specs.require_text(event_void_reason, "void_reason")
     with store.transaction():
-        event = hydro_cal.get_event(store, code)
+        event = hydro_cal_events.get_event(store, code)
         if event["status"] == "voided":
             raise conflict(f"hydro calibration event {event['code']} is already voided")
         store.execute(
@@ -143,4 +143,4 @@ def void_event(store: Store, actor: str | None, code: str, event_void_reason: st
             (reason, event["code"]),
         )
         store.audit(actor, "void", "hydro_cal_event", str(event["code"]), reason)
-    return hydro_cal.get_event(store, str(event["code"]))
+    return hydro_cal_events.get_event(store, str(event["code"]))
