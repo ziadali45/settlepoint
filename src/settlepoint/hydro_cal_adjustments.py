@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import hydro_cal, queries, specs
+from settlepoint import hydro_cal, hydro_cal_events, queries, specs
 from settlepoint.errors import conflict, duplicate, invalid
 from settlepoint.store import Store, require_actor
 
@@ -133,7 +133,7 @@ def create_adjustment(
 def _check_basis_event(store: Store, model: Row, event_code: str | None) -> str | None:
     if not event_code:
         return None
-    event = hydro_cal.get_event(store, event_code)
+    event = hydro_cal_events.get_event(store, event_code)
     if event["model_code"] != model["code"]:
         raise invalid("event_code", "event belongs to a different model")
     if event["kind"] != "calibration":

@@ -23,7 +23,7 @@ import math
 import statistics
 from typing import Any
 
-from settlepoint import hydro_cal, hydro_cal_points
+from settlepoint import hydro_cal_events, hydro_cal_points
 from settlepoint.store import Store
 
 Row = dict[str, Any]
@@ -181,7 +181,7 @@ def evaluate_points(points: list[Row]) -> Row:
 
 def evaluate_event(store: Store, code: str) -> Row:
     """Judge one event: metrics, grade and its frozen status."""
-    event = hydro_cal.get_event(store, code)
+    event = hydro_cal_events.get_event(store, code)
     points = hydro_cal_points.list_points(store, str(event["code"]))
     return {
         "event_code": event["code"],
