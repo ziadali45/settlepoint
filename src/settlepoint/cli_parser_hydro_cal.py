@@ -4,7 +4,13 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import hydro_cal, hydro_cal_adjustments, hydro_cal_points, hydro_cal_recalibrations
+from settlepoint import (
+    hydro_cal,
+    hydro_cal_adjustments,
+    hydro_cal_events,
+    hydro_cal_points,
+    hydro_cal_recalibrations,
+)
 from settlepoint.cli_parser_ops import Group, Leaf
 from settlepoint.cli_parser_spec import CODE, Arg, CommandGroup, command, register_group
 
@@ -40,9 +46,9 @@ _HYDRO_CAL = CommandGroup(
         "record a calibration or verification event",
         CODE,
         Arg("--model", True),
-        Arg("--kind", hydro_cal.EVENT_KINDS, True),
+        Arg("--kind", hydro_cal_events.EVENT_KINDS, True),
         Arg("--monitor-code", True),
-        Arg("--monitor-kind", hydro_cal.MONITOR_KINDS, True),
+        Arg("--monitor-kind", hydro_cal_events.MONITOR_KINDS, True),
         Arg("--started-on", True),
         Arg("--ended-on", True),
         Arg("--rainfall-mm", 0.0),
@@ -53,8 +59,8 @@ _HYDRO_CAL = CommandGroup(
         "list calibration events",
         "--model",
         "--catchment",
-        Arg("--kind", hydro_cal.EVENT_KINDS),
-        Arg("--status", hydro_cal.EVENT_STATUSES),
+        Arg("--kind", hydro_cal_events.EVENT_KINDS),
+        Arg("--status", hydro_cal_events.EVENT_STATUSES),
         "--since",
         "--until",
     ),

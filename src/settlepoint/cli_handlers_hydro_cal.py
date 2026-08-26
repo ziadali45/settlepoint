@@ -5,6 +5,7 @@ from __future__ import annotations
 from settlepoint import (
     hydro_cal,
     hydro_cal_adjustments,
+    hydro_cal_events,
     hydro_cal_metrics,
     hydro_cal_points,
     hydro_cal_recalibrations,
@@ -39,7 +40,7 @@ HYDRO_CAL_HANDLERS: dict[str, Handler] = {
         hydro_cal.set_model_status, lambda r: r["status"] != "active", "actor", "code", "status"
     ),
     "hydro_cal_event_add": call(
-        hydro_cal.create_event,
+        hydro_cal_events.create_event,
         "actor",
         "code",
         "model",
@@ -52,10 +53,10 @@ HYDRO_CAL_HANDLERS: dict[str, Handler] = {
         event_antecedent_dry_days="antecedent_dry_days",
     ),
     "hydro_cal_event_list": call(
-        hydro_cal.list_events, "model", "catchment", "kind", "status", "since", "until"
+        hydro_cal_events.list_events, "model", "catchment", "kind", "status", "since", "until"
     ),
     "hydro_cal_event_show": call_negative(
-        hydro_cal.get_event, lambda r: r["status"] == "voided", "code"
+        hydro_cal_events.get_event, lambda r: r["status"] == "voided", "code"
     ),
     "hydro_cal_event_accept": call(hydro_cal_points.accept_event, "actor", "code"),
     "hydro_cal_event_void": call_negative(
