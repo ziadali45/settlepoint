@@ -7,6 +7,7 @@ import pytest
 from settlepoint import (
     hydro_cal,
     hydro_cal_adjustments,
+    hydro_cal_events,
     hydro_cal_metrics,
     hydro_cal_points,
     hydro_cal_recalibrations,
@@ -105,14 +106,14 @@ def test_model_creation_refusals_and_retire_from_draft(store: Store, catchment: 
 def test_event_creation_and_freeze_refusals(store: Store, catchment: Row) -> None:
     seed_model(store)
     with pytest.raises(DomainError) as backwards:
-        hydro_cal.create_event(
+        hydro_cal_events.create_event(
             store, ACTOR, "EV1", "M1", "calibration", "MON1", "flow", "2026-02-02", "2026-02-01"
         )
     assert backwards.value.code == "invalid_input"
     assert "ended_on" in str(backwards.value)
     seed_event(store)
     with pytest.raises(DomainError) as duplicate_event:
-        hydro_cal.create_event(
+        hydro_cal_events.create_event(
             store, ACTOR, "CAL1", "M1", "verification", "MON1", "flow", "2026-03-01", "2026-03-01"
         )
     assert duplicate_event.value.code == "duplicate"
@@ -130,7 +131,7 @@ def test_event_creation_and_freeze_refusals(store: Store, catchment: Row) -> Non
     seed_model(store, code="M2", version="v2")
     hydro_cal.set_model_status(store, ACTOR, "M2", "retired")
     with pytest.raises(DomainError) as retired_model:
-        hydro_cal.create_event(
+        hydro_cal_events.create_event(
             store, ACTOR, "EV2", "M2", "calibration", "MON1", "flow", "2026-03-01", "2026-03-01"
         )
     assert retired_model.value.code == "conflict"

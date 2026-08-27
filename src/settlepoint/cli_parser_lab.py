@@ -4,7 +4,14 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import lab_analysts, lab_capacity, lab_methods, lab_uncertainty, specs
+from settlepoint import (
+    lab_analysts,
+    lab_capacity,
+    lab_method_studies,
+    lab_methods,
+    lab_uncertainty,
+    specs,
+)
 from settlepoint.cli_parser_ops import Group, Leaf, code_leaf, plant_arg, status_filter
 
 
@@ -119,7 +126,7 @@ def register_lab_method(sub: Any, leaf: Leaf, group: Group) -> None:
     cmd = code_leaf(leaf, g, "study-add", "lab_method_study_add", "record a validation study")
     cmd.add_argument("--method", required=True)
     cmd.add_argument("--studied-on", required=True)
-    cmd.add_argument("--kind", required=True, choices=lab_methods.STUDY_KINDS)
+    cmd.add_argument("--kind", required=True, choices=lab_method_studies.STUDY_KINDS)
     cmd.add_argument("--replicates", type=int, default=1)
     cmd.add_argument("--analyst", default="")
     for flag in (

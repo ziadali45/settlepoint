@@ -12,6 +12,7 @@ from settlepoint import (
     lab_capacity,
     lab_capacity_cost,
     lab_capacity_plan,
+    lab_method_studies,
     lab_methods,
     lab_uncertainty,
     network_assets,
@@ -326,29 +327,33 @@ def _method(store: Store, code: str = "M1", parameter: str = "ammonia_n") -> Non
 
 def test_incomplete_and_failing_validation_studies(store: Store, plant: dict[str, object]) -> None:
     _method(store)
-    linearity = lab_methods.record_study(store, ACTOR, "ST1", "M1", "2026-02-01", "linearity")
+    linearity = lab_method_studies.record_study(
+        store, ACTOR, "ST1", "M1", "2026-02-01", "linearity"
+    )
     assert linearity["verdict"] == "incomplete"
     assert linearity["problems"] == ["missing_linearity_metrics"]
-    limits = lab_methods.record_study(
+    limits = lab_method_studies.record_study(
         store, ACTOR, "ST2", "M1", "2026-02-02", "lod_loq", study_lod=0.01
     )
     assert limits["verdict"] == "incomplete"
     assert limits["problems"] == ["missing_detection_limits"]
-    zero_lod = lab_methods.record_study(
+    zero_lod = lab_method_studies.record_study(
         store, ACTOR, "ST3", "M1", "2026-02-03", "lod_loq", study_lod=0.0, study_loq=0.01
     )
     assert zero_lod["verdict"] == "fail"
     assert zero_lod["problems"] == ["lod_not_positive"]
-    recovery = lab_methods.record_study(
+    recovery = lab_method_studies.record_study(
         store, ACTOR, "ST4", "M1", "2026-02-04", "recovery", study_recovery_pct=130.0
     )
     assert recovery["verdict"] == "fail"
     assert recovery["problems"] == ["recovery_outside_band"]
-    precision = lab_methods.record_study(store, ACTOR, "ST5", "M1", "2026-02-05", "precision")
+    precision = lab_method_studies.record_study(
+        store, ACTOR, "ST5", "M1", "2026-02-05", "precision"
+    )
     assert precision["verdict"] == "incomplete"
     assert precision["problems"] == ["missing_rsd"]
     with pytest.raises(DomainError) as exc:
-        lab_methods.record_study(
+        lab_method_studies.record_study(
             store,
             ACTOR,
             "ST6",
@@ -361,13 +366,13 @@ def test_incomplete_and_failing_validation_studies(store: Store, plant: dict[str
     assert exc.value.code == "invalid_input"
     assert "r_squared" in exc.value.message
     with pytest.raises(DomainError) as exc:
-        lab_methods.record_study(
+        lab_method_studies.record_study(
             store, ACTOR, "ST7", "M1", "2026-02-07", "lod_loq", study_lod=0.02, study_loq=0.01
         )
     assert exc.value.code == "invalid_input"
     assert "loq" in exc.value.message
     with pytest.raises(DomainError) as exc:
-        lab_methods.record_study(
+        lab_method_studies.record_study(
             store, ACTOR, "ST1", "M1", "2026-02-08", "precision", study_rsd_pct=5.0
         )
     assert exc.value.code == "duplicate"
@@ -396,18 +401,18 @@ def test_retired_method_guards_and_duplicate_budget_qc(
         lab_uncertainty.record_qc(store, ACTOR, "Q1", "M2", "2026-02-02", 10.0)
     assert exc.value.code == "duplicate"
     with pytest.raises(DomainError) as exc:
-        lab_methods.review_method(store, ACTOR, "M1", "2024-12-31")
+        lab_method_studies.review_method(store, ACTOR, "M1", "2024-12-31")
     assert exc.value.code == "invalid_input"
     assert "reviewed_on" in exc.value.message
     assert lab_methods.set_method_status(store, ACTOR, "M1", "retired")["status"] == "retired"
     assert lab_methods.set_method_status(store, ACTOR, "M2", "retired")["status"] == "retired"
     with pytest.raises(DomainError) as exc:
-        lab_methods.record_study(
+        lab_method_studies.record_study(
             store, ACTOR, "ST9", "M1", "2026-02-09", "precision", study_rsd_pct=5.0
         )
     assert exc.value.code == "conflict"
     with pytest.raises(DomainError) as exc:
-        lab_methods.review_method(store, ACTOR, "M1", "2026-02-10")
+        lab_method_studies.review_method(store, ACTOR, "M1", "2026-02-10")
     assert exc.value.code == "conflict"
     with pytest.raises(DomainError) as exc:
         lab_uncertainty.create_budget(store, ACTOR, "U2", "M2", "2026-02-03", 10.0)

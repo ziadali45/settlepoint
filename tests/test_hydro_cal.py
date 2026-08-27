@@ -7,6 +7,7 @@ import pytest
 from settlepoint import (
     hydro_cal,
     hydro_cal_adjustments,
+    hydro_cal_events,
     hydro_cal_points,
     hydro_cal_recalibrations,
     hydro_cal_reports,
@@ -69,7 +70,7 @@ def test_event_points_freeze_on_accept(store: Store, catchment: Row) -> None:
     seed_model(store)
     event = seed_event(store, accept=False)
     assert event["points"] == 0  # counts refresh on re-read
-    shown = hydro_cal.get_event(store, "CAL1")
+    shown = hydro_cal_events.get_event(store, "CAL1")
     assert shown["points"] == 5
     assert shown["good_points"] == 5
     assert shown["depth_points"] == 5
@@ -97,7 +98,7 @@ def test_event_refusals(store: Store, catchment: Row) -> None:
     with pytest.raises(DomainError) as dup_point:
         hydro_cal_points.add_point(store, ACTOR, "CAL1", "2026-02-01T00:00:00Z", 10.0, 10.0)
     assert dup_point.value.code == "duplicate"
-    hydro_cal.create_event(
+    hydro_cal_events.create_event(
         store, ACTOR, "THIN", "M1", "verification", "MON1", "flow", "2026-03-01", "2026-03-01"
     )
     hydro_cal_points.add_point(store, ACTOR, "THIN", "2026-03-01T00:00:00Z", 10.0, 10.0)
@@ -106,7 +107,8 @@ def test_event_refusals(store: Store, catchment: Row) -> None:
     assert thin.value.code == "conflict"
     voided = hydro_cal_points.void_event(store, ACTOR, "THIN", "logger failed")
     assert voided["status"] == "voided"
-    assert [e["code"] for e in hydro_cal.list_events(store, kind="calibration")] == ["CAL1"]
+    listed = hydro_cal_events.list_events(store, kind="calibration")
+    assert [e["code"] for e in listed] == ["CAL1"]
 
 
 def test_adjustment_apply_updates_register(store: Store, catchment: Row) -> None:

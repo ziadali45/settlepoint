@@ -8,6 +8,7 @@ from settlepoint import (
     lab_capacity_cost,
     lab_capacity_plan,
     lab_method_reports,
+    lab_method_studies,
     lab_methods,
     lab_uncertainty,
 )
@@ -157,9 +158,9 @@ LAB_HANDLERS.update(
             "code",
             "status",
         ),
-        "lab_method_review": call(lab_methods.review_method, "actor", "code", "reviewed_on"),
+        "lab_method_review": call(lab_method_studies.review_method, "actor", "code", "reviewed_on"),
         "lab_method_study_add": call_negative(
-            lab_methods.record_study,
+            lab_method_studies.record_study,
             lambda r: r["verdict"] != "pass",
             "actor",
             "code",
@@ -209,7 +210,7 @@ LAB_HANDLERS.update(
             lab_uncertainty.qc_chart, lambda r: r["partial"] or int(r["rejects"]) > 0, "method"
         ),
         "lab_method_review_due": call_negative(
-            lab_methods.review_due,
+            lab_method_studies.review_due,
             lambda r: int(r["overdue"]) > 0,
             "plant",
             as_of="as_of",
