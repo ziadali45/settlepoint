@@ -16,7 +16,7 @@ from __future__ import annotations
 from datetime import timedelta
 from typing import Any
 
-from settlepoint import hydro_cal, hydro_cal_metrics, specs
+from settlepoint import hydro_cal, hydro_cal_events, hydro_cal_metrics, specs
 from settlepoint.network import get_catchment
 from settlepoint.plants import get_plant
 from settlepoint.store import Store
@@ -29,7 +29,7 @@ DUE_SOON_DAYS = 90
 def _accepted_events(store: Store, model_code: str, kind: str) -> list[Row]:
     return [
         event
-        for event in hydro_cal.list_events(store, model_code=model_code, kind=kind)
+        for event in hydro_cal_events.list_events(store, model_code=model_code, kind=kind)
         if event["status"] == "accepted"
     ]
 
@@ -258,7 +258,7 @@ def monitor_summary(store: Store, model_code: str) -> Row:
     model = hydro_cal.get_model(store, model_code)
     events = [
         event
-        for event in hydro_cal.list_events(store, model_code=str(model["code"]))
+        for event in hydro_cal_events.list_events(store, model_code=str(model["code"]))
         if event["status"] == "accepted"
     ]
     monitors: dict[str, list[Row]] = {}

@@ -7,6 +7,7 @@ from pathlib import Path
 from settlepoint import (
     csv_export,
     lab_capacity,
+    lab_method_studies,
     lab_methods,
     lab_uncertainty,
     transfer,
@@ -144,7 +145,7 @@ def test_lab_export_import_csv_round_trip(
     lab_methods.create_method(
         store, ACTOR, "M1", "NORTH", "Ammonia", "ammonia_n", "colorimetry", 0.05, 10.0, 0.5
     )
-    lab_methods.record_study(
+    lab_method_studies.record_study(
         store, ACTOR, "ST1", "M1", "2026-02-01", "recovery", study_recovery_pct=98.0
     )
     lab_uncertainty.record_qc(store, ACTOR, "Q1", "M1", "2026-02-02", 10.1)

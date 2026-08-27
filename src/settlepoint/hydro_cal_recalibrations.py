@@ -12,7 +12,8 @@ from typing import Any
 
 from settlepoint import specs
 from settlepoint.errors import conflict, duplicate, invalid
-from settlepoint.hydro_cal import get_event, get_model
+from settlepoint.hydro_cal import get_model
+from settlepoint.hydro_cal_events import get_event
 from settlepoint.queries import code_row
 from settlepoint.store import Store, require_actor
 
