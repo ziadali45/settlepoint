@@ -9,8 +9,9 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import hydro_cal, queries, specs
+from settlepoint import queries, specs
 from settlepoint.errors import conflict, duplicate, invalid
+from settlepoint.hydro_cal import get_model
 from settlepoint.store import Store, require_actor
 
 Row = dict[str, Any]
@@ -76,7 +77,7 @@ def create_event(
         "void_reason": "",
     }
     with store.transaction():
-        model = hydro_cal.get_model(store, model_code)
+        model = get_model(store, model_code)
         if model["status"] == "retired":
             raise conflict(f"hydraulic model {model['code']} is retired")
         if store.exists("hydro_cal_events", code):

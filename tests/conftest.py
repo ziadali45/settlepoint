@@ -14,7 +14,7 @@ import pytest
 from settlepoint import (
     billing,
     compliance,
-    hydro_cal,
+    hydro_cal_events,
     hydro_cal_points,
     network,
     permit_terms,
@@ -80,7 +80,7 @@ def seed_hydro_event(
     Defaults are the flow-and-depth event the register tests seed;
     the edge tests ask for the plainer flow-only event instead.
     """
-    event = hydro_cal.create_event(
+    event = hydro_cal_events.create_event(
         store,
         ACTOR,
         code,

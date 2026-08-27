@@ -1,16 +1,17 @@
-"""Network hydraulic model calibration: register, events, points.
+"""Network hydraulic model calibration: the model register.
 
 This is the whole-model counterpart to the per-pipe observations in
 ``calibration``: a versioned hydraulic model of one catchment is
-confronted with monitored storm/dry-weather events, each event
-carrying the observed-versus-modelled flow (and optionally depth)
-series at one monitor. Calibration events are the evidence used to
-adjust parameters; verification events are held back from tuning
-and only judged, so a model cannot grade its own homework. The
-metrics and confidence grading live in ``hydro_cal_metrics``,
-parameter adjustments and recalibration tasks in
-``hydro_cal_adjustments``, reporting in ``hydro_cal_reports`` and
-the event point series in ``hydro_cal_points``.
+confronted with monitored storm/dry-weather events
+(``hydro_cal_events``), each event carrying the
+observed-versus-modelled flow (and optionally depth) series at one
+monitor (``hydro_cal_points``). Calibration events are the evidence
+used to adjust parameters; verification events are held back from
+tuning and only judged, so a model cannot grade its own homework.
+The metrics and confidence grading live in ``hydro_cal_metrics``,
+parameter adjustments in ``hydro_cal_adjustments``, recalibration
+tasks in ``hydro_cal_recalibrations`` and reporting in
+``hydro_cal_reports``.
 """
 
 from __future__ import annotations
@@ -19,12 +20,6 @@ from typing import Any
 
 from settlepoint import queries, specs
 from settlepoint.errors import conflict, duplicate, invalid
-from settlepoint.hydro_cal_events import EVENT_KINDS as EVENT_KINDS
-from settlepoint.hydro_cal_events import EVENT_STATUSES as EVENT_STATUSES
-from settlepoint.hydro_cal_events import MONITOR_KINDS as MONITOR_KINDS
-from settlepoint.hydro_cal_events import create_event as create_event
-from settlepoint.hydro_cal_events import get_event as get_event
-from settlepoint.hydro_cal_events import list_events as list_events
 from settlepoint.network import get_catchment
 from settlepoint.store import Store, require_actor
 
