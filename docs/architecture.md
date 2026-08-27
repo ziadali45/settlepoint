@@ -118,7 +118,8 @@ and `requirements-build.lock`.
      modelling (`hydraulics`), hydraulic model calibration against
      field observations (`calibration`, reporting in
      `calibration_report`), whole-model hydraulic calibration
-     register and events (`hydro_cal`, points and accept/void in
+     register (`hydro_cal`, calibration/verification events in
+     `hydro_cal_events`, points and accept/void in
      `hydro_cal_points`), Nash-Sutcliffe/
      RMSE/bias metrics and confidence grading
      (`hydro_cal_metrics`), parameter adjustments
@@ -274,7 +275,8 @@ and `requirements-build.lock`.
      skills and shifts in `lab_analysts`,
      forecast/utilisation in `lab_capacity_plan`, costing in
      `lab_capacity_cost`),
-     analytical methods and validation studies (`lab_methods`,
+     analytical method register (`lab_methods`, validation
+     studies and review clock in `lab_method_studies`,
      uncertainty budgets and QC control charts in
      `lab_uncertainty`, reporting in `lab_method_reports`),
      storm overflow compliance returns with effective-dated
