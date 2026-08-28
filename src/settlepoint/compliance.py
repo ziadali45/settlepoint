@@ -6,10 +6,12 @@ from typing import Any
 
 from settlepoint import specs
 from settlepoint.compliance_samples import add_result as add_result
+from settlepoint.compliance_samples import compliance_check as compliance_check
 from settlepoint.compliance_samples import create_sample as create_sample
 from settlepoint.compliance_samples import get_sample as get_sample
 from settlepoint.compliance_samples import list_results as list_results
 from settlepoint.compliance_samples import list_samples as list_samples
+from settlepoint.compliance_samples import removal_efficiency as removal_efficiency
 from settlepoint.errors import duplicate, invalid
 from settlepoint.plants import get_plant
 from settlepoint.store import Store, require_actor
@@ -120,103 +122,3 @@ def list_permit_limits(store: Store, permit_code: str) -> list[dict[str, Any]]:
         "SELECT * FROM permit_limits WHERE permit_code = ? ORDER BY parameter, averaging",
         (permit["code"],),
     )
-
-
-def compliance_check(
-    store: Store, plant_code: str, *, since: str | None = None, until: str | None = None
-) -> dict[str, Any]:
-    """Effluent results against the limits of permits active at sampling time.
-
-    A result with no matching permit limit is reported as unassessed rather
-    than silently counted as compliant.
-    """
-    plant = get_plant(store, plant_code)
-    # Overlapping active permits can match one result several times;
-    # the window keeps only the most stringent (lowest) limit per
-    # result, with unassessed (NULL limit) rows ranked last, so the
-    # dedupe happens in SQL rather than over rows pulled to Python.
-    rows = store.query_all(
-        "WITH matched AS ("
-        " SELECT s.code AS sample_code, s.sampled_at, r.parameter, r.value, r.unit,"
-        " p.code AS permit_code, l.limit_value, l.averaging,"
-        " ROW_NUMBER() OVER ("
-        "   PARTITION BY s.code, r.parameter"
-        "   ORDER BY l.limit_value IS NULL, l.limit_value, p.code"
-        " ) AS governing"
-        " FROM samples s"
-        " JOIN lab_results r ON r.sample_code = s.code"
-        " LEFT JOIN permits p ON p.plant_code = s.plant_code AND p.status = 'active'"
-        "   AND date(s.sampled_at) BETWEEN p.issued_on AND p.expires_on"
-        " LEFT JOIN permit_limits l ON l.permit_code = p.code"
-        "   AND l.parameter = r.parameter AND l.unit = r.unit"
-        " WHERE s.plant_code = ? AND s.point = 'effluent'"
-        "   AND (? IS NULL OR s.sampled_at >= ?) AND (? IS NULL OR s.sampled_at <= ?)"
-        ") SELECT sample_code, sampled_at, parameter, value, unit,"
-        " permit_code, limit_value, averaging FROM matched WHERE governing = 1"
-        " ORDER BY sampled_at, parameter",
-        (plant["code"], *specs.optional_datetime_range(since, until)),
-    )
-    violations: list[dict[str, Any]] = []
-    unassessed: list[dict[str, Any]] = []
-    assessed = 0
-    for row in rows:
-        if row["limit_value"] is None:
-            unassessed.append(row)
-            continue
-        assessed += 1
-        if float(row["value"]) > float(row["limit_value"]):
-            entry = dict(row)
-            entry["exceedance"] = round(float(row["value"]) - float(row["limit_value"]), 6)
-            entry["exceedance_pct"] = (
-                round(100.0 * entry["exceedance"] / float(row["limit_value"]), 2)
-                if float(row["limit_value"]) > 0
-                else None
-            )
-            violations.append(entry)
-    return {
-        "plant_code": plant["code"],
-        "assessed": assessed,
-        "violations": violations,
-        "violation_count": len(violations),
-        "unassessed": unassessed,
-        "unassessed_count": len(unassessed),
-        "compliant": not violations and not unassessed,
-    }
-
-
-def removal_efficiency(
-    store: Store, plant_code: str, parameter: str, *, on_date: str | None = None
-) -> dict[str, Any]:
-    """Mean influent vs effluent concentration and percentage removed."""
-    plant = get_plant(store, plant_code)
-    parameter = specs.require_choice(parameter, specs.PARAMETERS, "parameter")
-    day = specs.parse_date(on_date, "on_date") if on_date else None
-    rows = store.query_all(
-        "SELECT s.point, AVG(r.value) AS mean_value, COUNT(*) AS n"
-        " FROM samples s JOIN lab_results r ON r.sample_code = s.code"
-        " WHERE s.plant_code = ? AND r.parameter = ?"
-        "   AND s.point IN ('influent', 'effluent')"
-        "   AND (? IS NULL OR date(s.sampled_at) = ?)"
-        " GROUP BY s.point",
-        (
-            plant["code"],
-            parameter,
-            day.isoformat() if day else None,
-            day.isoformat() if day else None,
-        ),
-    )
-    means = {str(r["point"]): (float(r["mean_value"]), int(r["n"])) for r in rows}
-    influent = means.get("influent", (None, 0))
-    effluent = means.get("effluent", (None, 0))
-    removal = None
-    if influent[0] is not None and effluent[0] is not None and influent[0] > 0:
-        removal = round(100.0 * (influent[0] - effluent[0]) / influent[0], 2)
-    return {
-        "plant_code": plant["code"],
-        "parameter": parameter,
-        "influent_mean": influent[0],
-        "influent_count": influent[1],
-        "effluent_mean": effluent[0],
-        "effluent_count": effluent[1],
-        "removal_pct": removal,
-    }
