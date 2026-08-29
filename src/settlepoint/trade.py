@@ -16,6 +16,7 @@ from settlepoint.errors import duplicate, invalid
 from settlepoint.plants import get_plant
 from settlepoint.store import Store, require_actor
 from settlepoint.trade_discharges import add_discharge_result as add_discharge_result
+from settlepoint.trade_discharges import consent_compliance as consent_compliance
 from settlepoint.trade_discharges import list_discharges as list_discharges
 from settlepoint.trade_discharges import record_discharge as record_discharge
 
@@ -153,58 +154,3 @@ def list_consent_limits(store: Store, consent_code: str) -> list[dict[str, Any]]
     return store.query_all(
         "SELECT * FROM consent_limits WHERE consent_code = ? ORDER BY parameter", (consent["code"],)
     )
-
-
-def consent_compliance(
-    store: Store, consent_code: str, since: str | None = None, until: str | None = None
-) -> dict[str, Any]:
-    """Flow and strength exceedances for one consent over a period."""
-    consent = get_consent(store, consent_code)
-    params = (consent["code"], *specs.optional_date_range(since, until))
-    flow_rows = store.query_all(
-        "SELECT discharge_date, flow_m3 FROM consent_discharges WHERE consent_code = ?"
-        " AND (? IS NULL OR discharge_date >= ?) AND (? IS NULL OR discharge_date <= ?)"
-        " ORDER BY discharge_date",
-        params,
-    )
-    result_rows = store.query_all(
-        "SELECT r.discharge_date, r.parameter, r.value, r.unit, l.limit_value"
-        " FROM consent_results r"
-        " LEFT JOIN consent_limits l ON l.consent_code = r.consent_code"
-        "   AND l.parameter = r.parameter AND l.unit = r.unit"
-        " WHERE r.consent_code = ?"
-        "   AND (? IS NULL OR r.discharge_date >= ?) AND (? IS NULL OR r.discharge_date <= ?)"
-        " ORDER BY r.discharge_date, r.parameter",
-        params,
-    )
-    max_flow = float(consent["max_daily_flow_m3"])
-    flow_violations = [
-        {**row, "max_daily_flow_m3": max_flow, "exceedance_m3": round(row["flow_m3"] - max_flow, 3)}
-        for row in flow_rows
-        if float(row["flow_m3"]) > max_flow
-    ]
-    violations: list[dict[str, Any]] = []
-    unassessed: list[dict[str, Any]] = []
-    for row in result_rows:
-        if row["limit_value"] is None:
-            unassessed.append(row)
-        elif float(row["value"]) > float(row["limit_value"]):
-            entry = dict(row)
-            entry["exceedance"] = round(float(row["value"]) - float(row["limit_value"]), 6)
-            violations.append(entry)
-    assessed = len(result_rows) - len(unassessed)
-    return {
-        "consent_code": consent["code"],
-        "customer_code": consent["customer_code"],
-        "status": consent["status"],
-        "discharge_days": len(flow_rows),
-        "total_flow_m3": round(sum(float(row["flow_m3"]) for row in flow_rows), 3),
-        "flow_violations": flow_violations,
-        "flow_violation_count": len(flow_violations),
-        "assessed_results": assessed,
-        "violations": violations,
-        "violation_count": len(violations),
-        "unassessed": unassessed,
-        "unassessed_count": len(unassessed),
-        "compliant": not flow_violations and not violations and not unassessed,
-    }
