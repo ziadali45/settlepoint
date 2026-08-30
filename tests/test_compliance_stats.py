@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from settlepoint import compliance, compliance_stats
+from settlepoint import compliance, compliance_samples, compliance_stats
 from settlepoint.errors import DomainError
 from settlepoint.store import Store
 from tests.conftest import ACTOR
@@ -17,10 +17,10 @@ def permit(store: Store, plant: dict[str, object]) -> None:
     values = [10.0] * 18 + [30.0, 40.0]
     for index, value in enumerate(values, 1):
         code = f"S{index}"
-        compliance.create_sample(
+        compliance_samples.create_sample(
             store, ACTOR, code, "NORTH", "effluent", f"2026-03-{index:02d}T09:00:00+00:00", ACTOR
         )
-        compliance.add_result(store, ACTOR, code, "bod5", value, "mg/L")
+        compliance_samples.add_result(store, ACTOR, code, "bod5", value, "mg/L")
 
 
 def test_percentile_vs_absolute(store: Store, permit: None) -> None:

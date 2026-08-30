@@ -4,15 +4,17 @@ from __future__ import annotations
 
 import pytest
 
-from settlepoint import billing, compliance, loads
+from settlepoint import billing, compliance_samples, loads
 from settlepoint.errors import DomainError
 from settlepoint.store import Store
 from tests.conftest import ACTOR
 
 
 def _sample(store: Store, code: str, point: str, day: str, bod: float) -> None:
-    compliance.create_sample(store, ACTOR, code, "NORTH", point, f"{day}T09:00:00+00:00", ACTOR)
-    compliance.add_result(store, ACTOR, code, "bod5", bod, "mg/L")
+    compliance_samples.create_sample(
+        store, ACTOR, code, "NORTH", point, f"{day}T09:00:00+00:00", ACTOR
+    )
+    compliance_samples.add_result(store, ACTOR, code, "bod5", bod, "mg/L")
 
 
 @pytest.fixture()
