@@ -23,6 +23,7 @@ from settlepoint import (
     plants,
     sampling,
     trade,
+    trade_discharges,
     trade_risk,
     trade_risk_inspections,
 )
@@ -120,7 +121,7 @@ def test_trade_risk_single_day_partial_list_and_not_found(
 ) -> None:
     billing.create_customer(store, ACTOR, "ACME", "Acme Chemicals")
     trade.create_consent(store, ACTOR, "CONS1", "ACME", "NORTH", "2026-01-01", "2027-01-01", 250.0)
-    trade.record_discharge(store, ACTOR, "CONS1", "2026-02-01", 100.0)
+    trade_discharges.record_discharge(store, ACTOR, "CONS1", "2026-02-01", 100.0)
     first = trade_risk.assess(store, ACTOR, "A1", "CONS1", "2026-03-01")
     # One discharge day cannot show variability: cv 0, flagged partial.
     assert first["discharge_days"] == 1
