@@ -11,6 +11,7 @@ from settlepoint import (
     trade_adjustments,
     trade_charging,
     trade_charging_strength,
+    trade_discharges,
     trade_reconciliations,
 )
 from settlepoint.errors import DomainError
@@ -252,9 +253,9 @@ def test_adjustment_validation_and_rejection(store: Store, consent: dict[str, ob
 
 def test_reconciliation_freezes_variance(store: Store, consent: dict[str, object]) -> None:
     seed_charge(store)
-    trade.record_discharge(store, ACTOR, "TE1", "2026-03-03", 100.0)
-    trade.add_discharge_result(store, ACTOR, "TE1", "2026-03-03", "bod5", 100.0, "mg/L")
-    trade.add_discharge_result(store, ACTOR, "TE1", "2026-03-03", "tss", 200.0, "mg/L")
+    trade_discharges.record_discharge(store, ACTOR, "TE1", "2026-03-03", 100.0)
+    trade_discharges.add_discharge_result(store, ACTOR, "TE1", "2026-03-03", "bod5", 100.0, "mg/L")
+    trade_discharges.add_discharge_result(store, ACTOR, "TE1", "2026-03-03", "tss", 200.0, "mg/L")
     recon = trade_reconciliations.create_reconciliation(store, ACTOR, "REC1", "CH1")
     assert recon["status"] == "open"
     assert recon["estimated_cents"] == 181250
