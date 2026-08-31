@@ -6,7 +6,7 @@ from datetime import date, timedelta
 
 import pytest
 
-from settlepoint import compliance, permit_forecast, permit_watchlist
+from settlepoint import compliance, compliance_samples, permit_forecast, permit_watchlist
 from settlepoint.errors import DomainError
 from settlepoint.store import Store
 from tests.conftest import ACTOR
@@ -28,10 +28,10 @@ def seed_rising_bod(store: Store) -> None:
     for index in range(10):
         day = start + timedelta(days=7 * index)
         code = f"B{index}"
-        compliance.create_sample(
+        compliance_samples.create_sample(
             store, ACTOR, code, "NORTH", "effluent", f"{day.isoformat()}T08:00:00Z", "sam"
         )
-        compliance.add_result(store, ACTOR, code, "bod5", 10.0 + index, "mg/L")
+        compliance_samples.add_result(store, ACTOR, code, "bod5", 10.0 + index, "mg/L")
 
 
 def test_forecast_projects_breach_date(permitted: Store) -> None:

@@ -6,7 +6,7 @@ import math
 
 import pytest
 
-from settlepoint import compliance, spc, spc_stats
+from settlepoint import compliance_samples, spc, spc_stats
 from settlepoint.errors import DomainError
 from settlepoint.store import Store
 from tests.conftest import ACTOR
@@ -15,7 +15,7 @@ from tests.conftest import ACTOR
 def _seed(store: Store, values: list[float], start_day: int = 1) -> None:
     for offset, value in enumerate(values):
         code = f"S{start_day + offset:03d}"
-        compliance.create_sample(
+        compliance_samples.create_sample(
             store,
             ACTOR,
             code,
@@ -24,7 +24,7 @@ def _seed(store: Store, values: list[float], start_day: int = 1) -> None:
             f"2026-03-{start_day + offset:02d}T08:00:00Z",
             "sam",
         )
-        compliance.add_result(store, ACTOR, code, "bod5", value, "mg/L")
+        compliance_samples.add_result(store, ACTOR, code, "bod5", value, "mg/L")
 
 
 def test_statistics_helpers_exact_values() -> None:
