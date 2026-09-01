@@ -1,4 +1,7 @@
-"""Trade-effluent discharges and sampled results checked against consents."""
+"""Trade-effluent discharges and sampled results checked against consents.
+
+Results with no matching consent limit are unassessed, never compliant.
+"""
 
 from __future__ import annotations
 

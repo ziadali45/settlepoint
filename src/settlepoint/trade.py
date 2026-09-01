@@ -2,8 +2,6 @@
 
 A consent lets one customer discharge to one plant up to a maximum
 daily flow and per-parameter strength limits, for a fixed term.
-Discharges and sampled results are checked against those limits;
-results with no matching limit are unassessed, never compliant.
 """
 
 from __future__ import annotations
@@ -15,10 +13,6 @@ from settlepoint.billing import get_customer
 from settlepoint.errors import duplicate, invalid
 from settlepoint.plants import get_plant
 from settlepoint.store import Store, require_actor
-from settlepoint.trade_discharges import add_discharge_result as add_discharge_result
-from settlepoint.trade_discharges import consent_compliance as consent_compliance
-from settlepoint.trade_discharges import list_discharges as list_discharges
-from settlepoint.trade_discharges import record_discharge as record_discharge
 
 _CONSENT_TRANSITIONS: dict[str, tuple[str, ...]] = {
     "active": ("suspended", "expired", "revoked"),
