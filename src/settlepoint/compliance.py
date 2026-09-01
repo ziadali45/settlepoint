@@ -1,17 +1,10 @@
-"""Discharge permits, samples, lab results, and compliance evaluation."""
+"""Discharge permits and permit limits."""
 
 from __future__ import annotations
 
 from typing import Any
 
 from settlepoint import specs
-from settlepoint.compliance_samples import add_result as add_result
-from settlepoint.compliance_samples import compliance_check as compliance_check
-from settlepoint.compliance_samples import create_sample as create_sample
-from settlepoint.compliance_samples import get_sample as get_sample
-from settlepoint.compliance_samples import list_results as list_results
-from settlepoint.compliance_samples import list_samples as list_samples
-from settlepoint.compliance_samples import removal_efficiency as removal_efficiency
 from settlepoint.errors import duplicate, invalid
 from settlepoint.plants import get_plant
 from settlepoint.store import Store, require_actor
