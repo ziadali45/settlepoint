@@ -13,6 +13,7 @@ from settlepoint import (
     certifications,
     chemicals,
     compliance,
+    compliance_samples,
     dosing,
     energy,
     manifests,
@@ -27,6 +28,7 @@ from settlepoint import (
     sampling,
     sludge,
     trade,
+    trade_discharges,
     transfer,
     transfer_backup,
     transfer_import,
@@ -221,15 +223,17 @@ def test_trade_consent_export_import_round_trip(tmp_path: Path) -> None:
             source, ACTOR, "TE1", "ACME", "NORTH", "2026-01-01", "2028-12-31", 500.0
         )
         trade.add_consent_limit(source, ACTOR, "TE1", "cod", 1000.0, "mg/L")
-        trade.record_discharge(source, ACTOR, "TE1", "2026-03-01", 420.0)
-        trade.add_discharge_result(source, ACTOR, "TE1", "2026-03-01", "cod", 800.0, "mg/L")
+        trade_discharges.record_discharge(source, ACTOR, "TE1", "2026-03-01", 420.0)
+        trade_discharges.add_discharge_result(
+            source, ACTOR, "TE1", "2026-03-01", "cod", 800.0, "mg/L"
+        )
         bundle = transfer.export_bundle(source)
     with Store(tmp_path / "b.db") as target:
         result = transfer_import.import_bundle(target, ACTOR, bundle)
         assert result["partial"] is False
         assert result["imported"]["trade_consents"] == 1
         assert result["imported"]["consent_results"] == 1
-        compliance = trade.consent_compliance(target, "TE1")
+        compliance = trade_discharges.consent_compliance(target, "TE1")
         assert compliance["compliant"] is True
         assert compliance["total_flow_m3"] == 420.0
 
@@ -240,7 +244,7 @@ def test_sampling_export_import_round_trip(tmp_path: Path) -> None:
         sampling.create_schedule(
             source, ACTOR, "SCH1", "NORTH", "effluent", "bod5", 7, "2026-03-01"
         )
-        compliance.create_sample(
+        compliance_samples.create_sample(
             source, ACTOR, "S1", "NORTH", "effluent", "2026-03-01T08:00:00Z", "sam"
         )
         sampling.record_custody(source, ACTOR, "S1", "sam", "lab", "2026-03-01T12:00:00Z")

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from settlepoint import assets, billing, compliance, data_quality, network
+from settlepoint import assets, billing, compliance_samples, data_quality, network
 from settlepoint.store import Store
 from tests.conftest import ACTOR
 
@@ -15,7 +15,7 @@ def _check(report: dict[str, object], name: str) -> dict[str, object]:
 
 def test_audit_finds_gaps(store: Store, plant: dict[str, object]) -> None:
     assets.create_asset(store, ACTOR, "BLOWER1", "NORTH", "Blower 1", "blower")
-    compliance.create_sample(
+    compliance_samples.create_sample(
         store, ACTOR, "S1", "NORTH", "effluent", "2026-03-01T09:00:00+00:00", ACTOR
     )
     network.create_catchment(store, ACTOR, "NE", "NORTH", "North East", 10.0, 0)

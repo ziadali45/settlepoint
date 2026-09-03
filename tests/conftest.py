@@ -14,6 +14,7 @@ import pytest
 from settlepoint import (
     billing,
     compliance,
+    compliance_samples,
     hydro_cal_events,
     hydro_cal_points,
     network,
@@ -34,14 +35,14 @@ Row = dict[str, Any]
 
 def seed_bod_pair(store: Store, plant_code: str = "NORTH", on_date: str = "2026-03-01") -> None:
     """Influent 300 mg/L and effluent 20 mg/L BOD5 samples on one day."""
-    compliance.create_sample(
+    compliance_samples.create_sample(
         store, ACTOR, "IN1", plant_code, "influent", f"{on_date}T08:00:00Z", "sam"
     )
-    compliance.add_result(store, ACTOR, "IN1", "bod5", 300.0, "mg/L")
-    compliance.create_sample(
+    compliance_samples.add_result(store, ACTOR, "IN1", "bod5", 300.0, "mg/L")
+    compliance_samples.create_sample(
         store, ACTOR, "OUT1", plant_code, "effluent", f"{on_date}T09:00:00Z", "sam"
     )
-    compliance.add_result(store, ACTOR, "OUT1", "bod5", 20.0, "mg/L")
+    compliance_samples.add_result(store, ACTOR, "OUT1", "bod5", 20.0, "mg/L")
 
 
 def seed_flow_days(store: Store, plant_code: str = "NORTH", flow_m3: float = 20000.0) -> None:
@@ -121,10 +122,10 @@ def seed_weekly_effluent(
     for index, value in enumerate(values):
         day = start + timedelta(days=7 * index)
         code = f"{prefix}{index}"
-        compliance.create_sample(
+        compliance_samples.create_sample(
             store, ACTOR, code, "NORTH", "effluent", f"{day.isoformat()}T{sampled_time}Z", "sam"
         )
-        compliance.add_result(store, ACTOR, code, parameter, value, "mg/L")
+        compliance_samples.add_result(store, ACTOR, code, parameter, value, "mg/L")
 
 
 def seed_active_permit_term(store: Store, limit: float = 25.0) -> None:

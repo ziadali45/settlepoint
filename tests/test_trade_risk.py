@@ -4,7 +4,14 @@ from __future__ import annotations
 
 import pytest
 
-from settlepoint import billing, trade, trade_risk, trade_risk_inspections, trade_risk_reports
+from settlepoint import (
+    billing,
+    trade,
+    trade_discharges,
+    trade_risk,
+    trade_risk_inspections,
+    trade_risk_reports,
+)
 from settlepoint.errors import DomainError
 from settlepoint.store import Store
 from tests.conftest import ACTOR
@@ -28,9 +35,11 @@ def _seed(store: Store) -> None:
     billing.create_customer(store, ACTOR, "ACME", "Acme Chemicals")
     trade.create_consent(store, ACTOR, "CONS1", "ACME", "NORTH", "2026-01-01", "2027-01-01", 250.0)
     trade.add_consent_limit(store, ACTOR, "CONS1", "bod5", 100.0, "mg/L")
-    trade.record_discharge(store, ACTOR, "CONS1", "2026-02-01", 100.0)
-    trade.record_discharge(store, ACTOR, "CONS1", "2026-02-02", 300.0)
-    trade.add_discharge_result(store, ACTOR, "CONS1", "2026-02-02", "bod5", 150.0, "mg/L")
+    trade_discharges.record_discharge(store, ACTOR, "CONS1", "2026-02-01", 100.0)
+    trade_discharges.record_discharge(store, ACTOR, "CONS1", "2026-02-02", 300.0)
+    trade_discharges.add_discharge_result(
+        store, ACTOR, "CONS1", "2026-02-02", "bod5", 150.0, "mg/L"
+    )
 
 
 def test_component_scores_and_bands() -> None:

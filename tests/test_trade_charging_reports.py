@@ -14,6 +14,7 @@ from settlepoint import (
     trade_charging_arrears,
     trade_charging_reports,
     trade_charging_strength,
+    trade_discharges,
 )
 from settlepoint.errors import DomainError
 from settlepoint.store import Store
@@ -28,9 +29,9 @@ def seeded(store: Store, plant: dict[str, object]) -> Store:
     billing.create_customer(store, ACTOR, "ACME", "Acme Foods")
     trade.create_consent(store, ACTOR, "TE1", "ACME", "NORTH", "2026-01-01", "2026-12-31", 500.0)
     seed_charge(store)
-    trade.record_discharge(store, ACTOR, "TE1", "2026-04-01", 100.0)
-    trade.add_discharge_result(store, ACTOR, "TE1", "2026-04-01", "bod5", 200.0, "mg/L")
-    trade.add_discharge_result(store, ACTOR, "TE1", "2026-04-01", "tss", 200.0, "mg/L")
+    trade_discharges.record_discharge(store, ACTOR, "TE1", "2026-04-01", 100.0)
+    trade_discharges.add_discharge_result(store, ACTOR, "TE1", "2026-04-01", "bod5", 200.0, "mg/L")
+    trade_discharges.add_discharge_result(store, ACTOR, "TE1", "2026-04-01", "tss", 200.0, "mg/L")
     charging_charges.create_charge(store, ACTOR, "CH2", "TE1", "2026-04-01", "2026-04-30")
     billing.create_customer(store, ACTOR, "BETA", "Beta Dyes")
     trade.create_consent(store, ACTOR, "TE2", "BETA", "NORTH", "2026-01-01", "2026-12-31", 1000.0)
@@ -43,9 +44,9 @@ def seeded(store: Store, plant: dict[str, object]) -> Store:
         bod_cents_per_kg=100,
         ss_cents_per_kg=50,
     )
-    trade.record_discharge(store, ACTOR, "TE2", "2026-03-10", 200.0)
-    trade.add_discharge_result(store, ACTOR, "TE2", "2026-03-10", "bod5", 100.0, "mg/L")
-    trade.add_discharge_result(store, ACTOR, "TE2", "2026-03-10", "tss", 100.0, "mg/L")
+    trade_discharges.record_discharge(store, ACTOR, "TE2", "2026-03-10", 200.0)
+    trade_discharges.add_discharge_result(store, ACTOR, "TE2", "2026-03-10", "bod5", 100.0, "mg/L")
+    trade_discharges.add_discharge_result(store, ACTOR, "TE2", "2026-03-10", "tss", 100.0, "mg/L")
     charging_charges.create_charge(store, ACTOR, "CH3", "TE2", "2026-03-01", "2026-03-31")
     return store
 
@@ -217,9 +218,9 @@ def test_arrears_buckets_and_repeated_surcharges(seeded: Store) -> None:
         arrears = trade_charging_arrears.arrears_ageing(seeded, "ACME", as_of)
         assert arrears["invoices"][0]["bucket"] == bucket
         assert arrears["customers"][0][bucket] == 100000
-    trade.record_discharge(seeded, ACTOR, "TE1", "2026-05-01", 600.0)
-    trade.add_discharge_result(seeded, ACTOR, "TE1", "2026-05-01", "bod5", 200.0, "mg/L")
-    trade.add_discharge_result(seeded, ACTOR, "TE1", "2026-05-01", "tss", 200.0, "mg/L")
+    trade_discharges.record_discharge(seeded, ACTOR, "TE1", "2026-05-01", 600.0)
+    trade_discharges.add_discharge_result(seeded, ACTOR, "TE1", "2026-05-01", "bod5", 200.0, "mg/L")
+    trade_discharges.add_discharge_result(seeded, ACTOR, "TE1", "2026-05-01", "tss", 200.0, "mg/L")
     may = charging_charges.create_charge(seeded, ACTOR, "CH4", "TE1", "2026-05-01", "2026-05-31")
     assert may["surcharge_cents"] > 0
     watchlist = trade_charging_reports.charging_watchlist(seeded, "NORTH", "2026-05-10", 90)

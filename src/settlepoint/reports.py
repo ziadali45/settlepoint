@@ -9,7 +9,7 @@ from settlepoint.assets import asset_health, service_due
 from settlepoint.billing import revenue_summary
 from settlepoint.certifications import certifications_expiring
 from settlepoint.chemicals import reorder_alerts
-from settlepoint.compliance import compliance_check
+from settlepoint.compliance_samples import compliance_check
 from settlepoint.errors import invalid
 from settlepoint.maintenance import maintenance_backlog, overdue_work_orders
 from settlepoint.network_events import condition_summary, inspections_due

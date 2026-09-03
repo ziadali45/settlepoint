@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from settlepoint import billing, trade
+from settlepoint import billing, trade, trade_discharges
 from settlepoint.errors import DomainError
 from settlepoint.store import Store
 from tests.conftest import ACTOR
@@ -69,35 +69,41 @@ def test_consent_limits(store: Store, plant: dict[str, object]) -> None:
 
 def test_record_discharge_flags_over_limit_flow(store: Store, plant: dict[str, object]) -> None:
     _consent(store)
-    normal = trade.record_discharge(store, ACTOR, "TE1", "2026-03-01", 420.0)
+    normal = trade_discharges.record_discharge(store, ACTOR, "TE1", "2026-03-01", 420.0)
     assert normal["over_limit"] is False
     assert normal["utilisation_pct"] == 84.0
-    over = trade.record_discharge(store, ACTOR, "TE1", "2026-03-02", 610.0)
+    over = trade_discharges.record_discharge(store, ACTOR, "TE1", "2026-03-02", 610.0)
     assert over["over_limit"] is True
-    rows = trade.list_discharges(store, "TE1")
+    rows = trade_discharges.list_discharges(store, "TE1")
     assert [bool(row["over_limit"]) for row in rows] == [False, True]
     with pytest.raises(DomainError) as exc:
-        trade.record_discharge(store, ACTOR, "TE1", "2026-03-02", 10.0)
+        trade_discharges.record_discharge(store, ACTOR, "TE1", "2026-03-02", 10.0)
     assert exc.value.code == "duplicate"
     with pytest.raises(DomainError):
-        trade.record_discharge(store, ACTOR, "TE1", "2029-01-01", 10.0)
+        trade_discharges.record_discharge(store, ACTOR, "TE1", "2029-01-01", 10.0)
     trade.set_consent_status(store, ACTOR, "TE1", "suspended")
     with pytest.raises(DomainError) as exc:
-        trade.record_discharge(store, ACTOR, "TE1", "2026-03-03", 10.0)
+        trade_discharges.record_discharge(store, ACTOR, "TE1", "2026-03-03", 10.0)
     assert exc.value.code == "invalid_transition"
 
 
 def test_discharge_results_need_a_discharge_day(store: Store, plant: dict[str, object]) -> None:
     _consent(store)
     with pytest.raises(DomainError):
-        trade.add_discharge_result(store, ACTOR, "TE1", "2026-03-01", "cod", 800.0, "mg/L")
-    trade.record_discharge(store, ACTOR, "TE1", "2026-03-01", 420.0)
-    result = trade.add_discharge_result(store, ACTOR, "TE1", "2026-03-01", "cod", 800.0, "mg/L")
+        trade_discharges.add_discharge_result(
+            store, ACTOR, "TE1", "2026-03-01", "cod", 800.0, "mg/L"
+        )
+    trade_discharges.record_discharge(store, ACTOR, "TE1", "2026-03-01", 420.0)
+    result = trade_discharges.add_discharge_result(
+        store, ACTOR, "TE1", "2026-03-01", "cod", 800.0, "mg/L"
+    )
     assert result["value"] == 800.0
     with pytest.raises(DomainError) as exc:
-        trade.add_discharge_result(store, ACTOR, "TE1", "2026-03-01", "cod", 700.0, "mg/L")
+        trade_discharges.add_discharge_result(
+            store, ACTOR, "TE1", "2026-03-01", "cod", 700.0, "mg/L"
+        )
     assert exc.value.code == "duplicate"
-    rows = trade.list_discharges(store, "TE1")
+    rows = trade_discharges.list_discharges(store, "TE1")
     assert rows[0]["results"] == 1
 
 
@@ -106,12 +112,12 @@ def test_consent_compliance_reports_each_exceedance_kind(
 ) -> None:
     _consent(store)
     trade.add_consent_limit(store, ACTOR, "TE1", "cod", 1000.0, "mg/L")
-    trade.record_discharge(store, ACTOR, "TE1", "2026-03-01", 420.0)
-    trade.add_discharge_result(store, ACTOR, "TE1", "2026-03-01", "cod", 800.0, "mg/L")
-    trade.add_discharge_result(store, ACTOR, "TE1", "2026-03-01", "tss", 250.0, "mg/L")
-    trade.record_discharge(store, ACTOR, "TE1", "2026-03-02", 610.0)
-    trade.add_discharge_result(store, ACTOR, "TE1", "2026-03-02", "cod", 1400.0, "mg/L")
-    result = trade.consent_compliance(store, "TE1")
+    trade_discharges.record_discharge(store, ACTOR, "TE1", "2026-03-01", 420.0)
+    trade_discharges.add_discharge_result(store, ACTOR, "TE1", "2026-03-01", "cod", 800.0, "mg/L")
+    trade_discharges.add_discharge_result(store, ACTOR, "TE1", "2026-03-01", "tss", 250.0, "mg/L")
+    trade_discharges.record_discharge(store, ACTOR, "TE1", "2026-03-02", 610.0)
+    trade_discharges.add_discharge_result(store, ACTOR, "TE1", "2026-03-02", "cod", 1400.0, "mg/L")
+    result = trade_discharges.consent_compliance(store, "TE1")
     assert result["discharge_days"] == 2
     assert result["total_flow_m3"] == 1030.0
     assert result["flow_violation_count"] == 1
@@ -122,5 +128,7 @@ def test_consent_compliance_reports_each_exceedance_kind(
     assert result["unassessed_count"] == 1
     assert result["unassessed"][0]["parameter"] == "tss"
     assert result["compliant"] is False
-    clean = trade.consent_compliance(store, "TE1", since="2026-03-01", until="2026-03-01")
+    clean = trade_discharges.consent_compliance(
+        store, "TE1", since="2026-03-01", until="2026-03-01"
+    )
     assert clean["flow_violation_count"] == 0

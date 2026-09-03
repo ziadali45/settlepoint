@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from settlepoint import billing, charging, charging_charges, trade
+from settlepoint import billing, charging, charging_charges, trade, trade_discharges
 from settlepoint.errors import DomainError
 from settlepoint.store import Store
 from tests.conftest import ACTOR
@@ -35,11 +35,11 @@ def _tariff(store: Store) -> None:
 
 
 def _discharges(store: Store) -> None:
-    trade.record_discharge(store, ACTOR, "TE1", "2026-03-01", 400.0)
-    trade.record_discharge(store, ACTOR, "TE1", "2026-03-02", 600.0)
-    trade.add_discharge_result(store, ACTOR, "TE1", "2026-03-01", "bod5", 200.0, "mg/L")
-    trade.add_discharge_result(store, ACTOR, "TE1", "2026-03-02", "bod5", 500.0, "mg/L")
-    trade.add_discharge_result(store, ACTOR, "TE1", "2026-03-01", "tss", 300.0, "mg/L")
+    trade_discharges.record_discharge(store, ACTOR, "TE1", "2026-03-01", 400.0)
+    trade_discharges.record_discharge(store, ACTOR, "TE1", "2026-03-02", 600.0)
+    trade_discharges.add_discharge_result(store, ACTOR, "TE1", "2026-03-01", "bod5", 200.0, "mg/L")
+    trade_discharges.add_discharge_result(store, ACTOR, "TE1", "2026-03-02", "bod5", 500.0, "mg/L")
+    trade_discharges.add_discharge_result(store, ACTOR, "TE1", "2026-03-01", "tss", 300.0, "mg/L")
 
 
 def test_tariff_validation_and_replacement(store: Store, consent: dict[str, object]) -> None:
@@ -91,7 +91,7 @@ def test_estimate_assumes_reference_strength_when_unsampled(
     store: Store, consent: dict[str, object]
 ) -> None:
     _tariff(store)
-    trade.record_discharge(store, ACTOR, "TE1", "2026-04-01", 100.0)
+    trade_discharges.record_discharge(store, ACTOR, "TE1", "2026-04-01", 100.0)
     estimate = charging.estimate_charge(store, "TE1", "2026-04-01", "2026-04-30")
     assert estimate["bod_assumed"] is True
     assert estimate["ss_assumed"] is True
@@ -143,7 +143,7 @@ def test_invoice_charge_creates_matching_invoice(store: Store, consent: dict[str
 
 def test_void_draft_charge_and_summary(store: Store, consent: dict[str, object]) -> None:
     _tariff(store)
-    trade.record_discharge(store, ACTOR, "TE1", "2026-04-01", 100.0)
+    trade_discharges.record_discharge(store, ACTOR, "TE1", "2026-04-01", 100.0)
     charging_charges.create_charge(store, ACTOR, "CH9", "TE1", "2026-04-01", "2026-04-30")
     voided = charging_charges.void_charge(store, ACTOR, "CH9")
     assert voided["status"] == "void"

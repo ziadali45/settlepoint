@@ -13,7 +13,7 @@ from datetime import timedelta
 from typing import Any
 
 from settlepoint import entities, specs
-from settlepoint.compliance import get_sample
+from settlepoint.compliance_samples import get_sample
 from settlepoint.errors import conflict, invalid
 from settlepoint.store import Store, require_actor
 
