@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from settlepoint import compliance, sampling
+from settlepoint import compliance_samples, sampling
 from settlepoint.errors import DomainError
 from settlepoint.store import Store
 from tests.conftest import ACTOR
@@ -38,12 +38,16 @@ def test_due_and_complete_schedule(store: Store, plant: dict[str, object]) -> No
     _schedule(store)
     due = sampling.schedules_due(store, "2026-03-05")
     assert [(row["code"], row["days_overdue"]) for row in due] == [("SCH1", 4)]
-    compliance.create_sample(store, ACTOR, "S1", "NORTH", "effluent", "2026-03-05T08:00:00Z", "sam")
+    compliance_samples.create_sample(
+        store, ACTOR, "S1", "NORTH", "effluent", "2026-03-05T08:00:00Z", "sam"
+    )
     done = sampling.complete_schedule(store, ACTOR, "SCH1", "S1")
     assert done["next_due_on"] == "2026-03-12"
     assert done["was_overdue_days"] == 4
     assert sampling.schedules_due(store, "2026-03-05") == []
-    compliance.create_sample(store, ACTOR, "S2", "NORTH", "influent", "2026-03-06T08:00:00Z", "sam")
+    compliance_samples.create_sample(
+        store, ACTOR, "S2", "NORTH", "influent", "2026-03-06T08:00:00Z", "sam"
+    )
     with pytest.raises(DomainError):
         sampling.complete_schedule(store, ACTOR, "SCH1", "S2")
     sampling.set_schedule_active(store, ACTOR, "SCH1", False)
@@ -54,7 +58,9 @@ def test_due_and_complete_schedule(store: Store, plant: dict[str, object]) -> No
 
 
 def test_custody_chain_tracks_holder_and_condition(store: Store, plant: dict[str, object]) -> None:
-    compliance.create_sample(store, ACTOR, "S1", "NORTH", "effluent", "2026-03-01T08:00:00Z", "sam")
+    compliance_samples.create_sample(
+        store, ACTOR, "S1", "NORTH", "effluent", "2026-03-01T08:00:00Z", "sam"
+    )
     sampling.record_custody(
         store, ACTOR, "S1", "sam", "courier", "2026-03-01T10:00:00Z", seal_code="SEAL9"
     )

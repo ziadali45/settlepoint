@@ -20,6 +20,7 @@ from settlepoint import (
     tanker_jobs,
     tankers,
     trade,
+    trade_discharges,
 )
 from settlepoint.cli_support import (
     Handler,
@@ -157,7 +158,7 @@ RESOURCE_HANDLERS: dict[str, Handler] = {
     ),
     "consent_limits": call(trade.list_consent_limits, "consent"),
     "consent_discharge": call_negative(
-        trade.record_discharge,
+        trade_discharges.record_discharge,
         lambda r: bool(r["over_limit"]),
         "actor",
         "consent",
@@ -165,17 +166,23 @@ RESOURCE_HANDLERS: dict[str, Handler] = {
         "flow_m3",
     ),
     "consent_discharges": call_negative(
-        trade.list_discharges,
+        trade_discharges.list_discharges,
         lambda rows: any(row["over_limit"] for row in rows),
         "consent",
         since="since",
         until="until",
     ),
     "consent_result_add": call(
-        trade.add_discharge_result, "actor", "consent", "date", "parameter", "value", "unit"
+        trade_discharges.add_discharge_result,
+        "actor",
+        "consent",
+        "date",
+        "parameter",
+        "value",
+        "unit",
     ),
     "consent_compliance": call_negative(
-        trade.consent_compliance,
+        trade_discharges.consent_compliance,
         lambda r: not r["compliant"],
         "consent",
         since="since",

@@ -83,8 +83,9 @@ and `requirements-build.lock`.
      hours and specific-energy efficiency (`pumps`), standby
      generator test compliance (`generators`), vibration
      severity zones (`vibration`).
-   - Discharge permits, samples, lab results, compliance evaluation and
-     removal efficiency (`compliance`); sampling schedules and sample
+   - Discharge permits and permit limits (`compliance`); samples, lab
+     results, compliance evaluation and removal efficiency
+     (`compliance_samples`); sampling schedules and sample
      chain-of-custody (`sampling`), laboratory QA acceptance
      bands (`lab_qa`), pollutant load mass balance
      (`loads`), percentile/rolling compliance statistics
@@ -150,8 +151,9 @@ and `requirements-build.lock`.
      Resilience and CCTV commands are
      defined in `cli_parser_resilience` with handlers in
      `cli_handlers_resilience`.
-   - Trade-effluent consents, strength limits and discharge compliance
-     (`trade`), strength-based consent charging (`charging`,
+   - Trade-effluent consents and strength limits (`trade`), discharges,
+     sampled results and consent compliance (`trade_discharges`),
+     strength-based consent charging (`charging`,
      persisted charge lifecycle in `charging_charges`),
      sampling campaigns (`trade_charging`), strength profiles and
      charging summary (`trade_charging_strength`),

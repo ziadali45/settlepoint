@@ -8,7 +8,15 @@ from __future__ import annotations
 
 import argparse
 
-from settlepoint import compliance, compliance_stats, lab_qa, renewal_forecast, renewals, sampling
+from settlepoint import (
+    compliance,
+    compliance_samples,
+    compliance_stats,
+    lab_qa,
+    renewal_forecast,
+    renewals,
+    sampling,
+)
 from settlepoint.cli_support import Handler, Result, call, call_negative, ok
 from settlepoint.store import Store
 
@@ -83,7 +91,7 @@ COMPLIANCE_HANDLERS: dict[str, Handler] = {
         until="until",
     ),
     "sample_add": call(
-        compliance.create_sample,
+        compliance_samples.create_sample,
         "actor",
         "code",
         "plant",
@@ -92,11 +100,11 @@ COMPLIANCE_HANDLERS: dict[str, Handler] = {
         "sampler",
         unit_code="unit",
     ),
-    "sample_list": call(compliance.list_samples, "plant", "point", "limit"),
+    "sample_list": call(compliance_samples.list_samples, "plant", "point", "limit"),
     "result_add": call(
-        compliance.add_result, "actor", "sample", "parameter", "value", "unit", "method"
+        compliance_samples.add_result, "actor", "sample", "parameter", "value", "unit", "method"
     ),
-    "result_list": call(compliance.list_results, "sample"),
+    "result_list": call(compliance_samples.list_results, "sample"),
     "sample_custody": call_negative(
         sampling.record_custody,
         lambda r: r["condition"] not in ("sealed", "intact"),
@@ -150,14 +158,14 @@ COMPLIANCE_HANDLERS: dict[str, Handler] = {
     "schedule_deactivate": schedule_deactivate,
     "schedule_activate": schedule_activate,
     "compliance_check": call_negative(
-        compliance.compliance_check,
+        compliance_samples.compliance_check,
         lambda r: not bool(r["compliant"]),
         "plant",
         since="since",
         until="until",
     ),
     "removal": call_negative(
-        compliance.removal_efficiency,
+        compliance_samples.removal_efficiency,
         lambda r: r["removal_pct"] is None,
         "plant",
         "parameter",
