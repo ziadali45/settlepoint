@@ -11,11 +11,16 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import entity_readings, outfall, queries, specs
-from settlepoint.store import Store
+from settlepoint import entities, entity_readings, outfall, queries, specs
+from settlepoint.errors import conflict, invalid
+from settlepoint.store import Store, require_actor
 
 Row = dict[str, Any]
+INSPECTION_METHODS = ("diver", "rov", "sonar", "cctv", "visual")
 MAX_BLOCKAGE_WATCH_PCT = 50.0
+INSPECTION_REGISTRY = entities.Registry(
+    "diffuser_inspections", "diffuser inspection", "diffuser_inspection"
+)
 
 
 def inspection_verdict(outfall: Row, inspection: Row) -> Row:
@@ -81,3 +86,70 @@ def list_inspections(
         until,
     )
     return [_dress_inspection(row) for row in rows]
+
+
+def create_inspection(
+    store: Store,
+    actor: str | None,
+    code: str,
+    outfall_code: str,
+    inspection_inspected_on: str,
+    inspection_method: str,
+    inspection_inspector: str,
+    inspection_ports_inspected: int,
+    inspection_ports_blocked: int,
+    *,
+    inspection_ports_damaged: int = 0,
+    inspection_max_blockage_pct: float = 0.0,
+    inspection_finding: str = "",
+) -> Row:
+    """Record one diffuser inspection against a live outfall.
+
+    Counts are measured, never scaled: an inspection that
+    reached fewer ports than the diffuser has is partial, and
+    claiming to have inspected more ports than exist, or more
+    blocked and damaged ports than were inspected, is refused.
+    """
+    inspected = specs.require_whole(inspection_ports_inspected, "ports_inspected", 1, 1000)
+    blocked = specs.require_non_negative_int(inspection_ports_blocked, "ports_blocked")
+    damaged = specs.require_non_negative_int(inspection_ports_damaged, "ports_damaged")
+    if blocked + damaged > inspected:
+        raise invalid("ports_blocked", "blocked plus damaged must not exceed ports inspected")
+    max_blockage = specs.require_non_negative(inspection_max_blockage_pct, "max_blockage_pct")
+    if max_blockage > 100.0:
+        raise invalid("max_blockage_pct", "must be at most 100")
+    if blocked == 0 and max_blockage > 0:
+        raise invalid("max_blockage_pct", "no blocked ports but a blockage was measured")
+    values = {
+        "inspected_on": specs.parse_date(inspection_inspected_on, "inspected_on").isoformat(),
+        "method": specs.require_choice(inspection_method, INSPECTION_METHODS, "method"),
+        "inspector": specs.require_text(inspection_inspector, "inspector"),
+        "ports_inspected": inspected,
+        "ports_blocked": blocked,
+        "ports_damaged": damaged,
+        "max_blockage_pct": max_blockage,
+        "finding": specs.optional_text(inspection_finding, "finding"),
+    }
+
+    def _live(parent: Row) -> None:
+        if parent["status"] == "decommissioned":
+            raise conflict(f"outfall {parent['code']} is decommissioned")
+        if inspected > int(parent["diffuser_ports"]):
+            raise invalid(
+                "ports_inspected",
+                f"outfall {parent['code']} has only {parent['diffuser_ports']} diffuser ports",
+            )
+
+    return entities.create_child_entity(
+        store,
+        require_actor(actor),
+        INSPECTION_REGISTRY,
+        specs.require_code(code),
+        outfall.get_outfall,
+        outfall_code,
+        "outfall_code",
+        values,
+        get_inspection,
+        audit_prefix="outfall",
+        check=_live,
+    )
