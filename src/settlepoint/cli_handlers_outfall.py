@@ -2,7 +2,14 @@
 
 from __future__ import annotations
 
-from settlepoint import outfall, outfall_campaigns, outfall_plume, outfall_reports, outfall_tide
+from settlepoint import (
+    outfall,
+    outfall_campaigns,
+    outfall_inspections,
+    outfall_plume,
+    outfall_reports,
+    outfall_tide,
+)
 from settlepoint.cli_support import Handler, call, call_negative, report_handlers
 
 OUTFALL_HANDLERS: dict[str, Handler] = {
@@ -39,7 +46,7 @@ OUTFALL_HANDLERS: dict[str, Handler] = {
         outfall_min_port_availability_pct="min_port_availability_pct",
     ),
     "outfall_inspection_add": call_negative(
-        outfall.create_inspection,
+        outfall_inspections.create_inspection,
         lambda r: r["partial"] or not r["compliant"],
         "actor",
         "code",
@@ -53,9 +60,11 @@ OUTFALL_HANDLERS: dict[str, Handler] = {
         inspection_max_blockage_pct="max_blockage_pct",
         inspection_finding="finding",
     ),
-    "outfall_inspection_list": call(outfall.list_inspections, "outfall", "plant", "since", "until"),
+    "outfall_inspection_list": call(
+        outfall_inspections.list_inspections, "outfall", "plant", "since", "until"
+    ),
     "outfall_inspection_show": call_negative(
-        outfall.get_inspection, lambda r: r["partial"] or not r["compliant"], "code"
+        outfall_inspections.get_inspection, lambda r: r["partial"] or not r["compliant"], "code"
     ),
     "outfall_plume_add": call_negative(
         outfall_plume.create_observation,

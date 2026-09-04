@@ -1,8 +1,8 @@
 """Compliance, summary, trend, due and watchlist for outfalls.
 
 Every verdict comes from the inspection and plume rules in
-``outfall`` and ``outfall_plume``; this module only aggregates
-them and restates the consent basis. Thin data is flagged
+``outfall_inspections`` and ``outfall_plume``; this module only
+aggregates them and restates the consent basis. Thin data is flagged
 partial: an outfall with no inspection or no plume observation
 is never presented as compliant, and a partial-coverage
 inspection cannot clear the availability floor on its own.
@@ -17,6 +17,7 @@ from settlepoint import (
     entity_shapes,
     outfall,
     outfall_campaigns,
+    outfall_inspections,
     outfall_plume,
     outfall_tide,
     plants,
@@ -31,7 +32,7 @@ Row = dict[str, Any]
 def _constants() -> Row:
     return {
         "model": outfall.MODEL,
-        "max_blockage_watch_pct": outfall.MAX_BLOCKAGE_WATCH_PCT,
+        "max_blockage_watch_pct": outfall_inspections.MAX_BLOCKAGE_WATCH_PCT,
         "availability_watch_points": outfall.AVAILABILITY_WATCH_POINTS,
         "dilution_watch_ratio": outfall_plume.DILUTION_WATCH_RATIO,
     }
@@ -43,7 +44,7 @@ def outfall_compliance(store: Store, code: str, as_of: str | None = None) -> Row
     parent = outfall.get_outfall(store, code)
     inspections = [
         row
-        for row in outfall.list_inspections(store, str(parent["code"]))
+        for row in outfall_inspections.list_inspections(store, str(parent["code"]))
         if str(row["inspected_on"]) <= reference.isoformat()
     ]
     plumes = [
@@ -100,7 +101,7 @@ def outfall_summary(store: Store, plant_code: str, since: str, until: str) -> Ro
     start, end = specs.require_date_range(since, until)
     plant = plants.get_plant(store, plant_code)
     code = str(plant["code"])
-    inspections = outfall.list_inspections(store, None, code, start, end)
+    inspections = outfall_inspections.list_inspections(store, None, code, start, end)
     plumes = outfall_plume.list_observations(store, None, code, None, start, end)
     windows = [
         row
@@ -144,7 +145,7 @@ def outfall_trend(store: Store, plant_code: str) -> Row:
     """Monthly inspection availability and dilution for a plant."""
     plant = plants.get_plant(store, plant_code)
     code = str(plant["code"])
-    inspections = outfall.list_inspections(store, None, code)
+    inspections = outfall_inspections.list_inspections(store, None, code)
     plumes = outfall_plume.list_observations(store, None, code)
     months = []
     keys = sorted(

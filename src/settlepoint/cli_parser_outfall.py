@@ -4,7 +4,14 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import outfall, outfall_campaigns, outfall_plume, outfall_tide, specs
+from settlepoint import (
+    outfall,
+    outfall_campaigns,
+    outfall_inspections,
+    outfall_plume,
+    outfall_tide,
+    specs,
+)
 from settlepoint.cli_parser_ops import Group, Leaf
 from settlepoint.cli_parser_spec import (
     AS_OF,
@@ -58,7 +65,7 @@ _OUTFALL = CommandGroup(
         CODE,
         Arg("--outfall", True),
         Arg("--inspected-on", True),
-        Arg("--method", outfall.INSPECTION_METHODS, True),
+        Arg("--method", outfall_inspections.INSPECTION_METHODS, True),
         Arg("--inspector", True),
         Arg("--ports-inspected", int, True),
         Arg("--ports-blocked", int, True),
