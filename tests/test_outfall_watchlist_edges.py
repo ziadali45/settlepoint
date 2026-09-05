@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from settlepoint import outfall, outfall_plume, outfall_reports
+from settlepoint import outfall_inspections, outfall_plume, outfall_reports
 from settlepoint.store import Store
 from tests.conftest import ACTOR
 from tests.test_outfall import seed_inspection, seed_outfall
@@ -20,7 +20,9 @@ def test_watchlist_below_consent_partial_and_healthy(
     )
     # OF2: half the diffuser reached, 6 of 20 blocked (70% available
     # against the 80% floor) and dilution 80 against a 100 consent.
-    outfall.create_inspection(store, ACTOR, "INSP2", "OF2", "2026-03-01", "rov", "Dive Co", 20, 6)
+    outfall_inspections.create_inspection(
+        store, ACTOR, "INSP2", "OF2", "2026-03-01", "rov", "Dive Co", 20, 6
+    )
     outfall_plume.create_observation(
         store, ACTOR, "PL2", "OF2", "2026-03-10", "ebb", "dye_tracer", 80.0
     )

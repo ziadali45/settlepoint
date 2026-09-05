@@ -1,10 +1,12 @@
-"""Outfall register and diffuser port inspections.
+"""Outfall register and consent floors.
 
 Each outfall discharges to a stated receiving water through a
 diffuser of stated ports, diameter and depth. Its consent
 reference carries two floors: a minimum initial dilution
 factor at the mixing-zone edge and a minimum percentage of
-diffuser ports available, plus an inspection interval.
+diffuser ports available, plus an inspection interval. The
+diffuser port inspections themselves live in
+``outfall_inspections``.
 
 Stated model, repeated in every verdict payload: port
 availability is inspected ports neither blocked nor damaged
@@ -21,12 +23,6 @@ from typing import Any
 
 from settlepoint import entities, entity_shapes, specs
 from settlepoint.errors import conflict
-from settlepoint.outfall_inspections import INSPECTION_METHODS as INSPECTION_METHODS
-from settlepoint.outfall_inspections import MAX_BLOCKAGE_WATCH_PCT as MAX_BLOCKAGE_WATCH_PCT
-from settlepoint.outfall_inspections import create_inspection as create_inspection
-from settlepoint.outfall_inspections import get_inspection as get_inspection
-from settlepoint.outfall_inspections import inspection_verdict as inspection_verdict
-from settlepoint.outfall_inspections import list_inspections as list_inspections
 from settlepoint.store import Store, require_actor
 
 Row = dict[str, Any]
