@@ -313,8 +313,9 @@ and `requirements-build.lock`.
      significance, toxic-unit limits and quality invalidation
      (`toxicity_evaluation`), the repeat/retest workflow
      (`toxicity_retests`), and compliance/history/due/watchlist
-     reporting (`toxicity_reports`); outfall register and
-     diffuser port inspections (`outfall`), plume dilution
+     reporting (`toxicity_reports`); outfall register
+     (`outfall`), diffuser port inspections
+     (`outfall_inspections`), plume dilution
      observations (`outfall_plume`), maintenance campaigns and
      tasks (`outfall_campaigns`), tide-window discharge
      scheduling (`outfall_tide`), and compliance/summary/trend/
