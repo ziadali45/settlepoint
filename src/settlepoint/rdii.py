@@ -3,10 +3,9 @@
 Plant flow readings mix every catchment together, so RDII is
 measured where it enters: a daily flow and rainfall series per
 catchment. Dry-weather flow is the median of dry days with a dry
-day before them, excluding storm recession from the baseline. A
-storm event is a run of wet days plus one recession day; its
-RDII volume is flow above baseline, and the R-value is that
-volume as a fraction of the rain that fell on the catchment.
+day before them, excluding storm recession from the baseline.
+Storm events, their RDII volumes and R-values live in
+``rdii_events``.
 """
 
 from __future__ import annotations
@@ -18,9 +17,6 @@ from typing import Any
 from settlepoint import hydraulics, ranking, specs
 from settlepoint.errors import conflict, duplicate, invalid
 from settlepoint.network import get_catchment
-from settlepoint.rdii_events import M3_PER_MM_HA as M3_PER_MM_HA
-from settlepoint.rdii_events import catchment_summary as catchment_summary
-from settlepoint.rdii_events import storm_events as storm_events
 from settlepoint.store import Store, require_actor
 
 # Dry below 1 mm, wet at 2 mm or more; between them is damp.
