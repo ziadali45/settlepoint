@@ -127,7 +127,8 @@ and `requirements-build.lock`.
      (`hydro_cal_recalibrations`), confidence,
      due and watchlist reporting (`hydro_cal_reports`),
      rainfall-derived inflow and
-     infiltration by catchment (`rdii`, seasonal/ranking reports
+     infiltration by catchment (`rdii`, storm events and
+     R-values in `rdii_events`, seasonal/ranking reports
      in `rdii_report`), manholes and pipe segments
      with level/gradient checks (`network_assets`), pipe inspections
      and condition grades (`network_events`), overflow/CSO events
