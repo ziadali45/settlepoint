@@ -4,7 +4,14 @@ from __future__ import annotations
 
 import pytest
 
-from settlepoint import plants, toxicity, toxicity_reports, toxicity_retests, toxicity_tests
+from settlepoint import (
+    plants,
+    toxicity,
+    toxicity_programme_reports,
+    toxicity_reports,
+    toxicity_retests,
+    toxicity_tests,
+)
 from settlepoint.errors import DomainError
 from settlepoint.store import Store
 from tests.conftest import ACTOR
@@ -117,7 +124,7 @@ def test_summary_trend_compare(store: Store, plant: dict[str, object]) -> None:
 
 def test_compliance_history_and_filtered_lists(store: Store, plant: dict[str, object]) -> None:
     _seed_two_plants(store)
-    compliance = toxicity_reports.programme_compliance(store, "WET1", "2026-04-30")
+    compliance = toxicity_programme_reports.programme_compliance(store, "WET1", "2026-04-30")
     assert compliance["compliant"] is True
     assert compliance["partial"] is False
     assert compliance["latest_valid_test"] == "T1"
@@ -125,7 +132,7 @@ def test_compliance_history_and_filtered_lists(store: Store, plant: dict[str, ob
     assert compliance["latest_tu_fraction_of_limit"] == 0.8
     assert compliance["exceedance_rate_pct"] == 0.0
     assert compliance["invalid_tests"] == 1
-    history = toxicity_reports.programme_history(store, "WET1")
+    history = toxicity_programme_reports.programme_history(store, "WET1")
     assert [t["test_code"] for t in history["tests"]] == ["T1", "T2"]
     assert history["tests"][1]["valid"] is False
     assert toxicity_reports.exceedance_tests(store, "NORTH")["count"] == 0
@@ -136,7 +143,7 @@ def test_compliance_history_and_filtered_lists(store: Store, plant: dict[str, ob
     exceeded = toxicity_reports.exceedance_tests(store, "NORTH", "2026-03-01", "2026-04-30")
     assert exceeded["count"] == 1
     assert exceeded["tests"][0]["toxic_units"] == 1.6
-    compliance = toxicity_reports.programme_compliance(store, "WET1", "2026-04-30")
+    compliance = toxicity_programme_reports.programme_compliance(store, "WET1", "2026-04-30")
     assert compliance["compliant"] is False
     assert compliance["exceedance_rate_pct"] == 100.0
 
@@ -171,11 +178,11 @@ def test_reports_partial_without_data(store: Store, plant: dict[str, object]) ->
     compared = toxicity_reports.toxicity_compare(store, "2026-03-01", "2026-03-31")
     assert compared["partial"] is True
     assert compared["best_plant"] is None
-    compliance = toxicity_reports.programme_compliance(store, "WET1", "2026-03-31")
+    compliance = toxicity_programme_reports.programme_compliance(store, "WET1", "2026-03-31")
     assert compliance["partial"] is True
     assert compliance["compliant"] is False
     assert compliance["exceedance_rate_pct"] is None
-    assert toxicity_reports.programme_history(store, "WET1")["partial"] is True
+    assert toxicity_programme_reports.programme_history(store, "WET1")["partial"] is True
     due = toxicity_reports.due_programmes(store, "NORTH", "2026-03-31", 30)
     assert due["due"][0]["due_state"] == "never_validly_tested"
     assert due["due"][0]["days_left"] is None
