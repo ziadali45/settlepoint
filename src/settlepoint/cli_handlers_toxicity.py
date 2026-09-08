@@ -5,6 +5,7 @@ from __future__ import annotations
 from settlepoint import (
     toxicity,
     toxicity_evaluation,
+    toxicity_programme_reports,
     toxicity_reports,
     toxicity_retests,
     toxicity_tests,
@@ -100,13 +101,13 @@ TOXICITY_HANDLERS: dict[str, Handler] = {
         retest_completed_on="completed_on",
     ),
     "toxicity_compliance": call_negative(
-        toxicity_reports.programme_compliance,
+        toxicity_programme_reports.programme_compliance,
         lambda r: r["partial"] or not r["compliant"],
         "programme",
         "as_of",
     ),
     "toxicity_history": call_negative(
-        toxicity_reports.programme_history,
+        toxicity_programme_reports.programme_history,
         lambda r: r["partial"] or any(not t["compliant"] for t in r["tests"]),
         "programme",
     ),
