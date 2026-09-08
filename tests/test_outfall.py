@@ -6,7 +6,7 @@ from typing import Any
 
 import pytest
 
-from settlepoint import outfall
+from settlepoint import outfall, outfall_inspections
 from tests.conftest import ACTOR, DomainError, Row, Store
 
 
@@ -38,7 +38,7 @@ def seed_inspection(
     ports_blocked: int = 4,
     **extra: Any,
 ) -> Row:
-    return outfall.create_inspection(
+    return outfall_inspections.create_inspection(
         store,
         ACTOR,
         code,
@@ -138,9 +138,9 @@ def test_inspection_availability_coverage_and_problems(
     assert shown["inspections"] == 2
     assert shown["latest_inspection_code"] == "INSP2"
     assert shown["latest_inspected_on"] == "2026-04-01"
-    listed = outfall.list_inspections(store, "OF1", None, "2026-03-15", None)
+    listed = outfall_inspections.list_inspections(store, "OF1", None, "2026-03-15", None)
     assert [row["code"] for row in listed] == ["INSP2"]
-    assert outfall.get_inspection(store, "INSP1")["port_availability_pct"] == 85.0
+    assert outfall_inspections.get_inspection(store, "INSP1")["port_availability_pct"] == 85.0
 
 
 def test_plume_dilution_verdicts(store: Store, plant: dict[str, object]) -> None:

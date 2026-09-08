@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from settlepoint import outfall, outfall_campaigns, outfall_plume, outfall_tide
+from settlepoint import outfall, outfall_campaigns, outfall_inspections, outfall_plume, outfall_tide
 from settlepoint.errors import DomainError
 from settlepoint.store import Store
 from tests.conftest import ACTOR
@@ -32,7 +32,7 @@ def test_inspection_count_guards(store: Store, plant: dict[str, object]) -> None
         seed_inspection(store, ports_inspected=41, ports_blocked=0)
     assert exc.value.code == "invalid_input"
     assert exc.value.message == "ports_inspected: outfall OF1 has only 40 diffuser ports"
-    assert outfall.list_inspections(store, "OF1") == []
+    assert outfall_inspections.list_inspections(store, "OF1") == []
 
 
 def test_decommissioned_outfall_refuses_children(store: Store, plant: dict[str, object]) -> None:

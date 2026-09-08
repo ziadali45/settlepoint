@@ -8,7 +8,7 @@ flags rehabilitation are negative answers (exit 1), not errors.
 
 from __future__ import annotations
 
-from settlepoint import calibration, calibration_report, rdii, rdii_report
+from settlepoint import calibration, calibration_report, rdii, rdii_events, rdii_report
 from settlepoint.cli_support import Handler, call, call_negative
 
 HYDRO_HANDLERS: dict[str, Handler] = {
@@ -77,10 +77,10 @@ HYDRO_HANDLERS: dict[str, Handler] = {
     "rdii_list": call(rdii.list_days, "catchment", "since", "until"),
     "rdii_baseline": call_negative(rdii.baseline_report, "partial", "catchment", "since", "until"),
     "rdii_events": call_negative(
-        rdii.storm_events, "partial", "catchment", "since", "until", "min_rain_mm"
+        rdii_events.storm_events, "partial", "catchment", "since", "until", "min_rain_mm"
     ),
     "rdii_summary": call_negative(
-        rdii.catchment_summary,
+        rdii_events.catchment_summary,
         lambda r: r["partial"] or r["rehabilitation_flag"],
         "catchment",
         "since",

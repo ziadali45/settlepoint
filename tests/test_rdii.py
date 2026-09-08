@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from settlepoint import network, rdii, rdii_report
+from settlepoint import network, rdii, rdii_events, rdii_report
 from settlepoint.errors import DomainError
 from settlepoint.store import Store
 from tests.conftest import ACTOR, seed_catchments
@@ -101,7 +101,7 @@ def test_baseline_partial_without_enough_dry_days(catchments: Store) -> None:
 
 def test_storm_events_r_value_and_lag(catchments: Store) -> None:
     seed_north_east(catchments)
-    result = rdii.storm_events(catchments, "NE")
+    result = rdii_events.storm_events(catchments, "NE")
     assert result["baseline_m3d"] == 1800.0
     assert len(result["events"]) == 2
     first, second = result["events"]
@@ -118,17 +118,17 @@ def test_storm_events_r_value_and_lag(catchments: Store) -> None:
     assert second["r_value"] == 0.0944
     assert second["response_lag_days"] == 1
     assert result["partial"] is False
-    filtered = rdii.storm_events(catchments, "NE", min_rain_mm=20.0)
+    filtered = rdii_events.storm_events(catchments, "NE", min_rain_mm=20.0)
     assert len(filtered["events"]) == 1
     with pytest.raises(DomainError) as threshold:
-        rdii.storm_events(catchments, "NE", min_rain_mm=0.0)
+        rdii_events.storm_events(catchments, "NE", min_rain_mm=0.0)
     assert threshold.value.code == "invalid_input"
 
 
 def test_catchment_summary_priority(catchments: Store) -> None:
     seed_north_east(catchments)
     seed_south_west(catchments)
-    north = rdii.catchment_summary(catchments, "NE")
+    north = rdii_events.catchment_summary(catchments, "NE")
     assert north["storm_events"] == 2
     assert north["rdii_volume_m3"] == 4500.0
     assert north["rainfall_volume_m3"] == 48000.0
@@ -137,7 +137,7 @@ def test_catchment_summary_priority(catchments: Store) -> None:
     assert north["mean_response_lag_days"] == 0.5
     assert north["rehabilitation_priority"] == "high"
     assert north["rehabilitation_flag"] is True
-    south = rdii.catchment_summary(catchments, "SW")
+    south = rdii_events.catchment_summary(catchments, "SW")
     assert south["r_value"] == 0.02
     assert south["rehabilitation_priority"] == "low"
     assert south["rehabilitation_flag"] is False
@@ -145,11 +145,11 @@ def test_catchment_summary_priority(catchments: Store) -> None:
 
 def test_summary_without_baseline_is_partial(catchments: Store) -> None:
     rdii.record_day(catchments, ACTOR, "NE", "2026-01-10", 3000.0, 25.0)
-    events = rdii.storm_events(catchments, "NE")
+    events = rdii_events.storm_events(catchments, "NE")
     assert events["events"] == []
     assert events["reason"] == "no_dry_baseline"
     assert events["partial"] is True
-    summary = rdii.catchment_summary(catchments, "NE")
+    summary = rdii_events.catchment_summary(catchments, "NE")
     assert summary["r_value"] is None
     assert summary["rehabilitation_priority"] == "unknown"
     assert summary["partial"] is True
@@ -158,7 +158,7 @@ def test_summary_without_baseline_is_partial(catchments: Store) -> None:
 def test_event_at_series_end_is_partial(catchments: Store) -> None:
     seed_dry(catchments, "SW", 700.0)
     rdii.record_day(catchments, ACTOR, "SW", "2026-01-10", 1200.0, 20.0)
-    result = rdii.storm_events(catchments, "SW")
+    result = rdii_events.storm_events(catchments, "SW")
     assert len(result["events"]) == 1
     assert result["events"][0]["recession_included"] is False
     assert result["events"][0]["partial"] is True

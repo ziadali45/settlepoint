@@ -1,17 +1,17 @@
 """Seasonal RDII patterns and catchment rehabilitation ranking.
 
-``rdii`` measures one catchment; this module compares. Seasonal
-summaries show whether infiltration is a winter groundwater
-problem or a summer storm problem, and the ranking orders
-catchments by R-value so rehabilitation money goes where the
-rain actually enters the sewer.
+``rdii`` and ``rdii_events`` measure one catchment; this module
+compares. Seasonal summaries show whether infiltration is a
+winter groundwater problem or a summer storm problem, and the
+ranking orders catchments by R-value so rehabilitation money
+goes where the rain actually enters the sewer.
 """
 
 from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import ranking, rdii, specs
+from settlepoint import ranking, rdii, rdii_events, specs
 from settlepoint.network import get_catchment, list_catchments
 from settlepoint.store import Store
 
@@ -53,7 +53,7 @@ def seasonal_summary(
         if not rows:
             continue
         rainfall = sum(float(row["rainfall_mm"]) for row in rows)
-        rain_volume = rainfall * float(catchment["area_ha"]) * rdii.M3_PER_MM_HA
+        rain_volume = rainfall * float(catchment["area_ha"]) * rdii_events.M3_PER_MM_HA
         excess = sum(
             max(float(row["excess_m3"]), 0.0)
             for row in rows
@@ -95,7 +95,7 @@ def rank_catchments(
     """
     plant = specs.optional_code(plant_code, "plant")
     summaries = [
-        rdii.catchment_summary(store, str(catchment["code"]), since, until, min_rain_mm)
+        rdii_events.catchment_summary(store, str(catchment["code"]), since, until, min_rain_mm)
         for catchment in list_catchments(store, plant)
     ]
     summaries.sort(
@@ -134,7 +134,7 @@ def response_curve(
     from outweighing a large one.
     """
     catchment = get_catchment(store, catchment_code)
-    report = rdii.storm_events(store, str(catchment["code"]), since, until)
+    report = rdii_events.storm_events(store, str(catchment["code"]), since, until)
     bands: list[dict[str, Any]] = []
     for low, high, label in _RESPONSE_BANDS:
         events = [
