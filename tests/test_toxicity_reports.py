@@ -150,13 +150,13 @@ def test_compliance_history_and_filtered_lists(store: Store, plant: dict[str, ob
 
 def test_due_and_watchlist(store: Store, plant: dict[str, object]) -> None:
     _seed_two_plants(store)
-    due = toxicity_reports.due_programmes(store, "NORTH", "2026-06-15", 30)
+    due = toxicity_programme_reports.due_programmes(store, "NORTH", "2026-06-15", 30)
     assert due["overdue"] == 1
     assert due["due"][0]["code"] == "WET1"
     assert due["due"][0]["due_state"] == "overdue"
     assert due["due"][0]["next_due_on"] == "2026-05-30"
     assert due["due"][0]["days_left"] == -16
-    watch = toxicity_reports.toxicity_watchlist(store, "2026-06-15")
+    watch = toxicity_programme_reports.toxicity_watchlist(store, "2026-06-15")
     assert watch["partial"] is False
     assert [p["programme_code"] for p in watch["programmes"]] == ["WET1", "WET2"]
     assert watch["programmes"][0]["reasons"] == [
@@ -183,10 +183,10 @@ def test_reports_partial_without_data(store: Store, plant: dict[str, object]) ->
     assert compliance["compliant"] is False
     assert compliance["exceedance_rate_pct"] is None
     assert toxicity_programme_reports.programme_history(store, "WET1")["partial"] is True
-    due = toxicity_reports.due_programmes(store, "NORTH", "2026-03-31", 30)
+    due = toxicity_programme_reports.due_programmes(store, "NORTH", "2026-03-31", 30)
     assert due["due"][0]["due_state"] == "never_validly_tested"
     assert due["due"][0]["days_left"] is None
-    watch = toxicity_reports.toxicity_watchlist(store, "2026-03-31")
+    watch = toxicity_programme_reports.toxicity_watchlist(store, "2026-03-31")
     assert watch["partial"] is True
     assert watch["programmes"][0]["reasons"] == ["never_validly_tested"]
 

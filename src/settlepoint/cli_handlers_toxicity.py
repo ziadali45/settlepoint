@@ -118,7 +118,11 @@ TOXICITY_HANDLERS: dict[str, Handler] = {
         toxicity_reports.invalid_tests, lambda r: int(r["count"]) > 0, "plant", "since", "until"
     ),
     "toxicity_due": call_negative(
-        toxicity_reports.due_programmes, lambda r: bool(r["due"]), "plant", "as_of", "within_days"
+        toxicity_programme_reports.due_programmes,
+        lambda r: bool(r["due"]),
+        "plant",
+        "as_of",
+        "within_days",
     ),
     "toxicity_summary": call_negative(
         toxicity_reports.toxicity_summary,
@@ -146,7 +150,7 @@ TOXICITY_HANDLERS: dict[str, Handler] = {
         toxicity_reports.toxicity_compare, "partial", "since", "until"
     ),
     "toxicity_watchlist": call_negative(
-        toxicity_reports.toxicity_watchlist,
+        toxicity_programme_reports.toxicity_watchlist,
         lambda r: r["partial"] or bool(r["programmes"]),
         "as_of",
     ),
