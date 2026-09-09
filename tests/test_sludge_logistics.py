@@ -16,6 +16,7 @@ from settlepoint import (
     sludge_route_delivery,
     sludge_route_plans,
     sludge_routes,
+    sludge_run_delivery,
     sludge_vehicles,
     transfer,
 )
@@ -296,17 +297,17 @@ def test_freeze_delivery_variance_and_reports(store: Store, plant: dict[str, obj
     assert isinstance(rows, list)
     first = str(rows[0]["code"])
     with pytest.raises(DomainError) as draft:
-        sludge_logistics_runs.record_delivery(store, ACTOR, first, 19.0, 90000, WEEK)
+        sludge_run_delivery.record_delivery(store, ACTOR, first, 19.0, 90000, WEEK)
     assert draft.value.code == "conflict"
-    frozen = sludge_logistics_runs.transition_run(store, ACTOR, "RUN1", "frozen")
+    frozen = sludge_run_delivery.transition_run(store, ACTOR, "RUN1", "frozen")
     assert frozen["status"] == "frozen"
     assert frozen["frozen_at"] is not None
-    delivered = sludge_logistics_runs.record_delivery(store, ACTOR, first, 19.0, 90000, WEEK)
+    delivered = sludge_run_delivery.record_delivery(store, ACTOR, first, 19.0, 90000, WEEK)
     assert delivered["actual_wet_tonnes"] == 19.0
     with pytest.raises(DomainError):
-        sludge_logistics_runs.record_delivery(store, ACTOR, first, 19.0, 90000, WEEK)
+        sludge_run_delivery.record_delivery(store, ACTOR, first, 19.0, 90000, WEEK)
     with pytest.raises(DomainError) as cancel:
-        sludge_logistics_runs.transition_run(store, ACTOR, "RUN1", "cancelled")
+        sludge_run_delivery.transition_run(store, ACTOR, "RUN1", "cancelled")
     assert cancel.value.code == "conflict"
     variance = sludge_logistics_reports.run_variance(store, "RUN1")
     assert variance["delivered"] == 1
@@ -371,9 +372,9 @@ def test_run_validation_and_compare(store: Store, plant: dict[str, object]) -> N
     assert dup.value.code == "duplicate"
     sludge_logistics_runs.create_run(store, ACTOR, "RUN2", WEEK, plant_code="NORTH")
     with pytest.raises(DomainError) as unbuilt:
-        sludge_logistics_runs.transition_run(store, ACTOR, "RUN2", "frozen")
+        sludge_run_delivery.transition_run(store, ACTOR, "RUN2", "frozen")
     assert unbuilt.value.code == "conflict"
-    cancelled = sludge_logistics_runs.transition_run(store, ACTOR, "RUN2", "cancelled")
+    cancelled = sludge_run_delivery.transition_run(store, ACTOR, "RUN2", "cancelled")
     assert cancelled["status"] == "cancelled"
     sludge_logistics_runs.create_run(
         store, ACTOR, "RUN3", WEEK, objective="emissions", plant_code="NORTH"
@@ -426,23 +427,23 @@ def test_no_vehicle_and_no_slot_reasons(store: Store, plant: dict[str, object]) 
     rows2 = built2["assignment_rows"]
     assert isinstance(rows2, list)
     assert rows2[0]["reasons"] == "no_vehicle_capacity"
-    sludge_logistics_runs.transition_run(store, ACTOR, "RUN2", "frozen")
+    sludge_run_delivery.transition_run(store, ACTOR, "RUN2", "frozen")
     with pytest.raises(DomainError) as rebuild:
         sludge_logistics_runs.build_run(store, ACTOR, "RUN2")
     assert rebuild.value.code == "conflict"
     with pytest.raises(DomainError) as unassigned:
-        sludge_logistics_runs.record_delivery(store, ACTOR, str(rows2[0]["code"]), 10.0, 100, WEEK)
+        sludge_run_delivery.record_delivery(store, ACTOR, str(rows2[0]["code"]), 10.0, 100, WEEK)
     assert unassigned.value.code == "conflict"
 
 
 def test_delivery_window_and_cheaper_compare(store: Store, plant: dict[str, object]) -> None:
     seed_run(store)
-    sludge_logistics_runs.transition_run(store, ACTOR, "RUN1", "frozen")
+    sludge_run_delivery.transition_run(store, ACTOR, "RUN1", "frozen")
     run = sludge_logistics_runs.get_run(store, "RUN1")
     rows = run["assignment_rows"]
     assert isinstance(rows, list)
     with pytest.raises(DomainError) as window:
-        sludge_logistics_runs.record_delivery(
+        sludge_run_delivery.record_delivery(
             store, ACTOR, str(rows[0]["code"]), 10.0, 100, "2026-04-01"
         )
     assert window.value.code == "invalid_input"
