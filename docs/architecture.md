@@ -175,7 +175,8 @@ and `requirements-build.lock`.
      (`sludge_route_delivery`), sludge storage units and levels
      (`sludge_logistics`), the haul fleet (`sludge_vehicles`),
      logistics optimisation runs
-     (`sludge_logistics_runs`, run-planning inputs in
+     (`sludge_logistics_runs`, run transitions and delivery
+     recording in `sludge_run_delivery`, run-planning inputs in
      `sludge_run_planning`, placement engine in
      `sludge_logistics_optimise`, variance/fleet/backhaul reporting in
      `sludge_logistics_reports`, summary/trend/compare/watchlist in
@@ -315,8 +316,10 @@ and `requirements-build.lock`.
      dilution series (`toxicity_tests`), LC50/EC50 interpolation, NOEC/LOEC
      significance, toxic-unit limits and quality invalidation
      (`toxicity_evaluation`), the repeat/retest workflow
-     (`toxicity_retests`), and compliance/history/due/watchlist
-     reporting (`toxicity_reports`); outfall register
+     (`toxicity_retests`), summary/trend/compare and filtered
+     exceedance/invalid reporting (`toxicity_reports`), and
+     programme compliance/history/due/watchlist reporting
+     (`toxicity_programme_reports`); outfall register
      (`outfall`), diffuser port inspections
      (`outfall_inspections`), plume dilution
      observations (`outfall_plume`), maintenance campaigns and
