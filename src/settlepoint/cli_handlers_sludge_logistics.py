@@ -9,6 +9,7 @@ from settlepoint import (
     sludge_logistics_reports,
     sludge_logistics_runs,
     sludge_logistics_summary,
+    sludge_run_delivery,
     sludge_vehicles,
 )
 from settlepoint.cli_support import Handler, call, call_negative, money, negative_if
@@ -18,12 +19,12 @@ P = "sludge_logistics"
 
 
 def _freeze(store: Store, args: argparse.Namespace) -> tuple[object, int]:
-    result = sludge_logistics_runs.transition_run(store, args.actor, args.code, "frozen")
+    result = sludge_run_delivery.transition_run(store, args.actor, args.code, "frozen")
     return negative_if(result, bool(result["partial"]))
 
 
 def _cancel(store: Store, args: argparse.Namespace) -> tuple[object, int]:
-    result = sludge_logistics_runs.transition_run(store, args.actor, args.code, "cancelled")
+    result = sludge_run_delivery.transition_run(store, args.actor, args.code, "cancelled")
     return negative_if(result, False)
 
 
@@ -113,7 +114,7 @@ SLUDGE_LOGISTICS_HANDLERS: dict[str, Handler] = {
     f"{P}_run_freeze": _freeze,
     f"{P}_run_cancel": _cancel,
     f"{P}_delivery_record": call(
-        sludge_logistics_runs.record_delivery,
+        sludge_run_delivery.record_delivery,
         "actor",
         "assignment",
         "actual_wet_tonnes",
