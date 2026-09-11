@@ -1,14 +1,15 @@
-"""Shared summary, trend and plant-ranking shapes.
+"""Shared summary and plant-ranking shapes.
 
 Daily-reading modules (chlorination, CHP, dewatering, recycled
-water and their successors) all answer the same three questions:
-how did one plant do over a period, how does that look month by
-month, and how do plants rank against each other. The arithmetic
-that is genuinely identical lives here once; each module keeps
-only its own verdict rules and metric definitions, so a ranking
-fix (for example, plants with no data sorting last) lands
-everywhere instead of in one copy. Asset-registry listing shapes
-live in ``entity_shapes`` instead.
+water and their successors) all answer the same questions: how
+did one plant do over a period, and how do plants rank against
+each other. The arithmetic that is genuinely identical lives
+here once; each module keeps only its own verdict rules and
+metric definitions, so a ranking fix (for example, plants with
+no data sorting last) lands everywhere instead of in one copy.
+The month-by-month trend payloads built on these aggregates
+live in ``ranking_trends``; asset-registry listing shapes live
+in ``entity_shapes`` instead.
 """
 
 from __future__ import annotations
@@ -17,7 +18,7 @@ from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from settlepoint import plants, specs
+from settlepoint import plants, ranking_trends, specs
 from settlepoint.store import Store
 
 Row = dict[str, Any]
@@ -224,68 +225,6 @@ def metric_fields(rows: list[Row], metrics: Sequence[Metric], *, compliance: boo
     return fields
 
 
-def monthly_trend(
-    code_key: str, code: Any, days: Iterable[Row], metrics: Callable[[list[Row]], Row]
-) -> dict[str, Any]:
-    """Monthly trend payload shared by the daily-reading modules.
-
-    Each module supplies only its per-month metric definitions;
-    grouping, month/day keys and the partial flag (no measured
-    months) are defined once.
-    """
-    entries = [
-        {"month": month, "days": len(rows), **metrics(rows)} for month, rows in monthly_groups(days)
-    ]
-    return {code_key: code, "months": entries, "partial": not entries}
-
-
-def plant_days(
-    store: Store,
-    plant_code: str,
-    list_fn: Callable[[Store, str, str | None, str | None], list[Row]],
-    since: str | None = None,
-    until: str | None = None,
-) -> tuple[Row, list[Row]]:
-    """The canonical plant row plus its daily readings over a window.
-
-    Summaries all start by resolving the plant code (refusing an
-    unknown plant rather than reporting an empty period) and listing
-    that plant's verdict-dressed days; the pair is returned together
-    so the summary can stamp the canonical code it actually read.
-    """
-    plant = plants.get_plant(store, plant_code)
-    return plant, list_fn(store, str(plant["code"]), since, until)
-
-
-def plant_trend(
-    store: Store,
-    plant_code: str,
-    list_fn: Callable[[Store, str], list[Row]],
-    metrics: Callable[[list[Row]], Row],
-) -> dict[str, Any]:
-    """Monthly trend for one plant's daily readings.
-
-    The plant resolution and trend payload are shared; each module
-    supplies only its listing function and per-month metrics.
-    """
-    plant = plants.get_plant(store, plant_code)
-    return monthly_trend("plant_code", plant["code"], list_fn(store, str(plant["code"])), metrics)
-
-
-def plant_trend_metrics(
-    store: Store,
-    plant_code: str,
-    list_fn: Callable[[Store, str], list[Row]],
-    metrics: Sequence[Metric],
-    *,
-    compliance: bool = False,
-) -> dict[str, Any]:
-    """Plant monthly trend from declared :class:`Metric` rows."""
-    return plant_trend(
-        store, plant_code, list_fn, lambda rows: metric_fields(rows, metrics, compliance=compliance)
-    )
-
-
 def asset_trend(
     store: Store,
     code_key: str,
@@ -301,7 +240,7 @@ def asset_trend(
     function and declared metrics.
     """
     unit = get_fn(store, code)
-    return monthly_trend(
+    return ranking_trends.monthly_trend(
         code_key,
         unit["code"],
         list_fn(store, str(unit["code"])),
@@ -388,3 +327,14 @@ def monthly_sql_trend(
                 raise ValueError(f"unknown sql column kind {column.kind!r}")
         months.append(month)
     return {"plant_code": plant["code"], "months": months, **best_worst_months(months, metric)}
+
+
+_TREND_NAMES = frozenset({"monthly_trend", "plant_days", "plant_trend", "plant_trend_metrics"})
+
+
+def __getattr__(name: str) -> Any:
+    """Trend helpers moved to ``ranking_trends``; delegate until
+    every caller names that module directly."""
+    if name in _TREND_NAMES:
+        return getattr(ranking_trends, name)
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
