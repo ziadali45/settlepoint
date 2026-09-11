@@ -225,65 +225,6 @@ def metric_fields(rows: list[Row], metrics: Sequence[Metric], *, compliance: boo
     return fields
 
 
-def asset_trend(
-    store: Store,
-    code_key: str,
-    get_fn: Callable[[Store, str], Row],
-    list_fn: Callable[[Store, str], list[Row]],
-    code: str,
-    metrics: Sequence[Metric],
-) -> dict[str, Any]:
-    """Monthly trend for one asset's daily readings.
-
-    The asset resolution (refusing an unknown code) and trend
-    payload are shared; each module supplies its getter, listing
-    function and declared metrics.
-    """
-    unit = get_fn(store, code)
-    return ranking_trends.monthly_trend(
-        code_key,
-        unit["code"],
-        list_fn(store, str(unit["code"])),
-        lambda rows: metric_fields(rows, metrics),
-    )
-
-
-def plant_monthly_rows(store: Store, plant_code: str, aggregate_sql: str) -> tuple[Row, list[Row]]:
-    """One plant's monthly aggregate rows from a module's own SQL.
-
-    The SQL is a literal in the calling module with one bound
-    parameter for the canonical plant code; resolving the plant
-    (refusing an unknown code rather than reporting no months)
-    and running the aggregate are shared.
-    """
-    plant = plants.get_plant(store, plant_code)
-    return plant, store.query_all(aggregate_sql, (plant["code"],))
-
-
-def best_worst_months(
-    months: Sequence[Row], metric: str, *, higher_is_better: bool = True
-) -> dict[str, Any]:
-    """Best and worst month names by one metric, unrated months aside.
-
-    A month whose metric is ``None`` (no feed, no production) is
-    not evidence for either extreme, so it cannot win or lose.
-    Risk and grade metrics pass ``higher_is_better=False`` so the
-    worst month is the highest value, not the lowest.
-    """
-    rated = [month for month in months if month[metric] is not None]
-    pick_best = max if higher_is_better else min
-    pick_worst = min if higher_is_better else max
-    return {
-        "best_month": pick_best(rated, key=lambda month: float(month[metric]))["month"]
-        if rated
-        else None,
-        "worst_month": pick_worst(rated, key=lambda month: float(month[metric]))["month"]
-        if rated
-        else None,
-        "partial": not months,
-    }
-
-
 @dataclass(frozen=True)
 class SqlColumn:
     """One dressed column of a SQL monthly aggregate row.
@@ -308,7 +249,7 @@ def monthly_sql_trend(
     Each module supplies its SQL literal and column rows; plant
     resolution, month assembly and dressing are shared.
     """
-    plant, rows = plant_monthly_rows(store, plant_code, aggregate_sql)
+    plant, rows = ranking_trends.plant_monthly_rows(store, plant_code, aggregate_sql)
     months: list[Row] = []
     for row in rows:
         month: Row = {"month": row["month"], "days": int(row["days"])}
@@ -326,10 +267,24 @@ def monthly_sql_trend(
             else:
                 raise ValueError(f"unknown sql column kind {column.kind!r}")
         months.append(month)
-    return {"plant_code": plant["code"], "months": months, **best_worst_months(months, metric)}
+    return {
+        "plant_code": plant["code"],
+        "months": months,
+        **ranking_trends.best_worst_months(months, metric),
+    }
 
 
-_TREND_NAMES = frozenset({"monthly_trend", "plant_days", "plant_trend", "plant_trend_metrics"})
+_TREND_NAMES = frozenset(
+    {
+        "asset_trend",
+        "best_worst_months",
+        "monthly_trend",
+        "plant_days",
+        "plant_monthly_rows",
+        "plant_trend",
+        "plant_trend_metrics",
+    }
+)
 
 
 def __getattr__(name: str) -> Any:
