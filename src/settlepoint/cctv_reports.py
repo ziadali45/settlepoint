@@ -11,7 +11,7 @@ from __future__ import annotations
 from collections import Counter
 from typing import Any
 
-from settlepoint import cctv, plants, ranking, specs
+from settlepoint import cctv, plants, ranking, ranking_trends, specs
 from settlepoint.store import Store
 
 Row = dict[str, Any]
@@ -141,7 +141,7 @@ def cctv_trend(store: Store, plant_code: str) -> Row:
     return {
         "plant_code": plant["code"],
         "months": months,
-        **ranking.best_worst_months(months, "avg_overall_grade", higher_is_better=False),
+        **ranking_trends.best_worst_months(months, "avg_overall_grade", higher_is_better=False),
     }
 
 
