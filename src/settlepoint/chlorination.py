@@ -17,7 +17,7 @@ from __future__ import annotations
 import math
 from typing import Any
 
-from settlepoint import entity_readings, plants, ranking, specs
+from settlepoint import entity_readings, plants, ranking, ranking_trends, specs
 from settlepoint.errors import invalid
 from settlepoint.store import Store, require_actor
 
@@ -127,7 +127,7 @@ def chlorination_summary(
     store: Store, plant_code: str, since: str | None = None, until: str | None = None
 ) -> dict[str, Any]:
     """CT compliance, chlorine use and worst day over a period."""
-    plant, days = ranking.plant_days(store, plant_code, list_readings, since, until)
+    plant, days = ranking_trends.plant_days(store, plant_code, list_readings, since, until)
     return {
         "plant_code": plant["code"],
         **ranking.compliance_fields(days),
@@ -153,7 +153,7 @@ _TREND_METRICS = (
 
 def chlorination_trend(store: Store, plant_code: str) -> dict[str, Any]:
     """Monthly CT compliance and chlorine use."""
-    return ranking.plant_trend_metrics(
+    return ranking_trends.plant_trend_metrics(
         store, plant_code, list_readings, _TREND_METRICS, compliance=True
     )
 

@@ -6,7 +6,7 @@ recorded throughput and relief cost; money is integer cents.
 
 from __future__ import annotations
 
-from settlepoint import lab_capacity, plants, ranking, specs
+from settlepoint import lab_capacity, plants, ranking, ranking_trends, specs
 from settlepoint.errors import invalid
 from settlepoint.lab_capacity_plan import (
     Row,
@@ -223,7 +223,7 @@ def capacity_trend(store: Store, plant_code: str) -> Row:
     return {
         "plant_code": plant["code"],
         "months": months,
-        **ranking.best_worst_months(months, "completion_pct"),
+        **ranking_trends.best_worst_months(months, "completion_pct"),
     }
 
 
