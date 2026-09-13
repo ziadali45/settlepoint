@@ -272,24 +272,3 @@ def monthly_sql_trend(
         "months": months,
         **ranking_trends.best_worst_months(months, metric),
     }
-
-
-_TREND_NAMES = frozenset(
-    {
-        "asset_trend",
-        "best_worst_months",
-        "monthly_trend",
-        "plant_days",
-        "plant_monthly_rows",
-        "plant_trend",
-        "plant_trend_metrics",
-    }
-)
-
-
-def __getattr__(name: str) -> Any:
-    """Trend helpers moved to ``ranking_trends``; delegate until
-    every caller names that module directly."""
-    if name in _TREND_NAMES:
-        return getattr(ranking_trends, name)
-    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
