@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import entities, entity_readings, entity_shapes, ranking, specs
+from settlepoint import entities, entity_readings, entity_shapes, ranking, ranking_trends, specs
 from settlepoint.store import Store, require_actor
 
 THICKENER_KINDS = ("gravity", "gravity_belt", "rotary_drum", "daf")
@@ -224,6 +224,6 @@ _TREND_METRICS = (
 
 def thickener_trend(store: Store, thickener_code: str) -> dict[str, Any]:
     """Monthly capture and thickened solids."""
-    return ranking.asset_trend(
+    return ranking_trends.asset_trend(
         store, "thickener_code", get_thickener, list_readings, thickener_code, _TREND_METRICS
     )

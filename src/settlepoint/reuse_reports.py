@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import plants, ranking, reuse_quality, reuse_tiers, specs
+from settlepoint import plants, ranking, ranking_trends, reuse_quality, reuse_tiers, specs
 from settlepoint.store import Store
 
 Row = dict[str, Any]
@@ -202,7 +202,7 @@ def reuse_trend(store: Store, plant_code: str) -> Row:
     return {
         "plant_code": plant["code"],
         "months": months,
-        **ranking.best_worst_months(months, "compliance_pct"),
+        **ranking_trends.best_worst_months(months, "compliance_pct"),
     }
 
 

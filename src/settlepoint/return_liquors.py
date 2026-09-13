@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import entity_readings, plants, ranking, specs
+from settlepoint import entity_readings, plants, ranking, ranking_trends, specs
 from settlepoint.errors import invalid
 from settlepoint.store import Store, require_actor
 
@@ -141,7 +141,7 @@ def return_liquor_summary(
     store: Store, plant_code: str, since: str | None = None, until: str | None = None
 ) -> dict[str, Any]:
     """Return load, share of influent load and problem days."""
-    plant, days = ranking.plant_days(store, plant_code, list_readings, since, until)
+    plant, days = ranking_trends.plant_days(store, plant_code, list_readings, since, until)
     return_load = ranking.optional_total(days, "return_ammonia_kg", 1)
     influent_load = ranking.optional_total(days, "influent_ammonia_kg", 1)
     return {
@@ -171,7 +171,7 @@ _TREND_METRICS = (
 
 def return_liquor_trend(store: Store, plant_code: str) -> dict[str, Any]:
     """Monthly return ammonia load and share."""
-    return ranking.plant_trend_metrics(store, plant_code, list_readings, _TREND_METRICS)
+    return ranking_trends.plant_trend_metrics(store, plant_code, list_readings, _TREND_METRICS)
 
 
 def balancing_plan(
