@@ -177,7 +177,8 @@ and `requirements-build.lock`.
      `sludge_logistics_optimise`, variance/fleet/backhaul reporting in
      `sludge_logistics_reports`, summary/trend/compare/watchlist in
      `sludge_logistics_summary`); energy
-     meters, daily readings and kWh/m3 intensity (`energy`);
+     meters, daily readings and kWh/m3 intensity (`energy`, dated
+     tariff periods and net energy balance in `energy_tariffs`);
      tanker register and fleet summary (`tankers`), tanker job
      scheduling against daily capacity and time windows
      (`tanker_jobs`), sludge landbank nutrient loading (`landbank`),
@@ -338,10 +339,11 @@ and `requirements-build.lock`.
      headroom, risk-register and horizon reporting
      (`permit_accuracy_reports`, threshold alerts in
      `permit_alerts`).
-     Shared summary, monthly-trend and
-     plant-ranking shapes for the daily-reading modules live in
-     `ranking`, so league-table rules (unmeasured plants last,
-     stable ties) are defined once; asset-registry listing shapes
+     Shared summary and plant-ranking shapes for the
+     daily-reading modules live in `ranking`, so league-table
+     rules (unmeasured plants last, stable ties) are defined
+     once, and the monthly-trend payloads built on them live in
+     `ranking_trends`; asset-registry listing shapes
      (batched latest-reading dressing, hydraulic capacity, due
      lists) live in `entity_shapes`, so listing a registry costs
      one query per latest-row source, not one per asset; the
