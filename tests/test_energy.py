@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from settlepoint import billing, energy, specs
+from settlepoint import billing, energy, energy_tariffs, specs
 from settlepoint.errors import DomainError
 from settlepoint.store import Store
 from tests.conftest import ACTOR
@@ -124,16 +124,18 @@ def test_tariff_period_prices_readings_in_its_window(
     store: Store, meter: dict[str, object]
 ) -> None:
     # Base tariff is $0.125/kWh; April is priced at $0.20/kWh.
-    energy.create_tariff_period(store, ACTOR, "TP1", "ELEC1", "2026-04-01", 20000, "2026-04-30")
+    energy_tariffs.create_tariff_period(
+        store, ACTOR, "TP1", "ELEC1", "2026-04-01", 20000, "2026-04-30"
+    )
     march = energy.record_reading(store, ACTOR, "ELEC1", "2026-03-01", 1000.0)
     assert march["cost_cents"] == 12500
     april = energy.record_reading(store, ACTOR, "ELEC1", "2026-04-15", 1000.0)
     assert april["tariff_millicents_per_unit"] == 20000
     assert april["cost_cents"] == 20000
-    periods = energy.list_tariff_periods(store, "ELEC1")
+    periods = energy_tariffs.list_tariff_periods(store, "ELEC1")
     assert periods[0]["tariff_usd_per_unit"] == 0.2
     with pytest.raises(DomainError) as exc:
-        energy.create_tariff_period(store, ACTOR, "TP2", "ELEC1", "2026-04-15", 21000)
+        energy_tariffs.create_tariff_period(store, ACTOR, "TP2", "ELEC1", "2026-04-15", 21000)
     assert exc.value.code == "conflict"
 
 
@@ -141,7 +143,7 @@ def test_net_energy_balance(store: Store, meter: dict[str, object]) -> None:
     energy.create_meter(store, ACTOR, "SOL1", "NORTH", "Roof solar", "solar", 0)
     energy.record_reading(store, ACTOR, "ELEC1", "2026-03-01", 10000.0)
     energy.record_reading(store, ACTOR, "SOL1", "2026-03-01", 2500.0)
-    balance = energy.net_energy_balance(store, "NORTH", "2026-03-01", "2026-03-31")
+    balance = energy_tariffs.net_energy_balance(store, "NORTH", "2026-03-01", "2026-03-31")
     assert balance["import_kwh"] == 10000.0
     assert balance["solar_generation_kwh"] == 2500.0
     assert balance["net_import_kwh"] == 7500.0
