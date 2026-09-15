@@ -13,6 +13,7 @@ from settlepoint import (
     charging,
     charging_charges,
     energy,
+    energy_tariffs,
     manifests,
     purchasing,
     sludge,
@@ -51,7 +52,7 @@ def energy_meter_add(store: Store, args: argparse.Namespace) -> Result:
 
 def energy_tariff_add(store: Store, args: argparse.Namespace) -> Result:
     return ok(
-        energy.create_tariff_period(
+        energy_tariffs.create_tariff_period(
             store,
             args.actor,
             args.code,
@@ -137,8 +138,8 @@ RESOURCE_HANDLERS: dict[str, Handler] = {
         energy.energy_summary, lambda r: bool(r["partial"]), "plant", "since", "until"
     ),
     "energy_tariff_add": energy_tariff_add,
-    "energy_tariffs": call(energy.list_tariff_periods, "meter"),
-    "energy_balance": call(energy.net_energy_balance, "plant", "since", "until"),
+    "energy_tariffs": call(energy_tariffs.list_tariff_periods, "meter"),
+    "energy_balance": call(energy_tariffs.net_energy_balance, "plant", "since", "until"),
     "consent_add": call(
         trade.create_consent,
         "actor",

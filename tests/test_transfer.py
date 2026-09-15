@@ -15,6 +15,7 @@ from settlepoint import (
     compliance,
     dosing,
     energy,
+    energy_tariffs,
     manifests,
     network,
     network_assets,
@@ -290,7 +291,7 @@ def test_tariff_period_export_import_round_trip(tmp_path: Path) -> None:
     with Store(tmp_path / "a.db") as source:
         plants.create_plant(source, ACTOR, "NORTH", "North Works", 42000.0)
         energy.create_meter(source, ACTOR, "ELEC1", "NORTH", "Main", "electricity", 12500)
-        energy.create_tariff_period(
+        energy_tariffs.create_tariff_period(
             source, ACTOR, "TP1", "ELEC1", "2026-04-01", 20000, "2026-04-30"
         )
         bundle = transfer.export_bundle(source)
@@ -298,7 +299,7 @@ def test_tariff_period_export_import_round_trip(tmp_path: Path) -> None:
         result = transfer_import.import_bundle(target, ACTOR, bundle)
         assert result["partial"] is False
         assert result["imported"]["energy_tariff_periods"] == 1
-        assert energy.list_tariff_periods(target, "ELEC1")[0]["code"] == "TP1"
+        assert energy_tariffs.list_tariff_periods(target, "ELEC1")[0]["code"] == "TP1"
 
 
 def test_actor_roles_export_import_round_trip(tmp_path: Path) -> None:
