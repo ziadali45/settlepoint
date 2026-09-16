@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import plants, ranking, specs, valorisation
+from settlepoint import plants, ranking, ranking_trends, specs, valorisation
 from settlepoint.store import Store
 from settlepoint.valorisation_batches import DISPATCH_SELECT, dispatch_row
 
@@ -200,7 +200,7 @@ def valorisation_trend(store: Store, plant_code: str) -> Row:
     return {
         "plant_code": plant["code"],
         "months": entries,
-        **ranking.best_worst_months(entries, "diversion_pct"),
+        **ranking_trends.best_worst_months(entries, "diversion_pct"),
     }
 
 

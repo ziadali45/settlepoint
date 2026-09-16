@@ -10,7 +10,7 @@ from __future__ import annotations
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
-from settlepoint import plants, ranking, resilience, specs
+from settlepoint import plants, ranking, ranking_trends, resilience, specs
 from settlepoint.store import Store
 
 Row = dict[str, Any]
@@ -167,7 +167,7 @@ def resilience_trend(store: Store, plant_code: str) -> Row:
     return {
         "plant_code": plant["code"],
         "months": months,
-        **ranking.best_worst_months(months, "avg_risk_score", higher_is_better=False),
+        **ranking_trends.best_worst_months(months, "avg_risk_score", higher_is_better=False),
     }
 
 

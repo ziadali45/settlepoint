@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import entity_readings, plants, ranking, specs
+from settlepoint import entity_readings, plants, ranking, ranking_trends, specs
 from settlepoint.errors import invalid
 from settlepoint.store import Store, require_actor
 
@@ -105,7 +105,7 @@ def chp_summary(
     store: Store, plant_code: str, since: str | None = None, until: str | None = None
 ) -> dict[str, Any]:
     """Energy-weighted efficiency, availability and flare share."""
-    plant, days = ranking.plant_days(store, plant_code, list_runs, since, until)
+    plant, days = ranking_trends.plant_days(store, plant_code, list_runs, since, until)
     fuel = ranking.total(days, "fuel_kwh", 6)
     electricity = ranking.total(days, "electricity_kwh", 6)
     heat = ranking.total(days, "heat_kwh", 6)
@@ -137,7 +137,7 @@ _TREND_METRICS = (
 
 def chp_trend(store: Store, plant_code: str) -> dict[str, Any]:
     """Monthly electrical efficiency and flare share."""
-    return ranking.plant_trend_metrics(store, plant_code, list_runs, _TREND_METRICS)
+    return ranking_trends.plant_trend_metrics(store, plant_code, list_runs, _TREND_METRICS)
 
 
 def compare_plants(store: Store, since: str, until: str) -> dict[str, Any]:

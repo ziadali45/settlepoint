@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import plants, ranking, specs
+from settlepoint import plants, ranking, ranking_trends, specs
 from settlepoint.store import Store
 
 Row = dict[str, Any]
@@ -130,7 +130,7 @@ def method_trend(store: Store, plant_code: str) -> Row:
     return {
         "plant_code": plant["code"],
         "months": ordered,
-        **ranking.best_worst_months(ordered, "validation_pass_pct"),
+        **ranking_trends.best_worst_months(ordered, "validation_pass_pct"),
     }
 
 
