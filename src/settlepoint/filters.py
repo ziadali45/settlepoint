@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import entities, entity_readings, entity_shapes, ranking, specs
+from settlepoint import entities, entity_readings, entity_shapes, ranking, ranking_trends, specs
 from settlepoint.errors import duplicate, invalid
 from settlepoint.store import Store, require_actor
 
@@ -300,7 +300,7 @@ _TREND_METRICS = (
 
 def filter_trend(store: Store, filter_code: str) -> dict[str, Any]:
     """Monthly removal and effluent quality."""
-    return ranking.asset_trend(
+    return ranking_trends.asset_trend(
         store, "filter_code", get_filter, list_readings, filter_code, _TREND_METRICS
     )
 

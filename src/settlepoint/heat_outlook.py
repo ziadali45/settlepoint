@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from settlepoint import heat_recovery, plants, ranking, specs
+from settlepoint import heat_recovery, plants, ranking, ranking_trends, specs
 from settlepoint.errors import invalid
 from settlepoint.store import Store
 
@@ -70,7 +70,7 @@ def heat_trend(store: Store, plant_code: str) -> dict[str, Any]:
             "unmet_kwh": ranking.total(rows, "unmet_kwh", 1),
         }
 
-    return ranking.monthly_trend("plant_code", plant["code"], days, metrics)
+    return ranking_trends.monthly_trend("plant_code", plant["code"], days, metrics)
 
 
 def compare_plants(store: Store, since: str, until: str) -> dict[str, Any]:
