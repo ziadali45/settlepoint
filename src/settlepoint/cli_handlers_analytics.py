@@ -31,7 +31,7 @@ from settlepoint.store import Store
 
 def spc_chart(store: Store, args: argparse.Namespace) -> Result:
     fn = spc.chart_against_baseline if args.against_baseline else spc.control_chart
-    result = fn(store, args.plant, args.point, args.parameter, args.since, args.until)
+    result = fn(store, args.plant, args.point, args.parameter, since=args.since, until=args.until)
     return negative_if(result, not result["in_control"])
 
 
