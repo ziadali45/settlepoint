@@ -25,9 +25,7 @@ VEHICLE_TRANSITIONS = {
     "maintenance": ("available", "retired"),
     "retired": (),
 }
-VEHICLE_REGISTRY = Registry(
-    "sludge_haul_vehicles", "sludge haul vehicle", "sludge_haul_vehicle"
-)
+VEHICLE_REGISTRY = Registry("sludge_haul_vehicles", "sludge haul vehicle", "sludge_haul_vehicle")
 
 
 def create_vehicle(
