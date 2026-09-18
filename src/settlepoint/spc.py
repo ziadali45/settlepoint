@@ -79,9 +79,9 @@ def control_chart(
     plant_code: str,
     point: str,
     parameter: str,
-    *,
     since: str | None = None,
     until: str | None = None,
+    *,
     centre: float | None = None,
     spread: float | None = None,
 ) -> dict[str, Any]:
@@ -234,7 +234,6 @@ def chart_against_baseline(
     plant_code: str,
     point: str,
     parameter: str,
-    *,
     since: str | None = None,
     until: str | None = None,
 ) -> dict[str, Any]:
@@ -245,8 +244,8 @@ def chart_against_baseline(
         plant_code,
         point,
         parameter,
-        since=since,
-        until=until,
+        since,
+        until,
         centre=float(baseline["mean_value"]),
         spread=float(baseline["stddev_value"]),
     )
