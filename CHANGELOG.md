@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.11.4
+
+- Oversized modules split at their seams with no behaviour
+  change, across transfer, trade charging, sludge logistics and
+  vehicles, resilience options, rehabilitation schemes and
+  benefits, permit percentile modelling, toxicity tests, storm
+  compliance, sediment surveys, entity readings, chemical supply,
+  receiving reports, nutrient dosing, training reports, lab
+  analysts, membrane and grit reports, charging, CCTV defects,
+  SPC statistics, trade risk and adjustments, pump energy,
+  tankers, hydro-calibration, DBP and carbon planning, fuel
+  autonomy, odour scenarios, lining runs, carbon ledger months,
+  flow meters, lab method studies, compliance samples, trade
+  discharges, outfall inspections, RDII events, toxicity
+  programme reports, sludge run delivery, ranking trends and
+  energy tariffs. Each split deletes the old code in the same
+  commit and updates every caller; no compatibility shims remain.
+
 ## 0.11.3
 
 - SQL identifiers in receiving-water inserts and lab SLA breach
