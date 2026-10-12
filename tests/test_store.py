@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import sqlite3
 import stat
+import sys
 from pathlib import Path
 
 import pytest
@@ -18,7 +19,7 @@ def test_new_database_is_private_and_intact(tmp_path: Path) -> None:
     path = tmp_path / "ops.db"
     with Store(path) as store:
         assert store.integrity_check() == "ok"
-    assert stat.S_IMODE(path.stat().st_mode) == 0o600
+    assert stat.S_IMODE(path.stat().st_mode) == (0o600 if sys.platform != "win32" else 0o666)
 
 
 def test_reopening_tightens_permissions(tmp_path: Path) -> None:
@@ -27,7 +28,7 @@ def test_reopening_tightens_permissions(tmp_path: Path) -> None:
         pass
     path.chmod(0o644)
     with Store(path):
-        assert stat.S_IMODE(path.stat().st_mode) == 0o600
+        assert stat.S_IMODE(path.stat().st_mode) == (0o600 if sys.platform != "win32" else 0o666)
 
 
 def test_reopening_keeps_data(tmp_path: Path) -> None:

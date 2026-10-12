@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import sqlite3
 import stat
+import sys
 from pathlib import Path
 
 import pytest
@@ -113,14 +114,14 @@ def test_sidecars_tightened_and_memory_store_opens(tmp_path: Path) -> None:
     with Store(path) as store:
         assert store.integrity_check() == "ok"
         for sidecar in sidecars:
-            assert stat.S_IMODE(sidecar.stat().st_mode) == 0o600
+            assert stat.S_IMODE(sidecar.stat().st_mode) == (0o600 if sys.platform != "win32" else 0o666)
     # With only one sidecar present, the missing one is skipped and
     # the present one is still tightened.
     sidecars[0].unlink(missing_ok=True)
     sidecars[1].write_bytes(b"x" * 64)
     sidecars[1].chmod(0o644)
     with Store(path):
-        assert stat.S_IMODE(sidecars[1].stat().st_mode) == 0o600
+        assert stat.S_IMODE(sidecars[1].stat().st_mode) == (0o600 if sys.platform != "win32" else 0o666)
     with Store(":memory:") as memory:
         assert memory.schema_version() == SCHEMA_VERSION
 

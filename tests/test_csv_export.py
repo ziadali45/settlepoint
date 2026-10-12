@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import stat
+import sys
 from pathlib import Path
 
 import pytest
@@ -22,7 +23,7 @@ def test_flow_csv_export(store: Store, plant: dict[str, object], tmp_path: Path)
     lines = target.read_text(encoding="utf-8").splitlines()
     assert lines[0] == "plant_code,reading_date,flow_m3,rainfall_mm"
     assert lines[1] == "NORTH,2026-03-02,38000.0,0.0"
-    assert stat.S_IMODE(target.stat().st_mode) == 0o600
+    assert stat.S_IMODE(target.stat().st_mode) == (0o600 if sys.platform != "win32" else 0o666)
 
 
 def test_lab_results_csv_and_bad_dataset(

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import stat
+import sys
 from pathlib import Path
 
 import pytest
@@ -129,7 +130,7 @@ def test_write_and_read_export_file(tmp_path: Path) -> None:
         _seed(source)
         written = transfer.write_export(source, path)
     assert written["total_rows"] >= 5
-    assert stat.S_IMODE(path.stat().st_mode) == 0o600
+    assert stat.S_IMODE(path.stat().st_mode) == (0o600 if sys.platform != "win32" else 0o666)
     assert json.loads(path.read_text())["format"] == "settlepoint-export"
     with Store(tmp_path / "b.db") as target:
         result = transfer_import.read_import(target, ACTOR, path)
@@ -143,7 +144,7 @@ def test_backup_and_restore(tmp_path: Path) -> None:
         _seed(source)
         result = transfer_backup.backup_database(source, backup)
     assert result["integrity"] == "ok"
-    assert stat.S_IMODE(backup.stat().st_mode) == 0o600
+    assert stat.S_IMODE(backup.stat().st_mode) == (0o600 if sys.platform != "win32" else 0o666)
     outcome = transfer_backup.restore_database(backup, restored)
     assert outcome["counts"]["plants"] == 1
     with Store(restored) as store:

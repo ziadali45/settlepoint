@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import shutil
 import sqlite3
+import sys
 from pathlib import Path
 
 import pytest
@@ -125,7 +126,8 @@ def test_restore_onto_directory_cleans_up_temp_file(tmp_path: Path) -> None:
         transfer_backup.backup_database(source, backup)
     destination = tmp_path / "occupied"
     destination.mkdir()
-    with pytest.raises(IsADirectoryError):
+    _dir_error = PermissionError if sys.platform == "win32" else IsADirectoryError
+    with pytest.raises(_dir_error):
         transfer_backup.restore_database(backup, destination)
     # The beside-the-destination temp copy must not be left behind.
     assert list(tmp_path.glob(".restore-*.tmp")) == []
