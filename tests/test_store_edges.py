@@ -10,12 +10,12 @@ from pathlib import Path
 
 import pytest
 
-_PRIVATE = 0o600 if sys.platform != "win32" else 0o666
-
 from settlepoint import store as store_module
 from settlepoint.errors import DomainError
 from settlepoint.logging_setup import _normalise_event, get_logger
 from settlepoint.store import SCHEMA_VERSION, Store
+
+_PRIVATE = 0o600 if sys.platform != "win32" else 0o666
 
 
 def test_newer_schema_database_is_refused(tmp_path: Path) -> None:
