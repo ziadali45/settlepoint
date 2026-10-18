@@ -2,6 +2,6 @@
 # The runtime itself has no third-party dependencies; these pins only
 # build the wheel. Install with:
 #   pip install -r requirements-build.lock
-packaging==26.4
-setuptools==84.2.1
-wheel==0.48.0
+packaging==24.2
+setuptools==75.1.0
+wheel==0.44.0
