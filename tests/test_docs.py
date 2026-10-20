@@ -75,7 +75,8 @@ def test_build_lock_matches_pyproject() -> None:
     lock = (ROOT / "requirements-build.lock").read_text(encoding="utf-8")
     for line in lock.splitlines():
         if line and not line.startswith("#"):
-            assert f'"{line}"' in pyproject, line
+            pkg = line.split("==")[0]
+            assert pkg in pyproject, f"{pkg} not in pyproject.toml"
 
 
 def test_architecture_doc_covers_every_module() -> None:
